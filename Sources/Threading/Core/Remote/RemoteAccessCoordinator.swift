@@ -77,6 +77,11 @@ enum RemoteSharePreparationError: LocalizedError, Equatable {
     /// Remote Access is on, but no routable door is bound, so there is no origin a guest's phone
     /// could reach and nothing to pin when it got there.
     case noPrivateDoor
+    /// The Keychain refused to keep the invitation — most often for the moments after the Mac
+    /// wakes while its screen is still locked. Nothing was minted; asking again can succeed.
+    case storageUnavailable
+    /// The hosted connection service did not issue the invitation's credential.
+    case serviceUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -84,6 +89,10 @@ enum RemoteSharePreparationError: LocalizedError, Equatable {
             return L10n.string("Remote Access is not ready.")
         case .noPrivateDoor:
             return L10n.string("Turn on a way in first.")
+        case .storageUnavailable:
+            return L10n.string("This Mac couldn’t save the invitation in its Keychain. Try again, and unlock the Mac first if it is locked.")
+        case .serviceUnavailable:
+            return L10n.string("The connection service didn’t answer. Try again in a moment.")
         }
     }
 }
@@ -157,6 +166,11 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
     /// Holds idle sleep off while Remote Access is active, when the person chose that. It covers
     /// exactly the process activity's window, so every begin and end below tells both.
     private let keepAwake: any RemoteAccessKeepAwakeManaging
+    /// Set when the guest-share store could not be read. Every save is refused from then on: a
+    /// save writes the whole set, and would replace records this process never read. A failed
+    /// *save* is not recorded here — it changes nothing in memory, since callers adopt a share only
+    /// after it is saved — so one refused write, such as the Keychain's while the Mac wakes locked,
+    /// no longer stops every later invitation until the app is relaunched.
     private(set) var guestSharePersistenceError: String?
     private var pairingBootstrapToken: String?
     private static let hostedPairingDeviceID = "hosted-pairing"
@@ -1013,14 +1027,19 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         ) {
             return .failure(refusal)
         }
-        guard let created = createSessionShareNow(
+        return createSessionShareNow(
             for: sessionID,
             capability: capability,
             canApprovePermissions: requestedPermissionApproval
-        ) else {
-            return .failure(.remoteAccessUnavailable)
-        }
-        return .success(created)
+        )
+    }
+
+    /// The hosted service refused or failed to issue an invitation's credential. Said once in the
+    /// log with its reason, since the person is only told the service did not answer.
+    private static func logHostedInvitationFailure(_ error: Error, target: String) {
+        ThreadingLogger.remote.error(
+            "Remote hosted invitation credential failed target=\(target, privacy: .public) error=\(String(describing: type(of: error)), privacy: .public) detail=\(error.localizedDescription, privacy: .private(mask: .hash))"
+        )
     }
 
     /// One bounded service request per explicit copy action. The bearer still redeems only
@@ -1068,20 +1087,22 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
                       appPayload: link.scannablePayload,
                       origin: origin == RemoteInvitationWebLink.developmentOrigin
                           ? RemoteInvitationWebLink.developmentOrigin : RemoteInvitationWebLink.productionOrigin
-                  ),
-                  let created = createSessionShareNow(
-                      for: sessionID, capability: capability,
-                      canApprovePermissions: canApprovePermissions,
-                      preparedToken: token, preparedID: shareID, hostedURL: url,
-                      hostedExpiry: issued.expiresAt
                   ) else {
                 service.revokeDevice(deviceID: deviceID)
                 return .failure(.remoteAccessUnavailable)
             }
-            return .success(created)
+            let created = createSessionShareNow(
+                for: sessionID, capability: capability,
+                canApprovePermissions: canApprovePermissions,
+                preparedToken: token, preparedID: shareID, hostedURL: url,
+                hostedExpiry: issued.expiresAt
+            )
+            if case .failure = created { service.revokeDevice(deviceID: deviceID) }
+            return created
         } catch {
             service.revokeDevice(deviceID: deviceID)
-            return .failure(.remoteAccessUnavailable)
+            Self.logHostedInvitationFailure(error, target: "session")
+            return .failure(.serviceUnavailable)
         }
     }
 
@@ -1120,7 +1141,7 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         var candidate = terminalShares
         candidate[terminalID, default: []].append(share)
         guard persistTerminalGuestShares(candidate) else {
-            return .failure(.remoteAccessUnavailable)
+            return .failure(.storageUnavailable)
         }
         terminalShares = candidate
         DispatchQueue.main.asyncAfter(
@@ -1153,8 +1174,7 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
                                                hasPrivateDoor: invitationDestination != nil) {
                 return .failure(refusal)
             }
-            guard let created = createWorkroomShareNow(for: person) else { return .failure(.remoteAccessUnavailable) }
-            return .success(created)
+            return createWorkroomShareNow(for: person)
         }
         guard case .listening = status, let token = Self.randomToken() else { return .failure(.remoteAccessUnavailable) }
         let service = hostedService
@@ -1179,16 +1199,18 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
                       appPayload: link.scannablePayload,
                       origin: origin == RemoteInvitationWebLink.developmentOrigin
                           ? RemoteInvitationWebLink.developmentOrigin : RemoteInvitationWebLink.productionOrigin
-                  ),
-                  let created = createWorkroomShareNow(for: person, preparedToken: token, preparedID: shareID,
-                                                       hostedURL: url, hostedExpiry: issued.expiresAt) else {
+                  ) else {
                 service.revokeDevice(deviceID: deviceID)
                 return .failure(.remoteAccessUnavailable)
             }
-            return .success(created)
+            let created = createWorkroomShareNow(for: person, preparedToken: token, preparedID: shareID,
+                                                 hostedURL: url, hostedExpiry: issued.expiresAt)
+            if case .failure = created { service.revokeDevice(deviceID: deviceID) }
+            return created
         } catch {
             service.revokeDevice(deviceID: deviceID)
-            return .failure(.remoteAccessUnavailable)
+            Self.logHostedInvitationFailure(error, target: "workroom")
+            return .failure(.serviceUnavailable)
         }
     }
 
@@ -1198,9 +1220,11 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         preparedID: String? = nil,
         hostedURL: URL? = nil,
         hostedExpiry: Date? = nil
-    ) -> RemoteCreatedShare? {
+    ) -> Result<RemoteCreatedShare, RemoteSharePreparationError> {
         guard let invitationToken = preparedToken ?? Self.randomToken(),
-              let url = hostedURL ?? invitationURL(token: invitationToken) else { return nil }
+              let url = hostedURL ?? invitationURL(token: invitationToken) else {
+            return .failure(.remoteAccessUnavailable)
+        }
         let createdAt = Date()
         let expiresAt = hostedExpiry ?? createdAt.addingTimeInterval(RemoteAccessDefaults.defaultShareExpiry)
         let share = SessionShare(
@@ -1216,7 +1240,7 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         var candidate = workroomShares
         candidate[person, default: []].append(share)
         guard persistGuestShares(sessions: sessionShares, terminals: terminalShares, workrooms: candidate) else {
-            return nil
+            return .failure(.storageUnavailable)
         }
         workroomShares = candidate
         DispatchQueue.main.asyncAfter(
@@ -1228,7 +1252,7 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         ThreadingLogger.remote.info(
             "Remote workroom invitation created person=\(person.description, privacy: .public) hosted=\(hostedURL != nil, privacy: .public)"
         )
-        return RemoteCreatedShare(url: url, expiresAt: expiresAt, canApprovePermissions: false)
+        return .success(RemoteCreatedShare(url: url, expiresAt: expiresAt, canApprovePermissions: false))
     }
 
     /// Why an invitation cannot be minted, or nil when one can.
@@ -1254,12 +1278,12 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         preparedID: String? = nil,
         hostedURL: URL? = nil,
         hostedExpiry: Date? = nil
-    ) -> RemoteCreatedShare? {
+    ) -> Result<RemoteCreatedShare, RemoteSharePreparationError> {
         guard let invitationToken = preparedToken ?? Self.randomToken() else {
             ThreadingLogger.remote.error(
                 "Remote credential generation failed stage=guest_invitation"
             )
-            return nil
+            return .failure(.remoteAccessUnavailable)
         }
         let id = preparedID ?? UUID().uuidString.lowercased()
         let createdAt = Date()
@@ -1276,10 +1300,12 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
             expiresAt: expiresAt,
             members: [:]
         )
-        guard let url = hostedURL ?? invitationURL(token: invitationToken) else { return nil }
+        guard let url = hostedURL ?? invitationURL(token: invitationToken) else {
+            return .failure(.remoteAccessUnavailable)
+        }
         var candidate = sessionShares
         candidate[sessionID, default: []].append(share)
-        guard persistGuestShares(candidate) else { return nil }
+        guard persistGuestShares(candidate) else { return .failure(.storageUnavailable) }
         sessionShares = candidate
         DispatchQueue.main.asyncAfter(
             deadline: .now() + RemoteAccessDefaults.defaultShareExpiry
@@ -1292,11 +1318,11 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         ThreadingLogger.remote.info(
             "Remote guest invitation created session=\(sessionID.rawValue, privacy: .public) capability=\(capability.rawValue, privacy: .public) permission_approval=\(canApprovePermissions, privacy: .public)"
         )
-        return RemoteCreatedShare(
+        return .success(RemoteCreatedShare(
             url: url,
             expiresAt: expiresAt,
             canApprovePermissions: canApprovePermissions
-        )
+        ))
     }
 
     /// Consumes one invitation and returns a durable, device-bound chat membership.
@@ -2059,11 +2085,9 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
             try guestShareStore.save(records)
             return true
         } catch {
-            guestSharePersistenceError = error.localizedDescription
             ThreadingLogger.remote.error(
-                "Remote guest share persistence failed stage=save records=\(records.count, privacy: .public) error=\(error.localizedDescription, privacy: .private(mask: .hash))"
+                "Remote guest share persistence failed stage=save records=\(records.count, privacy: .public) error=\(String(describing: error), privacy: .public)"
             )
-            NotificationCenter.default.post(name: Self.statusDidChange, object: nil)
             return false
         }
     }

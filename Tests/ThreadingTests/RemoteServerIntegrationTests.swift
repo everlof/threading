@@ -6515,6 +6515,28 @@ final class RemoteGuestSharePersistenceTests: HostedStoreTestCase {
         XCTAssertEqual(store.saveCount, 0)
     }
 
+    /// One save the Keychain refuses — as it does while the Mac wakes with its screen still
+    /// locked — is not remembered. The refusal used to stop every later save, so every invitation
+    /// after it said Remote Access was not ready until Threading was relaunched.
+    func testOneRefusedSaveDoesNotStopTheNextAcceptance() throws {
+        let sessionID = SessionID()
+        let store = RefusingOnceGuestShareStore(shares: [RemoteGuestShareRecord(
+            id: "share-refused-once", sessionID: sessionID.uuidString, invitationToken: invitationToken,
+            capability: .interact, canApprovePermissions: false,
+            createdAt: Date(), expiresAt: Date(timeIntervalSinceNow: 3_600), members: [])])
+        let coordinator = makeCoordinator(guestShareStore: store)
+
+        XCTAssertNil(coordinator.redeemInvitation(token: invitationToken, deviceID: "anna-phone",
+            displayName: "Anna", persistsOwnerDevice: false), "a refused save accepted someone")
+        XCTAssertNil(coordinator.guestSharePersistenceError, "a refused save was latched")
+        XCTAssertEqual(coordinator.access(for: sessionID).links.count, 1, "the refused acceptance spent the invitation")
+
+        let accepted = try XCTUnwrap(coordinator.redeemInvitation(token: invitationToken, deviceID: "anna-phone",
+            displayName: "Anna", persistsOwnerDevice: false))
+        XCTAssertEqual(accepted.authorization.member?.displayName, "Anna")
+        XCTAssertEqual(store.shares.first?.members.map(\.displayName), ["Anna"])
+    }
+
     func testStandaloneTerminalMembershipRestoresWithExactScopeAndNoAIApproval() throws {
         let terminalID = TerminalID()
         let store = InMemoryRemoteGuestShareStore(shares: [RemoteGuestShareRecord(
@@ -6558,6 +6580,27 @@ private final class FailingGuestShareStore: RemoteGuestSharePersisting {
         throw Failure.expected
     }
     func deleteAll() throws {}
+}
+
+/// Refuses its first save, the way the Keychain does for a moment after a locked wake.
+private final class RefusingOnceGuestShareStore: RemoteGuestSharePersisting {
+    enum Failure: Error { case locked }
+    private(set) var shares: [RemoteGuestShareRecord]
+    private var refusals = 1
+
+    init(shares: [RemoteGuestShareRecord]) {
+        self.shares = shares
+    }
+
+    func load() throws -> [RemoteGuestShareRecord] { shares }
+    func save(_ shares: [RemoteGuestShareRecord]) throws {
+        if refusals > 0 {
+            refusals -= 1
+            throw Failure.locked
+        }
+        self.shares = shares
+    }
+    func deleteAll() throws { shares = [] }
 }
 
 private final class FailingOwnerDeviceStore: RemoteOwnerDevicePersisting {

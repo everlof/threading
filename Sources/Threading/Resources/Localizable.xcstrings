@@ -62592,6 +62592,17 @@
         }
       }
     },
+    "The connection service didn’t answer. Try again in a moment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anslutningstjänsten svarade inte. Försök igen om en stund."
+          }
+        }
+      }
+    },
     "The container expands to more than this player accepts." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -67768,6 +67779,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här Macen"
+          }
+        }
+      }
+    },
+    "This Mac couldn’t save the invitation in its Keychain. Try again, and unlock the Mac first if it is locked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen kunde inte spara inbjudan i nyckelringen. Försök igen, och lås upp Macen först om den är låst."
           }
         }
       }
