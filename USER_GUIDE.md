@@ -3994,6 +3994,18 @@ switch it on in **Settings ▸ Workrooms**.
   on. **Sign Out** ends their app access and their browsers. On your own paired iPhone, Workrooms
   lists every question; you can read the conversation and **comment** — the person and the agent
   both see it — but you never answer for the person.
+- **Answering on the phone.** Above the keyboard, the arrows move between the form's fields and
+  **Done** puts the keyboard away; Return in a one-line field goes to the next. If something is
+  missing, the form says which field, marks it and takes you there. What you have chosen and typed
+  stays with the question if you leave it — for another question, a notification or the app going
+  away — until you send it. Press and hold a message to copy it, or a question in the inbox to
+  open, copy or decline it; the **⋯** button on a question copies or declines it too. When the
+  agent asks a follow-up after your answer, the question says **Follow-up** with a **Reply** button.
+  Opening a question clears its notifications.
+- **Leaving a workroom on the phone.** **⋯ ▸ Leave Linked Workroom…** in the inbox, or the **⋯**
+  beside it in **Settings ▸ Macs**, removes it from the phone and stops its notifications. If the
+  Mac has signed you out, the inbox says the workroom has ended and offers to remove it. The Mac
+  button lists your Macs first and each Linked Workroom beneath, with what is waiting in it.
 - **Back to the agent.** Each answer, message or decline arrives as mail to the session that asked,
   the same way mail between sessions does, and wakes it if it is idle. The answer is information,
   never an approval or a permission.

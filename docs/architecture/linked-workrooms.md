@@ -234,8 +234,38 @@ from their own phone.
 - **On an open question the form is the one place to type.** The box for writing to the agent stays
   folded behind "Need to ask something before you answer?" — as the portal folds it — until the
   person asks for it or a conversation has started; it is labelled for who reads it, "Write to the
-  agent that asked", not with the asking chat's name. A Done button above the keyboard serves every
-  field, since a number field's keypad has no return key.
+  agent that asked", not with the asking chat's name.
+- **The keyboard follows one focus.** `WorkroomFocus` names every place that takes the keyboard:
+  each written field of the form, the comment, the box for writing to the agent. The box is shown
+  exactly while no form place holds focus. It used to follow `keyboardWillShow`/`Hide`, which a
+  hardware keyboard never sends and the decline dialog sends for its own field, so the same tap
+  hid it once and left it under a focused field the next time. Above the keyboard a form field
+  has previous, next and Done (a number's keypad has no Return); Return in a one-line field moves
+  on. A check that stops the answer names the field, marks it, scrolls to it and gives a written
+  one the keyboard; every field carries its label for VoiceOver.
+- **Nothing typed is lost by leaving.** `WorkroomDraftStore` keeps the touched form and the
+  unsent message per pairing and question — property-list values in the app's defaults, the 20
+  most recently saved questions — written when the question is left or the app goes to the
+  background, put back the first time the question is shown, dropped once sent, and forgotten
+  with its pairing. An open question is reopened on relaunch the way a chat is
+  (`MobileSessionContinuityStore.Route.workroomQuestionID`).
+- **Where the expected gestures are.** A message's long press copies the whole message (its
+  Markdown text is not selectable there, or the press selected one word); an inbox row's offers
+  Open, Copy Title and, for a question waiting on the person, Decline; the question has a ⋯ menu
+  with Copy Question and Decline. When the agent writes after the answer, the question says
+  Follow-up and offers Reply before Next question.
+- **A membership can be left.** The inbox's ⋯ menu and each Settings ▸ Macs row offer Leave Linked
+  Workroom (Forget Mac for any other record), and an inbox whose membership the Mac refuses says
+  the workroom has ended and offers to remove it instead of retrying forever.
+  `RemoteAppModel.forget` first sends that record's Mac a registration with no kinds and takes
+  away the alerts the record received — forgetting drops the pins that reach the Mac, and a
+  forgotten registration otherwise outlived its record, so the Mac kept pushing to a phone that
+  could not open what it announced — then removes it whether or not the Mac answered within six
+  seconds.
+- **A membership is not a Mac.** The Mac chooser (`MobileHostSwitcher`) lists Macs and shared chats,
+  then a Linked Workroom section with each membership's waiting count, each with its own mark. On
+  iOS 26 a bar button's glyph stands on the system's glass without the theme's disc
+  (`MobileToolbarGlyph`): the two together drew circles inside the glass capsule.
 - **The inbox root reconnects on a Mac switch.** Switching Macs discards the previous connection;
   the participant's inbox, like the sessions dashboard, reconnects the newly chosen Mac when it
   appears, and a request refused while that connection is still being made is not reported as a
@@ -265,7 +295,9 @@ from their own phone.
   same walk a mutation takes, hosted tunnel included (`registrationRoutes(for:)`): a membership
   accepted through the hosted service usually has no Mac address the phone can reach, and while
   the registration walk left the tunnel out the Mac never learned the phone's token — the journal
-  showed workroom questions asked and not one `notificationRegistrationReceived`.
+  showed workroom questions asked and not one `notificationRegistrationReceived`. Opening a
+  question clears its delivered alerts (`clearWorkroomNotifications(questionID:)`), as opening a
+  chat clears the chat's.
 - **One vocabulary.** The wire spells field kinds, states and fixed answers exactly as the form
   stores them (`RemoteWorkroomYesNo` beside `WorkroomYesNo`, and so on); a test pins each pair.
 

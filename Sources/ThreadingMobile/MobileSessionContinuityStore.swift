@@ -15,7 +15,11 @@ final class MobileSessionContinuityStore: ObservableObject {
 
     struct Route: Codable, Equatable {
         let hostID: String
+        /// The chat that was open; empty when the screen was a workroom question.
         let sessionID: String
+        /// The Linked Workroom question that was open, for a membership's own screen. Absent in
+        /// every archive written before workroom questions were restored.
+        var workroomQuestionID: String?
     }
 
     struct SessionState: Codable, Equatable {
@@ -182,6 +186,14 @@ final class MobileSessionContinuityStore: ObservableObject {
         save(candidate)
     }
 
+    func setLastWorkroomRoute(hostID: String, questionID: String) {
+        let route = Route(hostID: hostID, sessionID: "", workroomQuestionID: questionID)
+        guard archive.lastRoute != route else { return }
+        var candidate = archive
+        candidate.lastRoute = route
+        save(candidate)
+    }
+
     func clearLastRoute() {
         guard archive.lastRoute != nil else { return }
         var candidate = archive
@@ -282,6 +294,9 @@ final class MobileSessionContinuityStore: ObservableObject {
         if let route = archive.lastRoute {
             try count(route.hostID, maximum: Defaults.maximumIdentifierBytes)
             try count(route.sessionID, maximum: Defaults.maximumIdentifierBytes)
+            if let question = route.workroomQuestionID {
+                try count(question, maximum: Defaults.maximumIdentifierBytes)
+            }
         }
         for (storageKey, state) in archive.states {
             try count(storageKey, maximum: Defaults.maximumStorageKeyBytes)

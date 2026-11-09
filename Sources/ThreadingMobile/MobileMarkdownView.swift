@@ -17,11 +17,15 @@ struct MobileMarkdownView: View {
     var font: Font = .body
     /// Off only where the whole table has to be drawn at once — a rendering test.
     var scrollsTables = true
+    /// Off inside a message bubble, whose long press offers the whole message to copy: selectable
+    /// text takes the long press first and selects one word.
+    var isSelectable = true
 
-    init(_ text: String, font: Font = .body, scrollsTables: Bool = true) {
+    init(_ text: String, font: Font = .body, scrollsTables: Bool = true, isSelectable: Bool = true) {
         self.text = text
         self.font = font
         self.scrollsTables = scrollsTables
+        self.isSelectable = isSelectable
     }
 
     var body: some View {
@@ -40,7 +44,7 @@ struct MobileMarkdownView: View {
     private func blockView(_ block: MarkdownBlockNode) -> some View {
         switch block {
         case .paragraph(let runs):
-            Text(attributed(runs)).font(font).textSelection(.enabled)
+            Text(attributed(runs)).font(font).modifier(MobileSelectableText(isOn: isSelectable))
         case .heading(let level, let runs):
             Text(attributed(runs))
                 .font(level <= 1 ? .title3.weight(.semibold) : level == 2 ? .headline : .subheadline.weight(.semibold))
@@ -54,7 +58,7 @@ struct MobileMarkdownView: View {
                 RoundedRectangle(cornerRadius: MobileMarkdownDefaults.quoteBarWidth / 2, style: .continuous)
                     .fill(theme.divider)
                     .frame(width: MobileMarkdownDefaults.quoteBarWidth)
-                Text(attributed(runs)).font(font).foregroundStyle(theme.secondaryLabel).textSelection(.enabled)
+                Text(attributed(runs)).font(font).foregroundStyle(theme.secondaryLabel).modifier(MobileSelectableText(isOn: isSelectable))
             }
             .fixedSize(horizontal: false, vertical: true)
         case .code(_, let code):
@@ -62,7 +66,7 @@ struct MobileMarkdownView: View {
                 Text(verbatim: code)
                     .font(.system(.footnote, design: .monospaced))
                     .foregroundStyle(theme.label)
-                    .textSelection(.enabled)
+                    .modifier(MobileSelectableText(isOn: isSelectable))
                     .padding(MobileDesign.Spacing.medium)
             }
             .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
@@ -84,7 +88,7 @@ struct MobileMarkdownView: View {
                     Text(verbatim: item.marker)
                         .font(font.monospacedDigit())
                         .foregroundStyle(theme.secondaryLabel)
-                    Text(attributed(item.runs)).font(font).textSelection(.enabled)
+                    Text(attributed(item.runs)).font(font).modifier(MobileSelectableText(isOn: isSelectable))
                 }
             }
         }
@@ -124,7 +128,7 @@ struct MobileMarkdownView: View {
             Text(attributed(runs))
                 .font(row == nil ? .subheadline.weight(.semibold) : .subheadline.monospacedDigit())
                 .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-                .textSelection(.enabled)
+                .modifier(MobileSelectableText(isOn: isSelectable))
         }
         .padding(.horizontal, MobileDesign.Spacing.medium)
         .padding(.vertical, MobileDesign.Spacing.small)
@@ -190,6 +194,21 @@ struct MobileMarkdownView: View {
             span.underlineStyle = .single
         }
         return span
+    }
+}
+
+// MARK: - Selection
+
+/// `textSelection` takes a different type for on and off, so the choice is made here.
+private struct MobileSelectableText: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.textSelection(.enabled)
+        } else {
+            content.textSelection(.disabled)
+        }
     }
 }
 

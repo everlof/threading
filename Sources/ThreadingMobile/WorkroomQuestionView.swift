@@ -1,15 +1,44 @@
 import SwiftUI
+import ThreadingMarkdownModel
 import ThreadingRemoteKit
 import UIKit
+
+/// Where the keyboard is on a question: a written field of the form, the comment that goes with
+/// the answer, or the box for writing to the agent.
+enum WorkroomFocus: Hashable {
+    case field(String)
+    case comment
+    case composer
+
+    /// A place in the answer form. While one has the keyboard the box for writing to the agent
+    /// steps aside: two text boxes at the keyboard's edge read as one broken one.
+    var isForm: Bool { self != .composer }
+
+    /// The id the page scrolls to for it.
+    var anchor: String {
+        switch self {
+        case .field(let id): return "workroom.field." + id
+        case .comment: return "workroom.comment"
+        case .composer: return "workroom.bottom"
+        }
+    }
+}
 
 /// One Linked Workroom question as a conversation: the question, the form that answers it, every
 /// answer and message in the order the Mac stored them, and a box to write in at the bottom.
 ///
 /// A participant answers, writes to the agent and may decline. The owner reads and comments; the
 /// form and Decline are the person's alone, and the Mac refuses them whatever this screen shows.
+///
+/// The keyboard follows one focus: the answer form's written fields in order — previous and next
+/// above the keyboard, Return moving on from a one-line field — then the comment, and the box for
+/// writing to the agent apart from them. What the person has chosen and typed is kept per question
+/// (`WorkroomDraftStore`) until it is sent, so leaving the question loses none of it.
 struct WorkroomQuestionView: View {
     @EnvironmentObject private var model: RemoteAppModel
+    @EnvironmentObject private var notifications: RemoteNotificationManager
     @Environment(\.remoteTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
     let questionID: String
 
     @State private var question: RemoteWorkroomQuestionDTO?
@@ -17,15 +46,19 @@ struct WorkroomQuestionView: View {
     @State private var draft = WorkroomAnswerDraft()
     /// Set by the first edit, so a refresh never replaces what the person is choosing.
     @State private var draftIsDirty = false
+    /// Whether a kept draft has been put back yet; once per question.
+    @State private var hasRestoredDraft = false
     @State private var showsAnswerForm = false
     @State private var message = ""
     /// The person asked to write before answering. Until then an open question keeps its box
     /// folded away, so the form is the one place to type, as the portal does.
     @State private var wantsToWrite = false
-    @FocusState private var composerIsFocused: Bool
-    /// The software keyboard is up. While a form field has it, the box for writing to the agent
-    /// steps aside: two text boxes at the keyboard's edge read as one broken one.
-    @State private var keyboardIsUp = false
+    @FocusState private var focus: WorkroomFocus?
+    /// A place to bring to the middle of the page: the field focus moved to, or the one a check
+    /// stopped at. Taps scroll nothing; the system already keeps a tapped field in view.
+    @State private var scrollTarget: WorkroomFocus?
+    /// The field the last check stopped at, marked until it is changed.
+    @State private var flagged: WorkroomFocus?
     // Loaders (status-integrity review): the first load, and one send at a time — answer,
     // message or decline — each an awaited `RemoteClient` request bounded by its timeout. Success
     // replaces the page with the Mac's updated question; failure leaves `problem` or `actionError`
@@ -41,6 +74,8 @@ struct WorkroomQuestionView: View {
 
     private static let topID = "workroom.top"
     private static let bottomID = "workroom.bottom"
+
+    private var formHasFocus: Bool { focus?.isForm == true }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -67,8 +102,12 @@ struct WorkroomQuestionView: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await load() }
             .safeAreaInset(edge: .bottom) {
-                if let question, showsComposer(question), composerIsFocused || !keyboardIsUp { composer(proxy) }
+                if let question, showsComposer(question), !formHasFocus {
+                    composer
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(.easeOut(duration: MobileWorkroomMotion.composerStep), value: formHasFocus)
             .onChange(of: justSaved) { _, saved in
                 if saved { withAnimation { proxy.scrollTo(Self.topID, anchor: .top) } }
             }
@@ -87,32 +126,54 @@ struct WorkroomQuestionView: View {
                 guard let old, let new, new > old else { return }
                 withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
             }
+            .onChange(of: focus) { _, focused in
+                if focused == .composer { withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) } }
+            }
+            .onChange(of: scrollTarget) { _, target in
+                guard let target else { return }
+                scrollTarget = nil
+                // After this update has laid out the check's message. The anchor is measured in
+                // the scroll view's frame, which runs under the navigation bar: `.top` put the
+                // field behind the bar, so it is brought a quarter of the way down instead.
+                DispatchQueue.main.async {
+                    withAnimation { proxy.scrollTo(target.anchor, anchor: MobileWorkroomMotion.fieldAnchor) }
+                }
+            }
         }
         .background(theme.ground.ignoresSafeArea())
         .toolbar {
-            // A number field's keypad has no return key, and a long answer's Return breaks the
-            // line: Done is the way out of the keyboard the form's fields share. The box for
-            // writing to the agent has its own send and sits at the keyboard's edge, where a
-            // floating Done would cover it.
-            if !composerIsFocused {
+            if let question {
+                ToolbarItem(placement: .topBarTrailing) { actionsMenu(question) }
+            }
+            // A number's keypad has no Return key, and a long answer's Return breaks the line:
+            // the bar above the keyboard moves between the form's fields and puts the keyboard
+            // away. The box for writing to the agent has its own send and no bar.
+            if formHasFocus {
                 ToolbarItemGroup(placement: .keyboard) {
+                    Button { moveFocus(by: -1) } label: { Image(systemName: "chevron.up") }
+                        .disabled(neighbour(by: -1) == nil)
+                        .accessibilityLabel(MobileL10n.string("Previous field"))
+                        .tint(theme.accent)
+                    Button { moveFocus(by: 1) } label: { Image(systemName: "chevron.down") }
+                        .disabled(neighbour(by: 1) == nil)
+                        .accessibilityLabel(MobileL10n.string("Next field"))
+                        .tint(theme.accent)
                     Spacer()
-                    Button(MobileL10n.string("Done")) { Self.dismissKeyboard() }
+                    Button(MobileL10n.string("Done")) { focus = nil }
+                        .fontWeight(.semibold)
                         .tint(theme.accent)
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            keyboardIsUp = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            keyboardIsUp = false
-        }
         .opensWebLinksInApp()
-        .navigationTitle(MobileL10n.string("Question"))
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.surface, for: .navigationBar)
         .task(id: questionID) { await poll() }
+        .onDisappear(perform: keepDraft)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { keepDraft() }
+        }
         .themedAlert(
             "Couldn’t send",
             message: actionError ?? "",
@@ -131,6 +192,12 @@ struct WorkroomQuestionView: View {
         )
     }
 
+    /// The room the question was asked in; the screen is one of its questions.
+    private var navigationTitle: String {
+        guard let room = question?.roomTitle, !room.isEmpty else { return MobileL10n.string("Question") }
+        return room
+    }
+
     // MARK: Page
 
     @ViewBuilder
@@ -141,7 +208,7 @@ struct WorkroomQuestionView: View {
         if question.canMessage, !showsComposer(question) {
             Button {
                 wantsToWrite = true
-                DispatchQueue.main.async { composerIsFocused = true }
+                DispatchQueue.main.async { focus = .composer }
             } label: {
                 Label(MobileL10n.string("Need to ask something before you answer?"),
                       systemImage: "bubble.left")
@@ -160,6 +227,7 @@ struct WorkroomQuestionView: View {
                 WorkroomEntryBubble(entry: entry, viewer: question.viewer)
             }
         }
+        if awaitsReply(question) { replyPrompt(question) }
         closingNote(question)
         if question.canDecline {
             Button {
@@ -190,9 +258,6 @@ struct WorkroomQuestionView: View {
             }
             .font(.footnote)
             .foregroundStyle(theme.secondaryLabel)
-            Text(question.roomTitle)
-                .font(.footnote)
-                .foregroundStyle(theme.secondaryLabel)
             if question.viewer == .owner {
                 Text(MobileL10n.string("To %@", question.personName))
                     .font(.footnote)
@@ -203,7 +268,11 @@ struct WorkroomQuestionView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(theme.label)
                 Spacer(minLength: MobileDesign.Spacing.small)
-                WorkroomStateBadge(state: question.state)
+                if awaitsReply(question) {
+                    WorkroomBadge(text: MobileL10n.string("Follow-up"), emphasis: .waiting)
+                } else {
+                    WorkroomStateBadge(state: question.state)
+                }
             }
             // What the agent wrote is Markdown, drawn as its terminal would draw it.
             MobileMarkdownView(question.prompt)
@@ -268,10 +337,34 @@ struct WorkroomQuestionView: View {
         .workroomCard(theme, emphasized: true)
     }
 
+    /// The agent wrote after the answer and the question is waiting on this person again: say so
+    /// where the conversation ends, with the way to reply, rather than leaving "Answered" and Next
+    /// question as the page's only suggestions.
+    private func replyPrompt(_ question: RemoteWorkroomQuestionDTO) -> some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+            Label(MobileL10n.string("%@ is waiting for your reply.", question.askerName),
+                  systemImage: "arrowshape.turn.up.left")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.label)
+            Button {
+                focus = .composer
+            } label: {
+                Text(MobileL10n.string("Reply"))
+            }
+            .buttonStyle(MobileThemedActionButtonStyle(kind: .primary, theme: theme))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(MobileDesign.Spacing.inset)
+        .workroomCard(theme, emphasized: true)
+    }
+
+    private func hasAnswer(_ question: RemoteWorkroomQuestionDTO) -> Bool {
+        question.entries.contains { $0.kind == .answer }
+    }
+
     @ViewBuilder
     private func answerSection(_ question: RemoteWorkroomQuestionDTO) -> some View {
-        let hasAnswer = question.entries.contains { $0.kind == .answer }
-        if hasAnswer {
+        if hasAnswer(question) {
             DisclosureGroup(isExpanded: $showsAnswerForm) {
                 answerForm(question, revising: true)
                     .padding(.top, MobileDesign.Spacing.medium)
@@ -296,15 +389,34 @@ struct WorkroomQuestionView: View {
     private func answerForm(_ question: RemoteWorkroomQuestionDTO, revising: Bool) -> some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.large) {
             ForEach(question.fields) { field in
-                WorkroomFieldEditor(field: field, draft: draftBinding)
+                WorkroomFieldEditor(
+                    field: field,
+                    draft: draftBinding,
+                    focus: $focus,
+                    isFlagged: flagged == .field(field.id),
+                    advance: { moveFocus(from: .field(field.id), by: 1) },
+                    hasNext: neighbour(of: .field(field.id), by: 1) != nil
+                )
             }
             WorkroomTextEntry(
                 label: question.fields.isEmpty
                     ? MobileL10n.string("Your answer")
                     : MobileL10n.string("Comment with your answer (optional)"),
-                text: Binding(get: { draft.comment }, set: { draft.comment = $0; draftIsDirty = true }),
-                isLong: true
+                prompt: question.fields.isEmpty
+                    ? MobileL10n.string("Write your answer here")
+                    : MobileL10n.string("Anything the agent should know"),
+                text: Binding(get: { draft.comment }, set: {
+                    draft.comment = $0
+                    draftIsDirty = true
+                    clearProblem()
+                }),
+                isLong: true,
+                isFlagged: flagged == .comment
             )
+            .focused($focus, equals: .comment)
+            // Screenshot evidence opens the form's keyboard here, the one field every form has.
+            .mobileUIEvidenceKeyboardFocus(Binding(get: { focus == .comment }, set: { focus = $0 ? .comment : nil }))
+            .id(WorkroomFocus.comment.anchor)
             if let problem {
                 Label(problem, systemImage: "exclamationmark.circle")
                     .font(.footnote)
@@ -325,7 +437,12 @@ struct WorkroomQuestionView: View {
 
     /// Edits go through here so a refresh can tell a draft the person touched from one it filled.
     private var draftBinding: Binding<WorkroomAnswerDraft> {
-        Binding(get: { draft }, set: { draft = $0; draftIsDirty = true; problem = nil })
+        Binding(get: { draft }, set: { draft = $0; draftIsDirty = true; clearProblem() })
+    }
+
+    private func clearProblem() {
+        problem = nil
+        flagged = nil
     }
 
     @ViewBuilder
@@ -342,9 +459,33 @@ struct WorkroomQuestionView: View {
         }
     }
 
+    // MARK: Actions menu
+
+    /// Decline from the top of the page as well as from under the conversation, and the question
+    /// itself to paste somewhere else.
+    private func actionsMenu(_ question: RemoteWorkroomQuestionDTO) -> some View {
+        Menu {
+            Button {
+                WorkroomCopy.put(WorkroomCopy.text(of: question))
+            } label: {
+                Label(MobileL10n.string("Copy Question"), systemImage: "doc.on.doc")
+            }
+            if question.canDecline {
+                Button(role: .destructive) {
+                    isDeclining = true
+                } label: {
+                    Label(MobileL10n.string("Decline the Question…"), systemImage: "xmark.circle")
+                }
+            }
+        } label: {
+            MobileToolbarGlyph(systemName: "ellipsis")
+        }
+        .accessibilityLabel(MobileL10n.string("Question actions"))
+    }
+
     // MARK: Composer
 
-    private func composer(_ proxy: ScrollViewProxy) -> some View {
+    private var composer: some View {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         let tooLong = message.utf8.count > RemoteWorkroomLimits.messageBytes
         return VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
@@ -355,18 +496,18 @@ struct WorkroomQuestionView: View {
             }
             HStack(alignment: .bottom, spacing: MobileDesign.Spacing.small) {
                 TextField(
-                    composerPlaceholder,
                     text: $message,
+                    prompt: Text(composerPlaceholder).foregroundStyle(theme.secondaryLabel),
                     axis: .vertical
-                )
+                ) {
+                    Text(composerPlaceholder)
+                }
+                .accessibilityLabel(composerPlaceholder)
                 .lineLimit(1 ... 6)
-                .focused($composerIsFocused)
+                .focused($focus, equals: .composer)
                 .padding(.horizontal, MobileDesign.Spacing.medium)
                 .padding(.vertical, MobileDesign.Spacing.small + 2)
                 .background(theme.controlResting, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .onChange(of: composerIsFocused) { _, focused in
-                    if focused { withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) } }
-                }
 
                 Button {
                     send()
@@ -411,8 +552,65 @@ struct WorkroomQuestionView: View {
         return question.viewer == .owner || question.state != .open || !question.entries.isEmpty || wantsToWrite
     }
 
-    private static func dismissKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    /// The agent wrote last on a question that is no longer open: it waits for this person.
+    private func awaitsReply(_ question: RemoteWorkroomQuestionDTO) -> Bool {
+        guard question.viewer == .participant, question.state != .open, question.canMessage,
+              let last = question.entries.last, last.kind == .message else { return false }
+        if case .agent = last.author { return true }
+        return false
+    }
+
+    // MARK: Focus
+
+    /// The written places of the form, in order: its typed fields, then the comment. Empty while
+    /// the form is folded away under Change your answer.
+    private var typingOrder: [WorkroomFocus] {
+        guard let question, question.canAnswer, !hasAnswer(question) || showsAnswerForm else { return [] }
+        return question.fields.filter(\.kind.isWritten).map { .field($0.id) } + [.comment]
+    }
+
+    private func neighbour(of place: WorkroomFocus? = nil, by step: Int) -> WorkroomFocus? {
+        let order = typingOrder
+        guard let current = place ?? focus, let index = order.firstIndex(of: current),
+              order.indices.contains(index + step) else { return nil }
+        return order[index + step]
+    }
+
+    private func moveFocus(from place: WorkroomFocus? = nil, by step: Int) {
+        guard let target = neighbour(of: place, by: step) else {
+            focus = nil
+            return
+        }
+        focus = target
+        scrollTarget = target
+    }
+
+    // MARK: Drafts
+
+    /// Puts back what the person had chosen and typed here before, once, over the first copy.
+    private func restoreDraft(into fresh: RemoteWorkroomQuestionDTO) {
+        guard !hasRestoredDraft else { return }
+        hasRestoredDraft = true
+        guard let pairing = model.activeHostID,
+              let saved = WorkroomDraftStore().load(pairing: pairing, question: fresh.id) else { return }
+        if let answer = saved.answer, fresh.canAnswer {
+            draft = answer
+            draftIsDirty = true
+            if hasAnswer(fresh) { showsAnswerForm = true }
+        }
+        if message.isEmpty, fresh.canMessage, !saved.message.isEmpty {
+            message = saved.message
+            wantsToWrite = true
+        }
+    }
+
+    private func keepDraft() {
+        guard let pairing = model.activeHostID, hasRestoredDraft else { return }
+        WorkroomDraftStore().save(
+            WorkroomDraftStore.Saved(answer: draftIsDirty ? draft : nil, message: message),
+            pairing: pairing,
+            question: questionID
+        )
     }
 
     // MARK: Actions
@@ -426,6 +624,7 @@ struct WorkroomQuestionView: View {
             guard let fresh = try? await model.fetchWorkroomQuestion(id: questionID),
                   fresh.version != question?.version else { continue }
             show(fresh)
+            await notifications.clearWorkroomNotifications(questionID: questionID)
         }
     }
 
@@ -433,6 +632,8 @@ struct WorkroomQuestionView: View {
         do {
             show(try await model.fetchWorkroomQuestion(id: questionID))
             failure = nil
+            // Read here, so its notifications have nothing left to say.
+            await notifications.clearWorkroomNotifications(questionID: questionID)
         } catch is CancellationError {
         } catch {
             if question == nil { failure = WorkroomRefusal.message(for: error) }
@@ -444,14 +645,24 @@ struct WorkroomQuestionView: View {
     private func show(_ fresh: RemoteWorkroomQuestionDTO) {
         question = fresh
         if !draftIsDirty { draft = WorkroomAnswerDraft(question: fresh) }
+        restoreDraft(into: fresh)
     }
 
     private func submitAnswer(_ question: RemoteWorkroomQuestionDTO) {
         if let found = draft.problem(for: question.fields) {
+            // Say which field, mark it, and take the person to it: a written one gets the
+            // keyboard, a choice is brought into view.
             problem = Self.text(for: found)
+            let place = found.field.map(WorkroomFocus.field) ?? .comment
+            flagged = place
+            scrollTarget = place
+            let isWritten = found.field.flatMap { id in question.fields.first { $0.id == id } }?.kind.isWritten ?? true
+            focus = isWritten ? place : nil
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
             return
         }
-        problem = nil
+        clearProblem()
+        focus = nil
         let request = draft.request(for: question.fields)
         isSending = true
         Task {
@@ -460,6 +671,7 @@ struct WorkroomQuestionView: View {
                 let updated = try await model.answerWorkroomQuestion(id: question.id, request)
                 draftIsDirty = false
                 show(updated)
+                keepDraft()
                 showsAnswerForm = false
                 justSaved = true
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -479,6 +691,8 @@ struct WorkroomQuestionView: View {
                 let updated = try await model.messageWorkroomQuestion(id: question.id, text: text)
                 message = ""
                 show(updated)
+                keepDraft()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } catch {
                 actionError = WorkroomRefusal.message(for: error)
             }
@@ -497,6 +711,8 @@ struct WorkroomQuestionView: View {
             do {
                 show(try await model.declineWorkroomQuestion(id: question.id, reason: reason))
                 declineReason = ""
+                draftIsDirty = false
+                keepDraft()
             } catch {
                 actionError = WorkroomRefusal.message(for: error)
             }
@@ -505,6 +721,7 @@ struct WorkroomQuestionView: View {
 
     /// The next question replaces this one on the stack, so Back still goes to the inbox.
     private func open(_ next: String) {
+        keepDraft()
         guard let index = model.navigationPath.lastIndex(of: .workroomQuestion(questionID)) else {
             model.navigationPath.append(.workroomQuestion(next))
             return
@@ -514,13 +731,52 @@ struct WorkroomQuestionView: View {
 
     static func text(for problem: WorkroomAnswerDraft.Problem) -> String {
         switch problem {
-        case .missing: return MobileL10n.string("Fill in every field that is not marked optional.")
-        case .number(let label): return MobileL10n.string("Enter a number within the stated range for “%@”.", label)
+        case .missing(_, let label, true): return MobileL10n.string("Choose an answer to “%@”.", label)
+        case .missing(_, let label, false): return MobileL10n.string("Fill in “%@”.", label)
+        case .number(_, let label): return MobileL10n.string("Enter a number within the stated range for “%@”.", label)
         case .tooLong: return MobileL10n.string("That text is too long.")
         case .emptyAnswer: return MobileL10n.string("Write your answer.")
         }
     }
 }
+
+enum MobileWorkroomMotion {
+    /// The box for writing to the agent stepping aside for the form's keyboard, and back.
+    static let composerStep: Double = 0.2
+    /// Where a field the page takes the person to comes to rest: its top a quarter of the way
+    /// down the scroll view, clear of the navigation bar and above the keyboard.
+    static let fieldAnchor = UnitPoint(x: 0.5, y: 0.25)
+}
+
+/// What a workroom screen puts on the pasteboard: plain text, as the question or message reads,
+/// with the Markdown's markup taken out.
+@MainActor
+enum WorkroomCopy {
+    static func text(of question: RemoteWorkroomQuestionDTO) -> String {
+        var parts = [question.title, MarkdownDocument(parsing: question.prompt).plainText]
+        if !question.background.isEmpty { parts.append(MarkdownDocument(parsing: question.background).plainText) }
+        return parts.joined(separator: "\n\n")
+    }
+
+    static func text(of entry: RemoteWorkroomEntryDTO) -> String {
+        var lines = entry.shown.map { "\($0.label): \($0.value)" }
+        if !entry.text.isEmpty {
+            // The person's own words are kept as typed; the agent's and owner's lose their markup.
+            if case .person = entry.author {
+                lines.append(entry.text)
+            } else {
+                lines.append(MarkdownDocument(parsing: entry.text).plainText)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func put(_ text: String) {
+        UIPasteboard.general.string = text
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+}
+
 
 // MARK: - Form fields
 
@@ -530,11 +786,22 @@ private struct WorkroomFieldEditor: View {
     @Environment(\.remoteTheme) private var theme
     let field: RemoteWorkroomFieldDTO
     @Binding var draft: WorkroomAnswerDraft
+    var focus: FocusState<WorkroomFocus?>.Binding
+    /// The last check stopped here: the label and the control say so until the field changes.
+    let isFlagged: Bool
+    /// Return in a one-line field moves to the next written place, or puts the keyboard away.
+    let advance: () -> Void
+    let hasNext: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
             HStack(spacing: MobileDesign.Spacing.tight) {
-                Text(field.label).font(.subheadline.weight(.semibold))
+                Text(field.label)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isFlagged ? theme.negative : theme.label)
+                    // The page scrolls here. Set on the editor itself, the id merged with the
+                    // `ForEach` row's identity and `scrollTo` never found the field.
+                    .id(WorkroomFocus.field(field.id).anchor)
                 if !field.required {
                     Text(MobileL10n.string("(optional)"))
                         .font(.footnote)
@@ -558,6 +825,7 @@ private struct WorkroomFieldEditor: View {
                     let selected = draft.contains(option.id, in: field.id)
                     Button {
                         if multiple { draft.toggle(option.id, in: field.id) } else { draft.choose(option.id, in: field.id) }
+                        UISelectionFeedbackGenerator().selectionChanged()
                     } label: {
                         HStack(alignment: .top, spacing: MobileDesign.Spacing.medium) {
                             Image(systemName: multiple
@@ -584,7 +852,7 @@ private struct WorkroomFieldEditor: View {
                                     in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous)
-                                .strokeBorder(selected ? theme.accent : theme.border, lineWidth: selected ? 1.5 : 1)
+                                .strokeBorder(stroke(selected: selected), lineWidth: selected || isFlagged ? 1.5 : 1)
                         }
                         .contentShape(Rectangle())
                     }
@@ -598,8 +866,15 @@ private struct WorkroomFieldEditor: View {
             choiceRow(RemoteWorkroomConfirmation.allCases.map { ($0.rawValue, Self.title(of: $0)) })
         case .number:
             HStack(spacing: MobileDesign.Spacing.small) {
-                WorkroomInput(text: textBinding, prompt: "", keyboard: .decimalPad)
-                    .frame(maxWidth: 180)
+                WorkroomInput(
+                    text: textBinding,
+                    label: field.label,
+                    prompt: MobileL10n.string("Enter a number"),
+                    keyboard: .decimalPad,
+                    isFlagged: isFlagged
+                )
+                .focused(focus, equals: .field(field.id))
+                .frame(maxWidth: 180)
                 if let unit = field.unit {
                     Text(unit).font(.body).foregroundStyle(theme.secondaryLabel)
                 }
@@ -608,9 +883,26 @@ private struct WorkroomFieldEditor: View {
                 Text(range).font(.caption).foregroundStyle(theme.secondaryLabel)
             }
         case .shortText:
-            WorkroomInput(text: textBinding, prompt: "", keyboard: .default)
+            WorkroomInput(
+                text: textBinding,
+                label: field.label,
+                prompt: MobileL10n.string("Write here"),
+                keyboard: .default,
+                isFlagged: isFlagged
+            )
+            .focused(focus, equals: .field(field.id))
+            .submitLabel(hasNext ? .next : .done)
+            .onSubmit(advance)
         case .longText:
-            WorkroomTextEntry(label: nil, text: textBinding, isLong: true)
+            WorkroomTextEntry(
+                label: nil,
+                accessibilityName: field.label,
+                prompt: MobileL10n.string("Write here"),
+                text: textBinding,
+                isLong: true,
+                isFlagged: isFlagged
+            )
+            .focused(focus, equals: .field(field.id))
         case .unknown:
             EmptyView()
         }
@@ -622,6 +914,7 @@ private struct WorkroomFieldEditor: View {
                 let selected = draft.single(field.id) == choice.value
                 Button {
                     draft.choose(choice.value, in: field.id)
+                    UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     Text(choice.title)
                         .font(.body.weight(.medium))
@@ -633,13 +926,17 @@ private struct WorkroomFieldEditor: View {
                                     in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous)
-                                .strokeBorder(selected ? theme.accent : theme.border, lineWidth: 1)
+                                .strokeBorder(stroke(selected: selected), lineWidth: isFlagged ? 1.5 : 1)
                         }
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+    }
+
+    private func stroke(selected: Bool) -> Color {
+        selected ? theme.accent : isFlagged ? theme.negative : theme.border
     }
 
     private var textBinding: Binding<String> {
@@ -676,36 +973,71 @@ private struct WorkroomFieldEditor: View {
     }
 }
 
+/// A one-line field of the form. Its label is the field's own, for VoiceOver; the visible label
+/// stands above it. The whole rounded box takes the tap, not only the line the text sits on.
 private struct WorkroomInput: View {
     @Environment(\.remoteTheme) private var theme
     @Binding var text: String
+    let label: String
     let prompt: String
     let keyboard: UIKeyboardType
+    let isFlagged: Bool
 
     var body: some View {
-        TextField(prompt, text: $text)
-            .keyboardType(keyboard)
-            .padding(.horizontal, MobileDesign.Spacing.medium)
-            .frame(minHeight: MobileDesign.Size.minimumTapTarget)
-            .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
+        TextField(text: $text, prompt: Text(prompt).foregroundStyle(theme.tertiaryLabel)) {
+            Text(label)
+        }
+        // A prompt hides the label closure from VoiceOver, which then read only the placeholder.
+        .accessibilityLabel(label)
+        .keyboardType(keyboard)
+        .padding(.horizontal, MobileDesign.Spacing.medium)
+        .frame(minHeight: MobileDesign.Size.minimumTapTarget)
+        .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
+        .overlay {
+            if isFlagged {
+                RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous)
+                    .strokeBorder(theme.negative, lineWidth: 1.5)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
     }
 }
 
+/// A text that may run to several lines: a long answer, or the comment beside the answer.
 private struct WorkroomTextEntry: View {
     @Environment(\.remoteTheme) private var theme
     let label: String?
+    /// What VoiceOver calls the field when no label stands above it.
+    var accessibilityName: String?
+    let prompt: String
     @Binding var text: String
     let isLong: Bool
+    let isFlagged: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
             if let label {
-                Text(label).font(.subheadline.weight(.semibold))
+                Text(label)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isFlagged ? theme.negative : theme.label)
             }
-            TextField("", text: $text, axis: .vertical)
-                .lineLimit(isLong ? 3 ... 10 : 1 ... 3)
-                .padding(MobileDesign.Spacing.medium)
-                .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
+            TextField(
+                text: $text,
+                prompt: Text(prompt).foregroundStyle(theme.tertiaryLabel),
+                axis: .vertical
+            ) {
+                Text(label ?? accessibilityName ?? prompt)
+            }
+            .accessibilityLabel(label ?? accessibilityName ?? prompt)
+            .lineLimit(isLong ? 3 ... 10 : 1 ... 3)
+            .padding(MobileDesign.Spacing.medium)
+            .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
+            .overlay {
+                if isFlagged {
+                    RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous)
+                        .strokeBorder(theme.negative, lineWidth: 1.5)
+                }
+            }
         }
     }
 }
@@ -714,6 +1046,9 @@ private struct WorkroomTextEntry: View {
 
 /// One step of the conversation. The viewer's own words stand on the right; the agent's carry
 /// the AI-agent tag and the owner's say so, so a person always knows who is speaking.
+///
+/// A long press offers the whole message to copy, as Messages does, rather than starting a
+/// selection of one word.
 struct WorkroomEntryBubble: View {
     @Environment(\.remoteTheme) private var theme
     let entry: RemoteWorkroomEntryDTO
@@ -743,12 +1078,11 @@ struct WorkroomEntryBubble: View {
                 if !entry.text.isEmpty {
                     // The person's words are shown as typed; the agent's and the owner's are
                     // Markdown, as they write it in a terminal.
-                    if entry.author == .person {
+                    if case .person = entry.author {
                         Text(entry.text)
                             .font(.body)
-                            .textSelection(.enabled)
                     } else {
-                        MobileMarkdownView(entry.text)
+                        MobileMarkdownView(entry.text, isSelectable: false)
                     }
                 }
             }
@@ -762,6 +1096,14 @@ struct WorkroomEntryBubble: View {
                         isClosing ? theme.secondaryLabel : (isMine ? Color.clear : theme.border),
                         style: StrokeStyle(lineWidth: 1, dash: isClosing ? [4, 3] : [])
                     )
+            }
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contextMenu {
+                Button {
+                    WorkroomCopy.put(WorkroomCopy.text(of: entry))
+                } label: {
+                    Label(MobileL10n.string("Copy"), systemImage: "doc.on.doc")
+                }
             }
             if !isMine { Spacer(minLength: MobileDesign.Spacing.pane * 2) }
         }

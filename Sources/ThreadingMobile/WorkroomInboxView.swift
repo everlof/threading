@@ -17,7 +17,19 @@ struct WorkroomInboxPages: Equatable {
 
     private(set) var sections: [Section] = []
 
+    /// How many further pages of a section a refresh fetches again to keep what the person had
+    /// shown; a section paged deeper than this comes back shorter.
+    static let maximumRepagedPages = 5
+
     var isEmpty: Bool { sections.allSatisfy(\.items.isEmpty) }
+
+    func count(of kind: RemoteWorkroomSectionKind) -> Int {
+        sections.first { $0.kind == kind }?.items.count ?? 0
+    }
+
+    func hasMore(_ kind: RemoteWorkroomSectionKind) -> Bool {
+        sections.first { $0.kind == kind }?.more == true
+    }
 
     mutating func replace(with inbox: RemoteWorkroomInboxDTO) {
         sections = inbox.sections.map {
@@ -66,17 +78,53 @@ struct WorkroomInboxView: View {
     @State private var inbox: RemoteWorkroomInboxDTO?
     @State private var pages = WorkroomInboxPages()
     @State private var failure: String?
+    /// The first load was refused because this phone's membership no longer opens the Mac.
+    @State private var failureIsRevocation = false
+    /// A later refresh failed while the rows stayed: said above them instead of nowhere.
+    @State private var refreshFailure: String?
     @State private var loadingMore: RemoteWorkroomSectionKind?
+    @State private var loadMoreFailure: (kind: RemoteWorkroomSectionKind, message: String)?
+    /// The membership a person asked to leave, while the confirmation is up.
+    @State private var leaving: PairedRemoteHost?
+    /// The question a person asked to decline from its row, while the reason is asked for, and
+    /// the same question kept for the action: the alert may clear the first before it runs it.
+    @State private var declining: RemoteWorkroomQuestionSummaryDTO?
+    @State private var declineTarget: RemoteWorkroomQuestionSummaryDTO?
+    @State private var declineReason = ""
+    @State private var actionError: String?
 
     private var viewer: RemoteWorkroomViewer {
         inbox?.viewer ?? (model.showsWorkroomInbox ? .participant : .owner)
     }
 
+    private var isLeaving: Bool {
+        guard let id = model.activeHostID else { return false }
+        return model.forgettingHostIDs.contains(id)
+    }
+
+    /// The membership this screen is the root of.
+    private var membership: PairedRemoteHost? {
+        guard isRoot, let host = model.activeHost, host.isWorkroomParticipant else { return nil }
+        return host
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+                if let membership {
+                    Label(MobileL10n.string("Linked Workroom on %@", membership.name), systemImage: "questionmark.bubble")
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                        .padding(.horizontal, MobileDesign.Spacing.tight)
+                }
                 if viewer == .participant {
                     WorkroomNotificationCard()
+                }
+                if let refreshFailure, inbox != nil {
+                    Label(MobileL10n.string("Couldn’t update: %@", refreshFailure), systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(theme.warning)
+                        .padding(.horizontal, MobileDesign.Spacing.tight)
                 }
                 content
             }
@@ -86,16 +134,46 @@ struct WorkroomInboxView: View {
         }
         .refreshable { await reload() }
         .background(theme.ground.ignoresSafeArea())
+        // While its Mac is told (`RemoteAppModel.forget`, bounded by its budget), the membership
+        // is on its way out: said in words, with nothing left to press, until the record goes.
+        .disabled(isLeaving)
+        .overlay {
+            if isLeaving {
+                Label(MobileL10n.string("Leaving…"), systemImage: "rectangle.portrait.and.arrow.right")
+                    .font(.headline)
+                    .foregroundStyle(theme.label)
+                    .padding(MobileDesign.Spacing.pane)
+                    .workroomCard(theme)
+            }
+        }
         .navigationTitle(viewer == .owner ? MobileL10n.string("Linked Workrooms") : MobileL10n.string("Your questions"))
         .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
         .toolbarBackground(theme.surface, for: .navigationBar)
         .toolbar { toolbar }
+        .confirmsForgetting($leaving)
+        .themedAlert(
+            "Decline the question",
+            message: "Say why, for example that someone else should answer. The question closes.",
+            isPresented: Binding(get: { declining != nil }, set: { if !$0 { declining = nil } }),
+            textField: ThemedDialogTextField("Reason", text: $declineReason),
+            actions: [
+                ThemedDialogAction("Cancel", role: .cancel) { declineReason = "" },
+                ThemedDialogAction("Decline", role: .destructive) { decline() },
+            ]
+        )
+        .themedAlert(
+            "Couldn’t send",
+            message: actionError ?? "",
+            isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } }),
+            actions: [ThemedDialogAction("OK")]
+        )
         .task(id: model.activeHostID) {
             // As the root, this screen is what a Mac switch lands on. Switching discards the
             // previous Mac's connection, and the sessions dashboard rebuilds it when it appears;
             // without the same call here every request went to a torn-down connection and the
             // page said it could not reach the server until the person switched again.
             if isRoot { await model.activateDashboard() }
+            if membership != nil { model.restoreWorkroomRouteIfPossible() }
             await poll()
         }
     }
@@ -103,7 +181,12 @@ struct WorkroomInboxView: View {
     @ViewBuilder
     private var content: some View {
         if inbox == nil {
-            if let failure = model.phase.failure?.message ?? failure {
+            if membership != nil, failureIsRevocation || model.phase.failure?.cause == .authorizationLost {
+                WorkroomEndedCard(
+                    remove: { leaving = membership },
+                    retry: { Task { await retry() } }
+                )
+            } else if let failure = model.phase.failure?.message ?? failure {
                 WorkroomFailureCard(
                     title: MobileL10n.string("Couldn’t load the questions"),
                     message: failure,
@@ -114,7 +197,7 @@ struct WorkroomInboxView: View {
                     .frame(maxWidth: .infinity, minHeight: 160)
             }
         } else if pages.isEmpty {
-            WorkroomEmptyCard(viewer: viewer)
+            WorkroomEmptyCard(viewer: viewer, notifies: notifications.isAuthorized)
         } else {
             ForEach(pages.sections.filter { !$0.items.isEmpty }, id: \.kind.rawValue) { section in
                 sectionView(section)
@@ -129,26 +212,67 @@ struct WorkroomInboxView: View {
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(.top, MobileDesign.Spacing.small)
                 .padding(.horizontal, MobileDesign.Spacing.tight)
-            ForEach(section.items) { item in
+            ForEach(Array(section.items.enumerated()), id: \.element.id) { index, item in
+                let previous = index > 0 ? section.items[index - 1] : nil
                 Button {
                     model.navigationPath.append(.workroomQuestion(item.id))
                 } label: {
-                    WorkroomQuestionRow(item: item, viewer: viewer, isNew: section.kind == .replies)
+                    WorkroomQuestionRow(
+                        item: item,
+                        viewer: viewer,
+                        isNew: section.kind == .replies,
+                        showsOrigin: previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true
+                    )
                 }
                 .buttonStyle(.plain)
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: theme.panelRadius, style: .continuous))
+                .contextMenu { rowActions(item) }
             }
             if section.more {
                 Button {
                     Task { await loadMore(section.kind) }
                 } label: {
-                    HStack {
+                    HStack(spacing: MobileDesign.Spacing.small) {
                         if loadingMore == section.kind { ProgressView().controlSize(.small) }
                         Text(MobileL10n.string("Show more"))
+                            .font(.subheadline.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: MobileDesign.Size.minimumTapTarget)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme))
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.accent)
                 .disabled(loadingMore != nil)
+            }
+            if let loadMoreFailure, loadMoreFailure.kind == section.kind {
+                Label(loadMoreFailure.message, systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(theme.negative)
+                    .padding(.horizontal, MobileDesign.Spacing.tight)
+            }
+        }
+    }
+
+    /// A row's long press: open it, take its title elsewhere, or — for a question still waiting
+    /// on this person — decline it without opening it.
+    @ViewBuilder
+    private func rowActions(_ item: RemoteWorkroomQuestionSummaryDTO) -> some View {
+        Button {
+            model.navigationPath.append(.workroomQuestion(item.id))
+        } label: {
+            Label(MobileL10n.string("Open"), systemImage: "arrow.up.right")
+        }
+        Button {
+            WorkroomCopy.put(item.title)
+        } label: {
+            Label(MobileL10n.string("Copy Title"), systemImage: "doc.on.doc")
+        }
+        if viewer == .participant, item.state == .open {
+            Button(role: .destructive) {
+                declineTarget = item
+                declining = item
+            } label: {
+                Label(MobileL10n.string("Decline the Question…"), systemImage: "xmark.circle")
             }
         }
     }
@@ -168,23 +292,7 @@ struct WorkroomInboxView: View {
         if isRoot {
             if model.hosts.count > 1 {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        ForEach(model.hosts) { host in
-                            Button {
-                                model.selectHost(host.id)
-                            } label: {
-                                Label(
-                                    host.menuTitle,
-                                    systemImage: host.id == model.activeHostID ? "checkmark" : "laptopcomputer"
-                                )
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "laptopcomputer")
-                            .frame(width: MobileDesign.Size.compactControl, height: MobileDesign.Size.compactControl)
-                            .background(theme.controlResting, in: Circle())
-                    }
-                    .accessibilityLabel(MobileL10n.string("Choose Mac"))
+                    MobileHostSwitcher()
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -197,12 +305,18 @@ struct WorkroomInboxView: View {
                     Button(action: openSettings) {
                         Label(MobileL10n.string("Settings"), systemImage: "gearshape")
                     }
+                    if let membership {
+                        Divider()
+                        Button(role: .destructive) {
+                            leaving = membership
+                        } label: {
+                            Label(MobileL10n.string("Leave Linked Workroom…"), systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(width: MobileDesign.Size.compactControl, height: MobileDesign.Size.compactControl)
-                        .background(theme.controlResting, in: Circle())
+                    MobileToolbarGlyph(systemName: "ellipsis")
                 }
-                .accessibilityLabel(MobileL10n.string("Settings"))
+                .accessibilityLabel(MobileL10n.string("More"))
             }
         }
     }
@@ -222,37 +336,79 @@ struct WorkroomInboxView: View {
         }
     }
 
+    /// The inbox again, to the depth the person had paged each section: Show more is not undone
+    /// by the next change on the Mac. The pages are fetched again rather than kept, so a question
+    /// that moved section or closed is shown where it is now, not where it was.
     private func reload() async {
         do {
             let fresh = try await model.fetchWorkroomInbox()
+            var refreshed = WorkroomInboxPages()
+            refreshed.replace(with: fresh)
+            for section in pages.sections where section.items.count > refreshed.count(of: section.kind) {
+                var rounds = 0
+                while refreshed.hasMore(section.kind), refreshed.count(of: section.kind) < section.items.count,
+                      rounds < WorkroomInboxPages.maximumRepagedPages {
+                    let page = try await model.fetchWorkroomInbox(cursors: refreshed.cursors(advancing: section.kind))
+                    guard let next = page.sections.first(where: { $0.kind == section.kind }) else { break }
+                    refreshed.append(next)
+                    rounds += 1
+                }
+            }
             inbox = fresh
-            pages.replace(with: fresh)
+            pages = refreshed
             failure = nil
+            failureIsRevocation = false
+            refreshFailure = nil
         } catch is CancellationError {
         } catch {
             // While the Mac is still being reached, a refused request is the connection not being
             // up yet, not a failure to report: the poll asks again, and a connection that does
             // fail says so through `model.phase`.
             if model.phase == .connecting { return }
-            failure = error.localizedDescription
+            if inbox == nil {
+                failure = error.localizedDescription
+                failureIsRevocation = (error as? RemoteClientError)?.isAuthorizationRefusal == true
+            } else {
+                refreshFailure = error.localizedDescription
+            }
         }
     }
 
     /// Try Again reaches the Mac again first when the connection is what failed.
     private func retry() async {
         failure = nil
+        failureIsRevocation = false
         if isRoot, model.phase != .online { await model.refresh(reason: .userCheck) }
         await reload()
     }
 
     private func loadMore(_ kind: RemoteWorkroomSectionKind) async {
         loadingMore = kind
+        loadMoreFailure = nil
         defer { loadingMore = nil }
         do {
             let page = try await model.fetchWorkroomInbox(cursors: pages.cursors(advancing: kind))
             if let section = page.sections.first(where: { $0.kind == kind }) { pages.append(section) }
         } catch {
-            failure = error.localizedDescription
+            loadMoreFailure = (kind, error.localizedDescription)
+        }
+    }
+
+    private func decline() {
+        let reason = declineReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let item = declineTarget else { return }
+        guard !reason.isEmpty else {
+            actionError = MobileL10n.string("Write why you decline, so the agent knows what to do next.")
+            return
+        }
+        Task {
+            do {
+                _ = try await model.declineWorkroomQuestion(id: item.id, reason: reason)
+                declineReason = ""
+                await reload()
+            } catch {
+                actionError = WorkroomRefusal.message(for: error)
+            }
         }
     }
 }
@@ -264,6 +420,14 @@ struct WorkroomQuestionRow: View {
     let item: RemoteWorkroomQuestionSummaryDTO
     let viewer: RemoteWorkroomViewer
     let isNew: Bool
+    /// Who asked and in which room, said once for a run of rows that share them rather than on
+    /// every row of a room where one agent asks everything.
+    var showsOrigin = true
+
+    static func sameOrigin(_ first: RemoteWorkroomQuestionSummaryDTO, _ second: RemoteWorkroomQuestionSummaryDTO) -> Bool {
+        first.askerName == second.askerName && first.roomTitle == second.roomTitle
+            && first.personName == second.personName
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
@@ -280,12 +444,14 @@ struct WorkroomQuestionRow: View {
                     WorkroomStateBadge(state: item.state)
                 }
             }
-            Text(viewer == .owner
-                 ? MobileL10n.string("To %@ · %@", item.personName, item.roomTitle)
-                 : MobileL10n.string("From %@ · %@", item.askerName, item.roomTitle))
-                .font(.footnote)
-                .foregroundStyle(theme.secondaryLabel)
-                .lineLimit(2)
+            if showsOrigin {
+                Text(viewer == .owner
+                     ? MobileL10n.string("To %@ · %@", item.personName, item.roomTitle)
+                     : MobileL10n.string("From %@ · %@", item.askerName, item.roomTitle))
+                    .font(.footnote)
+                    .foregroundStyle(theme.secondaryLabel)
+                    .lineLimit(2)
+            }
             if let preview = item.unreadPreview {
                 Text(preview)
                     .font(.subheadline)
@@ -351,6 +517,8 @@ struct WorkroomStateBadge: View {
 private struct WorkroomEmptyCard: View {
     @Environment(\.remoteTheme) private var theme
     let viewer: RemoteWorkroomViewer
+    /// Whether this phone may show notifications: the card promises one only when it can.
+    let notifies: Bool
 
     var body: some View {
         VStack(spacing: MobileDesign.Spacing.medium) {
@@ -361,7 +529,9 @@ private struct WorkroomEmptyCard: View {
                 .font(.headline)
             Text(viewer == .owner
                  ? MobileL10n.string("Questions agents ask in open workrooms appear here.")
-                 : MobileL10n.string("When an AI agent needs your help, the question appears here and you get a notification."))
+                 : notifies
+                    ? MobileL10n.string("When an AI agent needs your help, the question appears here and you get a notification.")
+                    : MobileL10n.string("When an AI agent needs your help, the question appears here."))
                 .font(.subheadline)
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
@@ -395,21 +565,53 @@ struct WorkroomFailureCard: View {
     }
 }
 
+/// A membership the Mac no longer lets in: the owner signed this person out or withdrew the
+/// invitation. Retrying cannot change that, so the card says so and offers to remove it, with
+/// Try Again kept for a Mac that was only confused.
+private struct WorkroomEndedCard: View {
+    @Environment(\.remoteTheme) private var theme
+    let remove: () -> Void
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+            Label(MobileL10n.string("This Linked Workroom has ended"), systemImage: "door.left.hand.closed")
+                .font(.headline)
+                .foregroundStyle(theme.label)
+            Text(MobileL10n.string("The Mac no longer lets this iPhone in: the invitation was withdrawn or you were signed out. Remove it here, or ask for a new invitation."))
+                .font(.subheadline)
+                .foregroundStyle(theme.secondaryLabel)
+            Button(role: .destructive, action: remove) {
+                Text(MobileL10n.string("Remove from This iPhone"))
+            }
+            .buttonStyle(MobileThemedActionButtonStyle(kind: .primary, theme: theme))
+            Button(MobileL10n.string("Retry"), action: retry)
+                .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(MobileDesign.Spacing.inset)
+        .workroomCard(theme)
+    }
+}
+
 /// Asks once, with the reason in view, before iOS asks. A participant who says no is told
-/// where the switch is instead of being asked again.
+/// where the switch is instead of being asked again. Not now puts either card away: the
+/// question is the Notifications onboarding's, shared with the dashboard's card, and the switch
+/// reminder is remembered on its own.
 struct WorkroomNotificationCard: View {
     @EnvironmentObject private var notifications: RemoteNotificationManager
     @EnvironmentObject private var model: RemoteAppModel
     @Environment(\.remoteTheme) private var theme
+    @AppStorage("workroomNotificationsOffAcknowledged") private var offAcknowledged = false
     @State private var isRequesting = false
 
     var body: some View {
-        switch notifications.hasReadAuthorization ? notifications.authorizationStatus : .authorized {
-        case .notDetermined:
+        if notifications.shouldOfferOnboarding {
             card(
                 title: MobileL10n.string("Get a notification when you’re asked something"),
                 message: MobileL10n.string("Threading tells you when a new question or message arrives, and nothing else."),
-                action: MobileL10n.string("Turn on notifications")
+                action: MobileL10n.string("Turn on notifications"),
+                dismiss: { notifications.deferOnboarding() }
             ) {
                 isRequesting = true
                 Task {
@@ -418,22 +620,21 @@ struct WorkroomNotificationCard: View {
                     isRequesting = false
                 }
             }
-        case .denied:
+        } else if notifications.hasReadAuthorization, notifications.authorizationStatus == .denied, !offAcknowledged {
             card(
                 title: MobileL10n.string("Notifications are off"),
                 message: MobileL10n.string("Turn them on in Settings to hear about new questions."),
-                action: MobileL10n.string("Open Settings")
+                action: MobileL10n.string("Open Settings"),
+                dismiss: { offAcknowledged = true }
             ) {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url)
                 }
             }
-        default:
-            EmptyView()
         }
     }
 
-    private func card(title: String, message: String, action: String,
+    private func card(title: String, message: String, action: String, dismiss: @escaping () -> Void,
                       perform: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
             HStack(alignment: .top, spacing: MobileDesign.Spacing.medium) {
@@ -449,14 +650,18 @@ struct WorkroomNotificationCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Button(action: perform) {
-                HStack {
-                    if isRequesting { ProgressView().controlSize(.small) }
-                    Text(action)
+            HStack(spacing: MobileDesign.Spacing.small) {
+                Button(action: perform) {
+                    HStack {
+                        if isRequesting { ProgressView().controlSize(.small) }
+                        Text(action)
+                    }
                 }
+                .buttonStyle(MobileThemedActionButtonStyle(kind: .primary, theme: theme))
+                .disabled(isRequesting)
+                Button(MobileL10n.string("Not now"), action: dismiss)
+                    .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme))
             }
-            .buttonStyle(MobileThemedActionButtonStyle(kind: .primary, theme: theme))
-            .disabled(isRequesting)
         }
         .padding(MobileDesign.Spacing.inset)
         .workroomCard(theme)

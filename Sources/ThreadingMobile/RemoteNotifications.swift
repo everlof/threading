@@ -239,6 +239,19 @@ enum RemoteNotificationRemovalPolicy {
             && (lifecycle == .completedTurn || lifecycle == .responseRequest)
     }
 
+    /// A workroom alert for one question; its session slot is the question's id.
+    static func matchesWorkroomQuestion(_ event: RemoteNotificationEventDTO, questionID: String) -> Bool {
+        event.kind == .workroom && event.sessionID.lowercased() == questionID.lowercased()
+    }
+
+    /// What one paired record was sent. A Mac can be paired twice — as its owner and through a
+    /// workroom membership — and each record registers its own kinds: the membership the
+    /// workroom's, everything else the rest.
+    static func matchesRecord(_ event: RemoteNotificationEventDTO, host: PairedRemoteHost) -> Bool {
+        guard event.hostID == (host.hostID ?? host.id) else { return false }
+        return host.isWorkroomParticipant == (event.kind == .workroom)
+    }
+
     static func matchesApplicationActivation(_ event: RemoteNotificationEventDTO) -> Bool {
         event.kind == .turnCompleted
     }
@@ -322,6 +335,9 @@ final class ThreadingMobileAppDelegate: NSObject, UIApplicationDelegate,
         }
         notifications.hostedRoutePreparer = { [weak model] host in
             await model?.hostedRegistrationRoute(for: host)
+        }
+        model.notificationWithdrawal = { [weak notifications] host in
+            await notifications?.withdrawRegistration(for: host)
         }
         // Mirror's Live Activity **End** may launch the app in the background just to run.
         _ = model.mirror
@@ -2070,6 +2086,61 @@ final class RemoteNotificationManager: ObservableObject {
         ])
     }
 
+    /// A workroom question's alerts, once its page is open: what they announced is in front of the
+    /// person, and Notification Center otherwise fills with questions already answered.
+    func clearWorkroomNotifications(questionID: String) async {
+        let identifiers = await matchingNotificationIdentifiers {
+            RemoteNotificationRemovalPolicy.matchesWorkroomQuestion($0, questionID: questionID)
+        }
+        guard !identifiers.isEmpty else { return }
+        removeNotifications(identifiers, reason: "workroomQuestionOpened")
+    }
+
+    /// Tells `host`'s Mac that this phone wants nothing more from that record — a registration
+    /// with no kinds — and takes away the alerts it delivered. Called before the record is
+    /// forgotten, while its pins can still reach the Mac: a forgotten record's registration
+    /// otherwise outlives it, and the Mac goes on pushing chats or questions to a phone that can
+    /// no longer open them.
+    func withdrawRegistration(for host: PairedRemoteHost) async {
+        let identifiers = await matchingNotificationIdentifiers {
+            RemoteNotificationRemovalPolicy.matchesRecord($0, host: host)
+        }
+        if !identifiers.isEmpty { removeNotifications(identifiers, reason: "hostForgotten") }
+        deliveryByConnection[host.id] = nil
+        guard let deviceToken else { return }
+        let peer = MobileDiagnostics.pseudonym(host.id, prefix: "peer")
+        let withdrawal = RemoteNotificationRegistrationDTO(
+            deviceToken: deviceToken,
+            environment: MobilePushEnvironment.current,
+            enabledKinds: [],
+            soundEnabledKinds: []
+        )
+        do {
+            _ = try await registerNotifications(withdrawal, with: host)
+            MobileDiagnostics.record(.notificationRegistrationSucceeded, fields: [
+                .peer: peer,
+                .reason: "withdrawn",
+            ])
+        } catch {
+            MobileDiagnostics.record(.notificationRegistrationFailed, level: .warning, fields: [
+                .peer: peer,
+                .reason: "withdrawal",
+                .code: MobileDiagnostics.errorCode(error),
+            ])
+        }
+    }
+
+    private func removeNotifications(_ identifiers: [String], reason: String) {
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        deliveredEventIDs.removeAll { identifiers.contains($0) }
+        MobileDiagnostics.record(.notificationLocallyCleared, fields: [
+            .peer: MobileDiagnostics.pseudonym(RemoteDeviceIdentity.current, prefix: "device"),
+            .reason: reason,
+            .total: String(identifiers.count),
+        ])
+    }
+
     /// App presence can acknowledge a completion, but cannot answer an outstanding question.
     /// Response alerts clear only by exact retraction or opening their actual chat.
     func clearTurnCompletionsOnApplicationActivation() async {
@@ -2148,7 +2219,7 @@ final class RemoteNotificationManager: ObservableObject {
         ])
     }
 
-    private var isAuthorized: Bool {
+    var isAuthorized: Bool {
         authorizationStatus == .authorized || authorizationStatus == .provisional
     }
 

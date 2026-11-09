@@ -262,12 +262,6 @@ struct PairedRemoteHost: Codable, Hashable, Identifiable, Sendable {
         connectionLabel(forEndpointKind: kind)
     }
 
-    var menuTitle: String {
-        if isOwnerDevice { return name }
-        if isWorkroomParticipant { return MobileL10n.string("%@ · Linked Workroom", name) }
-        return MobileL10n.string("%@ · Shared chat", name)
-    }
-
     /// What became of the fingerprints an owner response carried.
     enum PinMergeOutcome: Equatable {
         /// Nothing to learn: no fingerprint in the response, or not an owner record.

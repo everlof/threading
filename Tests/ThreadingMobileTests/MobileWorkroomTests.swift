@@ -176,17 +176,74 @@ final class MobileWorkroomTests: XCTestCase {
         let membership = try host(scope: RemoteShareScope.workroom.rawValue)
         XCTAssertTrue(membership.isWorkroomParticipant)
         XCTAssertFalse(membership.isOwnerDevice)
-        XCTAssertEqual(membership.menuTitle, MobileL10n.string("%@ · Linked Workroom", "Studio Mac"))
-        XCTAssertNotEqual(membership.menuTitle, MobileL10n.string("%@ · Shared chat", "Studio Mac"))
-        // In Settings ▸ Macs: the Mac's name over what this phone holds there, and no second
-        // copy of the Mac's identity code under a record that only answers questions.
+        // In Settings ▸ Macs and the Mac chooser: the Mac's name over what this phone holds
+        // there, a workroom's own mark rather than a second laptop, and no second copy of the
+        // Mac's identity code under a record that only answers questions.
         let row = try XCTUnwrap(PairedMacPresentation.rows(hosts: [membership], activeHostID: nil).first)
+        XCTAssertEqual(row.kind, .workroom)
         XCTAssertEqual(row.title, "Studio Mac")
         XCTAssertEqual(row.role, MobileL10n.string("Linked Workroom"))
+        XCTAssertEqual(row.symbol, "questionmark.bubble")
+        XCTAssertEqual(row.menuDetail, MobileL10n.string("Linked Workroom"))
         XCTAssertNil(row.identityCode)
 
         XCTAssertFalse(try host(scope: RemoteShareScope.all.rawValue).isWorkroomParticipant)
         XCTAssertFalse(try host(scope: RemoteShareScope.session.rawValue).isWorkroomParticipant)
+    }
+
+    /// The chooser says what waits in each membership, so a badge on the icon can be traced to
+    /// the Mac it came from; a Mac and a shared chat carry no count.
+    func testTheMacChooserNamesEachRecordByWhatItHolds() throws {
+        let owner = try host(id: "o", scope: RemoteShareScope.all.rawValue)
+        let chat = try host(id: "c", scope: RemoteShareScope.session.rawValue)
+        let workroom = try host(id: "w", scope: RemoteShareScope.workroom.rawValue)
+        let rows = PairedMacPresentation.rows(hosts: [owner, chat, workroom], activeHostID: "o",
+                                              waiting: ["w": 3, "o": 9, "c": 4])
+        XCTAssertEqual(rows.map(\.kind), [.owner, .sharedChat, .workroom])
+        XCTAssertEqual(rows.map(\.symbol), ["laptopcomputer", "bubble.left.and.bubble.right", "questionmark.bubble"])
+        XCTAssertEqual(rows.map(\.waiting), [0, 0, 3])
+        XCTAssertNil(rows[0].menuDetail)
+        XCTAssertEqual(rows[1].menuDetail, MobileL10n.string("Shared chat"))
+        XCTAssertEqual(rows[2].menuDetail, MobileL10n.string("%ld waiting", 3))
+        XCTAssertEqual(rows.map(\.isActive), [true, false, false])
+    }
+
+    /// Opening a question takes away its own alerts and no other question's; forgetting a record
+    /// takes away what that record was sent, and leaves what the same Mac's other record was.
+    func testNotificationsAreClearedForTheQuestionOpenedAndTheRecordForgotten() throws {
+        let question = "5d0d2c3e-8f1a-4d6e-9a51-2b7c0e4f9a10"
+        let asked = RemoteNotificationEventDTO(kind: .workroom, hostID: "mac", sessionID: question.uppercased(),
+                                               title: "Fråga", body: "Hur?")
+        let other = RemoteNotificationEventDTO(kind: .workroom, hostID: "mac", sessionID: UUID().uuidString,
+                                               title: "Fråga", body: "Vad?")
+        let chat = RemoteNotificationEventDTO(kind: .turnCompleted, hostID: "mac", sessionID: question,
+                                              title: "Klar", body: "")
+        XCTAssertTrue(RemoteNotificationRemovalPolicy.matchesWorkroomQuestion(asked, questionID: question))
+        XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesWorkroomQuestion(other, questionID: question))
+        XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesWorkroomQuestion(chat, questionID: question))
+
+        let membership = try host(id: "w", scope: RemoteShareScope.workroom.rawValue)
+        let owner = try host(id: "o", scope: RemoteShareScope.all.rawValue)
+        XCTAssertTrue(RemoteNotificationRemovalPolicy.matchesRecord(asked, host: membership))
+        XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesRecord(chat, host: membership))
+        XCTAssertTrue(RemoteNotificationRemovalPolicy.matchesRecord(chat, host: owner))
+        XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesRecord(asked, host: owner))
+        let stranger = RemoteNotificationEventDTO(kind: .workroom, hostID: "other-mac", sessionID: question,
+                                                  title: "Fråga", body: "Hur?")
+        XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesRecord(stranger, host: membership))
+    }
+
+    /// Forgetting tells the Mac first, but never waits on a Mac that does not answer.
+    @MainActor
+    func testABoundedWaitReturnsWhenTheTimeRunsOut() async {
+        let started = Date()
+        await MobileBoundedWait.run(for: .milliseconds(100)) {
+            try? await Task.sleep(for: .seconds(30))
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        var finished = false
+        await MobileBoundedWait.run(for: .seconds(30)) { finished = true }
+        XCTAssertTrue(finished, "an operation that ends first is waited for")
     }
 
     func testTheBadgeCountsOnlyWorkroomMembershipsAndNeverGoesNegative() throws {
@@ -224,19 +281,25 @@ final class MobileWorkroomTests: XCTestCase {
         XCTAssertEqual(request.comment, "Alltid")
     }
 
+    @MainActor
     func testRequiredFieldsAndNumbersAreCheckedBeforeSending() {
         let fields = question().fields
         var draft = WorkroomAnswerDraft()
-        XCTAssertEqual(draft.problem(for: fields), .missing)
+        // The check names the field it stopped at, so the form can mark it and go there.
+        XCTAssertEqual(draft.problem(for: fields), .missing(field: "rule", label: "Regel", isChoice: true))
+        XCTAssertEqual(WorkroomQuestionView.text(for: .missing(field: "rule", label: "Regel", isChoice: true)),
+                       MobileL10n.string("Choose an answer to “%@”.", "Regel"))
 
         draft.choose("review", in: "rule")
+        XCTAssertEqual(draft.problem(for: fields), .missing(field: "summary", label: "Stämmer det?", isChoice: true))
         draft.choose(RemoteWorkroomConfirmation.unsure.rawValue, in: "summary")
         XCTAssertNil(draft.problem(for: fields), "an optional number may stay empty")
 
         draft.setText("mycket", in: "limit")
-        XCTAssertEqual(draft.problem(for: fields), .number("Gräns"))
+        XCTAssertEqual(draft.problem(for: fields), .number(field: "limit", label: "Gräns"))
+        XCTAssertEqual(draft.problem(for: fields)?.field, "limit")
         draft.setText("1001", in: "limit")
-        XCTAssertEqual(draft.problem(for: fields), .number("Gräns"))
+        XCTAssertEqual(draft.problem(for: fields), .number(field: "limit", label: "Gräns"))
         draft.setText("12,5", in: "limit")
         XCTAssertNil(draft.problem(for: fields), "a Swedish decimal comma is a number")
     }
@@ -251,9 +314,45 @@ final class MobileWorkroomTests: XCTestCase {
         XCTAssertEqual(WorkroomAnswerDraft().problem(for: []), .emptyAnswer)
         var text = WorkroomAnswerDraft()
         text.comment = String(repeating: "å", count: RemoteWorkroomLimits.commentBytes)
-        XCTAssertEqual(text.problem(for: []), .tooLong)
+        XCTAssertEqual(text.problem(for: []), .tooLong(field: nil))
+        XCTAssertNil(text.problem(for: [])?.field, "the comment is where a too-long comment is")
         text.comment = "Ja, det stämmer."
         XCTAssertNil(text.problem(for: []))
+    }
+
+    /// What was chosen and typed survives leaving the question, goes once it is empty, stays per
+    /// pairing, and the store never keeps more than its capacity.
+    @MainActor
+    func testDraftsAreKeptPerQuestionAndBounded() throws {
+        let suite = "MobileWorkroomTests.drafts.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = WorkroomDraftStore(defaults: defaults)
+
+        var answer = WorkroomAnswerDraft()
+        answer.choose("review", in: "rule")
+        answer.comment = "Alltid"
+        store.save(.init(answer: answer, message: "Gäller det 2023?"), pairing: "w", question: "q1")
+        XCTAssertEqual(store.load(pairing: "w", question: "q1"), .init(answer: answer, message: "Gäller det 2023?"))
+        XCTAssertNil(store.load(pairing: "other", question: "q1"), "another pairing's question is another draft")
+
+        store.save(.init(answer: nil, message: "Bara meddelandet"), pairing: "w", question: "q1")
+        XCTAssertEqual(store.load(pairing: "w", question: "q1"), .init(answer: nil, message: "Bara meddelandet"))
+        store.save(.init(answer: nil, message: ""), pairing: "w", question: "q1")
+        XCTAssertNil(store.load(pairing: "w", question: "q1"), "a sent draft is forgotten")
+
+        let start = Date(timeIntervalSince1970: 1_000)
+        for index in 0 ..< WorkroomDraftStore.capacity + 5 {
+            store.save(.init(answer: nil, message: "m\(index)"), pairing: "w", question: "q\(index)",
+                       now: start.addingTimeInterval(Double(index)))
+        }
+        XCTAssertNil(store.load(pairing: "w", question: "q0"), "the oldest drafts go first")
+        XCTAssertNotNil(store.load(pairing: "w", question: "q\(WorkroomDraftStore.capacity + 4)"))
+        let kept = (0 ..< WorkroomDraftStore.capacity + 5).filter { store.load(pairing: "w", question: "q\($0)") != nil }
+        XCTAssertEqual(kept.count, WorkroomDraftStore.capacity)
+
+        store.forget(pairing: "w")
+        XCTAssertTrue((0 ..< WorkroomDraftStore.capacity + 5).allSatisfy { store.load(pairing: "w", question: "q\($0)") == nil })
     }
 
     func testNumbersFollowTheMacsRule() {
@@ -269,6 +368,10 @@ final class MobileWorkroomTests: XCTestCase {
         var pages = WorkroomInboxPages()
         pages.replace(with: inbox(open: [summary("q1"), summary("q2")], openNext: 7, openMore: true))
         XCTAssertEqual(pages.cursors(advancing: .open), MobileWorkroomInboxCursors(replies: 0, open: 7, recent: 0))
+        // What a refresh pages back to: how far each section reached, and whether it goes on.
+        XCTAssertEqual(pages.count(of: .open), 2)
+        XCTAssertTrue(pages.hasMore(.open))
+        XCTAssertFalse(pages.hasMore(.recent))
 
         pages.append(RemoteWorkroomSectionDTO(kind: .open, items: [summary("q2"), summary("q3")], next: 9, more: false))
         let open = pages.sections.first { $0.kind == .open }

@@ -3268,7 +3268,8 @@ struct SessionDashboard: View {
         SessionTypeDirection.chatsFirst.rawValue
     @StateObject private var projectDisclosure: MobileProjectDisclosureStore
     @State private var previewChange: DashboardPreviewChange?
-    @State private var isConfirmingForget = false
+    /// The Mac a person asked to forget, while the confirmation is up.
+    @State private var forgettingHost: PairedRemoteHost?
     @State private var showsArchived = false
     @State private var showsSnoozed = false
     @AppStorage("sessionDashboardShowHiddenProjects") private var showsHiddenProjects = false
@@ -4057,27 +4058,7 @@ struct SessionDashboard: View {
 
     private var dashboardDialogs: some View {
         dashboardSheets
-            .themedConfirmationDialog(
-                MobileL10n.string(
-                    "Forget %@?",
-                    model.activeHost?.name ?? MobileL10n.string("this Mac")
-                ),
-                message:
-                "Its private link will be removed from this iPhone. "
-                    + "You can pair it again from the Mac.",
-                isPresented: $isConfirmingForget,
-                actions: [
-                    ThemedDialogAction(
-                        "Forget Mac",
-                        systemImage: "trash",
-                        role: .destructive
-                    ) {
-                        guard let host = model.activeHost else { return }
-                        model.remove(host)
-                    },
-                    ThemedDialogAction("Cancel", role: .cancel),
-                ]
-            )
+            .confirmsForgetting($forgettingHost)
             .themedConfirmationDialog(
                 surfaceChangeRequest.map {
                     MobileL10n.string(
@@ -4137,28 +4118,7 @@ struct SessionDashboard: View {
     private var dashboardToolbar: some ToolbarContent {
         if projectName == nil {
             ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    ForEach(model.hosts) { host in
-                        Button {
-                            model.selectHost(host.id)
-                        } label: {
-                            Label(
-                                host.menuTitle,
-                                systemImage: host.id == model.activeHostID
-                                    ? "checkmark"
-                                    : "laptopcomputer"
-                            )
-                        }
-                    }
-                } label: {
-                    Image(systemName: "laptopcomputer")
-                        .frame(
-                            width: MobileDesign.Size.compactControl,
-                            height: MobileDesign.Size.compactControl
-                        )
-                        .background(theme.controlResting, in: Circle())
-                }
-                .accessibilityLabel(MobileL10n.string("Choose Mac"))
+                MobileHostSwitcher()
             }
         }
         ToolbarItem(placement: .principal) {
@@ -4185,12 +4145,7 @@ struct SessionDashboard: View {
                 Button {
                     model.navigationPath.append(.workroomInbox)
                 } label: {
-                    Image(systemName: "questionmark.bubble")
-                        .frame(
-                            width: MobileDesign.Size.compactControl,
-                            height: MobileDesign.Size.compactControl
-                        )
-                        .background(theme.controlResting, in: Circle())
+                    MobileToolbarGlyph(systemName: "questionmark.bubble")
                 }
                 .accessibilityLabel(MobileL10n.string("Linked Workrooms"))
             }
@@ -4202,12 +4157,7 @@ struct SessionDashboard: View {
                         dashboardMenuItem(destination)
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(
-                            width: MobileDesign.Size.compactControl,
-                            height: MobileDesign.Size.compactControl
-                        )
-                        .background(theme.controlResting, in: Circle())
+                    MobileToolbarGlyph(systemName: "ellipsis")
                 }
                 .accessibilityLabel(MobileL10n.string("Remote access options"))
             }
@@ -4403,7 +4353,7 @@ struct SessionDashboard: View {
                 }
                 if let host = model.activeHost {
                     Button(role: .destructive) {
-                        isConfirmingForget = true
+                        forgettingHost = host
                     } label: {
                         Label("Forget \(host.name)", systemImage: "trash")
                     }

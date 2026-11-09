@@ -328,7 +328,12 @@
     {"id": "issue-report-screenshot-custom-dark", "entryID": "ios-issue-reporting", "demo": "report-screenshot", "appearance": "dark", "theme": "custom"},
     {"id": "issue-report-form-custom-dark", "entryID": "ios-issue-reporting", "demo": "report", "appearance": "dark", "theme": "custom", "keyboardState": "closed", "assertions": ["keyboardHidden", "noFirstResponder"]},
     {"id": "issue-report-keyboard-open-custom-dark", "entryID": "ios-issue-reporting", "demo": "report", "appearance": "dark", "theme": "custom", "keyboardState": "open", "captureMode": "display", "assertions": ["editorFocused", "keyboardShown"]},
-    {"id": "issue-report-keyboard-dismissed-custom-dark", "entryID": "ios-issue-reporting", "demo": "report", "appearance": "dark", "theme": "custom", "keyboardState": "dismissed-after-open", "keyboardLayout": "origin", "captureMode": "app", "assertions": ["keyboardShownOnce", "keyboardHidden", "noFirstResponder", "safeAreaRestored", "editorOriginRestored"]}
+    {"id": "issue-report-keyboard-dismissed-custom-dark", "entryID": "ios-issue-reporting", "demo": "report", "appearance": "dark", "theme": "custom", "keyboardState": "dismissed-after-open", "keyboardLayout": "origin", "captureMode": "app", "assertions": ["keyboardShownOnce", "keyboardHidden", "noFirstResponder", "safeAreaRestored", "editorOriginRestored"]},
+    {"id": "workroom-inbox-custom-dark", "entryID": "ios-workroom", "demo": "workroom-inbox", "appearance": "dark", "theme": "custom", "keyboardState": "closed", "assertions": ["keyboardHidden", "noFirstResponder"]},
+    {"id": "workroom-inbox-custom-light", "entryID": "ios-workroom", "demo": "workroom-inbox", "appearance": "light", "theme": "custom-light", "keyboardState": "closed", "assertions": ["keyboardHidden", "noFirstResponder"]},
+    {"id": "workroom-question-custom-dark", "entryID": "ios-workroom", "demo": "workroom-question", "appearance": "dark", "theme": "custom", "keyboardState": "closed", "assertions": ["keyboardHidden", "noFirstResponder"]},
+    {"id": "workroom-conversation-custom-dark", "entryID": "ios-workroom", "demo": "workroom-conversation", "appearance": "dark", "theme": "custom", "keyboardState": "closed", "assertions": ["keyboardHidden", "noFirstResponder"]},
+    {"id": "workroom-question-keyboard-open-custom-dark", "entryID": "ios-workroom", "demo": "workroom-question", "appearance": "dark", "theme": "custom", "keyboardState": "open", "captureMode": "display", "assertions": ["editorFocused", "keyboardShown"]}
   ],
   "flows": [
     {
@@ -740,6 +745,18 @@
       "source": {"path": "scripts/ui-evidence-ios.sh", "command": "capture_fixture"},
       "capture": {"glob": "ios/issue-report-*.png"},
       "matrix": {"devices": ["iPhone 17 Pro"], "appearances": ["Dark"], "themes": ["Mac-supplied"]}
+    },
+    {
+      "id": "ios-workroom",
+      "kind": "surface",
+      "status": "implemented",
+      "priority": "critical",
+      "title": "Linked Workroom",
+      "description": "A participant's inbox of questions from agents, an open question with its form and the conversation before it, and an answered one the agent followed up, with the form's keyboard open: the bar that moves between fields, and the box for writing to the agent stepping aside.",
+      "states": ["Inbox, custom dark", "Inbox, custom light", "Open question", "Follow-up waiting for a reply", "Form keyboard open"],
+      "source": {"path": "scripts/ui-evidence-ios.sh", "command": "capture_fixture"},
+      "capture": {"glob": "ios/workroom-*.png"},
+      "matrix": {"devices": ["iPhone 17 Pro"], "appearances": ["Light", "Dark"], "themes": ["Mac-supplied"]}
     },
     {
       "id": "ios-adaptive-layout-matrix",

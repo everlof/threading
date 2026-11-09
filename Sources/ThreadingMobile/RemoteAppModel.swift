@@ -1584,6 +1584,28 @@ final class RemoteAppModel: ObservableObject {
         phase = .connecting
     }
 
+    /// Tells a Mac to stop notifying this phone about one record, before the record — and the
+    /// pins that reach the Mac — goes. Set by the app delegate.
+    var notificationWithdrawal: (@MainActor (PairedRemoteHost) async -> Void)?
+    /// Whether this launch has already offered the last workroom question back.
+    private var hasRestoredWorkroomRoute = false
+    /// The records being forgotten right now, while their Mac is told.
+    @Published private(set) var forgettingHostIDs: Set<String> = []
+
+    /// Forgets a pairing the way a person means it: its Mac stops notifying this phone, its
+    /// alerts and drafts go, and then the record. The Mac is given `RemoteHostForgetting.budget`
+    /// to answer; the record goes whether or not it does, since a Mac that is off may never.
+    func forget(_ host: PairedRemoteHost) async {
+        guard hosts.contains(where: { $0.id == host.id }),
+              forgettingHostIDs.insert(host.id).inserted else { return }
+        defer { forgettingHostIDs.remove(host.id) }
+        if let withdraw = notificationWithdrawal {
+            await MobileBoundedWait.run(for: RemoteHostForgetting.budget) { await withdraw(host) }
+        }
+        WorkroomDraftStore().forget(pairing: host.id)
+        remove(host)
+    }
+
     func remove(_ host: PairedRemoteHost) {
         MobileDiagnostics.record(.hostRemoved, fields: [
             .peer: MobileDiagnostics.pseudonym(host.id, prefix: "peer"),
@@ -2868,9 +2890,26 @@ final class RemoteAppModel: ObservableObject {
         guard let activeHostID else { return }
         if let sessionID = openSessionID {
             continuity.setLastRoute(hostID: activeHostID, sessionID: sessionID)
+        } else if showsWorkroomInbox, case .workroomQuestion(let questionID)? = navigationPath.last {
+            continuity.setLastWorkroomRoute(hostID: activeHostID, questionID: questionID)
         } else {
             continuity.clearLastRoute()
         }
+    }
+
+    /// A membership's question that was open when the app last went away, opened again over its
+    /// inbox the way a chat is. Once per launch: after that the inbox is where Back leads.
+    func restoreWorkroomRouteIfPossible() {
+        guard !hasRestoredWorkroomRoute else { return }
+        hasRestoredWorkroomRoute = true
+        guard showsWorkroomInbox,
+              pendingNotificationOpen == nil,
+              navigationPath.isEmpty,
+              let route = continuity.lastRoute,
+              route.hostID == activeHostID,
+              let questionID = route.workroomQuestionID,
+              (try? RemoteClient.workroomQuestionID(questionID)) != nil else { return }
+        navigationPath = [.workroomQuestion(questionID)]
     }
 
     func restoreRouteIfPossible(hostID: String, response: RemoteMeDTO) {
@@ -6265,6 +6304,49 @@ struct MobileWorkroomInboxCursors: Equatable, Sendable {
     var replies: Int64 = 0
     var open: Int64 = 0
     var recent: Int64 = 0
+}
+
+enum RemoteHostForgetting {
+    /// How long a forgotten record's Mac is given to hear that this phone wants no more
+    /// notifications from it. Long enough for a reachable Mac over the hosted tunnel, short
+    /// enough that Leave never seems to hang on a Mac that is off.
+    static let budget: Duration = .seconds(6)
+}
+
+/// Waits for an operation or for a duration, whichever ends first. The operation is not
+/// cancelled when the time runs out; it finishes, or fails, on its own.
+enum MobileBoundedWait {
+    static func run(for duration: Duration, _ operation: @escaping @Sendable @MainActor () async -> Void) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let gate = Gate(continuation)
+            Task { @MainActor in
+                await operation()
+                gate.open()
+            }
+            Task {
+                try? await Task.sleep(for: duration)
+                gate.open()
+            }
+        }
+    }
+
+    /// Resumes its continuation once, from whichever side gets there first.
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Void, Never>?
+
+        init(_ continuation: CheckedContinuation<Void, Never>) {
+            self.continuation = continuation
+        }
+
+        func open() {
+            lock.lock()
+            let waiting = continuation
+            continuation = nil
+            lock.unlock()
+            waiting?.resume()
+        }
+    }
 }
 
 extension PairedRemoteHost {

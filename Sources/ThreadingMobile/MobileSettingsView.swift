@@ -16,6 +16,8 @@ struct MobileSettingsView: View {
     @ObservedObject private var sentryDiagnostics = MobileSentryDiagnosticsStatus.shared
     /// Mirror's switches live outside SwiftUI's store; a bump re-reads them.
     @State private var mirrorSettingsRevision = 0
+    /// The paired record a person asked to forget or leave, while the confirmation is up.
+    @State private var forgetting: PairedRemoteHost?
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -35,7 +37,15 @@ struct MobileSettingsView: View {
                         ) {
                             ForEach(Array(macs.enumerated()), id: \.element.id) { index, mac in
                                 if index > 0 { ThemedRowDivider() }
-                                PairedMacRow(mac: mac)
+                                PairedMacRow(
+                                    mac: mac,
+                                    isForgetting: model.forgettingHostIDs.contains(mac.id),
+                                    open: {
+                                        model.selectHost(mac.id)
+                                        dismiss()
+                                    },
+                                    forget: { forgetting = model.hosts.first { $0.id == mac.id } }
+                                )
                             }
                         }
                     }
@@ -256,6 +266,7 @@ struct MobileSettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .confirmsForgetting($forgetting)
         }
         .presentationDetents([.large])
     }
@@ -316,8 +327,15 @@ struct MobileSettingsView: View {
 /// to the one photographed off the screen, so a Mac that has rotated its certificate prints the
 /// code it is presenting now rather than the code somebody scanned last year.
 struct PairedMacPresentation: Equatable, Identifiable {
+    /// What this phone holds on the Mac.
+    enum Kind: Equatable {
+        case owner
+        case sharedChat
+        case workroom
+    }
 
     let id: String
+    let kind: Kind
     /// The Mac's own spelling of its name.
     let title: String
     /// What this phone holds on that Mac when it is not the Mac's owner — one shared chat, or a
@@ -331,23 +349,139 @@ struct PairedMacPresentation: Equatable, Identifiable {
     /// Whether this is the Mac the phone is talking to. Marked rather than sorted to the top:
     /// the list is short and a row that moves when you connect is a row you have to find again.
     let isActive: Bool
+    /// What waits for this person in a Linked Workroom — open questions and unread messages — as
+    /// the membership last said. Zero for anything else.
+    let waiting: Int
+
+    /// The record's mark: a Mac, a chat shared from one, or a workroom's questions.
+    var symbol: String {
+        switch kind {
+        case .owner: return "laptopcomputer"
+        case .sharedChat: return "bubble.left.and.bubble.right"
+        case .workroom: return "questionmark.bubble"
+        }
+    }
+
+    /// The line under the name in the Mac chooser: what is held there, or what waits in it.
+    var menuDetail: String? {
+        switch kind {
+        case .owner: return nil
+        case .sharedChat: return role
+        case .workroom: return waiting > 0 ? MobileL10n.string("%ld waiting", waiting) : role
+        }
+    }
 
     static func rows(
         hosts: [PairedRemoteHost],
-        activeHostID: String?
+        activeHostID: String?,
+        waiting: [String: Int] = [:]
     ) -> [PairedMacPresentation] {
         hosts.map { host in
-            let role: String? = host.isOwnerDevice ? nil
-                : host.isWorkroomParticipant ? MobileL10n.string("Linked Workroom") : MobileL10n.string("Shared chat")
+            let kind: Kind = host.isOwnerDevice ? .owner : host.isWorkroomParticipant ? .workroom : .sharedChat
+            let role: String? = switch kind {
+            case .owner: nil
+            case .workroom: MobileL10n.string("Linked Workroom")
+            case .sharedChat: MobileL10n.string("Shared chat")
+            }
             return PairedMacPresentation(
                 id: host.id,
+                kind: kind,
                 title: host.name,
                 role: role,
-                identityCode: role == nil ? host.pinnedFingerprintCode : nil,
-                isActive: host.id == activeHostID
+                identityCode: kind == .owner ? host.pinnedFingerprintCode : nil,
+                isActive: host.id == activeHostID,
+                waiting: kind == .workroom ? max(0, waiting[host.id] ?? 0) : 0
             )
         }
     }
+}
+
+// MARK: - Choosing and forgetting
+
+/// The Mac button: the Macs and shared chats this phone holds, then each Linked Workroom with
+/// what waits in it. A membership is not a second copy of its Mac, and listing it among the
+/// Macs under the same name and the same laptop said it was.
+struct MobileHostSwitcher: View {
+    @EnvironmentObject private var model: RemoteAppModel
+
+    var body: some View {
+        let rows = PairedMacPresentation.rows(
+            hosts: model.hosts,
+            activeHostID: model.activeHostID,
+            waiting: model.workroomWaitingByHost
+        )
+        let rooms = rows.filter { $0.kind == .workroom }
+        Menu {
+            Section {
+                ForEach(rows.filter { $0.kind != .workroom }) { item($0) }
+            }
+            if !rooms.isEmpty {
+                Section(MobileL10n.string("Linked Workroom")) {
+                    ForEach(rooms) { item($0) }
+                }
+            }
+        } label: {
+            MobileToolbarGlyph(systemName: rows.first(where: \.isActive)?.symbol ?? "laptopcomputer")
+        }
+        .accessibilityLabel(MobileL10n.string("Choose Mac"))
+    }
+
+    private func item(_ row: PairedMacPresentation) -> some View {
+        Button {
+            model.selectHost(row.id)
+        } label: {
+            Label {
+                Text(row.title)
+                if let detail = row.menuDetail { Text(detail) }
+            } icon: {
+                Image(systemName: row.isActive ? "checkmark" : row.symbol)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Asks before a paired record goes, in the words of what it is — forgetting a Mac, leaving
+    /// a Linked Workroom — and then forgets it the way `RemoteAppModel.forget` does: its Mac is
+    /// told to stop notifying this phone first.
+    func confirmsForgetting(_ host: Binding<PairedRemoteHost?>) -> some View {
+        modifier(PairingForgetConfirmation(host: host))
+    }
+}
+
+private struct PairingForgetConfirmation: ViewModifier {
+    @EnvironmentObject private var model: RemoteAppModel
+    @Binding var host: PairedRemoteHost?
+
+    func body(content: Content) -> some View {
+        // Captured here: the dialog may clear the binding before it runs the action.
+        let target = host
+        let leaving = target?.isWorkroomParticipant == true
+        let forget = { if let target { Task { await model.forget(target) } } }
+        // One presentation whose words change, not two: a dialog chosen by branch would put the
+        // screen beneath it in a different place in the hierarchy, and rebuild it, on every open.
+        content.themedConfirmationDialog(
+            leaving
+                ? MobileL10n.string("Leave the Linked Workroom on %@?", target?.name ?? "")
+                : MobileL10n.string("Forget %@?", target?.name ?? MobileL10n.string("this Mac")),
+            message: leaving
+                ? MobileL10n.string("Its questions leave this iPhone and it sends you no more notifications. You can be invited again.")
+                : MobileL10n.string("Its private link will be removed from this iPhone. You can pair it again from the Mac."),
+            isPresented: Binding(get: { host != nil }, set: { if !$0 { host = nil } }),
+            actions: [
+                leaving
+                    ? ThemedDialogAction("Leave", systemImage: "rectangle.portrait.and.arrow.right",
+                                         role: .destructive, perform: forget)
+                    : ThemedDialogAction("Forget Mac", systemImage: "trash", role: .destructive, perform: forget),
+                ThemedDialogAction("Cancel", role: .cancel),
+            ]
+        )
+    }
+}
+
+private enum MobileSettingsRowDefaults {
+    /// A record on its way out, while its Mac is told.
+    static let departingOpacity = 0.5
 }
 
 /// A paired Mac and the identity code under it.
@@ -355,13 +489,18 @@ struct PairedMacPresentation: Equatable, Identifiable {
 /// The code is monospaced because it is 26 characters being compared character by character
 /// against another screen, and it is not a secret: it is the public half of a certificate, and
 /// the whole point of it is being read across a room.
+///
+/// Its menu — the trailing button, or a long press — switches to the record or forgets it.
 private struct PairedMacRow: View {
     @Environment(\.remoteTheme) private var theme
     let mac: PairedMacPresentation
+    let isForgetting: Bool
+    let open: () -> Void
+    let forget: () -> Void
 
     var body: some View {
         HStack(spacing: MobileDesign.Spacing.medium) {
-            Image(systemName: "laptopcomputer")
+            Image(systemName: mac.symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(theme.accent)
                 .frame(
@@ -375,7 +514,13 @@ private struct PairedMacRow: View {
             VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
                 Text(mac.title)
                     .foregroundStyle(theme.label)
-                if let role = mac.role {
+                if isForgetting {
+                    // Its Mac is being told, within `RemoteHostForgetting.budget`; the row goes
+                    // when the record does.
+                    Text(MobileL10n.string("Removing…"))
+                        .font(.caption)
+                        .foregroundStyle(theme.secondaryLabel)
+                } else if let role = mac.role {
                     Text(role)
                         .font(.caption)
                         .foregroundStyle(theme.secondaryLabel)
@@ -393,10 +538,43 @@ private struct PairedMacRow: View {
                     .foregroundStyle(theme.accent)
                     .accessibilityLabel(MobileL10n.string("Connected"))
             }
+            if !isForgetting {
+                Menu { actions } label: {
+                    Image(systemName: "ellipsis")
+                        .font(theme.chromeSwiftUIFont(.body, weight: .semibold))
+                        .foregroundStyle(theme.secondaryLabel)
+                        .frame(width: MobileDesign.Size.minimumTapTarget, height: MobileDesign.Size.minimumTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(MobileL10n.string("Actions for %@", mac.title))
+            }
         }
-        .padding(.horizontal, MobileDesign.Spacing.inset)
+        .padding(.leading, MobileDesign.Spacing.inset)
+        .padding(.trailing, MobileDesign.Spacing.small)
         .padding(.vertical, MobileDesign.Spacing.small)
+        .opacity(isForgetting ? MobileSettingsRowDefaults.departingOpacity : 1)
         .contentShape(Rectangle())
+        .contextMenu { if !isForgetting { actions } }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if !mac.isActive {
+            Button(action: open) {
+                Label(
+                    mac.kind == .workroom ? MobileL10n.string("Open Questions") : MobileL10n.string("Switch to This Mac"),
+                    systemImage: mac.symbol
+                )
+            }
+        }
+        Button(role: .destructive, action: forget) {
+            Label(
+                mac.kind == .workroom
+                    ? MobileL10n.string("Leave Linked Workroom…")
+                    : MobileL10n.string("Forget Mac…"),
+                systemImage: mac.kind == .workroom ? "rectangle.portrait.and.arrow.right" : "trash"
+            )
+        }
     }
 }
 

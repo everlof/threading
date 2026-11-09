@@ -1077,6 +1077,28 @@ private struct RemotePanelShadowExterior: Shape {
     }
 }
 
+/// A navigation bar button's glyph.
+///
+/// iOS 26 draws every bar button on its own glass and runs neighbouring ones together into one
+/// capsule, so there the glyph stands alone: the theme's disc drawn as well put a second circle
+/// inside the glass, and two of them side by side inside one shared capsule. Earlier systems draw
+/// no glass, and the disc is what makes the glyph a target.
+struct MobileToolbarGlyph: View {
+    @Environment(\.remoteTheme) private var theme
+    let systemName: String
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Image(systemName: systemName)
+                .foregroundStyle(theme.label)
+        } else {
+            Image(systemName: systemName)
+                .frame(width: MobileDesign.Size.compactControl, height: MobileDesign.Size.compactControl)
+                .background(theme.controlResting, in: Circle())
+        }
+    }
+}
+
 /// An application action whose foreground remains legible against an arbitrary authored accent.
 ///
 /// SwiftUI's prominent button chooses its own foreground colour, which can disappear when a Mac
