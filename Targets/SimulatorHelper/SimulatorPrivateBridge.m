@@ -287,14 +287,28 @@ static BOOL StaticCodeIsAppleSigned(NSString *path, NSError **error) {
     }
 
     NSString *corePath = @"/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/CoreSimulator";
-    NSString *kitPath = [resolvedDeveloper stringByAppendingPathComponent:
-        @"Library/PrivateFrameworks/SimulatorKit.framework/Versions/A/SimulatorKit"];
+    // Xcode 27.2 moved SimulatorKit from the developer directory's private frameworks to the
+    // bundle's shared ones; earlier Xcodes keep it where it always was. Either is the active
+    // Xcode's own, and either is checked for Apple's signature below.
+    NSString *kitPath = nil;
+    NSArray<NSString *> *kitCandidates = @[
+        [resolvedDeveloper stringByAppendingPathComponent:
+            @"Library/PrivateFrameworks/SimulatorKit.framework/Versions/A/SimulatorKit"],
+        [[resolvedDeveloper stringByDeletingLastPathComponent] stringByAppendingPathComponent:
+            @"SharedFrameworks/SimulatorKit.framework/Versions/A/SimulatorKit"],
+    ];
+    for (NSString *candidate in kitCandidates) {
+        BOOL candidateIsDirectory = NO;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:candidate isDirectory:&candidateIsDirectory] &&
+            !candidateIsDirectory) {
+            kitPath = candidate;
+            break;
+        }
+    }
     BOOL coreIsDirectory = NO;
-    BOOL kitIsDirectory = NO;
     if (![[NSFileManager defaultManager] fileExistsAtPath:corePath isDirectory:&coreIsDirectory] ||
         coreIsDirectory ||
-        ![[NSFileManager defaultManager] fileExistsAtPath:kitPath isDirectory:&kitIsDirectory] ||
-        kitIsDirectory ||
+        kitPath == nil ||
         !StaticCodeIsAppleSigned(corePath, error) ||
         !StaticCodeIsAppleSigned(kitPath, error)) {
         if (error != NULL && *error == nil) {

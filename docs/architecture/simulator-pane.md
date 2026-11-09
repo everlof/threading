@@ -83,7 +83,10 @@ are checked before launch in either case.
 The resolved version path is used for the process, so an install symlink replacement cannot change
 the executable after admission. Without Devices, the public screenshot fallback remains available
 and Extensions Settings offers installation. The helper verifies its direct Threading parent and
-Apple signatures before loading CoreSimulator and the active Xcode's SimulatorKit. The hello
+Apple signatures before loading CoreSimulator and the active Xcode's SimulatorKit — under the
+developer directory's `Library/PrivateFrameworks` before Xcode 27.2, in the bundle's
+`Contents/SharedFrameworks` from 27.2 on; finding it in neither was every input and
+accessibility call refusing with "The active Xcode does not include SimulatorKit". The hello
 exchange binds the process to one exact UDID and refuses incompatible protocol or private API
 versions. Extension companions do not gain this authority:
 safe-extension sandboxing and ExtensionKit v1 remain unchanged.
