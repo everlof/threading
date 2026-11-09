@@ -237,7 +237,9 @@ enum WorkroomRemoteBridge {
         return RemoteWorkroomInboxDTO(
             viewer: .owner, personName: nil, language: nil,
             sections: [RemoteWorkroomSectionDTO(kind: .latest, items: items, next: page.next, more: page.more)],
-            state: RemoteWorkroomStateDTO(version: version, waiting: 0)
+            // What waits for an answer across every room: the count beside Linked Workroom on the
+            // owner's dashboard. Bounded by the store (`ownerOpenQuestionCount`).
+            state: RemoteWorkroomStateDTO(version: version, waiting: try await store.ownerOpenQuestionCount())
         )
     }
 

@@ -1939,6 +1939,13 @@ Mac answer, while an older pairing that predates stable host ids still finds its
 and terminal-wire fixtures never write it. Corrupt bytes are quarantined before replacement and a
 future archive remains untouched with writes disabled.
 
+The launch screen is the one surface the cache cannot reach: iOS draws it before any code runs.
+It was Xcode's generated launch screen on the system background, so a phone in light mode
+running a dark theme — the default theme's dark variant, which is what a dark Mac sends — opened
+on a white frame. It is now `LaunchGround`, the default theme's dark ground (`#040A12`), in both
+appearances: sixteen of the reviewed themes are dark, and the cost is a dark first frame under a
+light theme rather than a white one under every dark theme.
+
 ## 2026-09-10 — backdrops for the broad grounds, and a plane under the sidebar an extension may dress
 
 Three limits were true at once, and each was a design rather than an oversight. A theme could

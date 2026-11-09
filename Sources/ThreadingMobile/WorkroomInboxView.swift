@@ -214,19 +214,20 @@ struct WorkroomInboxView: View {
                 .padding(.horizontal, MobileDesign.Spacing.tight)
             ForEach(Array(section.items.enumerated()), id: \.element.id) { index, item in
                 let previous = index > 0 ? section.items[index - 1] : nil
-                Button {
-                    model.navigationPath.append(.workroomQuestion(item.id))
-                } label: {
-                    WorkroomQuestionRow(
-                        item: item,
-                        viewer: viewer,
-                        isNew: section.kind == .replies,
-                        showsOrigin: previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true
-                    )
-                }
-                .buttonStyle(.plain)
+                // Not a `Button`: a button fires on touch-up anywhere in its bounds, so swiping a
+                // question to decline it opened it (`mobileRowSwipeAction`). The tap is the
+                // swipe's `activate`, and VoiceOver gets the same open as the row's action.
+                WorkroomQuestionRow(
+                    item: item,
+                    viewer: viewer,
+                    isNew: section.kind == .replies,
+                    showsOrigin: previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { open(item) }
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: theme.panelRadius, style: .continuous))
                 .contextMenu { rowActions(item) }
+                .mobileRowSwipeAction(declineSwipe(item), allowsFullSwipe: false, activate: { open(item) })
             }
             if section.more {
                 Button {
@@ -253,12 +254,35 @@ struct WorkroomInboxView: View {
         }
     }
 
+    private func open(_ item: RemoteWorkroomQuestionSummaryDTO) {
+        model.navigationPath.append(.workroomQuestion(item.id))
+    }
+
+    /// Whether this person may decline the question from its row: their own, still waiting.
+    private func declines(_ item: RemoteWorkroomQuestionSummaryDTO) -> Bool {
+        viewer == .participant && item.state == .open
+    }
+
+    private func askToDecline(_ item: RemoteWorkroomQuestionSummaryDTO) {
+        declineTarget = item
+        declining = item
+    }
+
+    /// Decline as the row's swipe, for the question's own person while it waits. It opens the
+    /// reason, so it never fires on a full swipe alone.
+    private func declineSwipe(_ item: RemoteWorkroomQuestionSummaryDTO) -> MobileRowSwipeAction? {
+        guard declines(item) else { return nil }
+        return MobileRowSwipeAction("Decline", systemImage: "xmark.circle", role: .destructive) {
+            askToDecline(item)
+        }
+    }
+
     /// A row's long press: open it, take its title elsewhere, or — for a question still waiting
     /// on this person — decline it without opening it.
     @ViewBuilder
     private func rowActions(_ item: RemoteWorkroomQuestionSummaryDTO) -> some View {
         Button {
-            model.navigationPath.append(.workroomQuestion(item.id))
+            open(item)
         } label: {
             Label(MobileL10n.string("Open"), systemImage: "arrow.up.right")
         }
@@ -267,10 +291,9 @@ struct WorkroomInboxView: View {
         } label: {
             Label(MobileL10n.string("Copy Title"), systemImage: "doc.on.doc")
         }
-        if viewer == .participant, item.state == .open {
+        if declines(item) {
             Button(role: .destructive) {
-                declineTarget = item
-                declining = item
+                askToDecline(item)
             } label: {
                 Label(MobileL10n.string("Decline the Question…"), systemImage: "xmark.circle")
             }

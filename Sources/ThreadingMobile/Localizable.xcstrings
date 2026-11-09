@@ -364,6 +364,17 @@
         }
       }
     },
+    "%@ waiting for an answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ väntar på svar"
+          }
+        }
+      }
+    },
     "%@ will start in %@ on %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10975,6 +10986,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frågor som agenter ställer i öppna workrooms visas här."
+          }
+        }
+      }
+    },
+    "Questions agents ask your people" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frågor som agenter ställer till dina personer"
           }
         }
       }

@@ -220,6 +220,14 @@ from their own phone.
   App…** therefore shows a QR code that carries the app's own `threading://` invitation, which the
   camera hands straight to the app (`WorkroomAppInvitationAlert`), with Copy Link beside it for
   someone who is not in the room; the copied web link opens the app when tapped in Messages.
+- **A Keychain that says no once is asked again next time.** The guest-share record is saved whole
+  on every change, and a failed save used to be latched for the rest of the process — meant for a
+  record that could not be *read*, whose save would replace what was never loaded. After a wake
+  with the screen still locked the Keychain refused one save, and every invitation after it, chat
+  or workroom, said "Remote Access is not ready" until Threading was relaunched. Only a failed load
+  latches now; a refused save changes nothing in memory (shares are adopted after they are saved)
+  and the invitation says the Keychain refused it, or that the connection service did not answer,
+  instead of blaming Remote Access.
 - **Only the app accepts it.** The web page behind the link also offers the browser client, which
   serves shared chats and has no workroom screens; accepting there spent the single-use invitation
   on a client that could show nothing. `RemoteAccessCoordinator.redeemInvitation` therefore admits
@@ -251,8 +259,9 @@ from their own phone.
   (`MobileSessionContinuityStore.Route.workroomQuestionID`).
 - **Where the expected gestures are.** A message's long press copies the whole message (its
   Markdown text is not selectable there, or the press selected one word); an inbox row's offers
-  Open, Copy Title and, for a question waiting on the person, Decline; the question has a ⋯ menu
-  with Copy Question and Decline. When the agent writes after the answer, the question says
+  Open, Copy Title and, for a question waiting on the person, Decline, which is also the row's
+  swipe (`mobileRowSwipeAction`: the row is no `Button`, since a button's touch-up opened the
+  question being swiped); the question has a ⋯ menu with Copy Question and Decline. When the agent writes after the answer, the question says
   Follow-up and offers Reply before Next question.
 - **A membership can be left.** The inbox's ⋯ menu and each Settings ▸ Macs row offer Leave Linked
   Workroom (Forget Mac for any other record), and an inbox whose membership the Mac refuses says
@@ -266,6 +275,11 @@ from their own phone.
   then a Linked Workroom section with each membership's waiting count, each with its own mark. On
   iOS 26 a bar button's glyph stands on the system's glass without the theme's disc
   (`MobileToolbarGlyph`): the two together drew circles inside the glass capsule.
+- **The owner's entry is a row with a count.** An owner device's dashboard opens Linked Workroom
+  from a row at the top saying how many questions wait for an answer, instead of an unlabeled
+  toolbar glyph. The owner's `state.waiting` is `ownerOpenQuestionCount()`: open questions in every
+  room, read through the room-and-state index from at most four pages of rooms and stopped at 99,
+  which the phone prints as "99+".
 - **The inbox root reconnects on a Mac switch.** Switching Macs discards the previous connection;
   the participant's inbox, like the sessions dashboard, reconnects the newly chosen Mac when it
   appears, and a request refused while that connection is still being made is not reported as a

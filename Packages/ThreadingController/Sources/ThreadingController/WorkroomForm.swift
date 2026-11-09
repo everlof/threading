@@ -274,6 +274,11 @@ public enum WorkroomLimits {
     /// cap on work: a person with many questions in closed rooms would otherwise make one page
     /// scan all of them.
     public static let inboxScan = 500
+    /// The owner's waiting count stops here; the phone shows it as "99+".
+    public static let ownerWaitingCap = 99
+    /// Rooms the owner's count reads, a page at a time.
+    public static let ownerRoomPageSize = 50
+    public static let ownerRoomPages = 4
     public static let invitationLifetime: TimeInterval = 7 * 86_400
     public static let deviceLifetime: TimeInterval = 30 * 86_400
     /// A device's last-seen time is written at most this often, so reading pages is not a write.

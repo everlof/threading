@@ -760,6 +760,7 @@ struct ShareChatRequest: Identifiable {
 
 private enum DashboardCollectionItemID: Hashable {
     case demoBanner
+    case workroomEntry
     case connectionRecovery
     case loading
     case empty
@@ -3556,6 +3557,9 @@ struct SessionDashboard: View {
         if projectName == nil, showsDemoBanner {
             appendChrome(.demoBanner, id: "demo", estimatedHeight: 72)
         }
+        if projectName == nil, model.canOpenOwnerWorkrooms {
+            appendChrome(.workroomEntry, id: "workroom-entry", estimatedHeight: 68)
+        }
         if visibleFailure != nil {
             appendChrome(.connectionRecovery, id: "connection-recovery", estimatedHeight: 280)
         } else if model.phase.failure != nil {
@@ -3647,6 +3651,11 @@ struct SessionDashboard: View {
         switch item {
         case .demoBanner:
             content = AnyView(demoBanner)
+        case .workroomEntry:
+            content = AnyView(DashboardWorkroomEntry(
+                waiting: model.activeHostID.flatMap { model.ownerWorkroomWaiting[$0] },
+                open: { model.navigationPath.append(.workroomInbox) }
+            ))
         case .connectionRecovery:
             if let failure = visibleConnectionFailure {
                 content = AnyView(connectionRecoveryCard(failure))
@@ -3922,6 +3931,12 @@ struct SessionDashboard: View {
 
     /// Demo state must say so on every visit — canned sessions that read as a live Mac would
     /// be a lie the moment anything "works". The way out sits in the sentence that admits it.
+    /// What decides when the owner's Linked Workroom count is read again.
+    private struct OwnerWorkroomCountKey: Equatable {
+        let hostID: String?
+        let isAvailable: Bool
+    }
+
     private var demoBanner: some View {
         HStack(spacing: MobileDesign.Spacing.small) {
             Image(systemName: "sparkles")
@@ -3955,6 +3970,10 @@ struct SessionDashboard: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { dashboardToolbar }
             .task(id: model.activeHostID) { await model.activateDashboard() }
+            // The Linked Workroom row's count, once the Mac says it has workrooms on.
+            .task(id: OwnerWorkroomCountKey(hostID: model.activeHostID, isAvailable: model.canOpenOwnerWorkrooms)) {
+                await model.refreshOwnerWorkroomWaiting()
+            }
             .onChange(of: model.phase) { _, _ in
                 updateConnectionFailurePresentation()
             }
@@ -4136,18 +4155,6 @@ struct SessionDashboard: View {
                     status: statusText(),
                     statusColor: statusColor
                 )
-            }
-        }
-        // Its own quiet control rather than a seventh root row in the menu: Linked Workrooms is
-        // a place to go, and only a Mac that has them turned on offers it.
-        if projectName == nil, model.canOpenOwnerWorkrooms {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    model.navigationPath.append(.workroomInbox)
-                } label: {
-                    MobileToolbarGlyph(systemName: "questionmark.bubble")
-                }
-                .accessibilityLabel(MobileL10n.string("Linked Workrooms"))
             }
         }
         if projectName == nil {
@@ -5704,5 +5711,75 @@ private struct SessionRow: View {
     private var surfaceLabel: String {
         if session.surface == .conversation { return MobileL10n.string("Native") }
         return MobileAgentIdentity.resolve(session.agentKind).originalUITitle
+    }
+}
+
+// MARK: - Linked Workroom entry
+
+/// Linked Workroom on the owner's dashboard: a row at the top saying what waits for an answer,
+/// where it used to be an unlabeled glyph in a crowded toolbar. Opens the latest questions.
+private struct DashboardWorkroomEntry: View {
+    @Environment(\.remoteTheme) private var theme
+    /// Nil until the Mac has said; then the open questions across its rooms, capped.
+    let waiting: Int?
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: MobileDesign.Spacing.medium) {
+                Image(systemName: "questionmark.bubble")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+                    .frame(width: MobileDesign.Size.compactControl, height: MobileDesign.Size.compactControl)
+                    .background(theme.accentMuted, in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
+                VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
+                    Text(MobileL10n.string("Linked Workroom"))
+                        .font(theme.chromeSwiftUIFont(.body, weight: .semibold))
+                        .foregroundStyle(theme.label)
+                    Text(detail)
+                        .font(theme.chromeSwiftUIFont(.footnote))
+                        .foregroundStyle(theme.secondaryLabel)
+                }
+                Spacer(minLength: MobileDesign.Spacing.small)
+                if let waiting, waiting > 0 {
+                    Text(MobileWorkroomOwnerCount.text(waiting))
+                        .font(theme.chromeSwiftUIFont(.footnote, weight: .semibold))
+                        .foregroundStyle(theme.accentForeground)
+                        .padding(.horizontal, MobileDesign.Spacing.small)
+                        .padding(.vertical, MobileDesign.Spacing.hairline)
+                        .background(theme.accent, in: Capsule())
+                }
+                Image(systemName: "chevron.right")
+                    .font(theme.chromeSwiftUIFont(.footnote, weight: .semibold))
+                    .foregroundStyle(theme.tertiaryLabel)
+            }
+            .padding(.horizontal, MobileDesign.Spacing.inset)
+            .padding(.vertical, MobileDesign.Spacing.medium)
+            .background(theme.panel, in: RoundedRectangle(cornerRadius: theme.panelRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: theme.panelRadius)
+                    .stroke(theme.border, lineWidth: theme.borderWidth)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// A count only when there is one: a Mac from before the owner's count reports zero whatever
+    /// waits, so zero cannot be read as "nothing waiting".
+    private var detail: String {
+        guard let waiting, waiting > 0 else { return MobileL10n.string("Questions agents ask your people") }
+        return MobileL10n.string("%@ waiting for an answer", MobileWorkroomOwnerCount.text(waiting))
+    }
+}
+
+/// The owner's count as the dashboard prints it. The Mac stops counting at `cap`.
+enum MobileWorkroomOwnerCount {
+    static let cap = 99
+
+    static func text(_ count: Int) -> String {
+        count >= cap ? "\(cap)+" : "\(count)" // localization-ignore: a number, not copy
     }
 }

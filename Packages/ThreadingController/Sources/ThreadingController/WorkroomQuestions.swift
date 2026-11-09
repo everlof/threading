@@ -304,6 +304,32 @@ extension ControllerStore {
         return count
     }
 
+    /// Questions still waiting for an answer, in every room: the count beside Linked Workroom on
+    /// the owner's phone. Reads at most `WorkroomLimits.ownerRoomPages` pages of rooms and, in
+    /// each, only its open questions through the room-and-state index, and stops at
+    /// `WorkroomLimits.ownerWaitingCap` — the phone shows that as "99+", so no more is examined.
+    public func ownerOpenQuestionCount() throws -> Int {
+        var count = 0
+        var after: Int64 = 0
+        for _ in 0 ..< WorkroomLimits.ownerRoomPages {
+            let page = try allWorkrooms(after: after, limit: WorkroomLimits.ownerRoomPageSize)
+            for room in page.items {
+                let remaining = WorkroomLimits.ownerWaitingCap - count
+                guard remaining > 0 else { return count }
+                let rows = try db.rows("""
+                    SELECT COUNT(*) FROM (
+                        SELECT 1 FROM workroom_ask INDEXED BY workroom_ask_room_state
+                        WHERE room=? AND state='open' LIMIT ?
+                    )
+                    """, [.text(room.id.description), .integer(Int64(remaining))])
+                count += Int(rows.first?.integers[0] ?? 0)
+            }
+            guard page.items.count == WorkroomLimits.ownerRoomPageSize else { break }
+            after = page.next
+        }
+        return count
+    }
+
     /// Counts the bounded open set through its index, without loading question payloads or
     /// scanning historical questions. Owner approval can restrict the count to one person.
     public func openWorkroomQuestionCount(_ roomID: WorkroomID, person: WorkroomPersonID? = nil) throws -> Int {

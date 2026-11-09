@@ -3991,7 +3991,8 @@ switch it on in **Settings ▸ Workrooms**.
   opens with their questions. Not in the same room? **Copy Link** and send it; tapped in Messages it
   opens the app (if it opens a web page instead, choose **Open in Threading** there; the browser
   cannot use up an app invitation). An invitation works once, within 24 hours. They need no account and never see your chats. Remote Access must be
-  on. **Sign Out** ends their app access and their browsers. On your own paired iPhone, Workrooms
+  on. **Sign Out** ends their app access and their browsers. On your own paired iPhone, the
+  **Linked Workroom** row at the top of the chats says how many questions wait for an answer and
   lists every question; you can read the conversation and **comment** — the person and the agent
   both see it — but you never answer for the person.
 - **Answering on the phone.** Above the keyboard, the arrows move between the form's fields and
@@ -3999,7 +4000,8 @@ switch it on in **Settings ▸ Workrooms**.
   missing, the form says which field, marks it and takes you there. What you have chosen and typed
   stays with the question if you leave it — for another question, a notification or the app going
   away — until you send it. Press and hold a message to copy it, or a question in the inbox to
-  open, copy or decline it; the **⋯** button on a question copies or declines it too. When the
+  open, copy or decline it, or swipe it left to decline; the **⋯** button on a question copies or
+  declines it too. When the
   agent asks a follow-up after your answer, the question says **Follow-up** with a **Reply** button.
   Opening a question clears its notifications.
 - **Leaving a workroom on the phone.** **⋯ ▸ Leave Linked Workroom…** in the inbox, or the **⋯**

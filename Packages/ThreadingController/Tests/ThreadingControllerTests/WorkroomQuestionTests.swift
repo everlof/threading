@@ -585,6 +585,27 @@ struct WorkroomQuestionTests {
         #expect(!rest.more)
     }
 
+    @Test func ownerCountsOpenQuestionsInEveryRoomUpToItsCap() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let (participant, _) = try await participantToken(f)
+        let other = try await f.store.createWorkroom(id: WorkroomID(), scope: "project-a", title: "Other", purpose: "",
+                                                     createdBy: f.session)
+        _ = try await f.store.askWorkroom(id: QuestionID(), roomID: other.id, scope: "project-a", asker: f.session,
+                                          personHandle: "expert", draft: draft(title: "Elsewhere"), gitContext: nil)
+        let first = try await ask(f, title: "First")
+        _ = try await ask(f, title: "Second")
+        #expect(try await f.store.ownerOpenQuestionCount() == 3)
+        _ = try await f.store.participantAnswer(person: participant.person.id, id: first.id,
+                                                answers: [WorkroomFieldAnswer(field: "rule", values: ["keep"]),
+                                                          WorkroomFieldAnswer(field: "agree", values: ["agree"])], comment: "")
+        #expect(try await f.store.ownerOpenQuestionCount() == 2, "an answered question no longer waits")
+        for index in 0 ..< WorkroomLimits.ownerWaitingCap {
+            _ = try await ask(f, title: "Batch \(index)")
+        }
+        #expect(try await f.store.ownerOpenQuestionCount() == WorkroomLimits.ownerWaitingCap)
+    }
+
     @Test func waitingCountsOpenAndUnreadOnceInVisibleRooms() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.directory) }

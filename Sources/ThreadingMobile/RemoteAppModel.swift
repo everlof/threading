@@ -463,6 +463,10 @@ final class RemoteAppModel: ObservableObject {
     /// What each Linked Workroom membership last said is waiting for this person, by pairing
     /// id. Their sum is the app icon's badge; see `noteWorkroomWaiting(_:for:)`.
     @Published private(set) var workroomWaitingByHost: [String: Int] = [:]
+    /// Questions waiting for an answer on each owner pairing's Mac, as its last state said: the
+    /// count beside Linked Workroom on the dashboard. Capped by the Mac at
+    /// `MobileWorkroomOwnerCount.cap`.
+    @Published private(set) var ownerWorkroomWaiting: [String: Int] = [:]
     @Published var isPairing = false
     /// An invitation the operating system delivered, held until the pairing screen takes it.
     ///
@@ -6457,9 +6461,22 @@ extension RemoteAppModel {
         return true
     }
 
-    /// Records what a membership says is waiting and puts the sum on the app icon.
+    /// The owner's count for the dashboard's Linked Workroom row: one state read, made when the
+    /// row can show. The owner's inbox keeps it current while it polls.
+    func refreshOwnerWorkroomWaiting() async {
+        guard canOpenOwnerWorkrooms else { return }
+        _ = try? await fetchWorkroomState()
+    }
+
+    /// Records what a membership says is waiting and puts the sum on the app icon; for an owner
+    /// pairing, what waits for an answer on its Mac.
     func noteWorkroomWaiting(_ state: RemoteWorkroomStateDTO, for hostID: String) {
-        guard hosts.first(where: { $0.id == hostID })?.isWorkroomParticipant == true else { return }
+        guard let host = hosts.first(where: { $0.id == hostID }) else { return }
+        if host.isOwnerDevice {
+            if ownerWorkroomWaiting[hostID] != state.waiting { ownerWorkroomWaiting[hostID] = state.waiting }
+            return
+        }
+        guard host.isWorkroomParticipant else { return }
         if workroomWaitingByHost[hostID] != state.waiting {
             workroomWaitingByHost[hostID] = state.waiting
         }
