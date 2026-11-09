@@ -99,6 +99,9 @@ enum ConfirmationPrompt: String, CaseIterable {
     case consumeBankedUsageReset
     case removeSourceControlConnection
     case removeRemoteHost
+    /// Ends a Linked Workroom person: their phones and browsers lose access, agents can no
+    /// longer address them, and their questions and answers stay as history.
+    case removeWorkroomPerson
 
     // MARK: Security grants
 
@@ -260,6 +263,9 @@ enum ConfirmationPrompt: String, CaseIterable {
              // them. The way back — adding the host and choosing it on each project again — is a
              // different action, which is the line this list draws.
              .removeRemoteHost,
+             // A removed person's handle stays with their history and cannot be addressed again;
+             // the way back is adding them as a new person and inviting them again.
+             .removeWorkroomPerson,
              // Not "irreversible" because the person is gone forever — it is that the way back
              // is a *different* action the owner has to know to take. Their invitation was
              // single-use, so the link they hold is spent: letting them back in means sharing

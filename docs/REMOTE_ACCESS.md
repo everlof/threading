@@ -219,6 +219,16 @@ Temporary Keychain failures recover without restarting or pairing again. Until t
 the app shows credential recovery with Retry, preserves the selected Mac and widget association,
 and refuses replacement pairing. A corrupt store remains protected and unavailable.
 
+**The phone's device id is kept in the Keychain too** (`RemoteDeviceIdentity`, service
+`codes.threading.mobile.device-identity`, readable after first unlock and never synced). Every
+credential a Mac holds for the phone is bound to it, and it lived in UserDefaults, which deleting
+the app removes while the Keychain keeps the paired records — so a reinstalled phone came back
+with every pairing and a new id, and each Mac refused it ("bad token") until it was paired again.
+An id already in UserDefaults moves to the Keychain the first time, and UserDefaults keeps a copy.
+A Keychain that cannot be read yet (before the first unlock) is never written over: the process
+uses the UserDefaults copy for now and asks again, so the id a reinstall depends on cannot be
+replaced by one minted while the phone was locked.
+
 Any number of named iPhones and iPads can be paired with the same Mac. They use independent
 device-bound credentials, can connect at the same time, and appear separately in Sharing and
 diagnostics; revoking one does not disturb the others.
@@ -1600,8 +1610,8 @@ Pairing and sharing are deliberately different actions:
 - **Invite to App** beside a person in Settings ▸ Workrooms creates the same kind of membership,
   scoped to one Linked Workroom person rather than a chat. It reaches no chat and no terminal; its
   catalogue is empty and the phone shows that person's questions instead, through the
-  `workroom/…` routes. It prefers Hosted Direct like a chat share, and **Sign Out** on that page
-  revokes it. See [Linked Workrooms](architecture/linked-workrooms.md#in-the-threading-app).
+  `workroom/…` routes. It prefers Hosted Direct like a chat share, and **Sign Out** or **Remove…**
+  on that page revokes it. See [Linked Workrooms](architecture/linked-workrooms.md#in-the-threading-app).
 - **One HTTPS invitation opens the app or a public landing page.** `/join#…` on
   `remote.threading.codes` or `dev.remote.threading.codes` carries a base64url app payload only in
   the fragment. The Worker serves a static, no-store page and the exact iPhone association at

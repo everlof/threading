@@ -3960,7 +3960,9 @@ switch it on in **Settings ▸ Workrooms**.
   person in it: choose **Invite to App…** there, or open **Answer in a browser** in **Settings ▸
   Workrooms**, choose **Copy Link** and send it yourself. Each web link works once and signs in
   that browser; copying a new one cancels an unused earlier one. **Sign Out** ends a person's app
-  access and browsers.
+  access, their browsers and any link they have not used; you can invite them again. **Remove…**
+  also takes them out of Workrooms, after asking: agents can no longer ask them, and their
+  questions and answers stay in the rooms.
 - **Beside the chat.** Choose **Workroom** from the **+** menu of a chat's side panel (or View ▸
   Panels, or the command palette) to see that chat's workrooms: each room, whether it is open and
   until when, and how many questions wait; its people and where they will see a question — in the
@@ -3991,7 +3993,7 @@ switch it on in **Settings ▸ Workrooms**.
   opens with their questions. Not in the same room? **Copy Link** and send it; tapped in Messages it
   opens the app (if it opens a web page instead, choose **Open in Threading** there; the browser
   cannot use up an app invitation). An invitation works once, within 24 hours. They need no account and never see your chats. Remote Access must be
-  on. **Sign Out** ends their app access and their browsers. On your own paired iPhone, the
+  on. **Sign Out** ends their app access and their browsers; **Remove…** ends the person too. On your own paired iPhone, the
   **Linked Workroom** row at the top of the chats says how many questions wait for an answer and
   lists every question; you can read the conversation and **comment** — the person and the agent
   both see it — but you never answer for the person.

@@ -183,7 +183,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
             SettingsUI.section("People", peopleCards, help: SettingsUI.help(
                 "People",
                 "Invite to App… shows a code the person scans with their phone's camera. The Threading app then shows them only their own questions, with notifications, and never anything else on this Mac.",
-                "Sign Out ends a person's app access and their browsers. A chat's own Workroom panel lists the people of its rooms with the same invitation."
+                "Sign Out ends a person's app access, their browsers and any web link they have not used; you can invite them again. Remove also takes them out of Workrooms: agents can no longer ask them, and their questions and answers stay in the rooms. A chat's own Workroom panel lists the people of its rooms with the same invitation."
             )),
             SettingsUI.section("Rooms", roomCards),
             SettingsUI.section(nil, browserCards)
@@ -341,8 +341,12 @@ final class WorkroomsPreferencesViewController: NSViewController {
             }
             let signOut = SettingsUI.button("Sign Out", target: self, action: #selector(signOut(_:)))
             signOut.isEnabled = !entry.devices.isEmpty || !entry.app.members.isEmpty || !entry.app.links.isEmpty
+                || entry.invitation?.state == .pending
             personButtons[ObjectIdentifier(signOut)] = person.id
             controls.append(signOut)
+            let remove = SettingsUI.button("Remove…", target: self, action: #selector(removePerson(_:)))
+            personButtons[ObjectIdentifier(remove)] = person.id
+            controls.append(remove)
             return SettingsUI.row(title: person.name, subtitle: personLine(entry),
                                   control: SettingsUI.controlGroup(controls, spacing: Design.Spacing.small),
                                   localizes: false)
@@ -491,15 +495,56 @@ final class WorkroomsPreferencesViewController: NSViewController {
         }
     }
 
+    /// Every phone, browser and unused link of this person stops working; the person stays.
     @objc private func signOut(_ sender: ThemedButton) {
         guard let person = personButtons[ObjectIdentifier(sender)] else { return }
-        RemoteAccessCoordinator.shared.revokeWorkroomShares(person)
-        Task { [weak self] in
-            guard let store = try? await MacMailbox.shared.controllerStore() else { return }
-            for device in (try? await store.workroomDevices(person: person)) ?? [] {
-                try? await store.revokeWorkroomDevice(person: person, deviceID: device.id)
+        sender.isEnabled = false
+        revoke { store in await WorkroomPersonRevocation.signOut(person, store: store) }
+    }
+
+    /// Ends the person here: Sign Out, and agents can no longer ask them. Their questions and
+    /// answers stay with the rooms.
+    @objc private func removePerson(_ sender: ThemedButton) {
+        guard let person = personButtons[ObjectIdentifier(sender)],
+              let name = snapshot.people.first(where: { $0.person.id == person })?.person.name else { return }
+        ConfirmationAlert.ask(ConfirmationRequest(
+            prompt: .removeWorkroomPerson,
+            title: L10n.format("Remove %@ from Workrooms?", name),
+            message: L10n.string("Their phones and browsers lose access now, and agents can no longer ask them. Their questions and answers stay in the rooms."),
+            confirmTitle: L10n.string("Remove")
+        ), in: view.window) { [weak self] confirmed in
+            guard confirmed, let self else { return }
+            sender.isEnabled = false
+            self.revoke { store in
+                let failure = await WorkroomPersonRevocation.remove(person, store: store)
+                // A room open only to them may have nobody left to publish for.
+                WorkroomHost.shared.refresh()
+                return failure
             }
-            self?.load()
+        }
+    }
+
+    private func revoke(_ action: @escaping @MainActor (ControllerStore) async -> WorkroomPersonRevocation.Failure?) {
+        Task { [weak self] in
+            let failure: WorkroomPersonRevocation.Failure?
+            do {
+                failure = await action(try await MacMailbox.shared.controllerStore())
+            } catch {
+                failure = .store(MacMailbox.describe(error))
+            }
+            guard let self else { return }
+            self.load()
+            guard let failure else { return }
+            let alert = ThemedAlert()
+            alert.alertStyle = .warning
+            alert.messageText = L10n.string("Their access was not fully ended")
+            alert.informativeText = failure.errorDescription ?? ""
+            alert.addButton(withTitle: L10n.string("OK"))
+            if let window = self.view.window {
+                alert.beginSheetModal(for: window)
+            } else {
+                alert.runModal()
+            }
         }
     }
 

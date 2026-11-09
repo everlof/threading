@@ -213,8 +213,18 @@ from their own phone.
   through `RemoteAccessCoordinator.prepareWorkroomShare`, the chat-share machinery: Hosted Direct
   when the service is ready, so a person far from this network can accept it, a private door
   otherwise; single use for 24 hours, then a device-bound membership in the guest-share Keychain
-  record (`targetKind: workroomPerson`) until **Sign Out**, which ends app devices and browsers
-  together. Remote Access must be on; the portal's tunnel is not involved.
+  record (`targetKind: workroomPerson`) until **Sign Out** or **Remove…**. Remote Access must be
+  on; the portal's tunnel is not involved.
+- **Ending a person's access has one owner.** Sign Out and Remove both go through
+  `WorkroomPersonRevocation`, so neither can end one half of a person's access and leave the
+  other: the app memberships in the Keychain (`RemoteAccessCoordinator.revokeWorkroomShares`) and
+  the browsers and unused web links in `mailbox.db` (`signOutWorkroomPerson`, or
+  `removeWorkroomPerson`, which also marks the person removed). Sign Out once left an unused web
+  link working, and nothing called `removeWorkroomPerson` at all. Remove goes to the store first,
+  because `WorkroomRemoteBridge` refuses a removed person with 401 on every route whatever the
+  phone still holds — so a Keychain that refuses the save cannot leave a removed person reading
+  questions; the page says the app half was not saved, and the phone shows the ended card. Removing
+  the person chosen for **Questions for you go to** clears that choice.
 - **The invitation is a code to scan.** The first pilot invitation was opened from Safari and
   landed on the web page, whose browser button serves shared chats, not workrooms. **Invite to
   App…** therefore shows a QR code that carries the app's own `threading://` invitation, which the
@@ -336,7 +346,7 @@ is asked so the phone and the page only show files.
 The page had been the tunnel and its domain first, then every person with four buttons, then every
 room with its questions; the pilot owner found it hard to grasp. Most visits are about getting a
 person in, and the app needs no tunnel. So the page is the switch and where the owner's own
-questions go; people with **Invite to App…** and **Sign Out**; rooms with **Close**; and one fold,
+questions go; people with **Invite to App…**, **Sign Out** and **Remove…**; rooms with **Close**; and one fold,
 **Answer in a browser**, holding the tunnel, its reserved domain and each person's single-use web
 link (Copy Link, Extend Link…). A person's line says where they will see a question — the app, an
 unused app invitation, a browser, or nowhere yet — in the words the chat's Workroom pane uses

@@ -57,13 +57,16 @@ Every way into a Mac today is a credential held by one device, minted from a lin
 
 ### Gaps worth fixing before accounts, because accounts do not fix them
 
-- **The phone's device id lives in UserDefaults** (`RemoteDeviceIdentity`), which a reinstall
-  deletes. Every grant on the Mac is bound to it, so a reinstall kills the pairing although the
-  Keychain survived — the pilot's "bad token". Keeping the id in the Keychain beside the records
-  that depend on it fixes it for owners and members alike.
-- **Removing a workroom person is unwired.** `removeWorkroomPerson` would revoke the portal's
-  credentials, but no app code calls it, and app memberships are revoked only by Sign Out.
-- **Sign Out leaves a pending browser invitation alive.**
+The first three are fixed (slice 0, 2026-11-09); the Apple route fixes wait for a deploy.
+
+- **The phone's device id lived in UserDefaults** (`RemoteDeviceIdentity`), which a reinstall
+  deletes. Every grant on the Mac is bound to it, so a reinstall killed the pairing although the
+  Keychain survived — the pilot's "bad token". It is now kept in the Keychain beside the records
+  that depend on it, for owners and members alike (`REMOTE_ACCESS.md`). Fixed.
+- **Removing a workroom person was unwired.** Settings ▸ Workrooms now has **Remove…**, which ends
+  the person, their app memberships and their browsers, and the bridge refuses a removed person
+  whatever a phone still holds (`WorkroomPersonRevocation`, `linked-workrooms.md`). Fixed.
+- **Sign Out left a pending browser invitation alive.** Fixed: it revokes the unused web link too.
 - **The control plane's Apple routes had two faults,** fixed with tests in the change that added
   this draft and waiting for a deploy: a malformed identity token answered 500 instead of 401, and
   Apple's account notifications — whose `events` claim is a JSON string — were refused, so

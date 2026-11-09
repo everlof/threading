@@ -193,6 +193,67 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
     // MARK: - Fixtures
 
     /// A real store with one open room, one person and one yes/no question to them.
+    // MARK: - Ending a person
+
+    func testARemovedPersonIsRefusedWhateverTheirPhoneStillHolds() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let viewer = WorkroomRemoteViewer.participant(fixture.person.id)
+        let before = await WorkroomRemoteBridge.respond(to: .inbox(replies: 0, open: 0, recent: 0), viewer: viewer,
+                                                        store: fixture.store)
+        XCTAssertEqual(before.status, 200)
+        let settings = try scratchSettings()
+        settings.workroomOwnerHandle = fixture.person.handle
+        // The Keychain refused: the membership survives on the phone, and the bridge refuses it.
+        var revoked: [WorkroomPersonID] = []
+        let failure = await WorkroomPersonRevocation.remove(fixture.person.id, store: fixture.store, settings: settings) {
+            revoked.append($0)
+            return false
+        }
+        XCTAssertEqual(failure, .appAccessKept)
+        XCTAssertEqual(revoked, [fixture.person.id])
+        XCTAssertNil(settings.workroomOwnerHandle)
+        for route in [WorkroomRemoteRoute.inbox(replies: 0, open: 0, recent: 0), .state, .question(fixture.question.id)] {
+            let after = await WorkroomRemoteBridge.respond(to: route, viewer: viewer, store: fixture.store)
+            XCTAssertEqual(after.status, 401, "\(route)")
+        }
+        let addressable = try await fixture.store.workroomPerson(handle: fixture.person.handle)
+        XCTAssertNil(addressable)
+    }
+
+    func testSignOutEndsTheUnusedWebLinkAndKeepsThePerson() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let used = try await fixture.store.issueWorkroomInvitation(person: fixture.person.id)
+        _ = try await fixture.store.redeemWorkroomInvitation(used.1, deviceLabel: "Safari")
+        let pending = try await fixture.store.issueWorkroomInvitation(person: fixture.person.id)
+        var revoked = 0
+        let failure = await WorkroomPersonRevocation.signOut(fixture.person.id, store: fixture.store) { _ in
+            revoked += 1
+            return true
+        }
+        XCTAssertNil(failure)
+        XCTAssertEqual(revoked, 1)
+        let browsers = try await fixture.store.workroomDevices(person: fixture.person.id)
+        XCTAssertEqual(browsers, [])
+        let invitation = try await fixture.store.latestWorkroomInvitation(person: fixture.person.id)
+        XCTAssertEqual(invitation?.state, .revoked)
+        do {
+            _ = try await fixture.store.redeemWorkroomInvitation(pending.1, deviceLabel: "Safari")
+            XCTFail("A signed-out person's unused web link still opened")
+        } catch ControllerError.notFound {}
+        let after = await WorkroomRemoteBridge.respond(to: .state, viewer: .participant(fixture.person.id),
+                                                       store: fixture.store)
+        XCTAssertEqual(after.status, 200)
+    }
+
+    private func scratchSettings() throws -> AppSettings {
+        let suite = "WorkroomRemoteBridgeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return AppSettings(defaults: defaults)
+    }
+
     private struct Fixture {
         let directory: URL
         let store: ControllerStore

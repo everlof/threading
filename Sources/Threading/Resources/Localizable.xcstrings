@@ -48120,6 +48120,17 @@
         }
       }
     },
+    "Remove %@ from Workrooms?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta bort %@ från Workrooms?"
+          }
+        }
+      }
+    },
     "Remove %@ from Workspace" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56414,13 +56425,13 @@
         }
       }
     },
-    "Sign Out ends a person's app access and their browsers. A chat's own Workroom panel lists the people of its rooms with the same invitation." : {
+    "Sign Out ends a person's app access, their browsers and any web link they have not used; you can invite them again. Remove also takes them out of Workrooms: agents can no longer ask them, and their questions and answers stay in the rooms. A chat's own Workroom panel lists the people of its rooms with the same invitation." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logga ut avslutar personens åtkomst i appen och i deras webbläsare. En chatts egen Workroom-panel visar personerna i dess rum med samma inbjudan."
+            "value" : "Logga ut avslutar personens åtkomst i appen, i deras webbläsare och via webblänkar de inte har använt; du kan bjuda in dem igen. Ta bort tar dessutom bort dem från Workrooms: agenter kan inte längre fråga dem, och deras frågor och svar finns kvar i rummen. En chatts egen Workroom-panel visar personerna i dess rum med samma inbjudan."
           }
         }
       }
@@ -66577,6 +66588,28 @@
         }
       }
     },
+    "Their access was not fully ended" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deras åtkomst avslutades inte helt"
+          }
+        }
+      }
+    },
+    "Their app access could not be saved as ended. Try again after unlocking this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att spara att deras åtkomst i appen har avslutats. Försök igen när den här Macen är upplåst."
+          }
+        }
+      }
+    },
     "Their name, a short handle agents use, and their language." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -66606,6 +66639,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En egen arbetsyta, sammanfogad när den är klar"
+          }
+        }
+      }
+    },
+    "Their phones and browsers lose access now, and agents can no longer ask them. Their questions and answers stay in the rooms." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deras telefoner och webbläsare förlorar åtkomsten nu, och agenter kan inte längre fråga dem. Deras frågor och svar finns kvar i rummen."
           }
         }
       }

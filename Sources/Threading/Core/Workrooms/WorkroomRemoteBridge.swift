@@ -102,9 +102,18 @@ enum WorkroomRemoteRoute: Equatable, Sendable {
 /// Not main-actor: the store is its own actor, and projecting and encoding a question is work for
 /// the caller's executor. Only delivery and settings hop to the main actor, briefly.
 enum WorkroomRemoteBridge {
-    static func respond(to route: WorkroomRemoteRoute, viewer: WorkroomRemoteViewer) async -> HTTPResponse {
+    /// `store` is the shared mailbox's unless a test hands one in.
+    static func respond(to route: WorkroomRemoteRoute, viewer: WorkroomRemoteViewer,
+                        store: ControllerStore? = nil) async -> HTTPResponse {
         do {
-            let store = try await MacMailbox.shared.controllerStore()
+            let resolved: ControllerStore
+            if let store { resolved = store } else { resolved = try await MacMailbox.shared.controllerStore() }
+            let store = resolved
+            // A removed person is refused here as well as by the revoked membership, so a grant
+            // the Keychain failed to forget still reaches nothing.
+            if case let .participant(person) = viewer, try await store.workroomPerson(person).state != .active {
+                return RemoteRouter.error(401, "Unauthorized")
+            }
             switch (route, viewer) {
             case let (.inbox(replies, open, recent), .participant(person)):
                 return RemoteRouter.json(try await participantInbox(store, person: person,

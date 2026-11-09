@@ -1,17 +1,101 @@
 import Foundation
+import os
+import Security
 import ThreadingExtensionKit
 import ThreadingRemoteKit
 import UIKit
 
+/// Where this phone's device id is kept: the Keychain, which survives deleting the app.
+protocol RemoteDeviceIdentityKeychain: Sendable {
+    func read() -> RemoteDeviceIdentityRead
+    @discardableResult func write(_ id: String) -> Bool
+}
+
+enum RemoteDeviceIdentityRead: Equatable {
+    case found(String)
+    case missing
+    /// The Keychain could not be read just now — before the first unlock, typically. Says
+    /// nothing about whether an id is there, so nothing may be written over it.
+    case unavailable
+}
+
+struct SystemRemoteDeviceIdentityKeychain: RemoteDeviceIdentityKeychain {
+    private static let service = "codes.threading.mobile.device-identity"
+    private static let account = "device-id-v1"
+
+    func read() -> RemoteDeviceIdentityRead {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: Self.account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return .missing }
+        guard status == errSecSuccess, let data = item as? Data,
+              let id = String(data: data, encoding: .utf8), !id.isEmpty else { return .unavailable }
+        return .found(id)
+    }
+
+    func write(_ id: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: Self.account,
+        ]
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(id.utf8),
+            // Readable while locked after the first unlock: a notification handled in the
+            // background presents this id too. Never copied to another device.
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        return SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil) == errSecSuccess
+    }
+}
+
 enum RemoteDeviceIdentity {
+    private static let legacyDefaultsKey = "remoteDeviceID"
+    private static let settled = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    /// This phone's id on every Mac it is paired with; each grant a Mac holds is bound to it.
+    ///
+    /// Kept in the Keychain beside the paired records whose grants it unlocks. It lived in
+    /// UserDefaults, which deleting the app removes while the Keychain keeps the records, so a
+    /// reinstalled phone came back with all its pairings and a new id, and every Mac refused
+    /// them ("bad token") until each one was paired again. An id already in UserDefaults moves
+    /// across the first time; UserDefaults keeps a copy for a build from before the move.
     static var current: String {
-        let defaults = UserDefaults.standard
-        if let existing = defaults.string(forKey: "remoteDeviceID") {
-            return existing
+        settled.withLock { settled in
+            if let settled { return settled }
+            let (id, isSettled) = resolve(keychain: SystemRemoteDeviceIdentityKeychain(), defaults: .standard)
+            if isSettled { settled = id }
+            return id
         }
-        let made = UUID().uuidString.lowercased()
-        defaults.set(made, forKey: "remoteDeviceID")
-        return made
+    }
+
+    /// The id, and whether it is final for this process. An id the Keychain has not confirmed
+    /// is used for now and asked about again, so a launch before the first unlock can never
+    /// replace the id a reinstall depends on.
+    static func resolve(keychain: some RemoteDeviceIdentityKeychain, defaults: UserDefaults) -> (String, Bool) {
+        switch keychain.read() {
+        case .found(let id):
+            if defaults.string(forKey: legacyDefaultsKey) != id { defaults.set(id, forKey: legacyDefaultsKey) }
+            return (id, true)
+        case .missing:
+            let id = defaults.string(forKey: legacyDefaultsKey) ?? UUID().uuidString.lowercased()
+            defaults.set(id, forKey: legacyDefaultsKey)
+            return (id, keychain.write(id))
+        case .unavailable:
+            if let id = defaults.string(forKey: legacyDefaultsKey) { return (id, false) }
+            let id = UUID().uuidString.lowercased()
+            defaults.set(id, forKey: legacyDefaultsKey)
+            return (id, false)
+        }
     }
 
     /// What the Mac's sharing pane calls this device — "iPhone", "iPad".

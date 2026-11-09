@@ -69,6 +69,7 @@ final class ConfirmationPromptTests: XCTestCase {
             "consumeBankedUsageReset",
             "removeSourceControlConnection",
             "removeRemoteHost",
+            "removeWorkroomPerson",
             "grantBrowserOriginAccess",
             "approveSensitiveBrowserAction",
             "approveProxyClient",

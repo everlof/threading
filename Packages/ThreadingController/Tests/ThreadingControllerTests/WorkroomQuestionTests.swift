@@ -382,6 +382,27 @@ struct WorkroomQuestionTests {
         }
     }
 
+    @Test func signOutEndsEveryBrowserAndTheUnusedLinkButKeepsThePerson() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let (_, used) = try await f.store.issueWorkroomInvitation(person: f.person.id)
+        let (_, session) = try await f.store.redeemWorkroomInvitation(used, deviceLabel: "Safari")
+        let (_, unused) = try await f.store.issueWorkroomInvitation(person: f.person.id)
+        try await f.store.signOutWorkroomPerson(f.person.id)
+        #expect(try await f.store.workroomParticipant(sessionToken: session) == nil)
+        await #expect(throws: ControllerError.notFound) {
+            try await f.store.redeemWorkroomInvitation(unused, deviceLabel: "Safari")
+        }
+        #expect(try await f.store.latestWorkroomInvitation(person: f.person.id)?.state == .revoked)
+        #expect(try await f.store.workroomPerson(f.person.id).state == .active)
+        // Signed out is not removed: a new link lets them back in.
+        let (_, again) = try await f.store.issueWorkroomInvitation(person: f.person.id)
+        #expect(try await f.store.redeemWorkroomInvitation(again, deviceLabel: "Safari").0.person.id == f.person.id)
+        await #expect(throws: ControllerError.notFound) {
+            try await f.store.signOutWorkroomPerson(WorkroomPersonID())
+        }
+    }
+
     @Test func personMailNeverLeavesThisHostOrComesFromMailSend() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.directory) }

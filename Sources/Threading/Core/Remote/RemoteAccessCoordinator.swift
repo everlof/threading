@@ -1649,12 +1649,14 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
     }
 
     /// Ends a workroom person's app access: every device and every unused invitation. Called by
-    /// the owner, and when the person is removed from Workrooms.
-    func revokeWorkroomShares(_ person: WorkroomPersonID) {
-        guard let removed = workroomShares[person], !removed.isEmpty else { return }
+    /// the owner, and when the person is removed from Workrooms. False when the Keychain refused
+    /// the change, so the grants are still held.
+    @discardableResult
+    func revokeWorkroomShares(_ person: WorkroomPersonID) -> Bool {
+        guard let removed = workroomShares[person], !removed.isEmpty else { return true }
         var candidate = workroomShares
         candidate[person] = nil
-        guard persistGuestShares(sessions: sessionShares, terminals: terminalShares, workrooms: candidate) else { return }
+        guard persistGuestShares(sessions: sessionShares, terminals: terminalShares, workrooms: candidate) else { return false }
         workroomShares = candidate
         for share in removed {
             if share.hostedInvitationURL != nil { hostedService.revokeDevice(deviceID: "invite-" + share.id) }
@@ -1664,6 +1666,7 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         ThreadingLogger.remote.notice(
             "Remote workroom access revoked person=\(person.description, privacy: .public) shares=\(removed.count, privacy: .public)"
         )
+        return true
     }
 
     /// Who can reach this chat: the people who accepted an invitation, and the invitations still
