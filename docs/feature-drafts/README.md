@@ -38,6 +38,10 @@ reshuffling it is a line move.
 
 ### Now — in active design
 
+- [Threading accounts](threading-accounts.md) — invite a person, not a link: Sign in with Apple
+  on the iPhone and through the web on the Mac, workroom memberships that belong to an account
+  and follow it to every device, rooms that need no new invitation, and owners who sign in instead
+  of scanning a code. Slice 0 fixes the pilot's reinstall and removal gaps first.
 - [Subagents](subagents.md) — any chat may start a helper chat on any provider, without the
   Manager role. It is nested under its parent and reports back by mail in its own words. It is
   bounded (4 live, one level deep, the parent's permission ceiling) and archived with its parent.

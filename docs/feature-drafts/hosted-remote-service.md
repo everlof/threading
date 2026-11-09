@@ -106,7 +106,8 @@ source of truth for a terminal session:
    them.
 5. Small, sanitized widget snapshots such as Usage, reset time, aggregate agent state and last
    update time.
-6. Account-backed invitations and revocation.
+6. Account-backed invitations and revocation — designed in
+   [`threading-accounts.md`](threading-accounts.md).
 7. A managed public relay when Tailscale is unavailable.
 
 The Mac remains authoritative for sessions, permissions, usage evidence, files, provider
