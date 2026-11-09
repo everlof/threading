@@ -257,11 +257,7 @@ export async function handleAppleNotification(request: Request, env: Env): Promi
     || notification.iat < now - 7 * 24 * 60 * 60 || typeof notification.jti !== "string") {
     throw new HttpError(401, "unauthorized", "Apple notification is invalid or stale");
   }
-  const events = notification.events;
-  if (!events || typeof events !== "object" || Array.isArray(events)) {
-    throw new HttpError(400, "invalidRequest", "Apple notification events are invalid");
-  }
-  const event = events as Record<string, unknown>;
+  const event = appleNotificationEvent(notification.events);
   if (typeof event.type !== "string" || typeof event.sub !== "string") {
     throw new HttpError(400, "invalidRequest", "Apple notification event is invalid");
   }
@@ -283,6 +279,27 @@ export async function handleAppleNotification(request: Request, env: Env): Promi
     return new Response(null, { status: 204 });
   }
   return new Response(null, { status: 204 });
+}
+
+/**
+ * Apple sends a notification's `events` claim as a JSON-encoded string, not an object; reading
+ * only an object refused every real consent-revoked and account-deleted notification. Both are
+ * accepted, and anything else is refused.
+ */
+export function appleNotificationEvent(events: unknown): Record<string, unknown> {
+  let value = events;
+  if (typeof value === "string") {
+    if (value.length > 8 * 1024) throw new HttpError(400, "invalidRequest", "Apple notification events are invalid");
+    try {
+      value = JSON.parse(value);
+    } catch {
+      throw new HttpError(400, "invalidRequest", "Apple notification events are invalid");
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "invalidRequest", "Apple notification events are invalid");
+  }
+  return value as Record<string, unknown>;
 }
 
 export async function processAppleAccountEvent(

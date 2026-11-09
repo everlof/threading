@@ -1,4 +1,4 @@
-import { SignJWT, createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { SignJWT, createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyOptions } from "jose";
 import type { Env } from "./environment";
 import { HttpError } from "./environment";
 
@@ -137,11 +137,11 @@ export async function verifyAppleIdentityToken(
 ): Promise<JWTPayload> {
   const audiences = env.APPLE_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean);
   if (audiences.length === 0) throw new HttpError(503, "serviceConfiguration", "Apple audience is not configured");
-  const { payload } = await jwtVerify(identityToken, appleKeys, {
+  const payload = await verifyAppleJWT(identityToken, {
     issuer: "https://appleid.apple.com",
     audience: audiences,
     algorithms: ["RS256"],
-  });
+  }, "Apple identity token is invalid");
   if (typeof payload.sub !== "string" || typeof payload.nonce !== "string") {
     throw new HttpError(401, "unauthorized", "Apple identity token is missing required claims");
   }
@@ -177,12 +177,27 @@ export async function verifyAppleSessionIdentityToken(
 export async function verifyAppleNotification(token: string, env: Env): Promise<JWTPayload> {
   const audiences = env.APPLE_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean);
   if (audiences.length === 0) throw new HttpError(503, "serviceConfiguration", "Apple audience is not configured");
-  const { payload } = await jwtVerify(token, appleKeys, {
+  return verifyAppleJWT(token, {
     issuer: "https://appleid.apple.com",
     audience: audiences,
     algorithms: ["RS256"],
-  });
-  return payload;
+  }, "Apple notification is invalid");
+}
+
+/**
+ * Checks a token Apple signed. jose throws for a bad signature, an expired token or a wrong
+ * audience as readily as for keys it could not fetch, and uncaught each became a 500: the client's
+ * mistake is a 401, and Apple's key set being unreachable is a 503 worth retrying.
+ */
+async function verifyAppleJWT(token: string, options: JWTVerifyOptions, refused: string): Promise<JWTPayload> {
+  try {
+    return (await jwtVerify(token, appleKeys, options)).payload;
+  } catch (error) {
+    if (error instanceof errors.JWKSTimeout || error instanceof errors.JWKSInvalid || !(error instanceof errors.JOSEError)) {
+      throw new HttpError(503, "appleUnavailable", "Apple's signing keys could not be read");
+    }
+    throw new HttpError(401, "unauthorized", refused);
+  }
 }
 
 function signingKey(env: Env): Uint8Array {

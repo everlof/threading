@@ -7,11 +7,14 @@ import {
   validateAppleRefreshToken,
 } from "../src/apple-tokens";
 import {
+  appleNotificationEvent,
   authenticateAccess,
   handleDeleteAccount,
   processAppleAccountEvent,
   validateDueAppleSessions,
 } from "../src/auth";
+import worker from "../src/index";
+import { HttpError } from "../src/environment";
 import { accountIDForAppleSubject, signAccessToken } from "../src/crypto";
 
 const testEnv = env as unknown as Env;
@@ -153,6 +156,27 @@ describe("Apple token storage", () => {
     expect(response.status).toBe(204);
     expect(await configuredEnv.DB.prepare("SELECT id FROM accounts WHERE id = ?")
       .bind(accountID).first()).toBeNull();
+  });
+
+  it("answers a malformed Apple identity token as unauthorized, not an internal error", async () => {
+    // jose threw for it and nothing caught it, so production answered 500 internal.
+    const response = await worker.fetch(new Request("https://service.test/v1/auth/apple", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": `test-${crypto.randomUUID()}` },
+      body: JSON.stringify({ identityToken: "not-a.json-header.at-all", authorizationCode: "code", nonce: "nonce" }),
+    }), testEnv);
+    expect(response.status).toBe(401);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("unauthorized");
+  });
+
+  it("reads a notification's events whether Apple sends them as a JSON string or an object", () => {
+    // Apple's server-to-server notifications carry `events` as a JSON-encoded string.
+    const event = { type: "consent-revoked", sub: "apple-subject", event_time: 1 };
+    expect(appleNotificationEvent(JSON.stringify(event))).toEqual(event);
+    expect(appleNotificationEvent(event)).toEqual(event);
+    for (const invalid of ["not json", "[]", JSON.stringify("text"), [], null, 7, "x".repeat(9 * 1024)]) {
+      expect(() => appleNotificationEvent(invalid)).toThrow(HttpError);
+    }
   });
 
   it("cascades consent revocation through every local authority row and is retry-safe", async () => {
