@@ -203,10 +203,13 @@ to its owner is therefore moving it from its `anon_` account to the owner's, not
 
 ## 9. Gates before building
 
-- Enable Sign in with Apple on `codes.threading.mobile`'s App ID and provisioning, and finish the
+- ~~Enable Sign in with Apple on `codes.threading.mobile`'s App ID and provisioning, and finish the
   unchecked Sign in with Apple items in `docs/operations/cloudflare-release-setup.md`: the
   server-to-server notification URL registered with Apple, and one real sign-in accepted by Apple
-  (`/ready` only proves the keys can sign).
+  (`/ready` only proves the keys can sign).~~ Done 2026-11-10: the notification URL is registered,
+  and after replacing the service's Apple key with Threading's own a real iPhone sign-in succeeded
+  and the owner linked their Mac from the phone. Untested so far: **Add** on a second device of the
+  same Apple Account.
 - Create the Services ID and its return URL for the web flow.
 - Decide the pairwise identifier scheme and the service's retention for spent invitations.
 

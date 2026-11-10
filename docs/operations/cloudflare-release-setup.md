@@ -76,6 +76,15 @@ Upgrading the zone plan and setting the period to 60 is the whole fix; no code c
   `codes.threading`: Apple invalidates every profile of an App ID on any save there, even one that
   adds no capability. It was regenerated under the same name and certificate and installed; the
   next change on that App ID needs the same.)*
+  *(Same day: the first real iPhone sign-in failed — Apple answered `invalid_client` to the
+  service's authorization-code exchange. The installed key was not Threading's: the team had no
+  Sign in with Apple key whose primary App ID is `codes.threading`, only Ordus and Firebase ones,
+  and Apple accepts only a key configured for the app's primary App ID. A new key, "Threading Sign
+  in with Apple" (`H65GGU75HR`, primary App ID `codes.threading`), was created and installed as
+  `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` and `APPLE_TEAM_ID`; the next sign-in succeeded. Its `.p8`
+  downloads once — keep it in the team's secret store. `/ready` cannot catch this: it proves the
+  key signs, not that Apple accepts it for the client; a refused exchange is now a recorded 502
+  naming Apple's reason.)*
 - [ ] Create a separate APNs token key authorized for `codes.threading.mobile`; install
   `APNS_TEAM_ID`, `APNS_KEY_ID`, and `APNS_PRIVATE_KEY`. The `.p8` must not ship in either app or
   be installed on a user's Mac. The current single-secret Worker requires an existing/unrestricted
