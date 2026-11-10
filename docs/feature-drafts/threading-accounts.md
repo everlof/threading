@@ -1,12 +1,12 @@
 # Threading accounts: people, not links
 
-> Status: **draft, in design (2026-11-09).** Decided: accepting a Linked Workroom invitation
-> requires signing in, and an invitation goes to a person rather than to whoever holds a link.
-> Extends item 6 of [`hosted-remote-service.md`](hosted-remote-service.md) ("account-backed
-> invitations and revocation"). Nothing in sections 2–7 is built. Production's `/ready` answers 200,
-> which proves its Apple keys are installed and can sign — not that Apple accepts them, and the
-> Sign in with Apple items in `docs/operations/cloudflare-release-setup.md` are still unchecked.
-> Neither app carries the entitlement.
+> Status: **slices 0 and 1 shipped to the service, slice 2 built on a branch (2026-11-10).**
+> Decided: accepting a Linked Workroom invitation requires signing in, and an invitation goes to a
+> person rather than to whoever holds a link. Extends item 6 of
+> [`hosted-remote-service.md`](hosted-remote-service.md) ("account-backed invitations and
+> revocation"). Section 8 says what each slice built and what is still to deploy; slice 3, the
+> browser over Hosted Direct, is not started. The iPhone app carries the Sign in with Apple
+> entitlement; the Mac signs in only through its owner's phone (section 4).
 
 ## 1. The problem
 
@@ -195,7 +195,19 @@ to its owner is therefore moving it from its `anon_` account to the owner's, not
    service-held pin so the service can never vouch for a Mac.*
 2. **Account-backed workroom invitations.** Invite, claim with sign-in, rooms follow the person,
    remove person and device. Existing device memberships keep working until re-invited; new
-   invitations require sign-in.
+   invitations require sign-in. *Built 2026-11-10 on `feature/workroom-accounts`, not yet deployed
+   or in TestFlight. Service: `src/workroom-members.ts` and migration 0016 (invitations, bindings,
+   member claims; member-held device credentials that can never displace another holder's;
+   withdrawal; account deletion reaching held credentials on other owners' Macs). Mac: **Invite to
+   App…** registers the invitation when the hosted service is ready (the private door keeps the
+   single-device invitation), the `workroomAccount` record in `mailbox.db` holds whom the Mac
+   invited and the one account it admits per person, `redeemMemberClaim` admits each device of that
+   account into the person's `account-<person>` guest share, and Sign Out and Remove withdraw the
+   binding at the service too, with a member-list comparison settling what either side missed
+   (`REMOTE_ACCESS.md`, `linked-workrooms.md`). iPhone: a version 3 invitation link asks the person
+   to sign in, claims, and pairs with a member claim; account-backed records renew their credential
+   through the account, end with sign-out, and share the Mac's verified pin through iCloud Keychain
+   so another device of the account can add the Mac from Settings → Account.*
 3. **Browser over Hosted Direct.** The web flow signs a person in on `remote.threading.codes`, and
    the browser reaches the Mac over the same WebRTC data channel the apps use. Retires the ngrok
    and Quick Tunnel portal path (`docs/decisions/workroom-participant-tunnel.md` names this as
@@ -211,7 +223,15 @@ to its owner is therefore moving it from its `anon_` account to the owner's, not
   and the owner linked their Mac from the phone. Untested so far: **Add** on a second device of the
   same Apple Account.
 - Create the Services ID and its return URL for the web flow.
-- Decide the pairwise identifier scheme and the service's retention for spent invitations.
+- ~~Decide the pairwise identifier scheme and the service's retention for spent invitations.~~
+  Decided 2026-11-10: **per host.** A Mac sees an account as `wm_` + base64url of an HMAC-SHA256,
+  keyed by a label-derived key of the session signing secret, over the host id and the account id.
+  It is stable for that Mac and different on every other, so even one owner's two Macs cannot match
+  a person up; adding a person already known on another of the owner's Macs without a code
+  (section 5) therefore waits for the service to do that matching itself. **Retention:** a claimed
+  or expired invitation is kept until its own seven-day expiry, so a second tap is answered ("already
+  yours", or claimed by someone else), then deleted by the next issue for that Mac and by the daily
+  cleanup; a member claim lives two minutes.
 
 ## 10. Tests and risks
 

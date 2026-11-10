@@ -1,3 +1,4 @@
+import AuthenticationServices
 import ThreadingPeerTransport
 import ThreadingRemoteKit
 import SwiftUI
@@ -8,19 +9,37 @@ import VisionKit
 ///
 /// Three doors reach the accept path: the QR scanner, the paste field, and a `threading://` URL
 /// the operating system delivers because somebody tapped an invitation. `RemoteInvitation` in
-/// `ThreadingRemoteKit` is the only parser any of them use; this adds the one rule that is the
-/// application's rather than the wire's — a private door must be `https`, because pairing over
-/// plain HTTP would hand the bearer to the network the invitation was sent across.
+/// `ThreadingRemoteKit` is the only parser any of them use; this adds the application's own rules
+/// rather than the wire's — a private door must be `https`, because pairing over plain HTTP would
+/// hand the bearer to the network the invitation was sent across; and a Linked Workroom
+/// invitation is still recognised once it has expired, so the screen can say so.
 enum MobileInvitationRoute {
     case hostedPairing(HostedPairingLink)
+    /// A Linked Workroom invitation the person accepts by signing in, expired or not.
+    case memberInvitation(HostedMemberInvitation)
     case connection(RemoteConnectionLink)
 
-    init?(payload: String) {
-        switch RemoteInvitation(payload: payload) {
-        case .hostedPairing(let hosted):
+    /// How long after its expiry an invitation is still recognised as one: the longest an
+    /// invitation may be issued for. Older than that, it is just an invalid link.
+    static let expiredInvitationWindow: TimeInterval = 370 * 24 * 60 * 60
+
+    init?(payload: String, now: Date = Date()) {
+        switch RemoteInvitation(payload: payload, now: now) {
+        case .hostedPairing(let hosted)?:
             self = .hostedPairing(hosted)
-        case .connection(let link) where link.baseURL.scheme?.lowercased() == "https":
+        case .memberInvitation(let invitation)?:
+            self = .memberInvitation(invitation)
+        case .connection(let link)? where link.baseURL.scheme?.lowercased() == "https":
             self = .connection(link)
+        case nil:
+            // An expired invitation fails the parser's own check. Read as of a moment it was
+            // still in time, it is the same invitation, and the screen refuses it in words
+            // instead of calling a link the person was sent invalid.
+            guard case .memberInvitation(let expired)? = RemoteInvitation(
+                payload: payload,
+                now: now.addingTimeInterval(-Self.expiredInvitationWindow)
+            ) else { return nil }
+            self = .memberInvitation(expired)
         default:
             return nil
         }
@@ -49,6 +68,18 @@ enum MobileInvitationFailureMessage {
         }
         return error.localizedDescription
     }
+
+    /// A Linked Workroom invitation fails at the account first — a claim refused, a credential
+    /// not issued — and those refusals have the account's own words. After that it is a hosted
+    /// pairing like any other.
+    static func text(forMemberInvitation error: Error) -> String {
+        switch error {
+        case is MobileAccount.Failure, PeerControlPlaneError.rejected, PeerControlPlaneError.transport:
+            return MobileAccount.words(for: error)
+        default:
+            return text(for: error, hostedInvitation: true)
+        }
+    }
 }
 
 /// A LAN invitation can be scanned while the phone's only ordinary route is cellular.
@@ -76,18 +107,32 @@ struct PairingView: View {
     @EnvironmentObject private var model: RemoteAppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.remoteTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var network = MobileNetworkPathObserver()
+    @ObservedObject private var account: MobileAccount
     @State private var linkText = ""
     @State private var errorMessage: String?
     @State private var isConnecting = false
     @State private var showsLinkHelp = false
+    /// A Linked Workroom invitation waiting for the person to sign in.
+    @State private var memberInvitation: HostedMemberInvitation?
     @FocusState private var linkIsFocused: Bool
+
+    init(account: MobileAccount = .shared) {
+        self.account = account
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: MobileDesign.Spacing.inset) {
-                    scannerCard
+                    // The sign-in an invitation waits on stands where the scanner was: the code
+                    // is in hand, and the scanner would only find another.
+                    if let memberInvitation, account.phase == .signedOut {
+                        memberSignIn(memberInvitation)
+                    } else {
+                        scannerCard
+                    }
 
                     if let networkHint = MobilePairingNetworkHint.text(
                         for: MobileInvitationRoute(payload: linkText),
@@ -341,6 +386,7 @@ struct PairingView: View {
 
     private func pair(_ text: String) {
         guard let route = MobileInvitationRoute(payload: text) else {
+            memberInvitation = nil
             errorMessage = MobileL10n.string(
                 "That isn’t a valid secure Threading private link."
             )
@@ -348,18 +394,102 @@ struct PairingView: View {
         }
         switch route {
         case .hostedPairing(let hostedLink):
-            beginPairing(hostedInvitation: true) {
+            memberInvitation = nil
+            beginPairing(failureText: { MobileInvitationFailureMessage.text(for: $0, hostedInvitation: true) }) {
                 try await model.pair(hostedLink, displayName: UIDevice.current.name)
             }
+        case .memberInvitation(let invitation):
+            accept(invitation)
         case .connection(let link):
+            memberInvitation = nil
             beginPairing {
                 try await model.pair(link, displayName: UIDevice.current.name)
             }
         }
     }
 
+    /// A Linked Workroom invitation: refused in words once its time is up, held for a sign-in
+    /// while nobody is signed in, and otherwise claimed for the account and paired from it — on
+    /// this iPhone or, by opening the same invitation, on any other the person signs in on.
+    private func accept(_ invitation: HostedMemberInvitation) {
+        errorMessage = nil
+        guard !invitation.isExpired else {
+            memberInvitation = nil
+            errorMessage = MobileAccount.words(for: MobileAccount.Failure.invitationExpired)
+            return
+        }
+        account.restoreIfUnavailable()
+        switch account.phase {
+        case .signedOut:
+            memberInvitation = invitation
+        case .unavailable:
+            memberInvitation = nil
+            errorMessage = MobileL10n.string("Unlock this iPhone to read your Threading account.")
+        case .signedIn:
+            memberInvitation = nil
+            beginPairing(failureText: MobileInvitationFailureMessage.text(forMemberInvitation:)) {
+                let pairing = try await account.memberPairing(
+                    accepting: invitation,
+                    deviceID: RemoteDeviceIdentity.current
+                )
+                try await model.pair(pairing, displayName: UIDevice.current.name)
+            }
+        }
+    }
+
+    /// The sign-in an invitation waits on: who is asking, that signing in tells Threading nothing
+    /// about the person, and Apple's button. Once it succeeds the invitation is accepted at once.
+    private func memberSignIn(_ invitation: HostedMemberInvitation) -> some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+            Label(Self.signInTitle(for: invitation), systemImage: "questionmark.bubble")
+                .font(.headline)
+                .foregroundStyle(theme.label)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Threading never sees your name or email.")
+                .font(.footnote)
+                .foregroundStyle(theme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+            SignInWithAppleButton(.signIn) { request in
+                account.failure = nil
+                account.prepare(request)
+            } onCompletion: { result in
+                Task {
+                    await account.completeSignIn(result)
+                    if case .signedIn = account.phase {
+                        accept(invitation)
+                    } else if let failure = account.failure {
+                        errorMessage = failure
+                    }
+                }
+            }
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+            .frame(height: MobileDesign.Size.dialogActionHeight)
+            .disabled(account.isWorking || isConnecting)
+            .opacity(account.isWorking ? MobileAccountViewDefaults.workingOpacity : 1)
+            .accessibilityIdentifier("pairing.member-sign-in")
+        }
+        .padding(MobileDesign.Spacing.inset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.panel, in: RoundedRectangle(cornerRadius: theme.panelRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: theme.panelRadius)
+                .stroke(theme.border, lineWidth: theme.borderWidth)
+        }
+    }
+
+    /// The Mac's name as its invitation gives it. Not yet checked by anyone, so it only names who
+    /// is asking; the record takes the name the Mac itself reports once it is reached.
+    static func signInTitle(for invitation: HostedMemberInvitation) -> String {
+        guard let name = invitation.hostName else {
+            return MobileL10n.string("Sign in to answer questions from this Mac")
+        }
+        return MobileL10n.string("Sign in to answer questions from %@", name)
+    }
+
     private func beginPairing(
-        hostedInvitation: Bool = false,
+        failureText: @escaping @MainActor (Error) -> String = {
+            MobileInvitationFailureMessage.text(for: $0, hostedInvitation: false)
+        },
         _ operation: @escaping @MainActor () async throws -> Void
     ) {
         isConnecting = true
@@ -369,10 +499,7 @@ struct PairingView: View {
                 try await operation()
                 dismiss()
             } catch {
-                errorMessage = MobileInvitationFailureMessage.text(
-                    for: error,
-                    hostedInvitation: hostedInvitation
-                )
+                errorMessage = failureText(error)
                 isConnecting = false
             }
         }

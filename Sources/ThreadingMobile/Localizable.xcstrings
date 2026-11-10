@@ -7549,6 +7549,17 @@
         }
       }
     },
+    "Its questions leave this iPhone and it sends you no more notifications. Your account stays a member, so you can add it again from Threading Account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frågorna försvinner från den här iPhonen och du får inga fler notiser därifrån. Ditt konto förblir medlem, så du kan lägga till den igen från Threading-konto."
+          }
+        }
+      }
+    },
     "Join one invited conversation without granting access to the rest of the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9983,6 +9994,17 @@
         }
       }
     },
+    "Open its invitation on this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppna dess inbjudan på den här iPhonen"
+          }
+        }
+      }
+    },
     "Open shared chats" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10001,6 +10023,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öppna nedladdningssidan"
+          }
+        }
+      }
+    },
+    "Open the invitation on this iPhone to add it here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppna inbjudan på den här iPhonen för att lägga till den här."
           }
         }
       }
@@ -13702,6 +13735,28 @@
         }
       }
     },
+    "Sign in to answer questions from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in för att svara på frågor från %@"
+          }
+        }
+      }
+    },
+    "Sign in to answer questions from this Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in för att svara på frågor från den här Macen"
+          }
+        }
+      }
+    },
     "Sign in with Apple didn’t finish. Try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15997,6 +16052,17 @@
         }
       }
     },
+    "This Linked Workroom no longer includes you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du ingår inte längre i det här Linked Workroom."
+          }
+        }
+      }
+    },
     "This Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16054,6 +16120,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Experimentet finns inte på denna Mac. Parkoppla med Threading FaceID och starta experimentet i dess inställningar för fjärråtkomst."
+          }
+        }
+      }
+    },
+    "This Mac has no room for another device. Its owner can remove one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här Macen har inte plats för fler enheter. Dess ägare kan ta bort en."
           }
         }
       }
@@ -16131,6 +16208,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här turen"
+          }
+        }
+      }
+    },
+    "This account or this Mac has reached its Linked Workroom limit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontot eller Macen har nått sin gräns för Linked Workroom."
           }
         }
       }
@@ -16383,6 +16471,17 @@
         }
       }
     },
+    "This iPhone is already paired with this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här iPhonen är redan parkopplad med den här Macen."
+          }
+        }
+      }
+    },
     "This iPhone is enrolled for this experiment." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16518,6 +16617,28 @@
         }
       }
     },
+    "This invitation has expired or was withdrawn. Ask for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbjudan har gått ut eller dragits tillbaka. Be om en ny."
+          }
+        }
+      }
+    },
+    "This invitation has expired. Ask for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbjudan har gått ut. Be om en ny."
+          }
+        }
+      }
+    },
     "This invitation is expired or already used, or this membership was revoked." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16536,6 +16657,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inbjudan har gått ut eller har redan använts."
+          }
+        }
+      }
+    },
+    "This invitation is to your own Mac, which your account already reaches." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbjudan gäller din egen Mac, som ditt konto redan når."
+          }
+        }
+      }
+    },
+    "This invitation was already accepted with another Apple Account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbjudan har redan godkänts med ett annat Apple-konto."
           }
         }
       }
@@ -16984,6 +17127,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Threading behöver åtkomst till lokalt nätverk för att nå den här Mac-datorn via Wi-Fi. Aktivera det i Inställningar."
+          }
+        }
+      }
+    },
+    "Threading never sees your name or email." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading ser aldrig ditt namn eller din e-post."
           }
         }
       }
@@ -18558,6 +18712,17 @@
         }
       }
     },
+    "You answer on this Mac from as many devices as it allows. Sign out on one you no longer use." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du svarar på den här Macen från så många enheter som den tillåter. Logga ut på en som du inte längre använder."
+          }
+        }
+      }
+    },
     "You are controlling · others are watching" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18686,6 +18851,17 @@
         }
       }
     },
+    "Your Macs leave the account and keep working on this iPhone as before, and the Linked Workrooms you joined with it end. Signing in again later starts a new account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dina Macar lämnar kontot och fungerar som förut på den här iPhonen, och de Linked Workrooms du gick med i med kontot upphör. Om du loggar in igen senare skapas ett nytt konto."
+          }
+        }
+      }
+    },
     "Your Macs leave the account and keep working on this iPhone as before. Signing in again later starts a new account." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18693,6 +18869,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dina Macar lämnar kontot och fungerar som förut på den här iPhonen. Om du loggar in igen senare skapas ett nytt konto."
+          }
+        }
+      }
+    },
+    "Your account already answers on this Mac as someone else." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ditt konto svarar redan på den här Macen som någon annan."
           }
         }
       }

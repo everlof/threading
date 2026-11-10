@@ -31,6 +31,15 @@ struct PairedRemoteHost: Codable, Hashable, Identifiable, Sendable {
     var nextPinnedFingerprint: String? = nil
     /// Provenance survives route changes. An old hosted HTTP response is not a pairing proof.
     var identityWasPaired: Bool? = nil
+    /// The Threading account this Linked Workroom membership belongs to, when it was paired
+    /// through one rather than with an invitation's single-device bearer. Its hosted credential
+    /// is that account's: issued, renewed and given back through the account, never by the Mac,
+    /// and signing the account out ends the record. Nil for every other record and for every
+    /// record an older build wrote; an older build reading this one ignores the key.
+    var accountID: String? = nil
+
+    /// A Linked Workroom membership this iPhone holds through its Threading account.
+    var isAccountMembership: Bool { accountID != nil }
 
     var hasPairedIdentity: Bool {
         identityWasPaired == true || link.pinnedFingerprintCode != nil
@@ -107,8 +116,13 @@ struct PairedRemoteHost: Codable, Hashable, Identifiable, Sendable {
         ["127.0.0.1", "localhost", "::1"].contains(host.lowercased())
     }
 
+    /// The device id this record's hosted credential is issued to, which the tunnel, the push
+    /// registration and credential renewal all check it against. An owner pairing and a
+    /// membership held through the account are this iPhone itself, known to the Mac and the
+    /// service by the id every request carries; a single-device membership has an identity of
+    /// its own, so that it can be revoked alone.
     var hostedDeviceID: String? {
-        if isOwnerDevice { return RemoteDeviceIdentity.current }
+        if isOwnerDevice || isAccountMembership { return RemoteDeviceIdentity.current }
         return shareID.map { RemoteInvitationWebLink.guestDeviceID(shareID: $0) }
     }
 
@@ -323,8 +337,11 @@ struct PairedRemoteHost: Codable, Hashable, Identifiable, Sendable {
         overPinnedChannel: Bool
     ) -> PinMergeOutcome {
         // A guest capability never learns an identity. The host does not send one to a guest
-        // share, and a phone must not pin a Mac on the word of a one-chat token.
-        guard isOwnerDevice,
+        // share, and a phone must not pin a Mac on the word of a one-chat token. A membership
+        // held through the account is the exception that proves it: its pairing verified the Mac
+        // against the invitation's code, so it already holds a pin and can only refine or follow
+        // it here, never be given one.
+        guard isOwnerDevice || isAccountMembership,
               let claimedHex = identity.pinnedFingerprint,
               let claimed = RemoteHostFingerprint(hex: claimedHex) else { return .unchanged }
 
@@ -502,11 +519,18 @@ final class RemoteHostStore {
     }
 
     typealias Reader = @Sendable () -> Result<Data?, StoreError>
+    /// Stores the encoded records. The Keychain in the app; memory in a test that changes them.
+    typealias Writer = @MainActor (Data) throws -> Void
     private let reader: Reader
+    private let writer: Writer
     private(set) var writesAllowed = false
 
-    init(reader: @escaping Reader = { RemoteHostStore.readKeychain() }) {
+    init(
+        reader: @escaping Reader = { RemoteHostStore.readKeychain() },
+        writer: @escaping Writer = { try RemoteHostStore.writeKeychain($0) }
+    ) {
         self.reader = reader
+        self.writer = writer
     }
 
     /// One Keychain item, decoded off-main. Callers coalesce lifecycle recovery attempts.
@@ -573,6 +597,10 @@ final class RemoteHostStore {
             MobileDiagnostics.logFailure(.hostStorage, code: .encode)
             throw StoreError.encoding
         }
+        try writer(data)
+    }
+
+    private static func writeKeychain(_ data: Data) throws {
         let match: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,

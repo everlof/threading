@@ -1269,12 +1269,21 @@ final class RemoteAppModel: ObservableObject {
         )
     }
 
+    /// What an account-backed pairing brings beyond its link: the credential the account was
+    /// issued for this iPhone, where it is redeemed, and whose it is.
+    private struct AccountMembershipGrant {
+        let accountID: String
+        let serviceURL: URL
+        let credential: PeerDeviceServiceCredential
+    }
+
     private func acceptPairing(
         _ invitationLink: RemoteConnectionLink,
         displayName: String,
         trace: String,
         transport: RemoteHostEndpointKind,
-        recordsStart: Bool = true
+        recordsStart: Bool = true,
+        membership: AccountMembershipGrant? = nil
     ) async throws {
         guard await restorePairedHostsIfNeeded() else { throw RemoteHostStore.StoreError.unreadable }
         phase = .connecting
@@ -1347,6 +1356,20 @@ final class RemoteAppModel: ObservableObject {
         }
         let me = acceptance.me
         let identity = me.host
+        // A member claim is answered with that person's membership on the Mac the account
+        // claimed, or with nothing this phone may keep: the account's credential is for that Mac.
+        if let membership, me.share.scope != .workroom || identity?.id != membership.credential.hostID {
+            MobileDiagnostics.recordConnectivity(
+                .hostPairingFailed,
+                level: .error,
+                fields: pairingFields.merging([
+                    .result: "failed",
+                    .code: MobileDiagnostics.errorCode(RemoteClientError.invalidResponse),
+                    .durationMS: MobileDiagnostics.elapsedMilliseconds(since: startedAt),
+                ]) { _, new in new }
+            )
+            throw RemoteClientError.invalidResponse
+        }
         let hostID = identity?.id ?? link.baseURL.host ?? UUID().uuidString
         // One Mac can be present once as My Devices and again through individual guest shares.
         // A guest token must never replace the owner's all-session capability in Keychain.
@@ -1355,7 +1378,12 @@ final class RemoteAppModel: ObservableObject {
             : "\(hostID):share:\(me.share.label)"
         var hostedServiceURL = hosts.first(where: { $0.id == id })?.hostedServiceURL
         var hostedCredential = hosts.first(where: { $0.id == id })?.hostedCredential
-        if me.features?.contains(RemoteRESTFeature.hostedPeerTransport.rawValue) == true
+        if let membership {
+            // The account's credential is this record's hosted credential; the Mac is asked for
+            // none, and expects not to be.
+            hostedServiceURL = membership.serviceURL
+            hostedCredential = membership.credential
+        } else if me.features?.contains(RemoteRESTFeature.hostedPeerTransport.rawValue) == true
         {
             let provisioningStartedAt = MobileDiagnostics.monotonicNow()
             let provisioningFields = pairingFields.merging([
@@ -1406,6 +1434,20 @@ final class RemoteAppModel: ObservableObject {
                 )
             }
         }
+        // Owner responses teach this phone which certificate to trust; a guest capability is not
+        // the Mac's owner and never does. A membership held through the account keeps the whole
+        // fingerprint its pinned pairing verified, so it can vouch for the Mac to this person's
+        // other iPhones (`MobileSyncedMacIdentity.vouched(by:)`).
+        let pinnedFingerprint: String?
+        if membership != nil {
+            pinnedFingerprint = await Self.membershipFingerprint(
+                claimed: identity?.pinnedFingerprint,
+                code: invitationLink.pinnedFingerprintCode,
+                origin: invitationLink.baseURL
+            )
+        } else {
+            pinnedFingerprint = me.share.scope == .all ? identity?.pinnedFingerprint : nil
+        }
         let host = PairedRemoteHost(
             id: id,
             hostID: hostID,
@@ -1419,10 +1461,9 @@ final class RemoteAppModel: ObservableObject {
             activeEndpointKind: PairedRemoteHost.endpointKind(for: link.baseURL),
             hostedServiceURL: hostedServiceURL,
             hostedCredential: hostedCredential,
-            // Owner responses only: a guest capability is not the Mac's owner and never teaches
-            // this phone which certificate to trust.
-            pinnedFingerprint: me.share.scope == .all ? identity?.pinnedFingerprint : nil,
-            nextPinnedFingerprint: me.share.scope == .all ? identity?.nextPinnedFingerprint : nil
+            pinnedFingerprint: pinnedFingerprint,
+            nextPinnedFingerprint: me.share.scope == .all ? identity?.nextPinnedFingerprint : nil,
+            accountID: membership?.accountID
         )
         RemoteHostTrust.register([host])
 
@@ -1467,6 +1508,46 @@ final class RemoteAppModel: ObservableObject {
     }
 
     func pair(_ hostedLink: HostedPairingLink, displayName: String) async throws {
+        try await pairHosted(hostedLink, displayName: displayName, membership: nil)
+    }
+
+    /// Pairs one of this account's Linked Workroom memberships: the hosted pairing a scanned code
+    /// runs, presenting the account's member claim to the Mac, and a record that keeps the
+    /// credential the account was issued as its hosted credential. The Mac issues it none, and it
+    /// is renewed and given back through the account (`membershipCredentials`).
+    func pair(_ membership: MobileAccountMemberPairing, displayName: String) async throws {
+        // The record's hosted credential is the one this pairing presents, so it has to be this
+        // iPhone's, for this Mac: the tunnel, the push registration and renewal all check it
+        // against `hostedDeviceID`, which for such a record is the device id itself.
+        guard membership.credential.hostID == membership.link.hostID,
+              membership.credential.deviceID == membership.link.deviceID,
+              membership.link.deviceID == RemoteDeviceIdentity.current else {
+            throw RemoteClientError.invalidResponse
+        }
+        guard await restorePairedHostsIfNeeded() else { throw RemoteHostStore.StoreError.unreadable }
+        // Issuing this credential replaced the one the service held for this iPhone on that Mac,
+        // so a membership already here takes it now, whether or not this pairing gets through.
+        adoptAccountCredential(membership)
+        try await pairHosted(membership.link, displayName: displayName, membership: membership)
+    }
+
+    private func adoptAccountCredential(_ membership: MobileAccountMemberPairing) {
+        var changed = false
+        for index in hosts.indices
+        where hosts[index].accountID == membership.accountID
+            && hosts[index].hostID == membership.credential.hostID
+            && hosts[index].hostedCredential != membership.credential {
+            hosts[index].hostedCredential = membership.credential
+            changed = true
+        }
+        if changed { _ = persistHosts() }
+    }
+
+    private func pairHosted(
+        _ hostedLink: HostedPairingLink,
+        displayName: String,
+        membership: MobileAccountMemberPairing?
+    ) async throws {
         guard let code = hostedLink.pinnedFingerprintCode,
               let pin = RemoteHostPin(pairingCode: code) else {
             throw HostedRemoteConnectionManager.Failure.pairingRequired
@@ -1567,7 +1648,11 @@ final class RemoteAppModel: ObservableObject {
             displayName: displayName,
             trace: trace,
             transport: RemoteHostEndpointKind.hosted,
-            recordsStart: false
+            recordsStart: false,
+            membership: membership.map {
+                AccountMembershipGrant(accountID: $0.accountID, serviceURL: endpoint.baseURL,
+                                       credential: $0.credential)
+            }
         )
         // `pair` stores the durable hosted credential through this temporary tunnel. Move the
         // live app socket onto that durable route before the temporary pairing tunnel closes.
@@ -1597,9 +1682,17 @@ final class RemoteAppModel: ObservableObject {
     /// The records being forgotten right now, while their Mac is told.
     @Published private(set) var forgettingHostIDs: Set<String> = []
 
+    /// The account an account-backed Linked Workroom record renews its hosted credential through,
+    /// and gives it back to when it goes: `MobileAccount.shared`, set by the app. Nil leaves such
+    /// records as they are.
+    weak var membershipCredentials: (any MobileMembershipCredentialSource)?
+
     /// Forgets a pairing the way a person means it: its Mac stops notifying this phone, its
     /// alerts and drafts go, and then the record. The Mac is given `RemoteHostForgetting.budget`
     /// to answer; the record goes whether or not it does, since a Mac that is off may never.
+    /// A membership held through the account then gives back the credential the account was
+    /// issued for this iPhone — after the Mac is told, since telling it rides that credential —
+    /// within `RemoteHostForgetting.revocationBudget`.
     func forget(_ host: PairedRemoteHost) async {
         guard hosts.contains(where: { $0.id == host.id }),
               forgettingHostIDs.insert(host.id).inserted else { return }
@@ -1607,8 +1700,27 @@ final class RemoteAppModel: ObservableObject {
         if let withdraw = notificationWithdrawal {
             await MobileBoundedWait.run(for: RemoteHostForgetting.budget) { await withdraw(host) }
         }
+        if let accountID = host.accountID, let hostID = host.hostID, let deviceID = host.hostedDeviceID,
+           let credentials = membershipCredentials {
+            await MobileBoundedWait.run(for: RemoteHostForgetting.revocationBudget) {
+                await credentials.revokeMembershipCredential(accountID: accountID, hostID: hostID,
+                                                             deviceID: deviceID)
+            }
+        }
         WorkroomDraftStore().forget(pairing: host.id)
         remove(host)
+    }
+
+    /// Forgets every Linked Workroom membership this iPhone holds through its Threading account,
+    /// which is what signing out of it means here. All at once, so signing out takes one record's
+    /// budget however many there are.
+    func endAccountMemberships() async {
+        let memberships = hosts.filter(\.isAccountMembership)
+        await withTaskGroup(of: Void.self) { group in
+            for host in memberships {
+                group.addTask { await self.forget(host) }
+            }
+        }
     }
 
     func remove(_ host: PairedRemoteHost) {
@@ -3673,7 +3785,8 @@ final class RemoteAppModel: ObservableObject {
         )
         let route: HostedRemoteRoute
         do {
-            guard let prepared = try await hostedConnections.route(for: host, trace: trace) else {
+            let routable = await hostedRouteRecord(for: host, trace: trace)
+            guard let prepared = try await hostedConnections.route(for: routable, trace: trace) else {
                 MobileDiagnostics.recordConnectivity(
                     .hostRouteEnded,
                     level: .warning,
@@ -4063,7 +4176,8 @@ final class RemoteAppModel: ObservableObject {
             fields: fields.merging([.result: "started"]) { _, new in new }
         )
         do {
-            guard let prepared = try await hostedConnections.route(for: host, trace: trace) else {
+            let routable = await hostedRouteRecord(for: host, trace: trace)
+            guard let prepared = try await hostedConnections.route(for: routable, trace: trace) else {
                 MobileDiagnostics.recordConnectivity(
                     .hostRouteEnded,
                     level: .warning,
@@ -4117,6 +4231,16 @@ final class RemoteAppModel: ObservableObject {
     ) async {
         guard activeHostID == hostID, refreshGeneration == generation,
               let index = hosts.firstIndex(where: { $0.id == hostID }) else { return }
+
+        // A membership held through the account renews through the account, whatever the Mac
+        // advertises: its credential is the account's, and the hosted tunnel its only way in.
+        if hosts[index].isAccountMembership {
+            guard await renewAccountMembershipCredential(hostID: hostID, trace: trace),
+                  activeHostID == hostID, refreshGeneration == generation else { return }
+            disconnectThemeEvents()
+            await hostedConnectionFailed(hostID: hostID)
+            return
+        }
 
         let advertised = response.features?.contains(
             RemoteRESTFeature.hostedPeerTransport.rawValue
@@ -4216,6 +4340,91 @@ final class RemoteAppModel: ObservableObject {
         }
     }
 
+    /// Renews an account-backed membership's hosted credential through the account that holds it,
+    /// once it is within `hostedCredentialRenewalLeadTime` of expiring; true when the record
+    /// changed. Signed out, or signed in as another account, the record is left as it is: its
+    /// credential works until it expires, and renewal resumes when that account is back. A
+    /// refusal waits `hostedProvisioningRetryDelay`, as a Mac's does.
+    private func renewAccountMembershipCredential(hostID: String, trace: String) async -> Bool {
+        guard let host = hosts.first(where: { $0.id == hostID }),
+              let accountID = host.accountID,
+              let macID = host.hostID,
+              let deviceID = host.hostedDeviceID,
+              let credentials = membershipCredentials,
+              (host.hostedCredential?.expiresAt.timeIntervalSinceNow ?? 0) <= Self.hostedCredentialRenewalLeadTime,
+              hostedProvisioningRetryAfter[hostID, default: .distantPast] <= Date() else { return false }
+        let startedAt = MobileDiagnostics.monotonicNow()
+        let fields: [RemoteDiagnosticField: String] = [
+            .trace: trace,
+            .peer: MobileDiagnostics.pseudonym(hostID, prefix: "peer"),
+            .transport: RemoteHostEndpointKind.hosted.rawValue,
+            .phase: "refresh.renewMembership",
+            .timeoutMS: MobileDiagnostics.milliseconds(PeerControlPlaneBounds.requestTimeout),
+        ]
+        MobileDiagnostics.recordConnectivity(
+            .hostRouteStarted,
+            fields: fields.merging([.result: "started"]) { _, new in new }
+        )
+        do {
+            guard let renewed = try await credentials.renewedMembershipCredential(
+                accountID: accountID, hostID: macID, deviceID: deviceID
+            ) else {
+                // Nobody is signed in as this record's account to ask.
+                MobileDiagnostics.recordConnectivity(.hostRouteEnded, fields: fields.merging([
+                    .result: "skipped",
+                    .code: "account.signedOut",
+                    .durationMS: MobileDiagnostics.elapsedMilliseconds(since: startedAt),
+                ]) { _, new in new })
+                return false
+            }
+            guard renewed.hostID == macID, renewed.deviceID == deviceID else {
+                throw RemoteClientError.invalidResponse
+            }
+            guard let index = hosts.firstIndex(where: { $0.id == hostID }),
+                  hosts[index].accountID == accountID else {
+                MobileDiagnostics.recordConnectivity(.hostRouteEnded, fields: fields.merging([
+                    .result: "discarded",
+                    .code: "refresh.recordChanged",
+                    .durationMS: MobileDiagnostics.elapsedMilliseconds(since: startedAt),
+                ]) { _, new in new })
+                return false
+            }
+            let changed = hosts[index].hostedCredential != renewed
+            hosts[index].hostedCredential = renewed
+            hostedProvisioningRetryAfter[hostID] = nil
+            if changed { _ = persistHosts() }
+            MobileDiagnostics.recordConnectivity(.hostRouteEnded, fields: fields.merging([
+                .result: "succeeded",
+                .durationMS: MobileDiagnostics.elapsedMilliseconds(since: startedAt),
+            ]) { _, new in new })
+            return changed
+        } catch {
+            let cancelled = error is CancellationError || Task.isCancelled
+            MobileDiagnostics.recordConnectivity(
+                .hostRouteEnded,
+                level: cancelled ? .info : .warning,
+                fields: fields.merging([
+                    .result: cancelled ? "cancelled" : "failed",
+                    .code: cancelled ? "swift.cancelled" : MobileDiagnostics.errorCode(error),
+                    .durationMS: MobileDiagnostics.elapsedMilliseconds(since: startedAt),
+                ]) { _, new in new }
+            )
+            if !cancelled {
+                hostedProvisioningRetryAfter[hostID] = Date().addingTimeInterval(Self.hostedProvisioningRetryDelay)
+            }
+            return false
+        }
+    }
+
+    /// The record a hosted route is prepared with. An account-backed membership near the end of
+    /// its credential is renewed through the account first: the tunnel is its only way in, so a
+    /// refresh that could no longer connect would never reach the renewal that follows one.
+    private func hostedRouteRecord(for host: PairedRemoteHost, trace: String) async -> PairedRemoteHost {
+        guard host.isAccountMembership else { return host }
+        _ = await renewAccountMembershipCredential(hostID: host.id, trace: trace)
+        return hosts.first(where: { $0.id == host.id }) ?? host
+    }
+
     /// Told after every successful save of the paired records — the account shares the identities
     /// of verified Macs through iCloud Keychain from here (`MobileAccount.publishIdentities`).
     var hostsDidPersist: (@MainActor ([PairedRemoteHost]) -> Void)?
@@ -4270,6 +4479,18 @@ final class RemoteAppModel: ObservableObject {
             expiresAt: expiresAt
         )
         return (endpoint.baseURL, credential)
+    }
+
+    /// The whole fingerprint an account-backed membership keeps. Its pairing verified the Mac
+    /// against the invitation's 128-bit code; the whole digest is what the Mac said over that
+    /// pinned channel or, since a Mac tells a guest nothing about its identity, what one more
+    /// handshake through it presented — and in either case only a digest that code names.
+    private static func membershipFingerprint(claimed: String?, code: String?, origin: URL) async -> String? {
+        guard let code, let pin = RemoteHostPin(pairingCode: code) else { return nil }
+        if let claimed, let fingerprint = RemoteHostFingerprint(hex: claimed), pin.matches(digest: fingerprint.digest) {
+            return fingerprint.hex
+        }
+        return await MobileMacIdentityProbe.fingerprint(origin: origin, pins: RemoteHostPinSet(current: pin))?.hex
     }
 
     private func ensureThemeEvents(for host: PairedRemoteHost) {
@@ -6321,6 +6542,10 @@ enum RemoteHostForgetting {
     /// notifications from it. Long enough for a reachable Mac over the hosted tunnel, short
     /// enough that Leave never seems to hang on a Mac that is off.
     static let budget: Duration = .seconds(6)
+    /// How long the hosted service is given to take back an account-backed membership's
+    /// credential. Shorter: the service is usually reachable, and an unreturned credential still
+    /// expires on its own.
+    static let revocationBudget: Duration = .seconds(4)
 }
 
 /// Waits for an operation or for a duration, whichever ends first. The operation is not

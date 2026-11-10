@@ -24,13 +24,79 @@ struct MobileSyncedMacIdentity: Codable, Equatable, Sendable {
     var pairingCode: String? { RemoteHostFingerprint(hex: fingerprint)?.pairingCode }
 
     /// What a phone can vouch for: an owner pairing over Hosted Direct whose identity it verified
-    /// by scanning, or by a synced identity that was verified the same way.
+    /// by scanning, or by a synced identity that was verified the same way; and a Linked Workroom
+    /// membership held through the account, whose pairing verified the Mac against the code its
+    /// invitation carried and kept the whole fingerprint that code names.
     static func vouched(by host: PairedRemoteHost) -> MobileSyncedMacIdentity? {
-        guard host.isOwnerDevice, host.hasPairedIdentity, let hostID = host.hostID,
+        guard host.isOwnerDevice || host.isAccountMembership, host.hasPairedIdentity, let hostID = host.hostID,
               let fingerprint = host.pinnedFingerprint, RemoteHostFingerprint(hex: fingerprint) != nil,
               let serviceURL = host.hostedServiceURL else { return nil }
         return MobileSyncedMacIdentity(hostID: hostID, name: host.name, fingerprint: fingerprint,
                                        serviceURL: serviceURL)
+    }
+}
+
+/// Reads the whole fingerprint of the certificate a pinned origin presents.
+///
+/// A membership held through the account is pinned by the 128 bits of the Mac's fingerprint its
+/// invitation carried, and a Mac tells a guest nothing about its identity, but vouching for the
+/// Mac to this person's other iPhones takes the whole digest. So the pairing reads it off one more
+/// handshake through the same tunnel, checked against the same pin, and abandons the connection
+/// once the certificate is read: nothing is sent to the Mac. Bounded by `timeout`; nil when the
+/// handshake does not come, or presents a certificate the pin does not name.
+enum MobileMacIdentityProbe {
+    static let timeout: TimeInterval = 5
+
+    static func fingerprint(
+        origin: URL,
+        pins: RemoteHostPinSet,
+        timeout: TimeInterval = MobileMacIdentityProbe.timeout
+    ) async -> RemoteHostFingerprint? {
+        let capture = LeafCapture(pins: pins)
+        let session = URLSession(configuration: .ephemeral, delegate: capture, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: origin, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpMethod = "HEAD"
+        _ = try? await session.data(for: request)
+        return capture.fingerprint
+    }
+
+    /// The decision, apart from the session: the leaf's whole digest when it is the pinned one.
+    static func verified(leafCertificate: Data?, pins: RemoteHostPinSet) -> RemoteHostFingerprint? {
+        guard let leafCertificate,
+              RemoteCertificatePinning.evaluate(certificateDER: leafCertificate, against: pins) == .accepted
+        else { return nil }
+        return RemoteHostFingerprint(certificateDER: leafCertificate)
+    }
+
+    /// Lock-owned state: the session calls back on its own queue.
+    private final class LeafCapture: NSObject, URLSessionDelegate, @unchecked Sendable {
+        private let pins: RemoteHostPinSet
+        private let lock = NSLock()
+        private var captured: RemoteHostFingerprint?
+
+        init(pins: RemoteHostPinSet) {
+            self.pins = pins
+        }
+
+        var fingerprint: RemoteHostFingerprint? { lock.withLock { captured } }
+
+        func urlSession(
+            _ session: URLSession,
+            didReceive challenge: URLAuthenticationChallenge,
+            completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        ) {
+            if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+               let trust = challenge.protectionSpace.serverTrust {
+                let verified = MobileMacIdentityProbe.verified(
+                    leafCertificate: RemoteCertificatePinning.leafCertificateData(in: trust),
+                    pins: pins
+                )
+                lock.withLock { captured = verified }
+            }
+            // The certificate is what was wanted; the request itself is never sent.
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
     }
 }
 

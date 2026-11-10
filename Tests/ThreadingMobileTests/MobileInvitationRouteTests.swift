@@ -297,6 +297,106 @@ final class MobileInvitationRouteTests: XCTestCase {
         XCTAssertNotEqual(owner.hostedDeviceID, restored.hostedDeviceID)
     }
 
+    // MARK: - A Linked Workroom invitation answered by signing in
+
+    private func memberInvitation(
+        expiresAt: Date = Date(timeIntervalSince1970: Date().addingTimeInterval(600).timeIntervalSince1970.rounded(.down)),
+        now: Date = Date(),
+        hostName: String? = "Studio"
+    ) throws -> HostedMemberInvitation {
+        try XCTUnwrap(HostedMemberInvitation(
+            serviceURL: RemoteInvitationWebLink.productionOrigin, hostID: "mac", hostName: hostName,
+            invitation: "th_invite_" + String(repeating: "A", count: 43), expiresAt: expiresAt,
+            pinnedFingerprintCode: fingerprint, now: now))
+    }
+
+    func testAMemberInvitationReachesThePairingScreenFromTheAppAndTheWebForm() throws {
+        let invitation = try memberInvitation()
+        guard case .memberInvitation(let scanned)? = MobileInvitationRoute(payload: invitation.scannablePayload) else {
+            return XCTFail("a scanned member invitation is a member invitation")
+        }
+        XCTAssertEqual(scanned, invitation)
+
+        let web = try XCTUnwrap(RemoteInvitationWebLink.url(appPayload: invitation.scannablePayload))
+        guard case .memberInvitation(let tapped)? = MobileInvitationRoute(url: web) else {
+            return XCTFail("the /join link carries the same invitation")
+        }
+        XCTAssertEqual(tapped, invitation)
+
+        let model = RemoteAppModel()
+        XCTAssertTrue(model.open(web))
+        XCTAssertTrue(model.isPairing)
+        XCTAssertEqual(model.takePendingInvitation(), web.absoluteString)
+    }
+
+    /// The wire refuses an expired invitation outright. The person was sent it, though, so the
+    /// app still recognises it and says it expired instead of calling the link invalid.
+    func testAnExpiredMemberInvitationIsStillRoutedSoItCanBeRefusedInWords() throws {
+        let expired = try memberInvitation(expiresAt: Date().addingTimeInterval(-60),
+                                           now: Date().addingTimeInterval(-3600))
+        XCTAssertNil(RemoteInvitation(payload: expired.scannablePayload))
+        guard case .memberInvitation(let routed)? = MobileInvitationRoute(payload: expired.scannablePayload) else {
+            return XCTFail("an expired invitation still opens the pairing screen")
+        }
+        XCTAssertTrue(routed.isExpired)
+        let model = RemoteAppModel()
+        XCTAssertTrue(model.open(try XCTUnwrap(URL(string: expired.scannablePayload))))
+
+        let ancient = try memberInvitation(expiresAt: Date().addingTimeInterval(-380 * 24 * 3600),
+                                           now: Date().addingTimeInterval(-400 * 24 * 3600))
+        XCTAssertNil(MobileInvitationRoute(payload: ancient.scannablePayload),
+                     "older than any invitation could last, it is just an invalid link")
+        XCTAssertEqual(MobileAccount.words(for: MobileAccount.Failure.invitationExpired),
+                       MobileL10n.string("This invitation has expired. Ask for a new one."))
+    }
+
+    func testTheSignInStepNamesWhoIsAsking() throws {
+        XCTAssertEqual(PairingView.signInTitle(for: try memberInvitation(hostName: "Studio")),
+                       MobileL10n.string("Sign in to answer questions from %@", "Studio"))
+        XCTAssertEqual(PairingView.signInTitle(for: try memberInvitation(hostName: nil)),
+                       MobileL10n.string("Sign in to answer questions from this Mac"))
+    }
+
+    func testAMemberInvitationFailsInTheAccountsWordsThenAHostedPairings() {
+        XCTAssertEqual(
+            MobileInvitationFailureMessage.text(
+                forMemberInvitation: PeerControlPlaneError.rejected(status: 409, code: "invitationClaimed")
+            ),
+            MobileL10n.string("This invitation was already accepted with another Apple Account.")
+        )
+        XCTAssertEqual(MobileInvitationFailureMessage.text(forMemberInvitation: MobileAccount.Failure.membershipEnded),
+                       MobileL10n.string("This Linked Workroom no longer includes you."))
+        XCTAssertEqual(MobileInvitationFailureMessage.text(forMemberInvitation: PeerRendezvousError.unauthorized),
+                       MobileL10n.string("This invitation is expired or already used."))
+    }
+
+    /// The three readers of `hostedDeviceID` — the tunnel, push registration and renewal — agree
+    /// because they read this one value: an account-held membership is this iPhone itself.
+    func testAMembershipHeldThroughTheAccountIsThisIPhoneAndAnOlderRecordStillReads() throws {
+        let older = """
+        [{"id":"mac:share:member","hostID":"mac","shareID":"member","scope":"workroom","name":"Studio",
+          "link":{"baseURL":"https://127.0.0.1:52000/","token":"\(String(repeating: "t", count: 43))",
+                  "pinnedFingerprintCode":"\(fingerprint)"},
+          "lastConnectedAt":800000000,"hostedServiceURL":"https://remote.threading.codes",
+          "hostedCredential":{"hostID":"mac","deviceID":"guest-member","credential":"th_device_x",
+                              "expiresAt":800003600},
+          "identityWasPaired":true}]
+        """
+        let restored = try XCTUnwrap(JSONDecoder().decode([PairedRemoteHost].self, from: Data(older.utf8)).first)
+        XCTAssertNil(restored.accountID)
+        XCTAssertFalse(restored.isAccountMembership)
+        XCTAssertTrue(restored.isWorkroomParticipant)
+        XCTAssertEqual(restored.hostedDeviceID, "guest-member")
+
+        var held = restored
+        held.accountID = "acct_owner"
+        let reread = try JSONDecoder().decode(PairedRemoteHost.self, from: JSONEncoder().encode(held))
+        XCTAssertEqual(reread.accountID, "acct_owner")
+        XCTAssertTrue(reread.isAccountMembership)
+        XCTAssertTrue(reread.isWorkroomParticipant, "the switcher, inbox, badge and Leave treat it as before")
+        XCTAssertEqual(reread.hostedDeviceID, RemoteDeviceIdentity.current)
+    }
+
     // MARK: - The words on the link-ready sheet
 
     /// The closing line used to be built by concatenating two literals, which is a `String`

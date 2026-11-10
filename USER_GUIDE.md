@@ -3917,10 +3917,13 @@ code reaches it through iCloud Keychain. Without iCloud Keychain, scan the Mac's
 Mac, **Hosted Direct** under **Settings → Remote Access → Ways In** says **Linked**, and opened, its
 **Account** says **Linked to your Threading account**; **Unlink** there takes it out of the account,
 and devices already paired with it keep working.
+**Linked Workrooms** lists the Macs whose workroom questions you answer because you accepted an
+invitation with this account: each is on this iPhone, has **Add** when another of your devices has
+already verified that Mac, or asks you to open its invitation here.
 **Sign Out** ends this iPhone's session, even
-offline; **Delete Account…** removes the account and everything the service keeps for it, and your
-Macs go back to working without one. Pairing on your own network or over Tailscale never needs an
-account.
+offline, and leaves the Linked Workrooms you joined with the account on this iPhone; **Delete
+Account…** removes the account and everything the service keeps for it, and your Macs go back to
+working without one. Pairing on your own network or over Tailscale never needs an account.
 
 ### Reporting a problem from your iPhone
 

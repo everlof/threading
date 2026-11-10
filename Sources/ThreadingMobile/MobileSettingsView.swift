@@ -465,9 +465,13 @@ private struct PairingForgetConfirmation: ViewModifier {
             leaving
                 ? MobileL10n.string("Leave the Linked Workroom on %@?", target?.name ?? "")
                 : MobileL10n.string("Forget %@?", target?.name ?? MobileL10n.string("this Mac")),
-            message: leaving
-                ? MobileL10n.string("Its questions leave this iPhone and it sends you no more notifications. You can be invited again.")
-                : MobileL10n.string("Its private link will be removed from this iPhone. You can pair it again from the Mac."),
+            message: !leaving
+                ? MobileL10n.string("Its private link will be removed from this iPhone. You can pair it again from the Mac.")
+                // Held through the account, the membership stays the account's; only this iPhone
+                // leaves, and Threading Account can add it back.
+                : target?.isAccountMembership == true
+                    ? MobileL10n.string("Its questions leave this iPhone and it sends you no more notifications. Your account stays a member, so you can add it again from Threading Account.")
+                    : MobileL10n.string("Its questions leave this iPhone and it sends you no more notifications. You can be invited again."),
             isPresented: Binding(get: { host != nil }, set: { if !$0 { host = nil } }),
             actions: [
                 leaving

@@ -19,6 +19,10 @@ struct ThreadingMobileHostedRoot: View {
             .environmentObject(notifications)
             .task {
                 model.hostsDidPersist = { MobileAccount.shared.publishIdentities(from: $0) }
+                // Memberships held through the account renew and give back their credentials
+                // through it, and signing out of it ends them.
+                model.membershipCredentials = MobileAccount.shared
+                MobileAccount.shared.endMemberships = { [model] in await model.endAccountMemberships() }
                 MobileAccount.shared.publishIdentities(from: model.hosts)
                 // `onChange(of: scenePhase)` does not fire for the phase the app launches into,
                 // so the first foreground is this one.

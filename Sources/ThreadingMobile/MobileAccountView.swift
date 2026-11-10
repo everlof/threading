@@ -5,8 +5,9 @@ import ThreadingRemoteKit
 import UIKit
 
 /// Settings ▸ Threading Account: who is signed in, the Macs of the account and the one this
-/// iPhone is connected to, and — last, because they are rare — signing out and deleting the
-/// account, which Apple requires to be possible in the app.
+/// iPhone is connected to, the Linked Workrooms the account answers in, and — last, because they
+/// are rare — signing out and deleting the account, which Apple requires to be possible in the
+/// app.
 ///
 /// Built from the rows Settings uses: an accent tile, a title and a caption, with one compact
 /// action on the trailing edge only where there is something to do.
@@ -16,7 +17,8 @@ struct MobileAccountView: View {
     @Environment(\.remoteTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
     @State private var confirmingDeletion = false
-    /// The Mac being linked or added, and why an attempt failed, per Mac.
+    /// The row being linked or added, and why an attempt failed, per row: a Mac's id, or a
+    /// membership's `membershipKey`.
     @State private var working: String?
     @State private var failures: [String: String] = [:]
 
@@ -49,7 +51,9 @@ struct MobileAccountView: View {
         }
         .themedConfirmationDialog(
             "Delete your Threading account?",
-            message: "Your Macs leave the account and keep working on this iPhone as before. Signing in again later starts a new account.",
+            message: account.memberships.isEmpty
+                ? "Your Macs leave the account and keep working on this iPhone as before. Signing in again later starts a new account."
+                : "Your Macs leave the account and keep working on this iPhone as before, and the Linked Workrooms you joined with it end. Signing in again later starts a new account.",
             isPresented: $confirmingDeletion,
             actions: [
                 ThemedDialogAction("Delete Account", role: .destructive) {
@@ -123,6 +127,15 @@ struct MobileAccountView: View {
             }
         }
 
+        if !account.memberships.isEmpty {
+            MobileSettingsSection("Linked Workrooms") {
+                ForEach(Array(account.memberships.enumerated()), id: \.element.hostID) { index, membership in
+                    if index > 0 { MobileSettingsDivider(afterTile: true) }
+                    membershipRow(membership)
+                }
+            }
+        }
+
         MobileSettingsSection {
             MobileSettingsActionRow(title: "Sign Out") {
                 Task { await account.signOut() }
@@ -169,36 +182,98 @@ struct MobileAccountView: View {
     }
 
     private func macRow(_ mac: MacEntry) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MobileSettingsRow(
-                symbol: "desktopcomputer",
-                title: .verbatim(mac.name),
-                detail: .verbatim(detail(for: mac.state))
-            ) {
-                switch mac.state {
-                case .linkable:
-                    compactButton(working == mac.id ? MobileL10n.string("Linking…") : MobileL10n.string("Link"),
-                                  accessibility: MobileL10n.string("Link %@ to your account", mac.name)) { link() }
-                        .accessibilityIdentifier("account.link")
-                case .addable:
-                    compactButton(working == mac.id ? MobileL10n.string("Adding…") : MobileL10n.string("Add"),
-                                  accessibility: MobileL10n.string("Add %@ to this iPhone", mac.name)) { add(mac) }
-                case .here:
-                    Image(systemName: "checkmark")
-                        .font(theme.chromeSwiftUIFont(.footnote, weight: .semibold))
-                        .foregroundStyle(theme.positive)
-                        .accessibilityHidden(true)
-                case .needsCode:
-                    EmptyView()
-                }
+        entryRow(id: mac.id, symbol: "desktopcomputer", name: mac.name, detail: detail(for: mac.state)) {
+            switch mac.state {
+            case .linkable:
+                compactButton(working == mac.id ? MobileL10n.string("Linking…") : MobileL10n.string("Link"),
+                              accessibility: MobileL10n.string("Link %@ to your account", mac.name)) { link() }
+                    .accessibilityIdentifier("account.link")
+            case .addable:
+                compactButton(working == mac.id ? MobileL10n.string("Adding…") : MobileL10n.string("Add"),
+                              accessibility: MobileL10n.string("Add %@ to this iPhone", mac.name)) { add(mac) }
+            case .here:
+                onThisIPhoneMark
+            case .needsCode:
+                EmptyView()
             }
-            if let failure = failures[mac.id] {
+        }
+    }
+
+    // MARK: - Linked Workrooms
+
+    /// A membership's key in `working` and `failures`, apart from any Mac row's.
+    private static func membershipKey(_ hostID: String) -> String { "workroom:" + hostID }
+
+    private func membershipRow(_ membership: PeerAccountMembership) -> some View {
+        let key = Self.membershipKey(membership.hostID)
+        let placement = account.placement(of: membership, paired: model.hosts)
+        return entryRow(id: key, symbol: "questionmark.bubble", name: membership.displayName,
+                        detail: detail(for: placement)) {
+            switch placement {
+            case .addable:
+                compactButton(working == key ? MobileL10n.string("Adding…") : MobileL10n.string("Add"),
+                              accessibility: MobileL10n.string("Add %@ to this iPhone", membership.displayName)) {
+                    add(membership)
+                }
+                .accessibilityIdentifier("account.add-membership")
+            case .here:
+                onThisIPhoneMark
+            case .needsInvitation:
+                EmptyView()
+            }
+        }
+    }
+
+    private func detail(for placement: MobileMembershipPlacement) -> String {
+        switch placement {
+        case .here: MobileL10n.string("On this iPhone")
+        case .addable: MobileL10n.string("Not on this iPhone yet")
+        case .needsInvitation: MobileL10n.string("Open its invitation on this iPhone")
+        }
+    }
+
+    /// Pinned to the identity another iPhone of this person verified, and held through the
+    /// account like the iPhone that first accepted the invitation.
+    private func add(_ membership: PeerAccountMembership) {
+        run(Self.membershipKey(membership.hostID),
+            otherwise: MobileL10n.string("%@ couldn’t be added. Make sure it is awake and try again.",
+                                         membership.displayName),
+            explainsServiceRefusals: true) {
+            let pairing = try await account.memberPairingLink(hostID: membership.hostID,
+                                                              deviceID: RemoteDeviceIdentity.current)
+            try await model.pair(pairing, displayName: UIDevice.current.name)
+        }
+    }
+
+    // MARK: - Rows
+
+    /// A tile, a name, a caption and one trailing control, with the reason under it when the
+    /// control's last attempt failed.
+    private func entryRow<Trailing: View>(
+        id: String,
+        symbol: String,
+        name: String,
+        detail: String,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MobileSettingsRow(symbol: symbol, title: .verbatim(name), detail: .verbatim(detail)) {
+                trailing()
+            }
+            if let failure = failures[id] {
                 MobileSettingsNotice(.verbatim(failure))
                     .padding(.leading, MobileSettingsMetrics.textAfterTile - MobileSettingsMetrics.rowInset)
                     .padding(.bottom, MobileSettingsMetrics.rowVerticalInset)
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var onThisIPhoneMark: some View {
+        Image(systemName: "checkmark")
+            .font(theme.chromeSwiftUIFont(.footnote, weight: .semibold))
+            .foregroundStyle(theme.positive)
+            .accessibilityHidden(true)
     }
 
     private func detail(for state: MacState) -> String {
@@ -229,22 +304,32 @@ struct MobileAccountView: View {
         }
     }
 
-    private func run(_ hostID: String, otherwise: String? = nil,
+    /// Runs one row's action and keeps why it failed under that row. `explainsServiceRefusals`
+    /// lets the service's own refusals speak — a membership's are specific — where the generic
+    /// sentence would otherwise stand in for them.
+    private func run(_ key: String, otherwise: String? = nil, explainsServiceRefusals: Bool = false,
                      _ operation: @escaping @MainActor () async throws -> Void) {
-        working = hostID
-        failures[hostID] = nil
+        working = key
+        failures[key] = nil
         Task {
             defer { working = nil }
             do {
                 try await operation()
             } catch let failure as MobileAccount.Failure {
-                failures[hostID] = MobileAccount.words(for: failure)
+                failures[key] = MobileAccount.words(for: failure)
+            } catch let error where explainsServiceRefusals && Self.isServiceRefusal(error) {
+                failures[key] = MobileAccount.words(for: error)
             } catch let error as RemoteClientError {
-                failures[hostID] = otherwise ?? error.localizedDescription
+                failures[key] = otherwise ?? error.localizedDescription
             } catch {
-                failures[hostID] = otherwise ?? MobileAccount.words(for: error)
+                failures[key] = otherwise ?? MobileAccount.words(for: error)
             }
         }
+    }
+
+    private static func isServiceRefusal(_ error: Error) -> Bool {
+        if case PeerControlPlaneError.rejected = error { return true }
+        return false
     }
 
     // MARK: - Pieces

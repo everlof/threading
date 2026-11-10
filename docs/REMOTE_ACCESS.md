@@ -272,7 +272,12 @@ replaced certificate travels too. Another iPhone signed in to the same Apple Acc
 adds the Mac from Settings → Threading Account: the service issues a device credential
 and a claim, and the ordinary hosted pairing runs with the claim in place of the code and the
 synced fingerprint as its pin. The Threading service therefore never vouches for a Mac's identity.
-Without iCloud Keychain the new phone scans the Mac's code once.
+Without iCloud Keychain the new phone scans the Mac's code once. A Linked Workroom membership held
+through the account vouches the same way, for the person's own devices: its pairing was pinned by
+the invitation's code, and since a Mac never sends its fingerprint to a guest, the phone reads the
+whole fingerprint from one more TLS handshake through the pairing tunnel, checked against that pin
+and closed before any request (`MobileMacIdentityProbe`, five seconds; without it the pairing still
+works and the record simply does not vouch).
 
 **A device signed into the Mac's owner account pairs without a code** once the Mac is linked to
 that account (`Service/ThreadingControlPlane/README.md`, "Linking a Mac to its owner's account").
@@ -300,7 +305,14 @@ the person and the account as a per-host identifier (`wm_…`) — never the acc
 Macs cannot match up a person — and admits the device only for a person it invited and only for the
 one account it admitted before (`ControllerStore.bindWorkroomAccount`, a `workroomAccount` record in
 `mailbox.db`). Each device is a member of the person's one `account-<person>` guest share; a device
-that comes back keeps its member id with a new token. Sign Out and Remove end the binding here, the
+that comes back keeps its member id with a new token. On the iPhone the record keeps the
+account-issued credential as its hosted credential (`PairedRemoteHost.accountID`, device id
+`RemoteDeviceIdentity.current`), never asks the Mac for one, renews it through the account a day
+before it expires — before preparing a hosted route too, since the tunnel is its only way in — and
+gives it back to the service when the membership is left. Signing out of the account leaves every
+membership it holds on that iPhone. Another device of the account adds the Mac from Settings →
+Account → Threading Account where the Mac's identity arrived through iCloud Keychain, or by opening
+the same invitation, whose claim answers again for the account that made it. Sign Out and Remove end the binding here, the
 devices, and the binding at the service, which revokes every credential that account holds for
 the Mac; when the hosted service becomes ready, and whenever Settings ▸ Workrooms opens, the Mac
 compares its bindings with the service's (`reconcileWorkroomMembers`) and settles each difference

@@ -7,12 +7,14 @@ import ThreadingRemoteKit
 
 // MARK: - Threading account
 
-/// This iPhone's Threading account: who signed in with Apple, and which Macs that account owns.
+/// This iPhone's Threading account: who signed in with Apple, which Macs that account owns, and
+/// which Macs' Linked Workrooms it answers in.
 ///
 /// Signing in does not reach a Mac by itself. A Mac joins the account when its owner links it
 /// from a phone already paired with it (`link(_:)`), and from then on the account can reach it
-/// (`docs/feature-drafts/threading-accounts.md`, slice 1). Local network and Tailscale pairing
-/// never need an account.
+/// (`docs/feature-drafts/threading-accounts.md`, slice 1). A workroom person's invitation is
+/// claimed by signing in (`claim(_:)`, slice 2), and from then on every device of the account
+/// can answer there. Local network and Tailscale pairing never need an account.
 enum MobileAccountDefaults {
     /// The hosted service every Hosted Direct Mac enrolls with.
     static let serviceURL = URL(string: "https://remote.threading.codes")!
@@ -33,6 +35,16 @@ protocol MobileAccountService: Sendable {
         -> PeerDeviceServiceCredential
     func ownerClaim(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
         -> (claim: String, expiresAt: Date)
+    /// Binds this account to the Mac's workroom person the invitation names. Claiming one this
+    /// account already claimed answers the same membership.
+    func claimInvitation(_ accessToken: PeerControlPlaneBearer, hostID: String, invitation: String) async throws
+        -> PeerAccountMembership
+    func listMemberships(_ accessToken: PeerControlPlaneBearer) async throws -> [PeerAccountMembership]
+    /// A one-use, two-minute claim for this device on a Mac whose person this account is.
+    func memberClaim(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
+        -> (claim: String, expiresAt: Date)
+    /// Gives back a device credential the account was issued.
+    func revokeDevice(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
 }
 
 struct HostedMobileAccountService: MobileAccountService {
@@ -80,6 +92,58 @@ struct HostedMobileAccountService: MobileAccountService {
         -> (claim: String, expiresAt: Date) {
         try await client.issueOwnerClaim(accessToken: accessToken, hostID: hostID, deviceID: deviceID)
     }
+
+    func claimInvitation(_ accessToken: PeerControlPlaneBearer, hostID: String, invitation: String) async throws
+        -> PeerAccountMembership {
+        try await client.claimMemberInvitation(accessToken: accessToken, hostID: hostID, invitation: invitation)
+    }
+
+    func listMemberships(_ accessToken: PeerControlPlaneBearer) async throws -> [PeerAccountMembership] {
+        try await client.listMemberships(accessToken: accessToken)
+    }
+
+    func memberClaim(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
+        -> (claim: String, expiresAt: Date) {
+        try await client.issueMemberClaim(accessToken: accessToken, hostID: hostID, deviceID: deviceID)
+    }
+
+    /// The same route the host's credential revokes a device on, which the account may take for
+    /// a credential it was issued.
+    func revokeDevice(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws {
+        try await client.revokeDeviceCredential(hostCredential: accessToken, hostID: hostID, deviceID: deviceID)
+    }
+}
+
+/// What `MobileAccount` hands `RemoteAppModel.pair` for one of its Linked Workroom memberships:
+/// the hosted pairing a scanned code would have produced, presenting a member claim instead of a
+/// bootstrap, and the device credential the account was issued, which the record keeps as its own
+/// hosted credential. The Mac issues such a record none.
+struct MobileAccountMemberPairing: Sendable {
+    let link: HostedPairingLink
+    let credential: PeerDeviceServiceCredential
+    /// The account the membership, and therefore the record, belongs to.
+    let accountID: String
+}
+
+/// What an account-backed Linked Workroom record asks of the account that holds it: a new device
+/// credential before the old one runs out, and giving one back when the record goes. Nil, or an
+/// account other than the record's, leaves the record as it is. `MobileAccount` in the app.
+@MainActor
+protocol MobileMembershipCredentialSource: AnyObject, Sendable {
+    func renewedMembershipCredential(accountID: String, hostID: String, deviceID: String) async throws
+        -> PeerDeviceServiceCredential?
+    func revokeMembershipCredential(accountID: String, hostID: String, deviceID: String) async
+}
+
+/// Where one of the account's Linked Workroom memberships stands on this iPhone.
+enum MobileMembershipPlacement: Equatable, Sendable {
+    /// This iPhone answers there through the account.
+    case here
+    /// Another iPhone of this person vouched for the Mac through iCloud Keychain, so it can be
+    /// added here without the invitation.
+    case addable
+    /// Nothing on this iPhone can pin that Mac yet; opening its invitation here adds it.
+    case needsInvitation
 }
 
 /// Where the session is kept: the Keychain, readable after the first unlock and never synced, like
@@ -145,6 +209,13 @@ final class MobileAccount: ObservableObject {
         case alreadyLinked
         /// No phone of this person has shared the Mac's identity through iCloud Keychain.
         case noIdentity
+        /// The Linked Workroom invitation's time ran out before it was accepted.
+        case invitationExpired
+        /// No phone of this person has shared that Linked Workroom's Mac, so only its invitation
+        /// can pin it here.
+        case invitationNeeded
+        /// The Mac no longer has this account as its workroom person.
+        case membershipEnded
         case service(String)
     }
 
@@ -160,6 +231,17 @@ final class MobileAccount: ObservableObject {
     /// Those this iPhone can add without their code: another phone of this person shared the
     /// Mac's identity through iCloud Keychain.
     @Published private(set) var addableHostIDs: Set<String> = []
+    /// The Macs whose Linked Workroom this account answers in, as last read from the service.
+    @Published private(set) var memberships: [PeerAccountMembership] = []
+    /// Those whose Mac another phone of this person vouched for through iCloud Keychain, so this
+    /// iPhone can add them without their invitation. Whether one is here already is
+    /// `placement(of:paired:)`'s question.
+    @Published private(set) var addableMembershipHostIDs: Set<String> = []
+    /// Set by the app: forgets this iPhone's account-backed Linked Workroom memberships
+    /// (`RemoteAppModel.endAccountMemberships`). Signing out runs it while the session can still
+    /// give their credentials back; deleting the account runs it once the service has removed
+    /// them with the account.
+    var endMemberships: (@MainActor () async -> Void)?
 
     private let service: MobileAccountService?
     private let store: MobileAccountSessionStoring
@@ -183,6 +265,14 @@ final class MobileAccount: ObservableObject {
         } catch {
             phase = .unavailable
         }
+    }
+
+    /// Reads the Keychain again when it could not be read at launch, before the first unlock. A
+    /// tapped invitation is the moment that matters: by then the phone is in somebody's hand.
+    func restoreIfUnavailable() {
+        guard phase == .unavailable, let restored = try? store.load() else { return }
+        session = restored
+        phase = .signedIn(accountID: restored.accountID)
     }
 
     // MARK: - Sign in with Apple
@@ -255,9 +345,14 @@ final class MobileAccount: ObservableObject {
         return refreshed.accessToken
     }
 
-    /// Ends this iPhone's session. The service is told when it can be; the phone forgets the
-    /// session either way, so signing out always works offline.
+    /// Ends this iPhone's session. Its Linked Workroom memberships go first, while the session can
+    /// still give back the credentials they hold — each bounded, as forgetting a record is. The
+    /// service is told when it can be; the phone forgets the session either way, so signing out
+    /// always works offline.
     func signOut() async {
+        isWorking = true
+        defer { isWorking = false }
+        await endMemberships?()
         if let service, let refreshToken = session?.refreshToken {
             try? await service.signOut(refreshToken)
         }
@@ -265,7 +360,8 @@ final class MobileAccount: ObservableObject {
     }
 
     /// Deletes the account and everything the service holds for it: its Macs leave it and become
-    /// accountless again. Apple requires this to be possible in the app.
+    /// accountless again, and the Linked Workrooms it joined end. Apple requires this to be
+    /// possible in the app.
     func deleteAccount() async -> Bool {
         guard let service else { return false }
         isWorking = true
@@ -273,6 +369,8 @@ final class MobileAccount: ObservableObject {
         do {
             try await service.deleteAccount(try await accessToken())
             forget()
+            // The service removed their credentials with the account; only the records are left.
+            await endMemberships?()
             return true
         } catch {
             failure = Self.words(for: error)
@@ -288,13 +386,33 @@ final class MobileAccount: ObservableObject {
             failure = Self.words(for: error)
             return
         }
+        await refreshMemberships()
         let identities = self.identities
         let hostIDs = hosts.map(\.hostID)
-        addableHostIDs = await Task.detached(priority: .userInitiated) {
-            Set(hostIDs.filter { hostID in
-                identities.identity(hostID: hostID)?.serviceURL.host == MobileAccountDefaults.serviceURL.host
-            })
+        let membershipHostIDs = memberships.map(\.hostID)
+        let (addableHosts, addableMemberships) = await Task.detached(priority: .userInitiated) {
+            (Self.vouched(hostIDs, by: identities), Self.vouched(membershipHostIDs, by: identities))
         }.value
+        addableHostIDs = addableHosts
+        addableMembershipHostIDs = addableMemberships
+    }
+
+    /// The account's Linked Workroom memberships. Quiet when the service cannot say: one that
+    /// does not know the route yet must not make the whole account read as unreachable, and the
+    /// last list read stays until a newer one arrives.
+    private func refreshMemberships() async {
+        guard let service, let token = try? await accessToken(),
+              let listed = try? await service.listMemberships(token) else { return }
+        memberships = listed
+    }
+
+    /// The Macs among `hostIDs` another phone of this person shared through iCloud Keychain, on
+    /// this account's service. Keychain reads, so callers run it off the main actor.
+    nonisolated private static func vouched(_ hostIDs: [String], by identities: MobileMacIdentitySyncing)
+        -> Set<String> {
+        Set(hostIDs.filter { hostID in
+            identities.identity(hostID: hostID)?.serviceURL.host == MobileAccountDefaults.serviceURL.host
+        })
     }
 
     // MARK: - Linking a Mac
@@ -356,6 +474,87 @@ final class MobileAccount: ObservableObject {
         return hosts.contains { $0.hostID == hostID && $0.linkedToAccount }
     }
 
+    // MARK: - Linked Workroom memberships
+
+    /// Claims a Linked Workroom invitation for this account: from now on the account is that
+    /// Mac's workroom person, on every device it signs in on. Claiming one this account already
+    /// claimed answers the same membership, which is how a second device without a synced
+    /// identity joins — by opening the same invitation.
+    @discardableResult
+    func claim(_ invitation: HostedMemberInvitation) async throws -> PeerAccountMembership {
+        guard let service else { throw Failure.service("unavailable") }
+        guard invitation.serviceURL.host == MobileAccountDefaults.serviceURL.host else { throw Failure.otherService }
+        guard invitation.expiresAt > now() else { throw Failure.invitationExpired }
+        let membership = try await service.claimInvitation(try await accessToken(), hostID: invitation.hostID,
+                                                           invitation: invitation.invitation)
+        guard membership.hostID == invitation.hostID else { throw Failure.service("invalid") }
+        memberships.removeAll { $0.hostID == membership.hostID }
+        memberships.append(membership)
+        return membership
+    }
+
+    /// An invitation, accepted: claimed for this account, then paired from the account with the
+    /// Mac's identity the invitation carried as its pin.
+    func memberPairing(accepting invitation: HostedMemberInvitation, deviceID: String) async throws
+        -> MobileAccountMemberPairing {
+        try await claim(invitation)
+        return try await memberPairingLink(hostID: invitation.hostID, deviceID: deviceID,
+                                           pinnedFingerprintCode: invitation.pinnedFingerprintCode)
+    }
+
+    /// One of the account's memberships, added on this iPhone without its invitation: pinned to
+    /// the identity another phone of this person verified and shared through iCloud Keychain.
+    func memberPairingLink(hostID: String, deviceID: String) async throws -> MobileAccountMemberPairing {
+        let identities = self.identities
+        let identity = await Task.detached(priority: .userInitiated) {
+            identities.identity(hostID: hostID)
+        }.value
+        guard let identity, let code = identity.pairingCode else { throw Failure.invitationNeeded }
+        guard identity.serviceURL.host == MobileAccountDefaults.serviceURL.host else { throw Failure.otherService }
+        return try await memberPairingLink(hostID: hostID, deviceID: deviceID, pinnedFingerprintCode: code)
+    }
+
+    /// The pairing a member's device presents, made from the account the way `pairingLink`
+    /// makes an owner's: a one-use member claim the Mac redeems with its own credential, and a
+    /// device credential the account is issued for this iPhone. The tunnel is pinned to
+    /// `pinnedFingerprintCode`, and the record keeps the credential as its own.
+    ///
+    /// The claim is asked for first. It changes nothing until it is redeemed, while a new device
+    /// credential replaces the one the service holds for this iPhone on that Mac — so that is
+    /// asked for only once the claim says the membership stands, and a record already here takes
+    /// it at once (`RemoteAppModel.pair`).
+    func memberPairingLink(hostID: String, deviceID: String, pinnedFingerprintCode: String) async throws
+        -> MobileAccountMemberPairing {
+        guard let service else { throw Failure.service("unavailable") }
+        guard case .signedIn(let accountID) = phase else { throw Failure.notSignedIn }
+        let token = try await accessToken()
+        let claim: (claim: String, expiresAt: Date)
+        do {
+            claim = try await service.memberClaim(token, hostID: hostID, deviceID: deviceID)
+        } catch PeerControlPlaneError.rejected(status: 404, code: "hostNotFound") {
+            memberships.removeAll { $0.hostID == hostID }
+            throw Failure.membershipEnded
+        }
+        let credential = try await service.deviceCredential(token, hostID: hostID, deviceID: deviceID)
+        let link = credential.credential.withValue { rendezvous in
+            HostedPairingLink(serviceURL: MobileAccountDefaults.serviceURL, hostID: hostID, deviceID: deviceID,
+                              rendezvousCredential: rendezvous, bootstrapToken: claim.claim,
+                              expiresAt: claim.expiresAt, pinnedFingerprintCode: pinnedFingerprintCode,
+                              purpose: .workroom, now: now())
+        }
+        guard let link, credential.hostID == hostID, credential.deviceID == deviceID else {
+            throw Failure.service("invalid")
+        }
+        return MobileAccountMemberPairing(link: link, credential: credential, accountID: accountID)
+    }
+
+    /// Where a membership stands on this iPhone, given the records it holds.
+    func placement(of membership: PeerAccountMembership, paired hosts: [PairedRemoteHost])
+        -> MobileMembershipPlacement {
+        if hosts.contains(where: { $0.isAccountMembership && $0.hostID == membership.hostID }) { return .here }
+        return addableMembershipHostIDs.contains(membership.hostID) ? .addable : .needsInvitation
+    }
+
     // MARK: - Private Methods
 
     private func forget() {
@@ -363,16 +562,41 @@ final class MobileAccount: ObservableObject {
         session = nil
         hosts = []
         addableHostIDs = []
+        memberships = []
+        addableMembershipHostIDs = []
         phase = .signedOut
     }
 
-    static func words(for error: Error) -> String {
+    /// One short sentence for what went wrong. The service's codes for a Linked Workroom are
+    /// read before the status alone, which is what a Mac's linking refusals are told apart by.
+    nonisolated static func words(for error: Error) -> String {
         switch error {
         case Failure.notSignedIn: return MobileL10n.string("Sign in with Apple first.")
         case Failure.otherService: return MobileL10n.string("This Mac uses a different hosted service.")
         case Failure.alreadyLinked: return MobileL10n.string("This Mac is already linked to an account.")
         case Failure.noIdentity:
             return MobileL10n.string("Open Threading on an iPhone already paired with this Mac, signed in to the same Apple Account, or scan the Mac’s code here.")
+        case Failure.invitationExpired: return MobileL10n.string("This invitation has expired. Ask for a new one.")
+        case Failure.invitationNeeded: return MobileL10n.string("Open the invitation on this iPhone to add it here.")
+        case Failure.membershipEnded: return MobileL10n.string("This Linked Workroom no longer includes you.")
+        case PeerControlPlaneError.rejected(status: 404, code: "invitationInvalid"):
+            return MobileL10n.string("This invitation has expired or was withdrawn. Ask for a new one.")
+        case PeerControlPlaneError.rejected(status: 409, code: "invitationClaimed"):
+            return MobileL10n.string("This invitation was already accepted with another Apple Account.")
+        case PeerControlPlaneError.rejected(status: 409, code: "ownerAccount"):
+            return MobileL10n.string("This invitation is to your own Mac, which your account already reaches.")
+        case PeerControlPlaneError.rejected(status: 409, code: "accountBound"):
+            return MobileL10n.string("Your account already answers on this Mac as someone else.")
+        case PeerControlPlaneError.rejected(status: 409, code: "deviceTaken"):
+            return MobileL10n.string("This iPhone is already paired with this Mac.")
+        case PeerControlPlaneError.rejected(status: 429, code: "membershipLimit"):
+            return MobileL10n.string("This account or this Mac has reached its Linked Workroom limit.")
+        case PeerControlPlaneError.rejected(status: 429, code: "memberDeviceLimit"):
+            return MobileL10n.string("You answer on this Mac from as many devices as it allows. Sign out on one you no longer use.")
+        case PeerControlPlaneError.rejected(status: 429, code: "deviceLimit"):
+            return MobileL10n.string("This Mac has no room for another device. Its owner can remove one.")
+        case PeerControlPlaneError.rejected(status: 403, code: "accountRequired"):
+            return MobileL10n.string("Sign in with Apple first.")
         case PeerControlPlaneError.rejected(status: 409, _):
             return MobileL10n.string("This Mac is already linked to an account.")
         case PeerControlPlaneError.rejected(status: 429, _):
@@ -404,5 +628,24 @@ final class MobileAccount: ObservableObject {
 
     static func sha256(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// MARK: - MobileMembershipCredentialSource
+
+extension MobileAccount: MobileMembershipCredentialSource {
+    /// Signed out, or signed in as another account, there is nobody to ask: nil.
+    func renewedMembershipCredential(accountID: String, hostID: String, deviceID: String) async throws
+        -> PeerDeviceServiceCredential? {
+        guard let service, phase == .signedIn(accountID: accountID) else { return nil }
+        return try await service.deviceCredential(try await accessToken(), hostID: hostID, deviceID: deviceID)
+    }
+
+    /// Best effort: a credential that is not given back still expires on its own, and the Mac
+    /// stops admitting the device once its person is signed out or removed there.
+    func revokeMembershipCredential(accountID: String, hostID: String, deviceID: String) async {
+        guard let service, phase == .signedIn(accountID: accountID),
+              let token = try? await accessToken() else { return }
+        try? await service.revokeDevice(token, hostID: hostID, deviceID: deviceID)
     }
 }
