@@ -6,8 +6,8 @@ import { assertExactKeys, readJSON } from "./http";
 
 // This is a bounded pilot until the operated service has measured TURN use and a durable
 // per-installation quota. The matching D1 trigger checks capacity atomically on every insert.
-const hostIDPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const secretPattern = /^th_install_[A-Za-z0-9_-]{43}$/u;
+export const hostIDPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+export const secretPattern = /^th_install_[A-Za-z0-9_-]{43}$/u;
 const invitationPattern = /^th_pilot_[A-Za-z0-9_-]{43}$/u;
 
 export async function signInAnonymousHost(request: Request, env: Env): Promise<Response> {

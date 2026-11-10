@@ -181,7 +181,10 @@ to its owner is therefore moving it from its `anon_` account to the owner's, not
    invitation, and the Apple route fixes deployed. Each stands alone and each was felt in the pilot.
 1. **Owner account.** iPhone and Mac sign in; the Mac links to its owner's account; a signed-in
    iPhone reaches its owner's Macs without a code. Fixes the reinstall and new-phone cases first,
-   for the person who feels them most.
+   for the person who feels them most. *Service side of the link built (2026-11-10, not yet
+   deployed): `POST`/`DELETE /v1/hosts/{hostID}/owner`, `GET /v1/hosts`, and the credential
+   holder column (`Service/ThreadingControlPlane/README.md`, "Linking a Mac to its owner's
+   account"). Still to build: the owner-device assertion the Mac checks, iPhone and Mac sign-in.*
 2. **Account-backed workroom invitations.** Invite, claim with sign-in, rooms follow the person,
    remove person and device. Existing device memberships keep working until re-invited; new
    invitations require sign-in.

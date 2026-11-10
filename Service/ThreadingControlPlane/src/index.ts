@@ -36,6 +36,7 @@ import {
   validateReportAlertConfiguration,
 } from "./issue-report-notifications";
 import { handleIssueReportPickup } from "./issue-report-pickup";
+import { linkHostOwner, listHosts, unlinkHostOwner } from "./owner-link";
 import { BOUNDS, validateIdentifier } from "./protocol";
 import {
   registerPushRecipient,
@@ -99,6 +100,9 @@ export default {
       if (request.method === "POST" && url.pathname === "/v1/hosts") {
         return await enrollHost(request, env);
       }
+      if (request.method === "GET" && url.pathname === "/v1/hosts") {
+        return await listHosts(request, env);
+      }
       if (request.method === "POST" && (url.pathname === "/v1/reports" || url.pathname === "/v1/reports/validate")
         && !isOperatedDevelopment(env)) {
         return await handleIssueReport(request, env, url.pathname.endsWith("/validate"));
@@ -128,6 +132,13 @@ export default {
       const rotateMatch = /^\/v1\/hosts\/([^/]+)\/credentials\/rotate$/u.exec(url.pathname);
       if (request.method === "POST" && rotateMatch?.[1]) {
         return await rotateHostCredentialForAccount(request, env, decodePath(rotateMatch[1]));
+      }
+      const ownerMatch = /^\/v1\/hosts\/([^/]+)\/owner$/u.exec(url.pathname);
+      if (request.method === "POST" && ownerMatch?.[1]) {
+        return await linkHostOwner(request, env, decodePath(ownerMatch[1]));
+      }
+      if (request.method === "DELETE" && ownerMatch?.[1]) {
+        return await unlinkHostOwner(request, env, decodePath(ownerMatch[1]));
       }
       const hostMatch = /^\/v1\/hosts\/([^/]+)$/u.exec(url.pathname);
       if (request.method === "DELETE" && hostMatch?.[1]) {

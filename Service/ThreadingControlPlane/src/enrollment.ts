@@ -9,8 +9,8 @@ const hostCredentialLifetimeSeconds = 90 * 24 * 60 * 60;
 const deviceCredentialLifetimeSeconds = 30 * 24 * 60 * 60;
 const minimumDeviceCredentialLifetimeSeconds = 60;
 const maximumDevicesPerHost = 64;
-const maximumHostsPerAccount = 16;
-const maximumStoredHostsPerAccount = 64;
+export const maximumHostsPerAccount = 16;
+export const maximumStoredHostsPerAccount = 64;
 
 interface CredentialRow {
   kind: "host" | "device";
@@ -26,23 +26,33 @@ export async function enrollHost(request: Request, env: Env): Promise<Response> 
   assertExactKeys(body, ["hostID", "displayName"]);
   const hostID = identifier(body.hostID, "hostID");
   const displayName = boundedDisplayName(body.displayName);
+  // A Mac linked to its owner's account still enrolls with its installation secret; the host stays
+  // the owner's (owner-link.ts).
+  let linkedOwner: string | null = null;
   if (principal.accountID.startsWith("anon_")) {
     const identity = await env.DB.prepare(
-      "SELECT host_id FROM anonymous_host_identities WHERE account_id = ?",
-    ).bind(principal.accountID).first<{ host_id: string }>();
+      "SELECT host_id, linked_account_id FROM anonymous_host_identities WHERE account_id = ?",
+    ).bind(principal.accountID).first<{ host_id: string; linked_account_id: string | null }>();
     if (identity?.host_id !== hostID) {
       throw new HttpError(403, "forbidden", "Installation credential does not own this host");
     }
+    linkedOwner = identity.linked_account_id;
   }
   const now = Math.floor(Date.now() / 1000);
   const existing = await env.DB.prepare(
     "SELECT account_id, revoked_at FROM hosts WHERE id = ?",
   ).bind(hostID).first<{ account_id: string; revoked_at: number | null }>();
-  if (existing && existing.account_id !== principal.accountID) {
+  if (existing && existing.account_id !== principal.accountID && existing.account_id !== linkedOwner) {
     throw new HttpError(409, "hostAlreadyRegistered", "Host is registered to another account");
   }
+  // An owner who revoked a linked Mac — a lost one, say — removed it from their account; its
+  // installation secret may take it out of the account (`DELETE …/owner`) but not back in.
+  if (existing && existing.account_id !== principal.accountID && existing.revoked_at !== null) {
+    throw new HttpError(403, "hostRevoked", "The owner removed this Mac from their account");
+  }
+  const owner = existing?.account_id ?? principal.accountID;
   if (existing) {
-    if (!await updateOwnedHost(hostID, principal.accountID, displayName, now, env)) {
+    if (!await updateOwnedHost(hostID, owner, displayName, now, env)) {
       throw new HttpError(429, "hostLimit", "Account has too many active hosts");
     }
   } else {
@@ -87,7 +97,7 @@ export async function enrollHost(request: Request, env: Env): Promise<Response> 
       throw new HttpError(429, "hostLimit", "Account has too many hosts");
     }
   }
-  return rotateHostCredential(hostID, principal.accountID, env, now);
+  return rotateHostCredential(hostID, owner, env, now);
 }
 
 export async function rotateHostCredentialForAccount(
@@ -97,8 +107,8 @@ export async function rotateHostCredentialForAccount(
 ): Promise<Response> {
   if (!validateIdentifier(hostID)) throw new HttpError(400, "invalidHost", "Host ID is invalid");
   const principal = await authenticateAccess(request, env);
-  await requireHostOwner(hostID, principal.accountID, env);
-  return rotateHostCredential(hostID, principal.accountID, env, Math.floor(Date.now() / 1000));
+  const owner = await requireHostOwner(hostID, principal.accountID, env);
+  return rotateHostCredential(hostID, owner, env, Math.floor(Date.now() / 1000));
 }
 
 export async function issueDeviceCredential(
@@ -107,7 +117,7 @@ export async function issueDeviceCredential(
   hostID: string,
 ): Promise<Response> {
   if (!validateIdentifier(hostID)) throw new HttpError(400, "invalidHost", "Host ID is invalid");
-  const accountID = await authorizeHostMutation(request, env, hostID);
+  const { ownerAccountID, holderAccountID } = await authorizeHostMutation(request, env, hostID);
   const body = await readJSON(request);
   assertExactKeys(body, ["deviceID", "lifetimeSeconds"]);
   const deviceID = identifier(body.deviceID, "deviceID");
@@ -133,9 +143,9 @@ export async function issueDeviceCredential(
       ).bind(now, hostID, deviceID),
       env.DB.prepare(
         "INSERT INTO rendezvous_credentials "
-          + "(digest, kind, account_id, host_id, device_id, expires_at, created_at) "
-          + "VALUES (?, 'device', ?, ?, ?, ?, ?)",
-      ).bind(await sha256Hex(token), accountID, hostID, deviceID, expiresAt, now),
+          + "(digest, kind, account_id, host_id, device_id, expires_at, created_at, holder_account_id) "
+          + "VALUES (?, 'device', ?, ?, ?, ?, ?, ?)",
+      ).bind(await sha256Hex(token), ownerAccountID, hostID, deviceID, expiresAt, now, holderAccountID),
     ]);
   } catch (error) {
     if (String(error).includes("threading_device_limit")
@@ -204,11 +214,17 @@ export async function revokeHost(
         + "WHERE host_id = ? AND revoked_at IS NULL",
     ).bind(now, now, hostID),
   ]);
+  await disconnectHost(hostID, env);
+  return new Response(null, { status: 204 });
+}
+
+/// Ends the host's rendezvous connections and every device's, so each reconnects under the
+/// credentials as they now stand.
+export async function disconnectHost(hostID: string, env: Env): Promise<void> {
   await env.HOST_RENDEZVOUS.getByName(hostID).fetch("https://internal/disconnect-host", {
     method: "POST",
     headers: { "X-Threading-Internal-Action": "disconnect-host" },
   });
-  return new Response(null, { status: 204 });
 }
 
 export async function authorizeRendezvousCredential(
@@ -263,25 +279,32 @@ async function rotateHostCredential(
         + "VALUES (?, 'host', ?, ?, NULL, ?, ?)",
     ).bind(await sha256Hex(token), accountID, hostID, expiresAt, now),
   ]);
-  await env.HOST_RENDEZVOUS.getByName(hostID).fetch("https://internal/disconnect-host", {
-    method: "POST",
-    headers: { "X-Threading-Internal-Action": "disconnect-host" },
-  });
+  await disconnectHost(hostID, env);
   return json({ hostID, credential: token, expiresAt: expiresAt * 1000 }, 201);
 }
 
-async function authorizeHostMutation(request: Request, env: Env, hostID: string): Promise<string> {
+/// The account a device credential is stamped with — always the host's owner — and the account it
+/// is issued to: a signed-in device asking for itself holds what it gets, while a credential the
+/// Mac mints, with its host credential or its own installation session, is held by no account.
+async function authorizeHostMutation(
+  request: Request,
+  env: Env,
+  hostID: string,
+): Promise<{ ownerAccountID: string; holderAccountID: string | null }> {
   const token = bearerToken(request);
   if (token.startsWith("th_host_")) {
     const principal = await authorizeRendezvousCredential(token, "host", env);
     if (principal.kind !== "host" || principal.hostID !== hostID) {
       throw new HttpError(403, "forbidden", "Host credential does not match");
     }
-    return principal.accountID;
+    return { ownerAccountID: principal.accountID, holderAccountID: null };
   }
   const principal = await authenticateAccess(request, env);
-  await requireHostOwner(hostID, principal.accountID, env);
-  return principal.accountID;
+  const ownerAccountID = await requireHostOwner(hostID, principal.accountID, env);
+  return {
+    ownerAccountID,
+    holderAccountID: principal.accountID.startsWith("anon_") ? null : principal.accountID,
+  };
 }
 
 async function authorizeHostRevocation(request: Request, env: Env, hostID: string): Promise<void> {
@@ -304,17 +327,32 @@ async function authorizeHostRevocation(request: Request, env: Env, hostID: strin
     }
   }
   const principal = await authenticateAccess(request, env);
-  const owned = await env.DB.prepare(
-    "SELECT 1 AS found FROM hosts WHERE id = ? AND account_id = ?",
-  ).bind(hostID, principal.accountID).first<{ found: number }>();
-  if (!owned) throw new HttpError(404, "hostNotFound", "Host was not found");
+  if (await hostAuthority(hostID, principal.accountID, env, { includeRevoked: true }) === null) {
+    throw new HttpError(404, "hostNotFound", "Host was not found");
+  }
 }
 
-async function requireHostOwner(hostID: string, accountID: string, env: Env): Promise<void> {
+/// The account that owns `hostID`, when `accountID` may act on it: the owner itself, or the Mac's
+/// own installation identity once the Mac is linked to that owner (owner-link.ts). Null otherwise.
+export async function hostAuthority(
+  hostID: string,
+  accountID: string,
+  env: Env,
+  options: { includeRevoked?: boolean } = {},
+): Promise<string | null> {
   const row = await env.DB.prepare(
-    "SELECT 1 AS found FROM hosts WHERE id = ? AND account_id = ? AND revoked_at IS NULL",
-  ).bind(hostID, accountID).first<{ found: number }>();
-  if (!row) throw new HttpError(404, "hostNotFound", "Host was not found");
+    "SELECT h.account_id FROM hosts h WHERE h.id = ? "
+      + (options.includeRevoked ? "" : "AND h.revoked_at IS NULL ")
+      + "AND (h.account_id = ? OR EXISTS (SELECT 1 FROM anonymous_host_identities i "
+      + "WHERE i.host_id = h.id AND i.account_id = ? AND i.linked_account_id = h.account_id))",
+  ).bind(hostID, accountID, accountID).first<{ account_id: string }>();
+  return row?.account_id ?? null;
+}
+
+async function requireHostOwner(hostID: string, accountID: string, env: Env): Promise<string> {
+  const owner = await hostAuthority(hostID, accountID, env);
+  if (owner === null) throw new HttpError(404, "hostNotFound", "Host was not found");
+  return owner;
 }
 
 async function updateOwnedHost(

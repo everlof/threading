@@ -178,6 +178,29 @@ rate-limit namespace IDs are unused in the production Cloudflare account, regist
 server-to-server notification endpoint, and set log retention. Do not deploy with the example D1
 ID or `.dev.vars` values.
 
+## Linking a Mac to its owner's account
+
+Migration `0013_owner_links.sql` adds two expand-compatible columns. An accountless Mac (its
+installation secret is the synthetic `anon_<hostID>` account) can be linked to its owner's account
+with `POST /v1/hosts/{hostID}/owner`, bearing the owner's session and carrying the Mac's
+`installationSecret` in the body; neither proof alone moves a Mac. One transaction moves the host
+row, its rendezvous credentials and its push registrations to the owner, within the owner's host
+limits (16 active, 64 stored), and every connection is dropped so it reconnects under the new
+stamp. The Mac's device limit becomes the account's 64 instead of 8, and TURN counts against the
+owner's budget.
+
+The installation secret keeps working after the link: the Mac still signs in with it, re-enrolls
+and rotates its own host credential, which is then stamped with the owner's account
+(`hostAuthority` in `src/enrollment.ts`). A Mac linked to one account is never moved to another
+(`409 hostLinked`); `DELETE /v1/hosts/{hostID}/owner`, from the owner or from the Mac's own
+session, moves it back. Unlinking revokes the credentials that signed-in devices hold
+(`holder_account_id`) and their push registrations, and keeps the ones the Mac minted itself.
+Deleting the owner's account deletes the host with it and leaves the Mac accountless, able to
+enroll again. An owner who revokes a linked Mac (`DELETE /v1/hosts/{hostID}`, for a lost one) keeps
+it out: its installation secret can no longer re-enroll it into the account (`403 hostRevoked`),
+only unlink it and carry on accountless. `GET /v1/hosts` lists the hosts a session may act on; a signed-in iPhone reads it to
+find its owner's Macs, and a Mac's own session sees whether it is linked.
+
 ## Production deployment checklist
 
 The full Cloudflare/iOS runbook is
