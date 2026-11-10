@@ -673,6 +673,121 @@ enum SettingsUI {
         SettingsRowStructure.padded(content)
     }
 
+    // MARK: - Features
+
+    /// A thing that is switched on and has a state — a way in, an account, an integration: an icon
+    /// tile, a title and one line, a status badge, and its switch, with its facts and finer
+    /// controls folding out beneath when asked for.
+    ///
+    /// One shape for all of them, so a page reads as one list instead of three cards that each
+    /// said "on" in their own vocabulary. The state is the badge and only the badge; the line
+    /// under the title says what the thing *is*, never how it is doing. The switch stays a sibling
+    /// of the disclosure, as `ThemedDisclosureRow` requires, so it remains its own control.
+    static func featureRow(
+        symbol: String,
+        title: String,
+        subtitle: String? = nil,
+        badge: ThemedStatusBadge? = nil,
+        control: NSView? = nil,
+        isExpanded: Bool,
+        isCollapsible: Bool = true,
+        localizes: Bool = true,
+        accessibilityIdentifier: String? = nil,
+        onToggle: @escaping (Bool) -> Void
+    ) -> NSView {
+        let displayTitle = localized(title, if: localizes)
+        let titleLabel = NSTextField(labelWithString: displayTitle)
+        titleLabel.applyFont(.body)
+        titleLabel.textColor = Design.Text.label
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        var labelViews: [NSView] = [titleLabel]
+        if let subtitle {
+            labelViews.append(wrappingSubtitle(localized(subtitle, if: localizes)))
+        }
+        let labels = NSStackView(views: labelViews)
+        labels.orientation = .vertical
+        labels.alignment = .leading
+        labels.spacing = Design.Spacing.hairline
+        labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        fill(labels)
+
+        var contentViews: [NSView] = [ThemedIconTile(symbol: symbol), labels]
+        if let badge { contentViews.append(badge) }
+        let content = NSStackView(views: contentViews)
+        content.orientation = .horizontal
+        content.alignment = .centerY
+        content.distribution = .fill
+        content.spacing = Design.Spacing.medium
+
+        let disclosure = ThemedDisclosureRow(content: content, isExpanded: isExpanded,
+                                             isCollapsible: isCollapsible)
+        disclosure.onToggle = onToggle
+        disclosure.setAccessibilityLabel(displayTitle)
+        disclosure.accessibilityStatus = { [weak badge] in badge?.text }
+        if let accessibilityIdentifier { disclosure.setAccessibilityIdentifier(accessibilityIdentifier) }
+        SettingsRowAnchor.tag(disclosure, title: displayTitle)
+
+        guard let control else { return disclosure }
+        if control.accessibilityLabel()?.isEmpty != false { control.setAccessibilityLabel(displayTitle) }
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.distribution = .fill
+        row.spacing = Design.Spacing.medium
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Design.Spacing.inset)
+        disclosure.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        holdsItsWidth(control)
+        row.addArrangedSubview(disclosure)
+        row.addArrangedSubview(control)
+        return row
+    }
+
+    /// What folds out under a `featureRow`: its facts and finer controls, starting where the
+    /// row's title starts, so the detail reads as the row's own.
+    static func featureDetail(_ views: [NSView]) -> NSView {
+        SettingsRowStructure.indentedColumn(
+            views,
+            leading: ThemedDisclosureRow.standardContentInset + ThemedIconTile.Layout.side + Design.Spacing.medium
+        )
+    }
+
+    /// The facts of a feature or a page — an address, a code, an account — as labelled readings in
+    /// one column, never joined into a sentence or by "·".
+    static func facts(_ facts: [FactSheetView.Fact]) -> FactSheetView {
+        FactSheetView(facts: facts)
+    }
+
+    // MARK: - Actions
+
+    enum ActionTone {
+        case standard
+        /// Ends or removes something: set in the negative status ink.
+        case destructive
+    }
+
+    /// A rare action as a row of its own — an Advanced card, Sign Out and Delete at the foot of
+    /// an account: no plate until the pointer is on it, the whole row the target, its words on
+    /// the same edge as every row title above it.
+    static func actionRow(
+        _ title: String,
+        tone: ActionTone = .standard,
+        target: AnyObject,
+        action: Selector,
+        localizes: Bool = true,
+        accessibilityIdentifier: String? = nil
+    ) -> NSView {
+        let displayTitle = localized(title, if: localizes)
+        let button = ThemedButton(title: displayTitle, target: target, action: action)
+        button.emphasis = .tertiary
+        button.contentAlignment = .leading
+        if tone == .destructive { button.contentTintColor = Design.Status.negative }
+        if let accessibilityIdentifier { button.setAccessibilityIdentifier(accessibilityIdentifier) }
+        let container = SettingsRowStructure.spanningControl(button)
+        SettingsRowAnchor.tag(container, title: displayTitle)
+        return container
+    }
+
     // MARK: - Controls
 
     static func toggle(isOn: Bool, target: AnyObject, action: Selector) -> ThemedToggle {

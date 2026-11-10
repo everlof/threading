@@ -101,4 +101,39 @@ enum SettingsRowStructure {
         container.holdAtContentInset(sideMargins)
         return container
     }
+
+    /// A column of detail that starts `leading` points in — under a feature row's title rather
+    /// than its tile — every view as wide as the column.
+    static func indentedColumn(_ views: [NSView], leading: CGFloat) -> NSView {
+        let column = NSStackView(views: views)
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = Design.Spacing.medium
+        column.translatesAutoresizingMaskIntoConstraints = false
+        let container = NSView()
+        container.addSubview(column)
+        NSLayoutConstraint.activate(views.map { $0.widthAnchor.constraint(equalTo: column.widthAnchor) } + [
+            column.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: leading),
+            column.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Design.Spacing.inset),
+            column.topAnchor.constraint(equalTo: container.topAnchor, constant: Design.Spacing.tight),
+            column.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Design.Spacing.medium)
+        ])
+        return container
+    }
+
+    /// A control that is the whole row — an action row's button — placed by its ink, so its words
+    /// start on the card's inset like every row title above it.
+    static func spanningControl(_ control: NSView & OpticalInsetProviding) -> NSView {
+        control.translatesAutoresizingMaskIntoConstraints = false
+        let container = NSView()
+        container.addSubview(control)
+        let edge = Design.Spacing.inset - control.opticalHorizontalInset
+        NSLayoutConstraint.activate([
+            control.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: edge),
+            control.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -edge),
+            control.topAnchor.constraint(equalTo: container.topAnchor, constant: Design.Spacing.tight),
+            control.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Design.Spacing.tight)
+        ])
+        return container
+    }
 }

@@ -1952,6 +1952,22 @@ public enum Design {
         public static var warning: NSColor { readable(.statusWarning) }
         public static var negative: NSColor { readable(.statusNegative) }
 
+        /// The plate behind a status badge's word: the tone's own hue held far back, so the badge
+        /// reads as a state rather than as a filled control. Stated once, with its Increase
+        /// Contrast step, instead of an alpha chosen at each call site.
+        public static func badgeWash(_ ink: NSColor) -> NSColor {
+            NSColor(name: NSColor.Name("threading.status.badgeWash")) { appearance in
+                var resolved = ink
+                appearance.performAsCurrentDrawingAppearance {
+                    resolved = (ink.usingColorSpace(.sRGB) ?? ink)
+                }
+                let alpha = Accessibility.increasesContrast
+                    ? Opacity.statusBadgeWashIncreasedContrast
+                    : Opacity.statusBadgeWash
+                return resolved.withAlphaComponent(alpha)
+            }
+        }
+
         /// Status roles are frequently words, not decoration. Preserve the authored hue, but
         /// move it only as far as needed to read on both bare and structural app surfaces.
         /// System green is intentionally vivid rather than body-text-safe in light mode; using
@@ -2502,6 +2518,13 @@ public enum Design {
 
         /// The same wash under Increase Contrast, where a faint tint is the first thing to go.
         public static let imageHoverWashIncreasedContrast: CGFloat = 0.34
+
+        /// How much of its tone a status badge's plate keeps. Enough to read as a shape around the
+        /// word, little enough that a row of badges does not read as a row of buttons.
+        public static let statusBadgeWash: CGFloat = 0.16
+
+        /// The same plate under Increase Contrast, where a faint tint is the first thing to go.
+        public static let statusBadgeWashIncreasedContrast: CGFloat = 0.3
 
         /// A diff line is still source content while it is actionable. This is strong enough
         /// to read as a row rather than the old one-pixel rule, without flattening its change

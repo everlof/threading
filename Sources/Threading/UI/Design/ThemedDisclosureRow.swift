@@ -78,6 +78,11 @@ final class ThemedDisclosureRow: ThemedControl, OpticalInsetProviding {
     /// Called with the new state after a click, Space/Return, or an accessibility press.
     var onToggle: ((Bool) -> Void)?
 
+    /// A short state read after the title — the badge a feature row shows. Asked each time the
+    /// label is read, so a state that changes after the row was built is never read stale; the
+    /// row is one accessibility element, so the badge inside its content is not walked on its own.
+    var accessibilityStatus: (() -> String?)?
+
     private let density: Density
     private let isCollapsible: Bool
     private let chevron = GlyphView()
@@ -233,8 +238,21 @@ final class ThemedDisclosureRow: ThemedControl, OpticalInsetProviding {
 
     override func accessibilityValue() -> Any? { isCollapsible ? isExpanded : nil }
 
+    override func accessibilityLabel() -> String? {
+        let title = super.accessibilityLabel()
+        guard let status = accessibilityStatus?(), !status.isEmpty else { return title }
+        return title.map { "\($0), \(status)" } ?? status
+    }
+
     override func accessibilityPerformPress() -> Bool {
         isCollapsible && performPrimaryAction()
+    }
+
+    /// Where a standard row's content begins, measured from the row's leading edge: past the edge
+    /// inset and the chevron's slot. Detail that folds out beneath a header lines up on this, so it
+    /// reads as the header's own rather than as the next row.
+    static var standardContentInset: CGFloat {
+        Density.standard.edgeInset + Layout.chevronSlot + Design.Spacing.small
     }
 
     // MARK: - Layout Constants
