@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/environment";
 import {
+  appleExchangeRefusal,
   decryptAppleToken,
   encryptAppleToken,
   validateAppleRefreshToken,
@@ -215,6 +216,19 @@ describe("Apple token storage", () => {
     expect(await testEnv.DB.prepare(
       "SELECT digest FROM rendezvous_credentials WHERE account_id = ?",
     ).bind(accountID).first()).toBeNull();
+  });
+
+  it("tells the person's spent code apart from Apple refusing this service's client", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(appleExchangeRefusal("invalid_grant")).toMatchObject({ status: 401, code: "appleAuthorization" });
+    expect(appleExchangeRefusal("invalid_client")).toMatchObject({
+      status: 502, code: "appleResponse", diagnostic: { reason: "appleRefusedClient", field: "apple.invalid_client" },
+    });
+    // Anything outside Apple's vocabulary is named "other", never echoed.
+    expect(appleExchangeRefusal("secret-looking text")).toMatchObject({
+      status: 502, diagnostic: { field: "apple.other" },
+    });
+    expect(appleExchangeRefusal(undefined)).toMatchObject({ status: 502, diagnostic: { field: "apple.other" } });
   });
 
   it("ignores unrelated Apple events but bounds revocation subjects", async () => {

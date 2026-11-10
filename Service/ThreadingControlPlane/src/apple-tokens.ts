@@ -1,6 +1,7 @@
 import { SignJWT, importPKCS8 } from "jose";
 import type { Env } from "./environment";
 import { HttpError } from "./environment";
+import type { FailureField } from "./service-failure-context";
 
 const encoder = new TextEncoder();
 const maximumAppleResponseBytes = 64 * 1024;
@@ -63,7 +64,7 @@ export async function exchangeAppleAuthorizationCode(
     signal: AbortSignal.timeout(5_000),
   });
   const value = await boundedJSON<AppleTokenResponse>(response);
-  if (!response.ok) throw new HttpError(401, "appleAuthorization", "Apple authorization failed");
+  if (!response.ok) throw appleExchangeRefusal(value.error);
   const identityToken = boundedSecret(value.id_token, "id_token", 16 * 1024);
   const refreshToken = boundedSecret(value.refresh_token, "refresh_token", maximumAppleTokenBytes);
   return { identityToken, refreshToken };
@@ -165,6 +166,37 @@ export async function decryptAppleToken(value: string, env: Env): Promise<string
     throw new HttpError(503, "serviceConfiguration", "Stored Apple token could not be decrypted");
   }
 }
+
+/**
+ * Apple says why it refused an authorization code, in a fixed vocabulary. Only `invalid_grant` is
+ * the person's — the code was used or ran out, and signing in again fixes it. Every other answer
+ * means Apple does not accept this service's client: the key, its team or the client ID. That was
+ * once a silent 401 the iPhone showed as "Apple didn't confirm the sign-in", unrecorded; it is a
+ * recorded 502 now, with Apple's reason, so the configuration fault is visible where it lives.
+ */
+export function appleExchangeRefusal(appleError: unknown): HttpError {
+  const reason = typeof appleError === "string" && appleErrors.has(appleError) ? appleError : "other";
+  console.warn("apple_exchange_refused", { reason });
+  if (reason === "invalid_grant") {
+    return new HttpError(401, "appleAuthorization", "Apple authorization failed");
+  }
+  return new HttpError(502, "appleResponse", "Apple refused this service's client", {
+    reason: "appleRefusedClient",
+    field: appleFailureFields[reason] ?? "apple.other",
+  });
+}
+
+const appleErrors = new Set([
+  "invalid_request", "invalid_client", "invalid_grant", "unauthorized_client",
+  "unsupported_grant_type", "invalid_scope",
+]);
+const appleFailureFields: Record<string, FailureField> = {
+  invalid_request: "apple.invalid_request",
+  invalid_client: "apple.invalid_client",
+  unauthorized_client: "apple.unauthorized_client",
+  unsupported_grant_type: "apple.unsupported_grant_type",
+  invalid_scope: "apple.invalid_scope",
+};
 
 async function appleClientSecret(clientID: string, env: Env): Promise<string> {
   const teamID = configured(env.APPLE_TEAM_ID, "Apple team ID");

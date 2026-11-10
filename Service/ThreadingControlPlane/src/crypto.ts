@@ -143,10 +143,12 @@ export async function verifyAppleIdentityToken(
     algorithms: ["RS256"],
   }, "Apple identity token is invalid");
   if (typeof payload.sub !== "string" || typeof payload.nonce !== "string") {
+    console.warn("apple_token_refused", { code: "missingClaims" });
     throw new HttpError(401, "unauthorized", "Apple identity token is missing required claims");
   }
   const expectedNonce = await sha256Hex(rawNonce);
   if (payload.nonce.toLowerCase() !== expectedNonce) {
+    console.warn("apple_token_refused", { code: "nonceMismatch" });
     throw new HttpError(401, "unauthorized", "Apple identity nonce does not match");
   }
   return payload;
@@ -196,6 +198,8 @@ async function verifyAppleJWT(token: string, options: JWTVerifyOptions, refused:
     if (error instanceof errors.JWKSTimeout || error instanceof errors.JWKSInvalid || !(error instanceof errors.JOSEError)) {
       throw new HttpError(503, "appleUnavailable", "Apple's signing keys could not be read");
     }
+    // jose's code names the check, never the token: ERR_JWT_EXPIRED, ERR_JWT_CLAIM_VALIDATION_FAILED.
+    console.warn("apple_token_refused", { code: error.code, claim: (error as { claim?: string }).claim });
     throw new HttpError(401, "unauthorized", refused);
   }
 }

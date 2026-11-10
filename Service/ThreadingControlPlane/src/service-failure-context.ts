@@ -3,7 +3,7 @@ import type { RendezvousPrincipal } from "./environment";
 // Server-selected vocabulary only. Submitted field names and values never enter diagnostics.
 export type FailureReason = "invalidValue" | "unknownField" | "invalidJSON" | "emptyBody"
   | "bodyNotObject" | "bodyTooLarge" | "invalidContentLength" | "outsideTimeWindow"
-  | "invalidShape";
+  | "invalidShape" | "appleRefusedClient";
 
 export type FailureField = "request" | "playsSound" | "soundName" | "badge" | "registrationID"
   | "deviceToken" | "environment" | "event" | "event.type" | "event.id" | "event.kind"
@@ -13,7 +13,10 @@ export type FailureField = "request" | "playsSound" | "soundName" | "badge" | "r
   | "destination.kind" | "destination.attachmentID" | "destination.browserTabID"
   | "destination.extensionIdentifier" | "destination.extensionPanelID"
   | "titleLocalization" | "titleLocalization.key" | "titleLocalization.arguments"
-  | "bodyLocalization" | "bodyLocalization.key" | "bodyLocalization.arguments";
+  | "bodyLocalization" | "bodyLocalization.key" | "bodyLocalization.arguments"
+  // Apple's own refusal of an authorization code exchange, one of its fixed error names.
+  | "apple.invalid_request" | "apple.invalid_client" | "apple.unauthorized_client"
+  | "apple.unsupported_grant_type" | "apple.invalid_scope" | "apple.other";
 
 export interface FailureDiagnostic {
   reason: FailureReason;
