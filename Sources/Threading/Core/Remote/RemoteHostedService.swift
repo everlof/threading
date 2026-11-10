@@ -833,6 +833,18 @@ final class RemoteHostedServiceController {
         return credential
     }
 
+    /// The account a device signed in with, from the claim it presented to this Mac.
+    func redeemOwnerClaim(claim: String, deviceID: String) async throws -> String {
+        guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }
+        let current = try await validRecord(client: PeerControlPlaneClient(endpoint: endpoint))
+        return try await PeerControlPlaneClient(endpoint: endpoint).redeemOwnerClaim(
+            hostCredential: current.hostCredential.credential,
+            hostID: hostID,
+            claim: claim,
+            deviceID: deviceID
+        )
+    }
+
     func sendHostedPush(
         event: RemoteNotificationEventDTO,
         registrationID: String,

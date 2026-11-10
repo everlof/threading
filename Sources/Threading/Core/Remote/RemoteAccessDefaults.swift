@@ -256,6 +256,9 @@ enum RemoteAccessDefaults {
     /// `POST /api/mirror/end` carries one mirror id.
     static let maximumMirrorEndRequestBytes = 1_024
     static let pairingRetrySeconds: TimeInterval = 60
+    /// What the hosted service's owner claims begin with (`owner-link.ts`). An accepted bearer of
+    /// this shape is redeemed with the service rather than looked up here.
+    static let ownerClaimPrefix = "th_claim_"
 
     // MARK: - Mutation replay
 

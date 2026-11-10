@@ -2342,6 +2342,42 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             return
         }
 
+        let isNativeClient = request.header(RemoteRouter.clientHeader)?.lowercased()
+            == RemoteClientKind.iOS.rawValue
+        if token.hasPrefix(RemoteAccessDefaults.ownerClaimPrefix) {
+            // A device signed into this Mac's owner account. Only the app keeps an owner bearer in
+            // its Keychain; a browser tab never becomes an owner device through an account.
+            guard isNativeClient else {
+                recordFailedAuth(reason: "owner claim from a browser", device: deviceID)
+                respond(.respond(RemoteRouter.error(401, "Invalid Invitation", code: .invalidInvitation)))
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self,
+                      let redemption = await self.invitationRedeemer?.redeemOwnerClaim(
+                          claim: token,
+                          deviceID: deviceID,
+                          displayName: displayName
+                      )
+                else {
+                    self?.queue.async { [weak self] in
+                        self?.recordFailedAuth(reason: "invalid owner claim", device: deviceID)
+                        respond(.respond(RemoteRouter.error(401, "Invalid Invitation", code: .invalidInvitation)))
+                    }
+                    return
+                }
+                respond(.respond(RemoteRouter.json(
+                    RemoteAcceptInvitationResponseDTO(
+                        accessToken: redemption.accessToken,
+                        me: self.services.mirrors.meResponse(for: redemption.authorization)
+                    ),
+                    status: 201,
+                    reason: "Created"
+                )))
+            }
+            return
+        }
+
         DispatchQueue.main.async { [weak self] in
             guard let self,
                   let redemption = self.invitationRedeemer?.redeemInvitation(
@@ -2351,9 +2387,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                       // Browser owner access remains tab-scoped by design. Native clients keep
                       // their exchanged bearer in Keychain and therefore receive a Mac-side
                       // durable record as well.
-                      persistsOwnerDevice:
-                      request.header(RemoteRouter.clientHeader)?.lowercased()
-                          == RemoteClientKind.iOS.rawValue
+                      persistsOwnerDevice: isNativeClient
                   )
             else {
                 self?.queue.async { [weak self] in

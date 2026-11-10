@@ -229,6 +229,18 @@ A Keychain that cannot be read yet (before the first unlock) is never written ov
 uses the UserDefaults copy for now and asks again, so the id a reinstall depends on cannot be
 replaced by one minted while the phone was locked.
 
+**A device signed into the Mac's owner account pairs without a code** once the Mac is linked to
+that account (`Service/ThreadingControlPlane/README.md`, "Linking a Mac to its owner's account").
+The device asks the hosted service for an owner claim for this Mac and presents it to the Mac's
+ordinary acceptance route as its bearer. The Mac never trusts the claim itself: it redeems it with
+its own host credential (`RemoteAccessCoordinator.redeemOwnerClaim`), and the service accepts it
+once, within two minutes, only for the device it names and only while that account owns the Mac.
+The device is then an owner device exactly as a scanned code makes one — listed in Settings and
+revoked there — except that the pairing code is not rotated, because nothing was photographed.
+Only the app may redeem a claim; a browser tab never becomes an owner device through an account,
+and a claim never falls through to the pairing-code path. Linking is what extends this trust:
+unlinking the Mac, or deleting the account, ends every claim at once.
+
 Any number of named iPhones and iPads can be paired with the same Mac. They use independent
 device-bound credentials, can connect at the same time, and appear separately in Sharing and
 diagnostics; revoking one does not disturb the others.

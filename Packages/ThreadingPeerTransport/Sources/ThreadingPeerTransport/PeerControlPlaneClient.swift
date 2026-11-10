@@ -418,6 +418,34 @@ public struct PeerControlPlaneClient: Sendable {
         return try response.validated(expectedHostID: hostID, expectedDeviceID: deviceID)
     }
 
+    /// Redeems a claim that a device signed into this host's owner account presented, and answers
+    /// which account that was. One use, two minutes, and only while that account owns the host;
+    /// the service answers every refusal the same way.
+    public func redeemOwnerClaim(
+        hostCredential: PeerControlPlaneBearer,
+        hostID: String,
+        claim: String,
+        deviceID: String
+    ) async throws -> String {
+        try validateIdentifier(hostID)
+        try validateIdentifier(deviceID)
+        guard claim.hasPrefix("th_claim_"), claim.utf8.count <= 128 else {
+            throw PeerControlPlaneError.invalidRequest
+        }
+        let response: OwnerClaimRedemptionResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "owner-claims", "redeem"),
+            bearer: hostCredential,
+            body: OwnerClaimRedemptionRequest(claim: claim, deviceID: deviceID)
+        )
+        // A claim can only ever name a signed-in account, never an accountless installation.
+        guard response.hostID == hostID, response.deviceID == deviceID,
+              !response.accountID.isEmpty, !response.accountID.hasPrefix("anon_") else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return response.accountID
+    }
+
     public func revokeDeviceCredential(
         hostCredential: PeerControlPlaneBearer,
         hostID: String,
@@ -660,6 +688,17 @@ private struct DeviceEnrollmentRequest: Encodable {
     let lifetimeSeconds: Int?
 }
 private struct EmptyRequest: Encodable {}
+
+private struct OwnerClaimRedemptionRequest: Encodable {
+    let claim: String
+    let deviceID: String
+}
+
+private struct OwnerClaimRedemptionResponse: Decodable {
+    let hostID: String
+    let deviceID: String
+    let accountID: String
+}
 
 private struct DevelopmentSignInStartResponse: Decodable {
     let transactionID: String

@@ -3980,6 +3980,30 @@ final class RemoteServerIntegrationTests: HostedStoreTestCase {
         XCTAssertEqual(redeemer.persistenceRequests, [true, false])
     }
 
+    /// An owner claim reaches the account path only from the app: a browser tab never becomes an
+    /// owner device through an account, and a claim never falls through to the pairing-code path.
+    func testAnOwnerClaimIsRedeemedOnlyForTheApp() throws {
+        let redeemer = InvitationPersistenceSpy()
+        server.invitationRedeemer = redeemer
+        let request = try JSONEncoder().encode(RemoteAcceptInvitationRequestDTO(displayName: "Test iPhone"))
+
+        XCTAssertEqual(try XCTUnwrap(post(
+            RemoteRouter.invitationAcceptancePath,
+            bearer: "th_claim_from-a-browser",
+            body: request,
+            headers: ["X-Threading-Client": "Threading-Web"]
+        )).status, 401)
+        let accepted = try XCTUnwrap(post(
+            RemoteRouter.invitationAcceptancePath,
+            bearer: "th_claim_from-the-app",
+            body: request,
+            headers: ["X-Threading-Client": "Threading-iOS"]
+        ))
+        XCTAssertEqual(accepted.status, 201)
+        XCTAssertEqual(redeemer.ownerClaims, ["th_claim_from-the-app"])
+        XCTAssertEqual(redeemer.persistenceRequests, [])
+    }
+
     func testMutationRequestIDReplaysOneInvitationRedemption() throws {
         let redeemer = InvitationPersistenceSpy()
         server.invitationRedeemer = redeemer
@@ -5784,6 +5808,17 @@ private final class RemoteBrowserE2ERedeemer: RemoteInvitationRedeeming {
 @MainActor
 private final class InvitationPersistenceSpy: RemoteInvitationRedeeming {
     private(set) var persistenceRequests: [Bool] = []
+    private(set) var ownerClaims: [String] = []
+
+    func redeemOwnerClaim(claim: String, deviceID: String, displayName: String) async -> RemoteInvitationRedemption? {
+        ownerClaims.append(claim)
+        return RemoteInvitationRedemption(
+            accessToken: "accepted-\(claim)",
+            authorization: RemoteAuthorization(shareID: "owner-\(claim)", capability: .interact,
+                                               scope: .allSessions, principal: .ownerDevice,
+                                               boundDeviceID: deviceID)
+        )
+    }
 
     func redeemInvitation(
         token: String,
@@ -6479,6 +6514,39 @@ final class RemoteGuestSharePersistenceTests: HostedStoreTestCase {
             deviceID: "guest-phone", displayName: "Guest", persistsOwnerDevice: false))
     }
 
+    /// A device signed into this Mac's owner account pairs through the hosted service's claim. The
+    /// service is asked once per claim, a lost response is retried with the same bearer, and a
+    /// claim the service refuses — spent, expired, another device's — pairs nothing.
+    func testAnOwnerClaimPairsTheSignedInDeviceOnlyWhenTheServiceRedeemsIt() async throws {
+        let coordinator = makeCoordinator(guestShareStore: InMemoryRemoteGuestShareStore())
+        let service = OwnerClaimServiceDouble(redeemable: ["th_claim_fresh": "owner-phone"])
+        coordinator.ownerClaimService = { claim, deviceID in try service.redeem(claim, deviceID) }
+
+        let spent = await coordinator.redeemOwnerClaim(claim: "th_claim_spent", deviceID: "owner-phone",
+                                                       displayName: "iPhone")
+        XCTAssertNil(spent)
+        let notAClaim = await coordinator.redeemOwnerClaim(claim: "pairing-code", deviceID: "owner-phone",
+                                                           displayName: "iPhone")
+        XCTAssertNil(notAClaim)
+        XCTAssertTrue(coordinator.pairedOwnerDevices.isEmpty)
+
+        let paired = await coordinator.redeemOwnerClaim(claim: "th_claim_fresh", deviceID: "owner-phone",
+                                                        displayName: "iPhone")
+        let redemption = try XCTUnwrap(paired)
+        XCTAssertEqual(redemption.authorization.principal, .ownerDevice)
+        XCTAssertTrue(redemption.authorization.canManageHost)
+        XCTAssertTrue(redemption.authorization.isBound(to: "owner-phone"))
+        let retried = await coordinator.redeemOwnerClaim(claim: "th_claim_fresh", deviceID: "owner-phone",
+                                                         displayName: "iPhone")
+        XCTAssertEqual(retried?.accessToken, redemption.accessToken)
+        let otherDevice = await coordinator.redeemOwnerClaim(claim: "th_claim_fresh", deviceID: "other-phone",
+                                                             displayName: "iPad")
+        XCTAssertNil(otherDevice)
+        XCTAssertEqual(service.asked, ["th_claim_spent owner-phone", "th_claim_fresh owner-phone",
+                                       "th_claim_fresh other-phone"])
+        XCTAssertEqual(coordinator.pairedOwnerDevices.map(\.displayName), ["iPhone"])
+    }
+
     /// A workroom invitation is the app's. A browser cannot show workrooms, so it is turned away
     /// without spending the single-use invitation, which the app can still accept afterwards.
     func testAWorkroomInvitationIsAcceptedOnlyByTheAppAndABrowserDoesNotSpendIt() throws {
@@ -6702,4 +6770,21 @@ private final class HostedGuestCommandSpy: RemoteHostCommanding {
     func createTerminalShare(for terminalID: TerminalID, capability: RemoteCapability)
         -> Result<RemoteCreatedShare, RemoteSharePreparationError> { .failure(.remoteAccessUnavailable) }
     func revokeTerminalShares(_ terminalID: TerminalID) {}
+}
+
+/// The hosted service's half of an owner claim: one use, for the device it names.
+@MainActor
+private final class OwnerClaimServiceDouble {
+    struct Refused: Error {}
+    private var redeemable: [String: String]
+    private(set) var asked: [String] = []
+
+    init(redeemable: [String: String]) { self.redeemable = redeemable }
+
+    func redeem(_ claim: String, _ deviceID: String) throws -> String {
+        asked.append("\(claim) \(deviceID)")
+        guard redeemable[claim] == deviceID else { throw Refused() }
+        redeemable[claim] = nil
+        return "acct_owner"
+    }
 }

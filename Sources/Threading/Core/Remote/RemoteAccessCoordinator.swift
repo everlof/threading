@@ -59,6 +59,21 @@ protocol RemoteInvitationRedeeming: AnyObject, Sendable {
         displayName: String,
         persistsOwnerDevice: Bool
     ) -> RemoteInvitationRedemption?
+
+    /// A device signed into this Mac's owner account, presenting the hosted service's claim.
+    func redeemOwnerClaim(
+        claim: String,
+        deviceID: String,
+        displayName: String
+    ) async -> RemoteInvitationRedemption?
+}
+
+extension RemoteInvitationRedeeming {
+    func redeemOwnerClaim(
+        claim: String,
+        deviceID: String,
+        displayName: String
+    ) async -> RemoteInvitationRedemption? { nil }
 }
 
 struct RemoteCreatedShare {
@@ -178,6 +193,8 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
     private var hostedPairingLink: HostedPairingLink?
     private var hostedPairingTask: Task<Void, Never>?
     private var pairingRedemptions: [String: PairingRedemption] = [:]
+    /// Asks the hosted service which account signed in, for a claim and a device. Tests replace it.
+    var ownerClaimService: (@MainActor (_ claim: String, _ deviceID: String) async throws -> String)?
     private var sessionShares: [SessionID: [SessionShare]] = [:]
     private var terminalShares: [TerminalID: [SessionShare]] = [:]
     /// Linked Workroom people invited to the iPhone app, each by their own membership.
@@ -1546,6 +1563,75 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         let redemption = RemoteInvitationRedemption(accessToken: accessToken, authorization: authorization)
         pairingRedemptions[invitation] = PairingRedemption(deviceID: deviceID, redemption: redemption,
             expiresAt: now.addingTimeInterval(RemoteAccessDefaults.pairingRetrySeconds))
+        return redemption
+    }
+
+    /// A device signed into the account this Mac is linked to becomes an owner device without a
+    /// pairing code. It presents a claim the hosted service issued it for this Mac, and the service
+    /// redeems the claim against this Mac's own host credential: one use, two minutes, and only
+    /// while that account owns this Mac (`Service/ThreadingControlPlane/src/owner-link.ts`). The
+    /// device is then paired exactly as a scanned code pairs it, except that the code is not
+    /// rotated, because nothing was photographed. A lost response is retried within the same
+    /// window as a pairing's.
+    func redeemOwnerClaim(
+        claim: String,
+        deviceID: String,
+        displayName: String
+    ) async -> RemoteInvitationRedemption? {
+        guard claim.hasPrefix(RemoteAccessDefaults.ownerClaimPrefix),
+              let normalizedDeviceID = RemoteInboundPolicy.normalizedDeviceID(deviceID),
+              let normalizedName = RemoteInboundPolicy.normalizedMemberName(displayName)
+        else {
+            return nil
+        }
+        let now = Date()
+        pairingRedemptions = pairingRedemptions.filter { $0.value.expiresAt > now }
+        if let cached = pairingRedemptions[claim], cached.deviceID == normalizedDeviceID,
+           authority.authorization(forToken: cached.redemption.accessToken) == cached.redemption.authorization {
+            return cached.redemption
+        }
+        let service = ownerClaimService ?? { [hostedService] claim, deviceID in
+            try await hostedService.redeemOwnerClaim(claim: claim, deviceID: deviceID)
+        }
+        do {
+            _ = try await service(claim, normalizedDeviceID)
+        } catch {
+            ThreadingLogger.remote.notice(
+                "Remote owner claim refused: \(error.localizedDescription, privacy: .private(mask: .hash))"
+            )
+            return nil
+        }
+        // The service call suspended: another request for the same claim may have finished first.
+        if let cached = pairingRedemptions[claim], cached.deviceID == normalizedDeviceID {
+            return cached.redemption
+        }
+        guard let accessToken = Self.randomToken() else {
+            ThreadingLogger.remote.error("Remote credential generation failed stage=owner_claim")
+            return nil
+        }
+        let previousToken = ownerDevices.devices.first { $0.deviceID == normalizedDeviceID }?.token
+        guard let record = ownerDevices.pair(
+            deviceID: normalizedDeviceID,
+            displayName: normalizedName,
+            token: accessToken,
+            now: Date()
+        ) else {
+            NotificationCenter.default.post(name: Self.statusDidChange, object: nil)
+            return nil
+        }
+        if let previousToken { authority.set(nil, forToken: previousToken) }
+        authority.set(record.authorization, forToken: accessToken)
+        server.revokeConnections(shareID: record.id)
+        ThreadingLogger.remote.notice(
+            "Remote owner device paired through its account rotated=\(previousToken != nil, privacy: .public)"
+        )
+        let redemption = RemoteInvitationRedemption(accessToken: accessToken, authorization: record.authorization)
+        pairingRedemptions[claim] = PairingRedemption(
+            deviceID: normalizedDeviceID,
+            redemption: redemption,
+            expiresAt: now.addingTimeInterval(RemoteAccessDefaults.pairingRetrySeconds)
+        )
+        NotificationCenter.default.post(name: Self.statusDidChange, object: nil)
         return redemption
     }
 
