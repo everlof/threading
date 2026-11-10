@@ -17,9 +17,10 @@ Managed here:
 
 `.terraform.lock.hcl` was produced by `tofu init`, so OpenTofu is what this module has been
 exercised with. `scripts/infra.mjs` and `scripts/deploy-production.mjs` both default their CLI to
-`terraform`; export `THREADING_INFRA_CLI=tofu` unless Terraform itself is installed. The deploy
-wrapper reads `d1_database_id` through that same CLI and pins Wrangler to the account in
-`terraform.tfvars`, so a login for another account cannot silently target the wrong service.
+`terraform`; set `THREADING_INFRA_CLI=tofu` unless Terraform itself is installed — in
+`state-credentials.env` below, or exported. The deploy wrapper reads `d1_database_id` through that
+same CLI and pins Wrangler to the account in `terraform.tfvars`, so a login for another account
+cannot silently target the wrong service.
 
 Two files here are deliberately untracked and must exist before any command works:
 
@@ -29,6 +30,14 @@ Two files here are deliberately untracked and must exist before any command work
   on purpose so no account-specific value is committed. Credentials come from
   `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in the environment, which for R2 means an S3
   access key created under R2 → Manage API Tokens, *not* the Cloudflare API token.
+
+On a workstation those two keys and `THREADING_INFRA_CLI` live in a third untracked file,
+`state-credentials.env` (`export KEY=value` lines). `npm run deploy`, `npm run deploy:development`
+and the `infra:*` scripts read it themselves (`scripts/state-credentials.mjs`), so nothing has to be
+sourced first; forgetting to failed the deploy on `spawn terraform ENOENT`. It is read as data, not
+run: only those three keys, no shell expansion, and a variable already in the environment wins, so
+CI's secret manager — where the file does not exist — is unaffected. Only the OpenTofu state read
+receives the R2 keys; the tests and Wrangler run without them.
 
 ## Unattended production deploys
 
@@ -77,7 +86,7 @@ though this module intentionally places no application secret in it.
 4. Run `terraform init`, then `npm run infra:plan`. Inspect the saved
    `infra/.threading.tfplan` and apply that exact plan with `npm run infra:apply`; the ignored
    plan must not be committed or reused after configuration changes. `tofu` is interchangeable;
-   set `THREADING_INFRA_CLI=tofu` for repository scripts.
+   set `THREADING_INFRA_CLI=tofu` for repository scripts (`state-credentials.env` does).
 5. Install Worker secrets through the team secret-manager/CI path, then run `npm run deploy` from
    the service directory. The wrapper reads `d1_database_id` from this state and never modifies
    the checked-in production template.

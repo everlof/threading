@@ -2,12 +2,14 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { infraEnvironment } from "./state-credentials.mjs";
 
 const serviceRoot = new URL("../", import.meta.url);
 const templateURL = new URL("wrangler.jsonc", serviceRoot);
 const generatedURL = new URL(".wrangler.production.generated.jsonc", serviceRoot);
 const generatedPath = fileURLToPath(generatedURL);
-const infraCLI = process.env.THREADING_INFRA_CLI ?? "terraform";
+// Only the state read gets the R2 keys; the tests and Wrangler run without them.
+const infra = await infraEnvironment();
 const deployTokenKeychainService = "codes.threading.cloudflare.production-deploy";
 
 try {
@@ -19,12 +21,12 @@ try {
     throw new Error("Production terraform.tfvars must define exactly one Cloudflare account ID");
   }
   const accountID = accountMatches[0][1];
-  const databaseID = (await capture(infraCLI, [
+  const databaseID = (await capture(infra.cli, [
     "-chdir=infra",
     "output",
     "-raw",
     "d1_database_id",
-  ])).trim();
+  ], infra.environment)).trim();
   if (!isCloudflareIdentifier(databaseID)) {
     throw new Error("Terraform/OpenTofu did not return a valid production D1 database ID");
   }
@@ -98,10 +100,10 @@ async function withDeployToken(environment, accountID) {
   return { ...environment, CLOUDFLARE_API_TOKEN: token };
 }
 
-async function capture(executable, args) {
+async function capture(executable, args, env) {
   let stdout = "";
   let stderr = "";
-  const child = spawn(executable, args, { cwd: fileURLToPath(serviceRoot), env: process.env });
+  const child = spawn(executable, args, { cwd: fileURLToPath(serviceRoot), env });
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
   child.stdout.on("data", (chunk) => { stdout += chunk; });

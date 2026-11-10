@@ -2,12 +2,14 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { infraEnvironment } from "./state-credentials.mjs";
 
 const serviceRoot = new URL("../", import.meta.url);
 const templateURL = new URL("wrangler.development.jsonc", serviceRoot);
 const generatedURL = new URL(".wrangler.development.generated.jsonc", serviceRoot);
 const generatedPath = fileURLToPath(generatedURL);
-const infraCLI = process.env.THREADING_INFRA_CLI ?? "terraform";
+// Only the state reads get the R2 keys; the tests and Wrangler run without them.
+const infra = await infraEnvironment();
 
 try {
   const [databaseID, issuer, audience, allowedEmailsJSON] = await Promise.all([
@@ -69,12 +71,12 @@ try {
 }
 
 function output(name, json = false) {
-  return capture(infraCLI, [
+  return capture(infra.cli, [
     "-chdir=infra/development",
     "output",
     json ? "-json" : "-raw",
     name,
-  ]).then((value) => value.trim());
+  ], infra.environment).then((value) => value.trim());
 }
 
 function isCloudflareIdentifier(value) {
@@ -93,10 +95,10 @@ function isAccessIssuer(value) {
   }
 }
 
-async function capture(executable, args) {
+async function capture(executable, args, env) {
   let stdout = "";
   let stderr = "";
-  const child = spawn(executable, args, { cwd: fileURLToPath(serviceRoot), env: process.env });
+  const child = spawn(executable, args, { cwd: fileURLToPath(serviceRoot), env });
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
   child.stdout.on("data", (chunk) => { stdout += chunk; });

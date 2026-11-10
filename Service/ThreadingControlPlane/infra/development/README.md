@@ -22,7 +22,8 @@ token in `CLOUDFLARE_API_TOKEN` needs D1 and Access Apps and Policies write perm
 Create an ignored `backend.hcl` for the protected R2 state backend. It may use the same state
 bucket and endpoint as production, but **must use a different key**, for example
 `threading/control-plane-development.tfstate`. As with production, R2 S3 credentials belong only
-in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` — exported, or in `../state-credentials.env`,
+which the repository scripts read themselves (see `../README.md`).
 
 Initialize and apply from `Service/ThreadingControlPlane`:
 
