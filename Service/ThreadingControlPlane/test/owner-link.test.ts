@@ -185,6 +185,78 @@ describe("linking an accountless Mac to its owner", () => {
   });
 });
 
+describe("a signed-in device claiming its owner's Mac", () => {
+  it("issues a one-use claim for one device on one Mac that only that Mac can redeem", async () => {
+    const mac = await accountlessMac();
+    const owner = await ownerAccount();
+    const phoneID = crypto.randomUUID();
+    // Before the link the account does not own the Mac, so it can claim nothing.
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner-claims`, owner.access, { deviceID: phoneID }))
+      .status).toBe(404);
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner`, owner.access,
+      { installationSecret: mac.secret })).status).toBe(200);
+    // The Mac's own session is not a signed-in owner.
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner-claims`, mac.session, { deviceID: phoneID }))
+      .status).toBe(403);
+
+    const issued = await request("POST", `/v1/hosts/${mac.hostID}/owner-claims`, owner.access, { deviceID: phoneID });
+    expect(issued.status).toBe(201);
+    const { claim, expiresAt } = await issued.json<{ claim: string; expiresAt: number }>();
+    expect(claim).toMatch(/^th_claim_/u);
+    expect(expiresAt - Date.now()).toBeLessThanOrEqual(120_000);
+
+    // Only this Mac's host credential redeems it, only for the device it names, and only once.
+    const other = await accountlessMac();
+    const redeem = (credential: string, body: object, hostID = mac.hostID) =>
+      request("POST", `/v1/hosts/${hostID}/owner-claims/redeem`, credential, body);
+    expect((await redeem(owner.access, { claim, deviceID: phoneID })).status).toBe(401);
+    expect((await redeem(other.hostCredential, { claim, deviceID: phoneID })).status).toBe(403);
+    expect((await redeem(other.hostCredential, { claim, deviceID: phoneID }, other.hostID)).status).toBe(404);
+    expect((await redeem(mac.hostCredential, { claim, deviceID: crypto.randomUUID() })).status).toBe(404);
+    const redeemed = await redeem(mac.hostCredential, { claim, deviceID: phoneID });
+    expect(redeemed.status).toBe(200);
+    await expect(redeemed.json()).resolves.toEqual({ hostID: mac.hostID, deviceID: phoneID, accountID: owner.accountID });
+    const again = await redeem(mac.hostCredential, { claim, deviceID: phoneID });
+    expect(again.status).toBe(404);
+    await expect(again.json()).resolves.toMatchObject({ error: { code: "claimInvalid" } });
+  });
+
+  it("ends every outstanding claim when the Mac leaves the account, and when a claim runs out", async () => {
+    const mac = await accountlessMac();
+    const owner = await ownerAccount();
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner`, owner.access,
+      { installationSecret: mac.secret })).status).toBe(200);
+    const phoneID = crypto.randomUUID();
+    const claimFor = async () => (await (await request("POST", `/v1/hosts/${mac.hostID}/owner-claims`,
+      owner.access, { deviceID: phoneID })).json<{ claim: string }>()).claim;
+    const unlinked = await claimFor();
+    const expired = await claimFor();
+    await testEnv.DB.prepare("UPDATE owner_claims SET expires_at = ? WHERE digest = ?")
+      .bind(Math.floor(Date.now() / 1000) - 1, await sha256Hex(expired)).run();
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner-claims/redeem`, mac.hostCredential,
+      { claim: expired, deviceID: phoneID })).status).toBe(404);
+
+    expect((await request("DELETE", `/v1/hosts/${mac.hostID}/owner`, mac.session)).status).toBe(204);
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner-claims/redeem`, mac.hostCredential,
+      { claim: unlinked, deviceID: phoneID })).status).toBe(404);
+  });
+
+  it("bounds the claims outstanding for one Mac", async () => {
+    const mac = await accountlessMac();
+    const owner = await ownerAccount();
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner`, owner.access,
+      { installationSecret: mac.secret })).status).toBe(200);
+    for (let index = 0; index < 16; index += 1) {
+      expect((await request("POST", `/v1/hosts/${mac.hostID}/owner-claims`, owner.access,
+        { deviceID: crypto.randomUUID() })).status).toBe(201);
+    }
+    const refused = await request("POST", `/v1/hosts/${mac.hostID}/owner-claims`, owner.access,
+      { deviceID: crypto.randomUUID() });
+    expect(refused.status).toBe(429);
+    await expect(refused.json()).resolves.toMatchObject({ error: { code: "claimLimit" } });
+  });
+});
+
 async function accountlessMac(): Promise<{ hostID: string; secret: string; session: string; hostCredential: string }> {
   const hostID = crypto.randomUUID();
   const secret = installationSecret();

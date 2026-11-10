@@ -2,13 +2,15 @@ import type { Env } from "./environment";
 import { HttpError } from "./environment";
 import { hostIDPattern, secretPattern } from "./anonymous-auth";
 import { authenticateAccess } from "./auth";
-import { sha256Hex } from "./crypto";
+import { randomToken, sha256Hex } from "./crypto";
 import {
+  authorizeRendezvousCredential,
   disconnectHost,
   maximumHostsPerAccount,
   maximumStoredHostsPerAccount,
 } from "./enrollment";
-import { assertExactKeys, json, readJSON } from "./http";
+import { assertExactKeys, bearerToken, json, readJSON } from "./http";
+import { validateIdentifier } from "./protocol";
 
 // A Mac starts accountless: its installation secret is a synthetic `anon_<hostID>` account that
 // owns exactly that host (anonymous-auth.ts). Linking it to its owner's account moves the host —
@@ -23,6 +25,8 @@ import { assertExactKeys, json, readJSON } from "./http";
 // is never moved to another; it is unlinked first, by the owner or by the Mac.
 
 const maximumListedHosts = maximumHostsPerAccount;
+const claimLifetimeSeconds = 2 * 60;
+const claimPattern = /^th_claim_[A-Za-z0-9_-]{43}$/u;
 
 interface IdentityRow {
   secret_digest: string;
@@ -166,6 +170,77 @@ export async function listHosts(request: Request, env: Env): Promise<Response> {
       linkedToAccount: !isAccountless(row.account_id),
     })),
   });
+}
+
+// A device signed into the owner's account reaches the owner's Mac without a pairing code: it asks
+// here for a claim naming that Mac and itself, and hands the claim to the Mac, which redeems it
+// with its host credential. The Mac learns which account signed in and that this service saw it;
+// whether that makes the device an owner device is the Mac's decision. A claim is one-use, lasts
+// two minutes, and is good only while the account still owns the Mac, so unlinking the Mac or
+// deleting the account ends every claim at once.
+
+export async function issueOwnerClaim(request: Request, env: Env, hostID: string): Promise<Response> {
+  const principal = await authenticateAccess(request, env);
+  if (isAccountless(principal.accountID)) {
+    throw new HttpError(403, "ownerAccountRequired", "Sign in to reach your Macs");
+  }
+  if (!validateIdentifier(hostID)) throw new HttpError(400, "invalidHost", "Host ID is invalid");
+  const body = await readJSON(request, 1024);
+  assertExactKeys(body, ["deviceID"]);
+  if (!validateIdentifier(body.deviceID)) throw new HttpError(400, "invalidRequest", "deviceID is invalid");
+  const owned = await env.DB.prepare(
+    "SELECT 1 AS found FROM hosts WHERE id = ? AND account_id = ? AND revoked_at IS NULL",
+  ).bind(hostID, principal.accountID).first<{ found: number }>();
+  if (!owned) throw new HttpError(404, "hostNotFound", "Host was not found");
+
+  const now = Math.floor(Date.now() / 1000);
+  const claim = randomToken("th_claim_");
+  const expiresAt = now + claimLifetimeSeconds;
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "DELETE FROM owner_claims WHERE host_id = ? AND (expires_at <= ? OR redeemed_at IS NOT NULL)",
+      ).bind(hostID, now),
+      env.DB.prepare(
+        "INSERT INTO owner_claims (digest, host_id, account_id, device_id, expires_at, created_at) "
+          + "VALUES (?, ?, ?, ?, ?, ?)",
+      ).bind(await sha256Hex(claim), hostID, principal.accountID, body.deviceID, expiresAt, now),
+    ]);
+  } catch (error) {
+    if (String(error).includes("threading_owner_claim_limit")) {
+      throw new HttpError(429, "claimLimit", "Too many unused claims for this Mac");
+    }
+    throw error;
+  }
+  return json({ hostID, deviceID: body.deviceID, claim, expiresAt: expiresAt * 1000 }, 201);
+}
+
+/// The Mac's half: its host credential redeems a claim presented by a device. One answer for every
+/// refusal, so a Mac learns nothing about claims that are not its own.
+export async function redeemOwnerClaim(request: Request, env: Env, hostID: string): Promise<Response> {
+  const token = bearerToken(request);
+  if (!token.startsWith("th_host_")) throw new HttpError(401, "unauthorized", "A host credential is required");
+  const principal = await authorizeRendezvousCredential(token, "host", env);
+  if (principal.kind !== "host" || principal.hostID !== hostID) {
+    throw new HttpError(403, "forbidden", "Host credential does not match");
+  }
+  const body = await readJSON(request, 1024);
+  assertExactKeys(body, ["claim", "deviceID"]);
+  if (typeof body.claim !== "string" || !claimPattern.test(body.claim) || !validateIdentifier(body.deviceID)) {
+    throw new HttpError(400, "invalidRequest", "Claim is invalid");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const redeemed = await env.DB.prepare(
+    "UPDATE owner_claims SET redeemed_at = ? "
+      + "WHERE digest = ? AND host_id = ? AND device_id = ? AND redeemed_at IS NULL AND expires_at > ? "
+      + "AND account_id = (SELECT account_id FROM hosts WHERE id = ? AND revoked_at IS NULL) "
+      + "RETURNING account_id",
+  ).bind(now, await sha256Hex(body.claim), hostID, body.deviceID, now, hostID)
+    .first<{ account_id: string }>();
+  if (!redeemed) {
+    throw new HttpError(404, "claimInvalid", "The claim has expired, was used, or is not for this Mac");
+  }
+  return json({ hostID, deviceID: body.deviceID, accountID: redeemed.account_id });
 }
 
 function linked(hostID: string, accountID: string): Response {

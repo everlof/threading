@@ -36,7 +36,7 @@ import {
   validateReportAlertConfiguration,
 } from "./issue-report-notifications";
 import { handleIssueReportPickup } from "./issue-report-pickup";
-import { linkHostOwner, listHosts, unlinkHostOwner } from "./owner-link";
+import { issueOwnerClaim, linkHostOwner, listHosts, redeemOwnerClaim, unlinkHostOwner } from "./owner-link";
 import { BOUNDS, validateIdentifier } from "./protocol";
 import {
   registerPushRecipient,
@@ -132,6 +132,12 @@ export default {
       const rotateMatch = /^\/v1\/hosts\/([^/]+)\/credentials\/rotate$/u.exec(url.pathname);
       if (request.method === "POST" && rotateMatch?.[1]) {
         return await rotateHostCredentialForAccount(request, env, decodePath(rotateMatch[1]));
+      }
+      const claimMatch = /^\/v1\/hosts\/([^/]+)\/owner-claims(\/redeem)?$/u.exec(url.pathname);
+      if (request.method === "POST" && claimMatch?.[1]) {
+        return claimMatch[2]
+          ? await redeemOwnerClaim(request, env, decodePath(claimMatch[1]))
+          : await issueOwnerClaim(request, env, decodePath(claimMatch[1]));
       }
       const ownerMatch = /^\/v1\/hosts\/([^/]+)\/owner$/u.exec(url.pathname);
       if (request.method === "POST" && ownerMatch?.[1]) {
