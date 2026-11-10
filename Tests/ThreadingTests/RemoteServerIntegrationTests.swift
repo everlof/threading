@@ -4024,6 +4024,32 @@ final class RemoteServerIntegrationTests: HostedStoreTestCase {
         XCTAssertEqual(redeemer.persistenceRequests, [])
     }
 
+    /// A member claim — a device of the account that claimed a workroom person's invitation —
+    /// is the app's too: a browser has no workroom screens, and the claim never falls through to
+    /// the invitation-token path.
+    func testAMemberClaimIsRedeemedOnlyForTheApp() throws {
+        let redeemer = InvitationPersistenceSpy()
+        server.invitationRedeemer = redeemer
+        let request = try JSONEncoder().encode(RemoteAcceptInvitationRequestDTO(displayName: "Viktor iPhone"))
+
+        XCTAssertEqual(try XCTUnwrap(post(
+            RemoteRouter.invitationAcceptancePath,
+            bearer: "th_member_from-a-browser",
+            body: request,
+            headers: ["X-Threading-Client": "Threading-Web"]
+        )).status, 401)
+        let accepted = try XCTUnwrap(post(
+            RemoteRouter.invitationAcceptancePath,
+            bearer: "th_member_from-the-app",
+            body: request,
+            headers: ["X-Threading-Client": "Threading-iOS"]
+        ))
+        XCTAssertEqual(accepted.status, 201)
+        XCTAssertEqual(redeemer.memberClaims, ["th_member_from-the-app"])
+        XCTAssertEqual(redeemer.ownerClaims, [])
+        XCTAssertEqual(redeemer.persistenceRequests, [])
+    }
+
     func testMutationRequestIDReplaysOneInvitationRedemption() throws {
         let redeemer = InvitationPersistenceSpy()
         server.invitationRedeemer = redeemer
@@ -5829,6 +5855,21 @@ private final class RemoteBrowserE2ERedeemer: RemoteInvitationRedeeming {
 private final class InvitationPersistenceSpy: RemoteInvitationRedeeming {
     private(set) var persistenceRequests: [Bool] = []
     private(set) var ownerClaims: [String] = []
+    private(set) var memberClaims: [String] = []
+
+    func redeemMemberClaim(claim: String, deviceID: String, displayName: String) async -> RemoteInvitationRedemption? {
+        memberClaims.append(claim)
+        let person = WorkroomPersonID()
+        return RemoteInvitationRedemption(
+            accessToken: "accepted-\(claim)",
+            authorization: RemoteAuthorization(
+                shareID: "member-\(claim)", capability: .interact, scope: .workroomPerson(person),
+                principal: .guest,
+                member: RemoteMember(id: "member-\(claim)", displayName: displayName, deviceID: deviceID),
+                canApprovePermissions: false
+            )
+        )
+    }
 
     func redeemOwnerClaim(claim: String, deviceID: String, displayName: String) async -> RemoteInvitationRedemption? {
         ownerClaims.append(claim)
@@ -6567,6 +6608,191 @@ final class RemoteGuestSharePersistenceTests: HostedStoreTestCase {
         XCTAssertEqual(coordinator.pairedOwnerDevices.map(\.displayName), ["iPhone"])
     }
 
+    // MARK: - Account-backed workroom members
+
+    private static let viktorMember = "wm_" + String(repeating: "v", count: 43)
+    private static let annaMember = "wm_" + String(repeating: "a", count: 43)
+    private static let strangerMember = "wm_" + String(repeating: "s", count: 43)
+
+    /// A scratch workroom store with one person, never the developer's own `mailbox.db`.
+    private func workroomStore() async throws -> (ControllerStore, WorkroomPersonID, URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let store = try ControllerStore(path: directory.appendingPathComponent("controller.db").path)
+        let person = WorkroomPersonID()
+        _ = try await store.addWorkroomPerson(id: person, handle: "viktor", name: "Viktor", language: "sv")
+        return (store, person, directory)
+    }
+
+    /// A person invited through the hosted service reaches this Mac on every device signed into
+    /// the account that claimed the invitation — each its own member of the person's one account
+    /// share — and on no device of any other account. A lost response is answered again, and a
+    /// device that comes back keeps its member id with a new token.
+    func testAMemberClaimAdmitsTheInvitedAccountOnEachOfItsDevices() async throws {
+        let (store, person, directory) = try await workroomStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        _ = try await store.inviteWorkroomAccount(person, expiresAt: Date(timeIntervalSinceNow: 3_600))
+        let shares = InMemoryRemoteGuestShareStore()
+        let coordinator = makeCoordinator(guestShareStore: shares)
+        coordinator.workroomStore = { store }
+        let viktor = person.description
+        let service = MemberClaimServiceDouble([
+            "th_member_phone": ("viktor-phone", viktor, Self.viktorMember),
+            "th_member_pad": ("viktor-pad", viktor, Self.viktorMember),
+            "th_member_phone_again": ("viktor-phone", viktor, Self.viktorMember),
+            "th_member_stranger": ("stranger-phone", viktor, Self.strangerMember),
+        ])
+        coordinator.memberClaimService = { claim, deviceID in try service.redeem(claim, deviceID) }
+
+        let phoneRedemption = await coordinator.redeemMemberClaim(
+            claim: "th_member_phone", deviceID: "viktor-phone", displayName: "Viktor iPhone")
+        let phone = try XCTUnwrap(phoneRedemption)
+        XCTAssertEqual(phone.authorization.scope, .workroomPerson(person))
+        XCTAssertEqual(phone.authorization.principal, .guest)
+        XCTAssertTrue(phone.authorization.isBound(to: "viktor-phone"))
+        XCTAssertFalse(phone.authorization.canApprovePermissions)
+        let retried = await coordinator.redeemMemberClaim(
+            claim: "th_member_phone", deviceID: "viktor-phone", displayName: "Viktor iPhone")
+        XCTAssertEqual(retried?.accessToken, phone.accessToken, "a lost response was not answered again")
+        let bound = try await store.workroomAccountBinding(person)
+        XCTAssertEqual(bound?.state, .bound)
+        XCTAssertEqual(bound?.member, Self.viktorMember)
+
+        let padRedemption = await coordinator.redeemMemberClaim(
+            claim: "th_member_pad", deviceID: "viktor-pad", displayName: "Viktor iPad")
+        let pad = try XCTUnwrap(padRedemption)
+        XCTAssertNotEqual(pad.authorization.shareID, phone.authorization.shareID)
+        XCTAssertEqual(Set(coordinator.access(forWorkroomPerson: person).members.map(\.displayName)),
+                       ["Viktor iPhone", "Viktor iPad"])
+
+        let stranger = await coordinator.redeemMemberClaim(
+            claim: "th_member_stranger", deviceID: "stranger-phone", displayName: "Stranger")
+        XCTAssertNil(stranger, "another account was admitted as Viktor")
+
+        let againRedemption = await coordinator.redeemMemberClaim(
+            claim: "th_member_phone_again", deviceID: "viktor-phone", displayName: "Viktor iPhone")
+        let again = try XCTUnwrap(againRedemption)
+        XCTAssertEqual(again.authorization.shareID, phone.authorization.shareID, "a returning device lost its member id")
+        XCTAssertNotEqual(again.accessToken, phone.accessToken)
+        XCTAssertEqual(coordinator.access(forWorkroomPerson: person).members.count, 2)
+        XCTAssertEqual(shares.shares.map(\.id), ["account-" + person.description])
+        XCTAssertEqual(shares.shares.first?.targetKind, .workroomPerson)
+        XCTAssertEqual(shares.shares.first?.members.count, 2)
+    }
+
+    /// Whatever the service says, a device is not admitted for a person this Mac never invited
+    /// through it, and nothing is saved.
+    func testAMemberClaimForAPersonThisMacDidNotInviteSavesNothing() async throws {
+        let (store, person, directory) = try await workroomStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let shares = InMemoryRemoteGuestShareStore()
+        let coordinator = makeCoordinator(guestShareStore: shares)
+        coordinator.workroomStore = { store }
+        let service = MemberClaimServiceDouble([
+            "th_member_phone": ("viktor-phone", person.description, Self.viktorMember),
+            "th_member_unknown": ("viktor-phone", WorkroomPersonID().description, Self.viktorMember),
+        ])
+        coordinator.memberClaimService = { claim, deviceID in try service.redeem(claim, deviceID) }
+
+        let uninvited = await coordinator.redeemMemberClaim(
+            claim: "th_member_phone", deviceID: "viktor-phone", displayName: "Viktor")
+        XCTAssertNil(uninvited)
+        let unknown = await coordinator.redeemMemberClaim(
+            claim: "th_member_unknown", deviceID: "viktor-phone", displayName: "Viktor")
+        XCTAssertNil(unknown)
+        let notAClaim = await coordinator.redeemMemberClaim(
+            claim: "th_claim_owner", deviceID: "viktor-phone", displayName: "Viktor")
+        XCTAssertNil(notAClaim)
+        XCTAssertTrue(shares.shares.isEmpty)
+        let binding = try await store.workroomAccountBinding(person)
+        XCTAssertNil(binding)
+        XCTAssertEqual(service.asked, ["th_member_phone viktor-phone", "th_member_unknown viktor-phone"])
+    }
+
+    /// Signing a person out ends every device of their account here, ends the binding, and asks
+    /// the service to withdraw them; a claim from any of their devices is refused afterwards.
+    func testSigningOutEndsEveryDeviceOfTheAccount() async throws {
+        let (store, person, directory) = try await workroomStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        _ = try await store.inviteWorkroomAccount(person, expiresAt: Date(timeIntervalSinceNow: 3_600))
+        let coordinator = makeCoordinator(guestShareStore: InMemoryRemoteGuestShareStore())
+        coordinator.workroomStore = { store }
+        let viktor = person.description
+        let service = MemberClaimServiceDouble([
+            "th_member_phone": ("viktor-phone", viktor, Self.viktorMember),
+            "th_member_pad": ("viktor-pad", viktor, Self.viktorMember),
+            "th_member_later": ("viktor-phone", viktor, Self.viktorMember),
+        ])
+        coordinator.memberClaimService = { claim, deviceID in try service.redeem(claim, deviceID) }
+        _ = await coordinator.redeemMemberClaim(claim: "th_member_phone", deviceID: "viktor-phone", displayName: "Phone")
+        _ = await coordinator.redeemMemberClaim(claim: "th_member_pad", deviceID: "viktor-pad", displayName: "Pad")
+        XCTAssertEqual(coordinator.access(forWorkroomPerson: person).members.count, 2)
+
+        var withdrawn: [WorkroomPersonID] = []
+        let failure = await WorkroomPersonRevocation.signOut(
+            person, store: store,
+            revokeAppAccess: { coordinator.revokeWorkroomShares($0) },
+            withdrawAccount: { withdrawn.append($0) }
+        )
+        XCTAssertNil(failure)
+        XCTAssertEqual(withdrawn, [person])
+        XCTAssertTrue(coordinator.access(forWorkroomPerson: person).members.isEmpty)
+        let binding = try await store.workroomAccountBinding(person)
+        XCTAssertNil(binding)
+        let later = await coordinator.redeemMemberClaim(
+            claim: "th_member_later", deviceID: "viktor-phone", displayName: "Phone")
+        XCTAssertNil(later, "a signed-out account came back in")
+    }
+
+    /// Comparing with the service settles each difference this Mac's way: a claim it invited is
+    /// bound as soon as it is seen; a binding it does not hold is withdrawn there; a binding the
+    /// service lost — the account was deleted — ends here with its devices; and an invitation
+    /// that lapsed unclaimed stops being shown as waiting. An invitation still waiting is kept.
+    func testComparingMemberListsSettlesEveryDifferenceTheMacsWay() async throws {
+        let (store, viktor, directory) = try await workroomStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let anna = WorkroomPersonID()
+        let erik = WorkroomPersonID()
+        let maja = WorkroomPersonID()
+        _ = try await store.addWorkroomPerson(id: anna, handle: "anna", name: "Anna", language: "en")
+        _ = try await store.addWorkroomPerson(id: erik, handle: "erik", name: "Erik", language: "en")
+        _ = try await store.addWorkroomPerson(id: maja, handle: "maja", name: "Maja", language: "sv")
+        for person in [viktor, anna, erik, maja] {
+            _ = try await store.inviteWorkroomAccount(person, expiresAt: Date(timeIntervalSinceNow: 3_600))
+        }
+        let coordinator = makeCoordinator(guestShareStore: InMemoryRemoteGuestShareStore())
+        coordinator.workroomStore = { store }
+        let service = MemberClaimServiceDouble([
+            "th_member_anna": ("anna-phone", anna.description, Self.annaMember),
+        ])
+        coordinator.memberClaimService = { claim, deviceID in try service.redeem(claim, deviceID) }
+        _ = await coordinator.redeemMemberClaim(claim: "th_member_anna", deviceID: "anna-phone", displayName: "Anna")
+        XCTAssertEqual(coordinator.access(forWorkroomPerson: anna).members.count, 1)
+
+        let unknown = WorkroomPersonID().description
+        let listing = PeerHostMembers(
+            members: [
+                PeerHostMember(personID: viktor.description, member: Self.viktorMember, boundAt: Date()),
+                PeerHostMember(personID: unknown, member: Self.strangerMember, boundAt: Date()),
+            ],
+            invitations: [PeerHostMemberInvitation(personID: maja.description, expiresAt: Date(timeIntervalSinceNow: 3_600))]
+        )
+        var withdrawn: [String] = []
+        await coordinator.reconcileWorkroomMembers(listing) { withdrawn.append($0) }
+
+        let viktorBinding = try await store.workroomAccountBinding(viktor)
+        XCTAssertEqual(viktorBinding?.state, .bound, "a claim this Mac invited was not bound")
+        XCTAssertEqual(viktorBinding?.member, Self.viktorMember)
+        let annaBinding = try await store.workroomAccountBinding(anna)
+        XCTAssertNil(annaBinding, "a binding the service lost was kept")
+        XCTAssertTrue(coordinator.access(forWorkroomPerson: anna).members.isEmpty, "a deleted account's device kept its access")
+        let erikBinding = try await store.workroomAccountBinding(erik)
+        XCTAssertNil(erikBinding, "a lapsed invitation is still shown as waiting")
+        let majaBinding = try await store.workroomAccountBinding(maja)
+        XCTAssertEqual(majaBinding?.state, .invited, "an invitation still waiting was ended")
+        XCTAssertEqual(withdrawn, [unknown])
+    }
+
     /// A workroom invitation is the app's. A browser cannot show workrooms, so it is turned away
     /// without spending the single-use invitation, which the app can still accept afterwards.
     func testAWorkroomInvitationIsAcceptedOnlyByTheAppAndABrowserDoesNotSpendIt() throws {
@@ -6799,6 +7025,23 @@ private final class HostedGuestCommandSpy: RemoteHostCommanding {
 }
 
 /// The hosted service's half of an owner claim: one use, for the device it names.
+@MainActor
+private final class MemberClaimServiceDouble {
+    struct Refused: Error {}
+    typealias Entry = (deviceID: String, personID: String, member: String)
+    private var redeemable: [String: Entry]
+    private(set) var asked: [String] = []
+
+    init(_ redeemable: [String: Entry]) { self.redeemable = redeemable }
+
+    func redeem(_ claim: String, _ deviceID: String) throws -> PeerMemberClaimRedemption {
+        asked.append("\(claim) \(deviceID)")
+        guard let entry = redeemable[claim], entry.deviceID == deviceID else { throw Refused() }
+        redeemable[claim] = nil
+        return PeerMemberClaimRedemption(personID: entry.personID, member: entry.member)
+    }
+}
+
 @MainActor
 private final class OwnerClaimServiceDouble {
     struct Refused: Error {}

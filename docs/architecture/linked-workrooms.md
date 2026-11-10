@@ -209,12 +209,26 @@ from their own phone.
 
 - **A workroom membership is a guest share whose scope is one person.** `RemoteScope.workroomPerson`
   sits beside `.session` and `.projectTerminal` and covers no chat and no terminal; its `/api/me`
-  catalogue is empty and advertises `workrooms`. Settings ▸ Workrooms ▸ **Invite to App…** mints it
-  through `RemoteAccessCoordinator.prepareWorkroomShare`, the chat-share machinery: Hosted Direct
-  when the service is ready, so a person far from this network can accept it, a private door
-  otherwise; single use for 24 hours, then a device-bound membership in the guest-share Keychain
-  record (`targetKind: workroomPerson`) until **Sign Out** or **Remove…**. Remote Access must be
-  on; the portal's tunnel is not involved.
+  catalogue is empty and advertises `workrooms`. Settings ▸ Workrooms ▸ **Invite to App…** asks
+  `RemoteAccessCoordinator.prepareWorkroomInvitation`: through the hosted service the invitation
+  goes to the person (next point); without it, it is the private door's single-use 24-hour
+  invitation (`prepareWorkroomShare`, the chat-share machinery). Either way a device's membership
+  lives in the guest-share Keychain record (`targetKind: workroomPerson`) until **Sign Out** or
+  **Remove…**. Remote Access must be on; the portal's tunnel is not involved.
+- **Through the hosted service an invitation goes to a person, who signs in to accept it.** Its
+  code carries no access: the service registers it for the person (`workroomAccount` record,
+  invited), the person claims it with Sign in with Apple, and it works for seven days whether or
+  not this Mac is awake. Each device of that account then presents a member claim, which the Mac
+  redeems with its host credential (`redeemMemberClaim`) and admits only for a person it invited
+  and only for the one account it bound first (`bindWorkroomAccount`, bound). Every device is a
+  member of the person's one `account-<person>` share, so a new phone or an iPad needs no new
+  invitation, and a returning device keeps its member id. Sign Out and Remove end the binding,
+  its devices and the binding at the service; comparing with the service when it becomes ready,
+  and when Settings ▸ Workrooms opens (`reconcileWorkroomMembers`), settles anything either side
+  missed — a withdrawal the service never heard, an account deleted at Apple. The person's line
+  says "Invited to sign in until …" and then "Signed in" until a device is in the app. The design
+  and its service half: [`threading-accounts.md`](../feature-drafts/threading-accounts.md) and
+  [`REMOTE_ACCESS.md`](../REMOTE_ACCESS.md).
 - **Ending a person's access has one owner.** Sign Out and Remove both go through
   `WorkroomPersonRevocation`, so neither can end one half of a person's access and leave the
   other: the app memberships in the Keychain (`RemoteAccessCoordinator.revokeWorkroomShares`) and
@@ -417,6 +431,7 @@ work stays on `ControllerStore`'s actor. Settings retains its existing bounded p
 | `workroomDevice` | SHA-256 of the session token; `parent` person | 30 days; at most 20 live per person |
 | `workroomTie` | `<mailbox>|<room>`; `parent` mailbox | the session works in that room; see the question guard |
 | `workroomReply` | question id; `parent` person | an agent message the person has not opened; see the conversation |
+| `workroomAccount` | person id; `parent` person | invited (until) → bound to the hosted service's per-host member id; ended by Sign Out and Remove |
 
 Tables: `workroom_ask(question, room, asker, person, state, sequence)` with indexes by room, room
 and state, asker, person and state, and person alone; `workroom_access(room, person, state,

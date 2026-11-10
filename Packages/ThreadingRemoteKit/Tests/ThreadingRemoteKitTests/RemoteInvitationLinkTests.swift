@@ -133,6 +133,78 @@ final class RemoteInvitationLinkTests: XCTestCase {
         }
     }
 
+    // MARK: - Member invitations
+
+    private static let memberCode = "th_invite_" + String(repeating: "a", count: 43)
+
+    private func memberInvitation(
+        expiresAt: Date,
+        hostName: String? = "David's MacBook",
+        now: Date
+    ) throws -> HostedMemberInvitation {
+        try XCTUnwrap(HostedMemberInvitation(
+            serviceURL: RemoteInvitationWebLink.productionOrigin, hostID: "host-1", hostName: hostName,
+            invitation: Self.memberCode, expiresAt: expiresAt, pinnedFingerprintCode: fingerprint, now: now))
+    }
+
+    /// A member invitation is claimed by signing in, so it carries a code and the Mac's pin but
+    /// no credential, and it arrives through the same `/join` web link as every other invitation.
+    func testAMemberInvitationRoundTripsThroughTheWebLink() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let invitation = try memberInvitation(expiresAt: now.addingTimeInterval(7 * 24 * 3600), now: now)
+        XCTAssertEqual(HostedMemberInvitation(string: invitation.scannablePayload, now: now), invitation)
+
+        let url = try XCTUnwrap(RemoteInvitationWebLink.url(appPayload: invitation.scannablePayload))
+        XCTAssertEqual(RemoteInvitation(payload: url.absoluteString, now: now), .memberInvitation(invitation))
+        XCTAssertEqual(RemoteInvitation(payload: invitation.scannablePayload, now: now), .memberInvitation(invitation))
+        XCTAssertNil(RemoteInvitation(payload: url.absoluteString, now: now.addingTimeInterval(8 * 24 * 3600)),
+                     "an expired invitation still parsed")
+
+        let nameless = try memberInvitation(expiresAt: now.addingTimeInterval(60), hostName: nil, now: now)
+        XCTAssertEqual(HostedMemberInvitation(string: nameless.scannablePayload, now: now), nameless)
+    }
+
+    /// The payload is the pairing link's shape at version 3, so the page and the universal link
+    /// need nothing new — and an app built before member invitations refuses it outright instead
+    /// of reading it as a pairing link with an empty credential.
+    func testAnOlderPairingParserRefusesAMemberInvitation() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let invitation = try memberInvitation(expiresAt: now.addingTimeInterval(600), now: now)
+        XCTAssertTrue(invitation.scannablePayload.hasPrefix("THREADING://PAIR#"))
+        XCTAssertNil(HostedPairingLink(string: invitation.scannablePayload, now: now))
+        let pairing = try XCTUnwrap(HostedPairingLink(
+            serviceURL: RemoteInvitationWebLink.productionOrigin, hostID: "host-1", deviceID: "invite-1",
+            rendezvousCredential: "transport-secret", bootstrapToken: "bootstrap",
+            expiresAt: now.addingTimeInterval(600), pinnedFingerprintCode: fingerprint, purpose: .workroom, now: now))
+        XCTAssertNil(HostedMemberInvitation(string: pairing.scannablePayload, now: now))
+    }
+
+    func testAMemberInvitationNeedsItsCodeAndPin() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expiry = now.addingTimeInterval(600)
+        let origin = RemoteInvitationWebLink.productionOrigin
+        for code in ["th_invite_short", "th_claim_" + String(repeating: "a", count: 43),
+                     "th_invite_" + String(repeating: "!", count: 43), ""] {
+            XCTAssertNil(HostedMemberInvitation(serviceURL: origin, hostID: "host-1", hostName: nil, invitation: code,
+                                                expiresAt: expiry, pinnedFingerprintCode: fingerprint, now: now), code)
+        }
+        XCTAssertNil(HostedMemberInvitation(serviceURL: origin, hostID: "host-1", hostName: nil,
+                                            invitation: Self.memberCode, expiresAt: expiry,
+                                            pinnedFingerprintCode: "not-a-pin", now: now))
+        XCTAssertNil(HostedMemberInvitation(serviceURL: origin, hostID: "host 1", hostName: nil,
+                                            invitation: Self.memberCode, expiresAt: expiry,
+                                            pinnedFingerprintCode: fingerprint, now: now))
+        XCTAssertNil(HostedMemberInvitation(serviceURL: origin, hostID: "host-1", hostName: "line\nbreak",
+                                            invitation: Self.memberCode, expiresAt: expiry,
+                                            pinnedFingerprintCode: fingerprint, now: now))
+        XCTAssertNil(HostedMemberInvitation(serviceURL: try! XCTUnwrap(URL(string: "http://remote.example")),
+                                            hostID: "host-1", hostName: nil, invitation: Self.memberCode,
+                                            expiresAt: expiry, pinnedFingerprintCode: fingerprint, now: now))
+        XCTAssertNil(HostedMemberInvitation(serviceURL: origin, hostID: "host-1", hostName: nil,
+                                            invitation: Self.memberCode, expiresAt: now,
+                                            pinnedFingerprintCode: fingerprint, now: now))
+    }
+
     #if canImport(Darwin)
     /// The invitation page offers a workroom invitation only to the app, so the link says what
     /// it is for. Every link minted before that carries no purpose and still reads as a chat, and

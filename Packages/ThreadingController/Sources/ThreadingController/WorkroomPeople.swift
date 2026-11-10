@@ -106,8 +106,8 @@ extension ControllerStore {
         }
     }
 
-    /// Removing a person ends every device session and pending invitation in the same
-    /// transaction; their questions and answers stay as history.
+    /// Removing a person ends every device session, pending invitation and account binding in
+    /// the same transaction; their questions and answers stay as history.
     public func removeWorkroomPerson(id: WorkroomPersonID) throws -> WorkroomPerson {
         try db.transaction {
             var person: WorkroomPerson = try required("workroomPerson", id.description)
@@ -116,6 +116,7 @@ extension ControllerStore {
             person.revision += 1
             try savePerson(person)
             try revokeWorkroomCredentials(person: id)
+            try endWorkroomAccount(id)
             try event("workroom.person_removed", id.description)
             return person
         }

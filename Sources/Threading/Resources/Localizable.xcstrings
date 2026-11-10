@@ -1428,6 +1428,17 @@
         }
       }
     },
+    "%@ scans the code with their iPhone camera, or taps the link you send, and signs in with Apple to accept. Then they answer in the app on any of their devices, and see only their questions, never anything else on this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ skannar koden med iPhone-kameran, eller trycker på länken du skickar, och loggar in med Apple för att tacka ja. Sedan svarar hen i appen på vilken av sina enheter som helst och ser bara sina frågor, aldrig något annat på den här Macen."
+          }
+        }
+      }
+    },
     "%@ sees your comment, and this chat gets it as mail." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31580,6 +31591,17 @@
         }
       }
     },
+    "Invited to sign in until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbjuden att logga in senast %@"
+          }
+        }
+      }
+    },
     "Isolated browser" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33648,6 +33670,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Länken är kopierad. Skicka den till hen, så öppnar den appen när hen trycker på den."
+          }
+        }
+      }
+    },
+    "Link copied. Send it to them; it opens the app, where they sign in." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länken är kopierad. Skicka den till hen, så öppnar den appen, där hen loggar in."
           }
         }
       }
@@ -57304,6 +57337,17 @@
         }
       }
     },
+    "Signed in, not in the app on any device yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggad, men inte i appen på någon enhet ännu"
+          }
+        }
+      }
+    },
     "Signed out" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -68567,6 +68611,17 @@
         }
       }
     },
+    "They already signed in to accept an invitation. Sign them out to invite them again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hen har redan loggat in och tackat ja till en inbjudan. Logga ut hen för att bjuda in igen."
+          }
+        }
+      }
+    },
     "They lose this chat immediately and anything they have open closes. Their invitation was single-use, so letting them back in means sharing the chat again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -68585,6 +68640,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De återupptas i bakgrunden, en i taget, och är redan igång när du öppnar dem."
+          }
+        }
+      }
+    },
+    "They sign in to accept it, any time until %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hen loggar in för att tacka ja, när som helst fram till %@."
           }
         }
       }

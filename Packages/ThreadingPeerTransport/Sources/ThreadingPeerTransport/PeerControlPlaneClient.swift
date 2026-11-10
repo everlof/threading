@@ -71,6 +71,75 @@ public struct PeerAccountHost: Equatable, Hashable, Sendable {
     }
 }
 
+/// A Mac whose Linked Workroom a signed-in account answers in: the account claimed an invitation
+/// that Mac issued for one of its workroom people.
+public struct PeerAccountMembership: Equatable, Hashable, Sendable {
+    public let hostID: String
+    public let displayName: String
+    public let personID: String
+
+    public init(hostID: String, displayName: String, personID: String) {
+        self.hostID = hostID
+        self.displayName = displayName
+        self.personID = personID
+    }
+}
+
+/// One of a host's workroom people whose invitation an account claimed. `member` is that account
+/// as this host alone sees it: a per-host identifier, so two Macs can never match up a person.
+public struct PeerHostMember: Equatable, Hashable, Sendable {
+    public let personID: String
+    public let member: String
+    public let boundAt: Date
+
+    public init(personID: String, member: String, boundAt: Date) {
+        self.personID = personID
+        self.member = member
+        self.boundAt = boundAt
+    }
+}
+
+/// An invitation a host issued that nobody has claimed yet.
+public struct PeerHostMemberInvitation: Equatable, Hashable, Sendable {
+    public let personID: String
+    public let expiresAt: Date
+
+    public init(personID: String, expiresAt: Date) {
+        self.personID = personID
+        self.expiresAt = expiresAt
+    }
+}
+
+/// What the hosted service holds for one host's workroom people.
+public struct PeerHostMembers: Equatable, Sendable {
+    public let members: [PeerHostMember]
+    public let invitations: [PeerHostMemberInvitation]
+
+    public init(members: [PeerHostMember], invitations: [PeerHostMemberInvitation]) {
+        self.members = members
+        self.invitations = invitations
+    }
+}
+
+/// Who a redeemed member claim names: the host's person, and the account as that host sees it.
+public struct PeerMemberClaimRedemption: Equatable, Hashable, Sendable {
+    public let personID: String
+    public let member: String
+
+    public init(personID: String, member: String) {
+        self.personID = personID
+        self.member = member
+    }
+}
+
+/// The prefixes the service issues for Linked Workroom members, and its bounds on them.
+public enum PeerMemberVocabulary {
+    public static let invitationPrefix = "th_invite_"
+    public static let claimPrefix = "th_member_"
+    public static let memberPrefix = "wm_"
+    public static let maximumTokenBytes = 128
+}
+
 public struct PeerControlPlaneSession: Codable, Equatable, Hashable, Sendable {
     public let accountID: String
     public let accessToken: PeerControlPlaneBearer
@@ -632,6 +701,166 @@ public struct PeerControlPlaneClient: Sendable {
         )
     }
 
+    // MARK: - Linked Workroom members
+
+    /// Registers an invitation for one of this host's workroom people and answers its code. The
+    /// code carries no access: a person claims it by signing in, which binds their account to
+    /// that person. A new invitation replaces the person's unclaimed one; a person already bound
+    /// is refused (`409 memberBound`) until the host withdraws them.
+    public func issueMemberInvitation(
+        hostCredential: PeerControlPlaneBearer,
+        hostID: String,
+        personID: String
+    ) async throws -> (invitation: String, expiresAt: Date) {
+        try validateIdentifier(hostID)
+        try validateIdentifier(personID)
+        let response: MemberInvitationResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "member-invitations"),
+            bearer: hostCredential,
+            body: MemberInvitationRequest(personID: personID)
+        )
+        guard response.hostID == hostID, response.personID == personID,
+              isMemberToken(response.invitation, prefix: PeerMemberVocabulary.invitationPrefix) else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return (response.invitation, try validatedFutureDate(response.expiresAt, now: Date()))
+    }
+
+    /// Redeems a claim a device signed into a member's account presented, and answers which of
+    /// this host's people that account is bound to. One use, two minutes, and only while the
+    /// binding stands; every refusal is the same answer.
+    public func redeemMemberClaim(
+        hostCredential: PeerControlPlaneBearer,
+        hostID: String,
+        claim: String,
+        deviceID: String
+    ) async throws -> PeerMemberClaimRedemption {
+        try validateIdentifier(hostID)
+        try validateIdentifier(deviceID)
+        guard isMemberToken(claim, prefix: PeerMemberVocabulary.claimPrefix) else {
+            throw PeerControlPlaneError.invalidRequest
+        }
+        let response: MemberClaimRedemptionResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "member-claims", "redeem"),
+            bearer: hostCredential,
+            body: OwnerClaimRedemptionRequest(claim: claim, deviceID: deviceID)
+        )
+        guard response.hostID == hostID, response.deviceID == deviceID,
+              (try? validateIdentifier(response.personID)) != nil,
+              isMemberToken(response.member, prefix: PeerMemberVocabulary.memberPrefix) else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return PeerMemberClaimRedemption(personID: response.personID, member: response.member)
+    }
+
+    /// The people whose invitations were claimed on this host, and the invitations still waiting.
+    public func listMembers(
+        hostCredential: PeerControlPlaneBearer,
+        hostID: String
+    ) async throws -> PeerHostMembers {
+        try validateIdentifier(hostID)
+        let request = try makeRequest(
+            method: "GET",
+            url: endpoint.route("v1", "hosts", hostID, "members"),
+            bearer: hostCredential
+        )
+        let (data, response) = try await BoundedHTTP.perform(request)
+        try validateHTTP(response, data: data, expectedStatuses: 200..<300)
+        guard let listing = try? JSONDecoder().decode(MemberListResponse.self, from: data) else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        let members = try listing.members.map { member in
+            try validateIdentifier(member.personID)
+            guard isMemberToken(member.member, prefix: PeerMemberVocabulary.memberPrefix),
+                  member.boundAt.isFinite, member.boundAt > 0 else {
+                throw PeerControlPlaneError.invalidResponse
+            }
+            return PeerHostMember(personID: member.personID, member: member.member,
+                                  boundAt: Date(timeIntervalSince1970: member.boundAt / 1_000))
+        }
+        let invitations = try listing.invitations.map { invitation in
+            try validateIdentifier(invitation.personID)
+            guard invitation.expiresAt.isFinite, invitation.expiresAt > 0 else {
+                throw PeerControlPlaneError.invalidResponse
+            }
+            return PeerHostMemberInvitation(personID: invitation.personID,
+                                            expiresAt: Date(timeIntervalSince1970: invitation.expiresAt / 1_000))
+        }
+        return PeerHostMembers(members: members, invitations: invitations)
+    }
+
+    /// Ends one of this host's people at the service: an unclaimed invitation, the account bound
+    /// to them, and every device credential that account holds for this host. Idempotent.
+    public func withdrawMember(
+        hostCredential: PeerControlPlaneBearer,
+        hostID: String,
+        personID: String
+    ) async throws {
+        try validateIdentifier(hostID)
+        try validateIdentifier(personID)
+        try await requestWithoutResponse(
+            method: "DELETE",
+            url: endpoint.route("v1", "hosts", hostID, "members", personID),
+            bearer: hostCredential
+        )
+    }
+
+    /// Claims an invitation for the signed-in account: from now on that account is the host's
+    /// person. Claiming one's own invitation again answers the same membership.
+    public func claimMemberInvitation(
+        accessToken: PeerControlPlaneBearer,
+        hostID: String,
+        invitation: String
+    ) async throws -> PeerAccountMembership {
+        try validateIdentifier(hostID)
+        guard isMemberToken(invitation, prefix: PeerMemberVocabulary.invitationPrefix) else {
+            throw PeerControlPlaneError.invalidRequest
+        }
+        let response: MembershipResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "member-invitations", "claim"),
+            bearer: accessToken,
+            body: MemberInvitationClaimRequest(invitation: invitation)
+        )
+        guard response.hostID == hostID else { throw PeerControlPlaneError.invalidResponse }
+        return try response.validated()
+    }
+
+    /// The hosts whose workrooms the signed-in account answers in.
+    public func listMemberships(accessToken: PeerControlPlaneBearer) async throws -> [PeerAccountMembership] {
+        let request = try makeRequest(method: "GET", url: endpoint.route("v1", "memberships"), bearer: accessToken)
+        let (data, response) = try await BoundedHTTP.perform(request)
+        try validateHTTP(response, data: data, expectedStatuses: 200..<300)
+        guard let listing = try? JSONDecoder().decode(MembershipListResponse.self, from: data) else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return try listing.memberships.map { try $0.validated() }
+    }
+
+    /// A one-use, two-minute claim for this device on a host whose person the signed-in account
+    /// is. The device presents it to the host, which redeems it with its own credential.
+    public func issueMemberClaim(
+        accessToken: PeerControlPlaneBearer,
+        hostID: String,
+        deviceID: String
+    ) async throws -> (claim: String, expiresAt: Date) {
+        try validateIdentifier(hostID)
+        try validateIdentifier(deviceID)
+        let response: OwnerClaimResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "member-claims"),
+            bearer: accessToken,
+            body: OwnerClaimRequest(deviceID: deviceID)
+        )
+        guard response.hostID == hostID, response.deviceID == deviceID,
+              isMemberToken(response.claim, prefix: PeerMemberVocabulary.claimPrefix) else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return (response.claim, try validatedFutureDate(response.expiresAt, now: Date()))
+    }
+
     public func deleteAccount(accessToken: PeerControlPlaneBearer) async throws {
         try await requestWithoutResponse(
             method: "DELETE",
@@ -955,6 +1184,73 @@ private struct DeviceCredentialResponse: Decodable {
             credential: PeerControlPlaneBearer(credential),
             expiresAt: validatedFutureDate(expiresAt, now: now)
         )
+    }
+}
+
+private struct MemberInvitationRequest: Encodable {
+    let personID: String
+}
+
+private struct MemberInvitationResponse: Decodable {
+    let hostID: String
+    let personID: String
+    let invitation: String
+    let expiresAt: Double
+}
+
+private struct MemberInvitationClaimRequest: Encodable {
+    let invitation: String
+}
+
+private struct MembershipResponse: Decodable {
+    let hostID: String
+    let displayName: String
+    let personID: String
+
+    func validated() throws -> PeerAccountMembership {
+        try validateIdentifier(hostID)
+        try validateIdentifier(personID)
+        guard isBoundedNonEmpty(displayName, maximumBytes: 256) else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return PeerAccountMembership(hostID: hostID, displayName: displayName, personID: personID)
+    }
+}
+
+private struct MembershipListResponse: Decodable {
+    let memberships: [MembershipResponse]
+}
+
+private struct MemberClaimRedemptionResponse: Decodable {
+    let hostID: String
+    let deviceID: String
+    let personID: String
+    let member: String
+}
+
+private struct MemberListResponse: Decodable {
+    struct Member: Decodable {
+        let personID: String
+        let member: String
+        let boundAt: Double
+    }
+    struct Invitation: Decodable {
+        let personID: String
+        let expiresAt: Double
+    }
+    let members: [Member]
+    let invitations: [Invitation]
+}
+
+/// A member vocabulary token: its prefix and 43 characters of base64url, exactly as issued.
+private func isMemberToken(_ value: String, prefix: String) -> Bool {
+    guard value.hasPrefix(prefix), value.utf8.count <= PeerMemberVocabulary.maximumTokenBytes else { return false }
+    let body = value.dropFirst(prefix.count)
+    return body.count == 43 && body.unicodeScalars.allSatisfy { scalar in
+        switch scalar.value {
+        case 45, 48...57, 65...90, 95, 97...122: true
+        default: false
+        }
     }
 }
 

@@ -123,6 +123,7 @@ final class WorkroomPaneFeed {
                         id: person.id.description, name: person.name,
                         status: personStatus(app: RemoteAccessCoordinator.shared.access(forWorkroomPerson: person.id),
                                              browsers: try await store.workroomDevices(person: person.id),
+                                             account: try await store.workroomAccountBinding(person.id),
                                              isOwner: isOwner),
                         canInvite: !isOwner
                     ))
@@ -193,12 +194,18 @@ final class WorkroomPaneFeed {
     }
 
     /// Where the person can see their questions: the app first, since that is where they are
-    /// told about them, then an invitation still waiting, then a browser.
+    /// told about them, then the account they signed in with or the invitation they have not
+    /// yet signed in to accept, then an unused single-device invitation, then a browser.
     static func personStatus(app: RemoteAccessCoordinator.SessionAccess, browsers: [WorkroomDevice],
-                             isOwner: Bool) -> String {
+                             account: WorkroomAccountBinding? = nil, isOwner: Bool,
+                             now: Date = Date()) -> String {
         if isOwner { return L10n.string("You · your paired iPhone shows every question") }
         if let seen = app.members.map({ $0.lastSeenAt ?? $0.joinedAt }).max() {
             return L10n.format("In the app · last seen %@", seen.formatted(date: .abbreviated, time: .shortened))
+        }
+        if account?.state == .bound { return L10n.string("Signed in, not in the app on any device yet") }
+        if let expiry = account?.invitationExpiresAt.flatMap(date), expiry > now {
+            return L10n.format("Invited to sign in until %@", expiry.formatted(date: .abbreviated, time: .shortened))
         }
         if let link = app.links.max(by: { $0.expiresAt < $1.expiresAt }) {
             return L10n.format("app invitation unused until %@", link.expiresAt.formatted(date: .abbreviated, time: .shortened))

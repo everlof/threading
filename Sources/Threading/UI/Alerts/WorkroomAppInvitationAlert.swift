@@ -11,15 +11,18 @@ import ThreadingRemoteKit
 /// shared chats — the pilot's first invitation went exactly there. The camera hands a scanned
 /// `threading://` invitation straight to the app, so the code carries the app's own payload. The
 /// copied link stays the web link, which works from anywhere the app is installed.
+///
+/// Through the hosted service the person accepts by signing in, so the words say so, and say
+/// that the invitation is theirs rather than one phone's: it is not spent by whoever opens it.
 @MainActor
 enum WorkroomAppInvitationAlert {
 
     /// Mints the person's invitation and shows it; a refusal is said in a sheet instead. Settings
     /// ▸ Workrooms and the chat's Workroom pane both come here, so both offer the same invitation.
     static func invite(_ person: WorkroomPersonID, name: String, in window: NSWindow?) async {
-        switch await RemoteAccessCoordinator.shared.prepareWorkroomShare(for: person) {
+        switch await RemoteAccessCoordinator.shared.prepareWorkroomInvitation(for: person) {
         case let .success(created):
-            show(created.url, personName: name, expiresAt: created.expiresAt, in: window)
+            show(created.url, personName: name, expiresAt: created.expiresAt, signsIn: created.signsIn, in: window)
         case let .failure(error):
             // States an outcome and asks nothing, so a plain themed alert.
             let alert = ThemedAlert()
@@ -31,23 +34,32 @@ enum WorkroomAppInvitationAlert {
         }
     }
 
-    static func show(_ url: URL, personName: String, expiresAt: Date, in window: NSWindow?) {
-        makeAlert(url, personName: personName, expiresAt: expiresAt).begin(in: window) { _ in }
+    static func show(_ url: URL, personName: String, expiresAt: Date, signsIn: Bool = false,
+                     in window: NSWindow?) {
+        makeAlert(url, personName: personName, expiresAt: expiresAt, signsIn: signsIn).begin(in: window) { _ in }
     }
 
     /// Built without being run, so a test can read the words, the code and the buttons.
-    static func makeAlert(_ url: URL, personName: String, expiresAt: Date) -> ThemedAlert {
+    static func makeAlert(_ url: URL, personName: String, expiresAt: Date, signsIn: Bool = false) -> ThemedAlert {
         let alert = ThemedAlert()
         alert.alertStyle = .informational
         alert.messageText = L10n.format("Invite %@ to the Threading app", personName)
-        alert.informativeText = L10n.format(
-            "Scan the code with the camera on %@’s iPhone, which needs the Threading app. It opens with only their questions, never anything else on this Mac.",
-            personName
-        )
+        alert.informativeText = signsIn
+            ? L10n.format(
+                "%@ scans the code with their iPhone camera, or taps the link you send, and signs in with Apple to accept. Then they answer in the app on any of their devices, and see only their questions, never anything else on this Mac.",
+                personName
+            )
+            : L10n.format(
+                "Scan the code with the camera on %@’s iPhone, which needs the Threading app. It opens with only their questions, never anything else on this Mac.",
+                personName
+            )
         let code = ScannableCodeView(
             payload: scannedPayload(for: url),
-            caption: L10n.format("One person · Single use · Accept before %@",
-                                 expiresAt.formatted(date: .omitted, time: .shortened)),
+            caption: signsIn
+                ? L10n.format("They sign in to accept it, any time until %@.",
+                              expiresAt.formatted(date: .abbreviated, time: .shortened))
+                : L10n.format("One person · Single use · Accept before %@",
+                              expiresAt.formatted(date: .omitted, time: .shortened)),
             side: WorkroomAppInvitationDefaults.codeSide,
             accessibilityLabel: L10n.string("Invitation code")
         )
@@ -57,7 +69,9 @@ enum WorkroomAppInvitationAlert {
         alert.shouldChooseButton = { index in
             guard index == WorkroomAppInvitationDefaults.copyButtonIndex else { return true }
             ShareInvitationText.copy(url)
-            code.caption = L10n.string("Link copied. Send it to them; it opens the app when tapped.")
+            code.caption = signsIn
+                ? L10n.string("Link copied. Send it to them; it opens the app, where they sign in.")
+                : L10n.string("Link copied. Send it to them; it opens the app when tapped.")
             return false
         }
         return alert

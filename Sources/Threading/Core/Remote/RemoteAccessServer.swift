@@ -2381,6 +2381,40 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             }
             return
         }
+        if token.hasPrefix(RemoteAccessDefaults.memberClaimPrefix) {
+            // A device signed into the account that claimed one of this Mac's workroom people's
+            // invitations. Like any workroom membership it is the app's: a browser has no
+            // workroom screens.
+            guard isNativeClient else {
+                recordFailedAuth(reason: "member claim from a browser", device: deviceID)
+                respond(.respond(RemoteRouter.error(401, "Invalid Invitation", code: .invalidInvitation)))
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self,
+                      let redemption = await self.invitationRedeemer?.redeemMemberClaim(
+                          claim: token,
+                          deviceID: deviceID,
+                          displayName: displayName
+                      )
+                else {
+                    self?.queue.async { [weak self] in
+                        self?.recordFailedAuth(reason: "invalid member claim", device: deviceID)
+                        respond(.respond(RemoteRouter.error(401, "Invalid Invitation", code: .invalidInvitation)))
+                    }
+                    return
+                }
+                respond(.respond(RemoteRouter.json(
+                    RemoteAcceptInvitationResponseDTO(
+                        accessToken: redemption.accessToken,
+                        me: self.services.mirrors.meResponse(for: redemption.authorization)
+                    ),
+                    status: 201,
+                    reason: "Created"
+                )))
+            }
+            return
+        }
 
         DispatchQueue.main.async { [weak self] in
             guard let self,

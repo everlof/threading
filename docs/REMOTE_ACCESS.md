@@ -286,6 +286,27 @@ Only the app may redeem a claim; a browser tab never becomes an owner device thr
 and a claim never falls through to the pairing-code path. Linking is what extends this trust:
 unlinking the Mac, or deleting the account, ends every claim at once.
 
+**A Linked Workroom person signs in to accept, and then reaches the Mac on every device signed
+into that account.** Through the hosted service, **Invite to App…** registers an invitation for
+the person (`POST /v1/hosts/{h}/member-invitations`) and shows its code: a `HostedMemberInvitation`,
+`THREADING://PAIR#…` at payload version 3, carrying the code, the Mac's name and its identity pin
+but no credential, so it is delivery and not access. The person opens it, signs in with Apple, and
+claims it with their account session, which binds that account to the Mac's person at the service;
+the Mac need not be awake for that, and the invitation works for seven days. A device of that
+account then gets its own device credential and a `th_member_` claim from the service and presents
+the claim to the ordinary acceptance route, exactly as an owner device presents an owner claim. The
+Mac redeems it with its host credential (`RemoteAccessCoordinator.redeemMemberClaim`), which names
+the person and the account as a per-host identifier (`wm_…`) — never the account itself, so two
+Macs cannot match up a person — and admits the device only for a person it invited and only for the
+one account it admitted before (`ControllerStore.bindWorkroomAccount`, a `workroomAccount` record in
+`mailbox.db`). Each device is a member of the person's one `account-<person>` guest share; a device
+that comes back keeps its member id with a new token. Sign Out and Remove end the binding here, the
+devices, and the binding at the service, which revokes every credential that account holds for
+the Mac; when the hosted service becomes ready, and whenever Settings ▸ Workrooms opens, the Mac
+compares its bindings with the service's (`reconcileWorkroomMembers`) and settles each difference
+its own way. Older Macs never see a `th_member_` bearer they could misread, and an older iPhone
+refuses a version 3 link as invalid rather than spending it.
+
 Any number of named iPhones and iPads can be paired with the same Mac. They use independent
 device-bound credentials, can connect at the same time, and appear separately in Sharing and
 diagnostics; revoking one does not disturb the others.

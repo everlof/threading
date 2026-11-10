@@ -885,6 +885,54 @@ final class RemoteHostedServiceController {
         )
     }
 
+    // MARK: - Linked Workroom members
+
+    /// Registers an invitation for one of this Mac's workroom people, claimed by signing in.
+    func issueMemberInvitation(personID: String) async throws -> (invitation: String, expiresAt: Date) {
+        guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }
+        let current = try await validRecord(client: PeerControlPlaneClient(endpoint: endpoint))
+        return try await PeerControlPlaneClient(endpoint: endpoint).issueMemberInvitation(
+            hostCredential: current.hostCredential.credential,
+            hostID: hostID,
+            personID: personID
+        )
+    }
+
+    /// Which of this Mac's people a device's account is, from the claim it presented.
+    func redeemMemberClaim(claim: String, deviceID: String) async throws -> PeerMemberClaimRedemption {
+        guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }
+        let current = try await validRecord(client: PeerControlPlaneClient(endpoint: endpoint))
+        return try await PeerControlPlaneClient(endpoint: endpoint).redeemMemberClaim(
+            hostCredential: current.hostCredential.credential,
+            hostID: hostID,
+            claim: claim,
+            deviceID: deviceID
+        )
+    }
+
+    /// The people whose invitations were claimed, and the invitations still waiting, as the
+    /// service holds them.
+    func listMembers() async throws -> PeerHostMembers {
+        guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }
+        let current = try await validRecord(client: PeerControlPlaneClient(endpoint: endpoint))
+        return try await PeerControlPlaneClient(endpoint: endpoint).listMembers(
+            hostCredential: current.hostCredential.credential,
+            hostID: hostID
+        )
+    }
+
+    /// Ends one of this Mac's people at the service: their unclaimed invitation, their account's
+    /// binding, and every credential that account holds for this Mac.
+    func withdrawMember(personID: String) async throws {
+        guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }
+        let current = try await validRecord(client: PeerControlPlaneClient(endpoint: endpoint))
+        try await PeerControlPlaneClient(endpoint: endpoint).withdrawMember(
+            hostCredential: current.hostCredential.credential,
+            hostID: hostID,
+            personID: personID
+        )
+    }
+
     func sendHostedPush(
         event: RemoteNotificationEventDTO,
         registrationID: String,
@@ -1558,7 +1606,7 @@ final class RemoteHostedServiceController {
         return false
     }
 
-    private static func errorCode(_ error: Error) -> String {
+    static func errorCode(_ error: Error) -> String {
         if let rendezvous = error as? PeerRendezvousError {
             return rendezvous.diagnosticCode
         }

@@ -20,6 +20,9 @@ import Foundation
 public enum RemoteInvitation: Equatable, Sendable {
     /// A hosted rendezvous credential: `THREADING://PAIR#…`.
     case hostedPairing(HostedPairingLink)
+    /// A Linked Workroom invitation the person claims by signing in: `THREADING://PAIR#…` at
+    /// payload version 3, carrying a code and the Mac's pin but no credential.
+    case memberInvitation(HostedMemberInvitation)
     /// A private door with a bearer, whether it arrived as `https://…#token.fingerprint` or
     /// wrapped in `threading://join#…`.
     case connection(RemoteConnectionLink)
@@ -44,6 +47,10 @@ public enum RemoteInvitation: Equatable, Sendable {
         guard !trimmed.isEmpty, trimmed.utf8.count <= Self.maximumEncodedBytes else { return nil }
         if let hosted = HostedPairingLink(string: trimmed, now: now) {
             self = .hostedPairing(hosted)
+            return
+        }
+        if let member = HostedMemberInvitation(string: trimmed, now: now) {
+            self = .memberInvitation(member)
             return
         }
         if let unwrapped = Self.joinedShareURL(trimmed),

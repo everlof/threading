@@ -156,12 +156,14 @@ extension ControllerStore {
         }
     }
 
-    /// The owner's Sign Out: every browser of this person and every web link they have not used
-    /// yet, in one transaction. The person stays, so they can be invited again.
+    /// The owner's Sign Out: every browser of this person, every web link they have not used
+    /// yet, and the account they signed in with, in one transaction. The person stays, so they
+    /// can be invited again — by the same account or another.
     public func signOutWorkroomPerson(_ id: WorkroomPersonID) throws {
         try db.transaction {
             let _: WorkroomPerson = try required("workroomPerson", id.description)
             try revokeWorkroomCredentials(person: id)
+            try endWorkroomAccount(id)
             try event("workroom.person_signed_out", id.description)
         }
     }

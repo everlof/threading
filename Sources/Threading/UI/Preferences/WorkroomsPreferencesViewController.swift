@@ -25,6 +25,8 @@ final class WorkroomsPreferencesViewController: NSViewController {
         let invitation: WorkroomInvitation?
         /// Phones answering in the Threading app, and whether an app invitation is unused.
         let app: RemoteAccessCoordinator.SessionAccess
+        /// The account they signed in with, or the invitation they have not yet accepted.
+        let account: WorkroomAccountBinding?
     }
 
     private struct RoomEntry {
@@ -90,6 +92,8 @@ final class WorkroomsPreferencesViewController: NSViewController {
             self?.refreshStatus()
             self?.load()
         }
+        // An invitation accepted on a phone, or a member list settled with the hosted service.
+        appEvents.observe(SessionSharingDidChange.self) { [weak self] _ in self?.load() }
         appEvents.observe(AppSettingsDidChange.self) { [weak self] change in
             guard change.affects(AppSettingIdentity.workroomsEnabled.rawValue,
                                  AppSettingIdentity.workroomTunnelProvider.rawValue,
@@ -104,6 +108,9 @@ final class WorkroomsPreferencesViewController: NSViewController {
     override func viewWillAppear() {
         super.viewWillAppear()
         load()
+        // What changed at the hosted service since — a claim, an account deleted — settles here
+        // and redraws the page through the sharing event, only when something changed.
+        Task { await RemoteAccessCoordinator.shared.reconcileWorkroomMembers() }
     }
 
     // MARK: - Loading
@@ -128,7 +135,8 @@ final class WorkroomsPreferencesViewController: NSViewController {
                 snapshot.people.append(PersonEntry(person: person,
                                                    devices: try await store.workroomDevices(person: person.id),
                                                    invitation: try await store.latestWorkroomInvitation(person: person.id),
-                                                   app: RemoteAccessCoordinator.shared.access(forWorkroomPerson: person.id)))
+                                                   app: RemoteAccessCoordinator.shared.access(forWorkroomPerson: person.id),
+                                                   account: try await store.workroomAccountBinding(person.id)))
             }
             // Newest rooms last in storage order; the page shows the newest few.
             var rooms: [LinkedWorkroom] = []
@@ -341,7 +349,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
             }
             let signOut = SettingsUI.button("Sign Out", target: self, action: #selector(signOut(_:)))
             signOut.isEnabled = !entry.devices.isEmpty || !entry.app.members.isEmpty || !entry.app.links.isEmpty
-                || entry.invitation?.state == .pending
+                || entry.invitation?.state == .pending || entry.account != nil
             personButtons[ObjectIdentifier(signOut)] = person.id
             controls.append(signOut)
             let remove = SettingsUI.button("Remove…", target: self, action: #selector(removePerson(_:)))
@@ -368,7 +376,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
     /// is where they are told about it.
     private func personLine(_ entry: PersonEntry) -> String {
         [entry.person.handle, entry.person.language,
-         WorkroomPaneFeed.personStatus(app: entry.app, browsers: entry.devices,
+         WorkroomPaneFeed.personStatus(app: entry.app, browsers: entry.devices, account: entry.account,
                                        isOwner: entry.person.handle == AppSettings.shared.workroomOwnerHandle)]
             .joined(separator: WorkroomPaneFeedDefaults.separator)
     }

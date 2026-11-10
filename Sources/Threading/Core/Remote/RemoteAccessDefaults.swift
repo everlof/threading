@@ -259,6 +259,13 @@ enum RemoteAccessDefaults {
     /// What the hosted service's owner claims begin with (`owner-link.ts`). An accepted bearer of
     /// this shape is redeemed with the service rather than looked up here.
     static let ownerClaimPrefix = "th_claim_"
+    /// The same for a Linked Workroom member's claim (`workroom-members.ts`): a device signed into
+    /// the account that claimed one of this Mac's people's invitations.
+    static let memberClaimPrefix = "th_member_"
+    /// The share that holds a workroom person's account-backed devices, one per person, beside
+    /// the shares their single-device invitations made. Its id is all that marks it, so an older
+    /// build that rewrites the guest-share record keeps it as an ordinary membership.
+    static let workroomAccountSharePrefix = "account-"
 
     // MARK: - Mutation replay
 

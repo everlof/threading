@@ -273,6 +273,35 @@ final class WorkroomPaneTests: HostedStoreTestCase {
                        L10n.format("In the app · last seen %@", seen.formatted(date: .abbreviated, time: .shortened)))
     }
 
+    /// Through the hosted service a person is first invited to sign in, then signed in; once a
+    /// device of theirs is in the app, that is what is said, as for any membership.
+    func testAnAccountInvitationAndItsSignInAreDescribed() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try ControllerStore(path: directory.appendingPathComponent("controller.db").path)
+        let person = WorkroomPersonID()
+        _ = try await store.addWorkroomPerson(id: person, handle: "viktor", name: "Viktor", language: "sv")
+        let now = Date()
+        let invited = try await store.inviteWorkroomAccount(person, expiresAt: now.addingTimeInterval(3_600))
+        let expiry = try XCTUnwrap(invited.invitationExpiresAt.flatMap(ISO8601DateFormatter().date(from:)))
+        var app = RemoteAccessCoordinator.SessionAccess()
+        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: invited, isOwner: false, now: now),
+                       L10n.format("Invited to sign in until %@", expiry.formatted(date: .abbreviated, time: .shortened)))
+        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: invited, isOwner: false,
+                                                     now: now.addingTimeInterval(7_200)),
+                       L10n.string("Not in the app yet"), "a lapsed invitation was still described as waiting")
+
+        let bound = try await store.bindWorkroomAccount(person, member: "wm_" + String(repeating: "a", count: 43))
+        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: bound, isOwner: false),
+                       L10n.string("Signed in, not in the app on any device yet"))
+        let seen = Date(timeIntervalSince1970: 1_794_000_000)
+        app.members.append(.init(id: "m", displayName: "Viktor", deviceID: "d", capability: .interact,
+                                 canApprovePermissions: false, joinedAt: seen, lastSeenAt: seen))
+        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: bound, isOwner: false),
+                       L10n.format("In the app · last seen %@", seen.formatted(date: .abbreviated, time: .shortened)))
+    }
+
     // MARK: - Fixtures
 
     private static let overview = WorkroomPanePresentation(

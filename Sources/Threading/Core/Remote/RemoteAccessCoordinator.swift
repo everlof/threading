@@ -66,10 +66,23 @@ protocol RemoteInvitationRedeeming: AnyObject, Sendable {
         deviceID: String,
         displayName: String
     ) async -> RemoteInvitationRedemption?
+
+    /// A device signed into the account that claimed a workroom person's invitation.
+    func redeemMemberClaim(
+        claim: String,
+        deviceID: String,
+        displayName: String
+    ) async -> RemoteInvitationRedemption?
 }
 
 extension RemoteInvitationRedeeming {
     func redeemOwnerClaim(
+        claim: String,
+        deviceID: String,
+        displayName: String
+    ) async -> RemoteInvitationRedemption? { nil }
+
+    func redeemMemberClaim(
         claim: String,
         deviceID: String,
         displayName: String
@@ -80,6 +93,15 @@ struct RemoteCreatedShare {
     let url: URL
     let expiresAt: Date
     let canApprovePermissions: Bool
+}
+
+/// A workroom person's invitation to the app, and whether they accept it by signing in.
+struct RemoteCreatedWorkroomInvitation: Equatable {
+    let url: URL
+    let expiresAt: Date
+    /// Through the hosted service the invitation goes to the person: they sign in to accept it,
+    /// on any of their devices. Otherwise it is the private door's single-device invitation.
+    let signsIn: Bool
 }
 
 /// Why an invitation could not be minted, in the words the person asking gets back.
@@ -97,6 +119,8 @@ enum RemoteSharePreparationError: LocalizedError, Equatable {
     case storageUnavailable
     /// The hosted connection service did not issue the invitation's credential.
     case serviceUnavailable
+    /// The workroom person already signed in to accept an invitation; signing them out ends it.
+    case alreadyAccepted
 
     var errorDescription: String? {
         switch self {
@@ -108,6 +132,8 @@ enum RemoteSharePreparationError: LocalizedError, Equatable {
             return L10n.string("This Mac couldn’t save the invitation in its Keychain. Try again, and unlock the Mac first if it is locked.")
         case .serviceUnavailable:
             return L10n.string("The connection service didn’t answer. Try again in a moment.")
+        case .alreadyAccepted:
+            return L10n.string("They already signed in to accept an invitation. Sign them out to invite them again.")
         }
     }
 }
@@ -195,6 +221,17 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
     private var pairingRedemptions: [String: PairingRedemption] = [:]
     /// Asks the hosted service which account signed in, for a claim and a device. Tests replace it.
     var ownerClaimService: (@MainActor (_ claim: String, _ deviceID: String) async throws -> String)?
+    /// Asks the hosted service which of this Mac's workroom people a member claim names. Tests
+    /// replace it.
+    var memberClaimService: (@MainActor (_ claim: String, _ deviceID: String) async throws
+        -> PeerMemberClaimRedemption)?
+    /// The workroom store: whom this Mac invited through the hosted service, and the one account
+    /// it admits for each. Tests replace it with a scratch store.
+    var workroomStore: @MainActor () async throws -> ControllerStore = {
+        try await MacMailbox.shared.controllerStore()
+    }
+    /// Whether the member lists were compared since the hosted service last became ready.
+    private var reconciledWorkroomMembers = false
     private var sessionShares: [SessionID: [SessionShare]] = [:]
     private var terminalShares: [TerminalID: [SessionShare]] = [:]
     /// Linked Workroom people invited to the iPhone app, each by their own membership.
@@ -1219,22 +1256,96 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         ))
     }
 
-    /// Invites one Linked Workroom person to answer in the iPhone app. Prefers Hosted Direct,
-    /// so a person far from this Mac's network can accept it, and falls back to the private
-    /// door. Accepting it gives that person's device a membership that reaches their questions
-    /// and nothing else, until the owner revokes it or removes the person.
-    func prepareWorkroomShare(
+    /// Invites one Linked Workroom person to the iPhone app. Through the hosted service the
+    /// invitation goes to the person, not to a phone: its code carries no access, they claim it
+    /// by signing in, it works for seven days whether or not this Mac is awake, and from then on
+    /// every device they sign in on reaches their questions (`redeemMemberClaim`). Without the
+    /// service it is the private door's single-device invitation.
+    func prepareWorkroomInvitation(
+        for person: WorkroomPersonID
+    ) async -> Result<RemoteCreatedWorkroomInvitation, RemoteSharePreparationError> {
+        guard hostedService.state == .ready else {
+            return prepareWorkroomShare(for: person).map {
+                RemoteCreatedWorkroomInvitation(url: $0.url, expiresAt: $0.expiresAt, signsIn: false)
+            }
+        }
+        guard case .listening = status,
+              let fingerprint = identityStore.snapshot.fingerprint,
+              let origin = hostedService.serviceURL else { return .failure(.remoteAccessUnavailable) }
+        let store: ControllerStore
+        do {
+            store = try await workroomStore()
+            if try await store.workroomAccountBinding(person)?.state == .bound { return .failure(.alreadyAccepted) }
+        } catch {
+            return .failure(.storageUnavailable)
+        }
+        let service = hostedService
+        let issued: (invitation: String, expiresAt: Date)
+        do {
+            issued = try await service.issueMemberInvitation(personID: person.description)
+        } catch PeerControlPlaneError.rejected(status: 409, code: "memberBound") {
+            // Claimed at the service, and no device of theirs has reached this Mac yet.
+            await reconcileWorkroomMembers()
+            return .failure(.alreadyAccepted)
+        } catch PeerControlPlaneError.rejected(status: 404, code: "notFound") {
+            // A service deployed before member invitations: the single-device invitation through
+            // Hosted Direct still reaches a person far from this Mac's network.
+            return await prepareHostedWorkroomShare(for: person).map {
+                RemoteCreatedWorkroomInvitation(url: $0.url, expiresAt: $0.expiresAt, signsIn: false)
+            }
+        } catch {
+            Self.logHostedInvitationFailure(error, target: "workroom_account")
+            return .failure(.serviceUnavailable)
+        }
+        let name = RemoteHostIdentity.current.name
+        guard service === hostedService,
+              let link = HostedMemberInvitation(
+                  serviceURL: origin, hostID: service.hostID,
+                  hostName: name.utf8.count <= HostedMemberInvitation.maximumHostNameBytes ? name : nil,
+                  invitation: issued.invitation, expiresAt: issued.expiresAt,
+                  pinnedFingerprintCode: fingerprint.pairingCode),
+              let url = RemoteInvitationWebLink.url(
+                  appPayload: link.scannablePayload,
+                  origin: origin == RemoteInvitationWebLink.developmentOrigin
+                      ? RemoteInvitationWebLink.developmentOrigin : RemoteInvitationWebLink.productionOrigin
+              ) else {
+            return .failure(.remoteAccessUnavailable)
+        }
+        do {
+            _ = try await store.inviteWorkroomAccount(person, expiresAt: issued.expiresAt)
+        } catch {
+            // The service's invitation stays unclaimable here: this Mac admits nobody for a
+            // person it has no record of inviting, and the next one replaces it.
+            return .failure(.storageUnavailable)
+        }
+        sharingChanged()
+        ThreadingLogger.remote.info(
+            "Remote workroom account invitation created person=\(person.description, privacy: .public)"
+        )
+        return .success(RemoteCreatedWorkroomInvitation(url: url, expiresAt: issued.expiresAt, signsIn: true))
+    }
+
+    /// The private door's invitation, for a Mac without the hosted service: one device, single
+    /// use within 24 hours. Accepting it gives that device a membership that reaches the person's
+    /// questions and nothing else, until the owner revokes it or removes the person.
+    private func prepareWorkroomShare(
+        for person: WorkroomPersonID
+    ) -> Result<RemoteCreatedShare, RemoteSharePreparationError> {
+        let isListening: Bool
+        if case .listening = status { isListening = true } else { isListening = false }
+        if let refusal = Self.shareRefusal(isSessionShareable: true, isListening: isListening,
+                                           hasPrivateDoor: invitationDestination != nil) {
+            return .failure(refusal)
+        }
+        return createWorkroomShareNow(for: person)
+    }
+
+    /// The same single-device invitation reached through Hosted Direct, for a hosted service that
+    /// does not take member invitations yet: its link carries a short-lived rendezvous credential
+    /// beside the bearer, so a person far from this Mac's network can accept it.
+    private func prepareHostedWorkroomShare(
         for person: WorkroomPersonID
     ) async -> Result<RemoteCreatedShare, RemoteSharePreparationError> {
-        guard hostedService.state == .ready else {
-            let isListening: Bool
-            if case .listening = status { isListening = true } else { isListening = false }
-            if let refusal = Self.shareRefusal(isSessionShareable: true, isListening: isListening,
-                                               hasPrivateDoor: invitationDestination != nil) {
-                return .failure(refusal)
-            }
-            return createWorkroomShareNow(for: person)
-        }
         guard case .listening = status, let token = Self.randomToken() else { return .failure(.remoteAccessUnavailable) }
         let service = hostedService
         let shareID = UUID().uuidString.lowercased()
@@ -1677,6 +1788,105 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         return redemption
     }
 
+    /// A device signed into the account that claimed one of this Mac's workroom people's
+    /// invitations. It presents a claim the hosted service issued it for this Mac; the service
+    /// redeems it against this Mac's host credential and names the person and the account; and
+    /// this Mac admits the device only for a person it invited, and only for the account it
+    /// admitted before, if any (`ControllerStore.bindWorkroomAccount`). Every device of the
+    /// account is a member of the person's one account share; a device that comes back keeps its
+    /// member id, so its record on the phone keeps its identity, and gets a new token.
+    func redeemMemberClaim(
+        claim: String,
+        deviceID: String,
+        displayName: String
+    ) async -> RemoteInvitationRedemption? {
+        guard claim.hasPrefix(RemoteAccessDefaults.memberClaimPrefix),
+              let normalizedDeviceID = RemoteInboundPolicy.normalizedDeviceID(deviceID),
+              let normalizedName = RemoteInboundPolicy.normalizedMemberName(displayName)
+        else {
+            return nil
+        }
+        let now = Date()
+        pairingRedemptions = pairingRedemptions.filter { $0.value.expiresAt > now }
+        if let cached = pairingRedemptions[claim], cached.deviceID == normalizedDeviceID,
+           authority.authorization(forToken: cached.redemption.accessToken) == cached.redemption.authorization {
+            return cached.redemption
+        }
+        let service = memberClaimService ?? { [hostedService] claim, deviceID in
+            try await hostedService.redeemMemberClaim(claim: claim, deviceID: deviceID)
+        }
+        let person: WorkroomPersonID
+        do {
+            let redeemed = try await service(claim, normalizedDeviceID)
+            person = try WorkroomPersonID(redeemed.personID)
+            _ = try await workroomStore().bindWorkroomAccount(person, member: redeemed.member)
+        } catch {
+            ThreadingLogger.remote.notice(
+                "Remote member claim refused: \(error.localizedDescription, privacy: .private(mask: .hash))"
+            )
+            return nil
+        }
+        // The calls suspended: another request for the same claim may have finished first.
+        if let cached = pairingRedemptions[claim], cached.deviceID == normalizedDeviceID {
+            return cached.redemption
+        }
+        guard let accessToken = Self.randomToken() else {
+            ThreadingLogger.remote.error("Remote credential generation failed stage=member_claim")
+            return nil
+        }
+        let shareID = RemoteAccessDefaults.workroomAccountSharePrefix + person.description
+        var shares = workroomShares[person] ?? []
+        let index = shares.firstIndex { $0.id == shareID }
+        var share = index.map { shares[$0] } ?? SessionShare(
+            id: shareID,
+            invitationToken: nil,
+            capability: .interact,
+            canApprovePermissions: false,
+            createdAt: now,
+            expiresAt: now,
+            members: [:]
+        )
+        let previous = share.members.first { $0.value.authorization.member?.deviceID == normalizedDeviceID }
+        let memberID = previous?.key ?? UUID().uuidString.lowercased()
+        let authorization = RemoteAuthorization(
+            shareID: memberID,
+            capability: .interact,
+            scope: .workroomPerson(person),
+            principal: .guest,
+            member: RemoteMember(id: memberID, displayName: normalizedName, deviceID: normalizedDeviceID),
+            canApprovePermissions: false
+        )
+        share.members[memberID] = MemberRecord(
+            token: accessToken,
+            authorization: authorization,
+            joinedAt: previous?.value.joinedAt ?? now,
+            lastSeenAt: previous?.value.lastSeenAt
+        )
+        if let index { shares[index] = share } else { shares.append(share) }
+        var candidate = workroomShares
+        candidate[person] = shares
+        guard persistGuestShares(sessions: sessionShares, terminals: terminalShares, workrooms: candidate) else {
+            return nil
+        }
+        workroomShares = candidate
+        if let previous {
+            authority.set(nil, forToken: previous.value.token)
+            server.revokeConnections(shareID: memberID)
+        }
+        authority.set(authorization, forToken: accessToken)
+        sharingChanged()
+        ThreadingLogger.remote.notice(
+            "Remote workroom member admitted through their account person=\(person.description, privacy: .public) returning=\(previous != nil, privacy: .public)"
+        )
+        let redemption = RemoteInvitationRedemption(accessToken: accessToken, authorization: authorization)
+        pairingRedemptions[claim] = PairingRedemption(
+            deviceID: normalizedDeviceID,
+            redemption: redemption,
+            expiresAt: now.addingTimeInterval(RemoteAccessDefaults.pairingRetrySeconds)
+        )
+        return redemption
+    }
+
     private func pairNewOwnerDevice(
         bootstrap: String,
         deviceID: String,
@@ -1794,6 +2004,111 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         ThreadingLogger.remote.notice(
             "Remote workroom access revoked person=\(person.description, privacy: .public) shares=\(removed.count, privacy: .public)"
         )
+        return true
+    }
+
+    /// Ends the person at the hosted service as well: an unclaimed invitation, their account's
+    /// binding, and every credential that account holds for this Mac. Nothing waits for it —
+    /// this Mac already refuses them — and a failure is settled the next time the member lists
+    /// are compared.
+    func withdrawWorkroomMember(_ person: WorkroomPersonID) {
+        let service = hostedService
+        Task {
+            do {
+                try await service.withdrawMember(personID: person.description)
+            } catch {
+                ThreadingLogger.remote.notice(
+                    "Remote workroom member withdrawal deferred code=\(RemoteHostedServiceController.errorCode(error), privacy: .public)"
+                )
+            }
+        }
+    }
+
+    /// Compares the hosted service's workroom members with this Mac's own record, and settles
+    /// every difference the Mac's way. A claim this Mac invited is bound here as soon as it is
+    /// seen, so the owner learns it before the person's first device arrives; a binding or
+    /// invitation this Mac does not hold — the person was signed out or removed while the service
+    /// could not be told — is withdrawn there; and a binding the service no longer has, because
+    /// the account was deleted or its Apple sign-in revoked, ends here with its devices. Each
+    /// side is bounded by the service's own limits.
+    func reconcileWorkroomMembers() async {
+        guard hostedService.state == .ready else { return }
+        let service = hostedService
+        let listing: PeerHostMembers
+        do {
+            listing = try await service.listMembers()
+        } catch {
+            ThreadingLogger.remote.notice(
+                "Remote workroom members not compared code=\(RemoteHostedServiceController.errorCode(error), privacy: .public)"
+            )
+            return
+        }
+        await reconcileWorkroomMembers(listing) { personID in
+            try await service.withdrawMember(personID: personID)
+        }
+    }
+
+    /// The comparison itself, given the service's list and a way to withdraw someone there.
+    func reconcileWorkroomMembers(
+        _ listing: PeerHostMembers,
+        withdraw: @MainActor (_ personID: String) async throws -> Void
+    ) async {
+        let store: ControllerStore
+        let local: [WorkroomAccountBinding]
+        do {
+            store = try await workroomStore()
+            local = try await store.workroomAccountBindings()
+        } catch {
+            ThreadingLogger.remote.notice("Remote workroom members not compared stage=store")
+            return
+        }
+        var changed = false
+        let ours = Dictionary(local.map { ($0.person.description, $0) }, uniquingKeysWith: { first, _ in first })
+        for member in listing.members {
+            if let binding = ours[member.personID] {
+                if binding.state == .bound, binding.member == member.member { continue }
+                if binding.state == .invited,
+                   (try? await store.bindWorkroomAccount(binding.person, member: member.member)) != nil {
+                    changed = true
+                    continue
+                }
+            }
+            try? await withdraw(member.personID)
+        }
+        let claimed = Set(listing.members.map(\.personID))
+        let waiting = Set(listing.invitations.map(\.personID))
+        for binding in local where !claimed.contains(binding.person.description) {
+            switch binding.state {
+            case .bound:
+                _ = try? await store.endWorkroomAccountBinding(binding.person)
+                revokeWorkroomAccountShare(binding.person)
+                changed = true
+            case .invited where !waiting.contains(binding.person.description):
+                _ = try? await store.endWorkroomAccountBinding(binding.person)
+                changed = true
+            case .invited:
+                break
+            }
+        }
+        if changed { sharingChanged() }
+    }
+
+    /// Ends the devices a person reached this Mac with through their account, and leaves any
+    /// single-device membership they also have alone.
+    @discardableResult
+    private func revokeWorkroomAccountShare(_ person: WorkroomPersonID) -> Bool {
+        let shareID = RemoteAccessDefaults.workroomAccountSharePrefix + person.description
+        guard var shares = workroomShares[person],
+              let index = shares.firstIndex(where: { $0.id == shareID }) else { return true }
+        let removed = shares.remove(at: index)
+        var candidate = workroomShares
+        candidate[person] = shares.isEmpty ? nil : shares
+        guard persistGuestShares(sessions: sessionShares, terminals: terminalShares, workrooms: candidate) else {
+            return false
+        }
+        workroomShares = candidate
+        for member in removed.members.values { revoke(member) }
+        sharingChanged()
         return true
     }
 
@@ -2726,6 +3041,16 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         service.onStateChange = { [weak self, weak service] in
             guard let self, let service, self.hostedService === service else { return }
             self.refreshHostedPairingLink()
+            // Once per readiness: what changed at the service while this Mac was away — an
+            // invitation claimed, an account deleted — is settled when it can be asked.
+            if service.state == .ready {
+                if !self.reconciledWorkroomMembers {
+                    self.reconciledWorkroomMembers = true
+                    Task { [weak self] in await self?.reconcileWorkroomMembers() }
+                }
+            } else {
+                self.reconciledWorkroomMembers = false
+            }
             NotificationCenter.default.post(name: Self.statusDidChange, object: nil)
         }
     }

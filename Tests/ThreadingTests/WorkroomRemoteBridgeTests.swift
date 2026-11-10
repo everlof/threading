@@ -155,6 +155,23 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         XCTAssertEqual(alert.shouldChooseButton?(0), true)
     }
 
+    /// An invitation through the hosted service is accepted by signing in, so the sheet says so,
+    /// and its date is the invitation's seven-day expiry rather than a time later today.
+    func testASignInInvitationSaysTheyAcceptBySigningIn() throws {
+        let payload = "threading://pair#" + String(repeating: "b", count: 64)
+        let web = try XCTUnwrap(RemoteInvitationWebLink.url(appPayload: payload, origin: RemoteInvitationWebLink.productionOrigin))
+        let expiry = Date(timeIntervalSince1970: 1_794_604_800)
+        let alert = WorkroomAppInvitationAlert.makeAlert(web, personName: "Viktor", expiresAt: expiry, signsIn: true)
+        XCTAssertEqual(alert.informativeText, L10n.format(
+            "%@ scans the code with their iPhone camera, or taps the link you send, and signs in with Apple to accept. Then they answer in the app on any of their devices, and see only their questions, never anything else on this Mac.",
+            "Viktor"))
+        let code = try XCTUnwrap(alert.accessoryView as? ScannableCodeView)
+        XCTAssertEqual(code.caption, L10n.format("They sign in to accept it, any time until %@.",
+                                                 expiry.formatted(date: .abbreviated, time: .shortened)))
+        let single = WorkroomAppInvitationAlert.makeAlert(web, personName: "Viktor", expiresAt: expiry)
+        XCTAssertNotEqual(single.informativeText, alert.informativeText, "a single-device invitation spoke of signing in")
+    }
+
     // MARK: - One vocabulary
 
     func testTheWireAndTheFormSpellAnswersTheSameWay() {
@@ -206,12 +223,15 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         settings.workroomOwnerHandle = fixture.person.handle
         // The Keychain refused: the membership survives on the phone, and the bridge refuses it.
         var revoked: [WorkroomPersonID] = []
-        let failure = await WorkroomPersonRevocation.remove(fixture.person.id, store: fixture.store, settings: settings) {
-            revoked.append($0)
-            return false
-        }
+        var withdrawn: [WorkroomPersonID] = []
+        let failure = await WorkroomPersonRevocation.remove(
+            fixture.person.id, store: fixture.store, settings: settings,
+            revokeAppAccess: { revoked.append($0); return false },
+            withdrawAccount: { withdrawn.append($0) }
+        )
         XCTAssertEqual(failure, .appAccessKept)
         XCTAssertEqual(revoked, [fixture.person.id])
+        XCTAssertEqual(withdrawn, [fixture.person.id], "the hosted service was not asked to withdraw them")
         XCTAssertNil(settings.workroomOwnerHandle)
         for route in [WorkroomRemoteRoute.inbox(replies: 0, open: 0, recent: 0), .state, .question(fixture.question.id)] {
             let after = await WorkroomRemoteBridge.respond(to: route, viewer: viewer, store: fixture.store)
@@ -228,12 +248,15 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         _ = try await fixture.store.redeemWorkroomInvitation(used.1, deviceLabel: "Safari")
         let pending = try await fixture.store.issueWorkroomInvitation(person: fixture.person.id)
         var revoked = 0
-        let failure = await WorkroomPersonRevocation.signOut(fixture.person.id, store: fixture.store) { _ in
-            revoked += 1
-            return true
-        }
+        var withdrawn = 0
+        let failure = await WorkroomPersonRevocation.signOut(
+            fixture.person.id, store: fixture.store,
+            revokeAppAccess: { _ in revoked += 1; return true },
+            withdrawAccount: { _ in withdrawn += 1 }
+        )
         XCTAssertNil(failure)
         XCTAssertEqual(revoked, 1)
+        XCTAssertEqual(withdrawn, 1)
         let browsers = try await fixture.store.workroomDevices(person: fixture.person.id)
         XCTAssertEqual(browsers, [])
         let invitation = try await fixture.store.latestWorkroomInvitation(person: fixture.person.id)

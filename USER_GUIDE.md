@@ -4022,8 +4022,15 @@ switch it on in **Settings ▸ Workrooms**.
   **Settings ▸ Workrooms**, choose **Invite to App…** beside the person: they scan the code with their phone's camera and Threading
   opens with their questions. Not in the same room? **Copy Link** and send it; tapped in Messages it
   opens the app (if it opens a web page instead, choose **Open in Threading** there; the browser
-  cannot use up an app invitation). An invitation works once, within 24 hours. They need no account and never see your chats. Remote Access must be
-  on. **Sign Out** ends their app access and their browsers; **Remove…** ends the person too. On your own paired iPhone, the
+  cannot use up an app invitation). With Hosted Direct on, the invitation is theirs rather than one
+  phone's: they sign in with Apple to accept it, any time within seven days, even while your Mac is
+  asleep, and from then on every iPhone or iPad signed in to their Apple Account reaches their
+  questions without another invitation — on another device, they open the same invitation or add
+  your Mac under **Settings → Account** in the app. Threading never sees their name or email.
+  Without Hosted Direct, an invitation works once, on one phone, within 24 hours. They never see
+  your chats. Remote Access must be on. A person's line in Settings says whether they are invited
+  to sign in, signed in, or in the app. **Sign Out** ends their app access on every device, their
+  sign-in and their browsers, and you can invite them again; **Remove…** ends the person too. On your own paired iPhone, the
   **Linked Workroom** row at the top of the chats says how many questions wait for an answer and
   lists every question; you can read the conversation and **comment** — the person and the agent
   both see it — but you never answer for the person.

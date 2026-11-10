@@ -125,7 +125,7 @@ public struct HostedPairingLink: Equatable, Hashable, Sendable {
 
     public var isExpired: Bool { expiresAt <= Date() }
 
-    private static func normalizedServiceURL(_ url: URL) -> URL? {
+    static func normalizedServiceURL(_ url: URL) -> URL? {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scheme = components.scheme?.lowercased(),
               let host = components.host?.lowercased(),
@@ -144,7 +144,7 @@ public struct HostedPairingLink: Equatable, Hashable, Sendable {
         return components.url
     }
 
-    private static func isIdentifier(_ value: String) -> Bool {
+    static func isIdentifier(_ value: String) -> Bool {
         !value.isEmpty && value.utf8.count <= 256 && value.unicodeScalars.allSatisfy { scalar in
             switch scalar.value {
             case 45, 46, 48...57, 58, 65...90, 95, 97...122: true
