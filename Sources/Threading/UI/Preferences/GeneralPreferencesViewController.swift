@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
 final class GeneralPreferencesViewController: NSViewController {
 
     let agentTools = AgentCLISettingsViewController()
+    /// Which documents open in Threading — the Markdown page's two rows, now a section here.
+    private let markdownAssociations = MarkdownAssociationsViewController()
 
     // MARK: - Controls
 
@@ -176,6 +178,7 @@ final class GeneralPreferencesViewController: NSViewController {
 
     private func setupLayout() {
         addChild(agentTools)
+        addChild(markdownAssociations)
         let chooseShell = SettingsUI.button(
             "Choose…", target: self, action: #selector(browseForShell)
         )
@@ -200,7 +203,8 @@ final class GeneralPreferencesViewController: NSViewController {
                 SettingsUI.section(title, content, help: help.map(Self.helpTopic))
             }
         )
-        let page = SettingsUI.page(title: "General", sections: sections, hostPage: .general)
+        let files = SettingsUI.section("Files", markdownAssociations.view)
+        let page = SettingsUI.page(title: "General", sections: sections + [files], hostPage: .general)
 
         page.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(page)

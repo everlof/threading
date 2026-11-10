@@ -142,7 +142,7 @@ Three decisions carry it:
   outranks the account's `theme` without editing it, picked by the same paper-or-ink test as
   `COLORFGBG` from the palette that session resolves to. The TUI then names slots rather than
   colours, so a later palette change recolours it live; only the dark-or-light choice of slots
-  waits for the next launch or resume. **Agents use the theme's colours** (Settings ▸ Profiles,
+  waits for the next launch or resume. **Agents use the theme's colours** (Settings ▸ Terminal,
   `AppSettings.agentsUseTerminalPalette`, on) turns it off for anyone who prefers Claude's own
   palette. Native conversations draw no TUI and carry no key. **Left for later:** a remote-host
   launch writes a settings file only when it has a tool route, so it does not state the theme yet,

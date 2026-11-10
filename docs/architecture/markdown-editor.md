@@ -106,7 +106,7 @@ evidence entry for the production window under System light/dark, Cyberpunk and 
 ## Opt-in file association
 
 The bundle advertises `.md`/`.markdown` and a separate `.mc` Markdown alias as alternate editor
-capabilities. Settings → Markdown has one explicit Make Default action for each type. The
+capabilities. Settings → General → Files has one explicit Make Default action for each type. The
 operating system is the preference's owner; the page reads its actual handler whenever visited,
 and `NSWorkspace.setDefaultApplication` runs only on the user's action. Launch never changes or
 reasserts the handler. macOS can require its own confirmation. Finder's Get Info → Open With →

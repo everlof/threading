@@ -848,9 +848,9 @@ final class SettingsRowLayoutTests: XCTestCase {
         }
     }
 
-    /// Copy-on-select is a terminal behaviour that lives on a page called Profiles, so the word
-    /// someone will actually type for it is "terminal" — and the result has to *name* the
-    /// setting, not leave them opening the page to find out which of its rows matched.
+    /// Copy-on-select is a terminal behaviour, so the word someone will actually type for it is
+    /// "terminal" — and the result has to *name* the setting, not leave them opening the page to
+    /// find out which of its rows matched.
     func testTheCatalogueFindsCopyOnSelectByWhatItIsCalled() throws {
         let profiles = try XCTUnwrap(
             SettingsPages.sidebarItems.first { $0.id == SettingsPages.profilesID }
@@ -858,7 +858,7 @@ final class SettingsRowLayoutTests: XCTestCase {
         for query in ["copy on select", "clipboard", "terminal selection"] {
             XCTAssertTrue(
                 SettingsSearch.matches(query: query, text: profiles.searchText),
-                "\(query) no longer lands on Profiles"
+                "\(query) no longer lands on Terminal"
             )
         }
 

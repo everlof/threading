@@ -142,6 +142,7 @@ enum SettingsPages {
     /// No `hostPage` on the four pages split out of General: extensions that contribute to
     /// General keep contributing there, and none of these subjects is a door an extension needs.
     static let sidebarID = "sidebar"
+    /// Retired into General's Files section; see `retiredIDs`.
     static let markdownID = "markdown"
     static let chatsID = "chats"
     static let notificationsID = "notifications"
@@ -174,20 +175,19 @@ enum SettingsPages {
     static var themesTitle: String { L10n.string("Themes") }
     static var keyboardTitle: String { L10n.string("Keyboard") }
 
-    // The sidebar's sections. Six, and the membership is the argument: **App** is how the app
-    // itself behaves, **Appearance** how it looks (the terminal profile lives here — its font
-    // and cursor are appearance, wherever the word "profile" suggests otherwise), **Agents**
-    // everything about the agents Threading launches (their logins, the tools they reach, what
-    // they spent), **Access** who reaches the app and what the app may reach (a paired iPhone,
-    // GitHub, the macOS grants), **Data** what is on disk and the resets — the pages that are
-    // reports and housekeeping rather than preferences, which is exactly what a caption can
-    // finally say — and **Extensions** the packages plus every page one contributes.
+    // The sidebar's sections. Five, and the membership is the argument: **App** is how the app
+    // itself behaves, **Appearance** how it looks (the Terminal page lives here — its font and
+    // cursor are appearance), **Agents** everything about the agents Threading launches (their
+    // logins, the tools they reach, what they spent), **Access** who reaches the app and what
+    // the app may reach (a paired iPhone, GitHub, the macOS grants), and **System** what is on
+    // disk, the resets and the installed extensions with every page one contributes — the pages
+    // that are reports and housekeeping rather than preferences. Data and Extensions were two
+    // captions over four rows, and a caption over one row costs as much height as a page.
     static var appGroup: String { L10n.string("App") }
     static var appearanceGroup: String { L10n.string("Appearance") }
     static var agentsGroup: String { L10n.string("Agents") }
     static var accessGroup: String { L10n.string("Access") }
-    static var dataGroup: String { L10n.string("Data") }
-    static var extensionsGroup: String { L10n.string("Extensions") }
+    static var systemGroup: String { L10n.string("System") }
 
     static let builtIn: [Page] = [
         // MARK: App
@@ -207,8 +207,21 @@ enum SettingsPages {
                 // The window policy's own words, for the same reason: "dormant" is what the user
                 // sees, and none of the terms above lead to the setting that decides it.
                 "dormant", "recently used", "restore window", "restore limit", "days",
-                "updates", "beta", "nightly", "sleep", "power", "awake"
+                "updates", "beta", "nightly", "sleep", "power", "awake",
+                // The Files section, which was the Markdown page.
+                "markdown", "editor", "md", "mc", "default app", "file association"
             ),
+            // The two file associations are OS-owned actions rather than stored settings, so
+            // they are stated after the rows projected from `AppSettingDefinitions`.
+            entries: entries(for: generalID) + [SettingsEntry(
+                title: L10n.string("Open Markdown files in Threading"),
+                section: L10n.string("Files"),
+                terms: ["md", "default app", "file association"]
+            ), SettingsEntry(
+                title: L10n.string("Open .mc files in Threading"),
+                section: L10n.string("Files"),
+                terms: ["mc", "default app", "file association"]
+            )],
             // Static rows are projected from `AppSettingDefinitions`. The per-prompt
             // confirmations are a dynamic run, so they stay page-level because a stale anchor is
             // worse than none.
@@ -272,23 +285,6 @@ enum SettingsPages {
             // The two standing decisions. The command inventories are dynamic disclosure
             // cards, so they stay page-level.
         ) { KeyboardPreferencesViewController() },
-        Page(
-            id: markdownID,
-            hostPage: nil,
-            title: L10n.string("Markdown"),
-            symbol: "doc.text",
-            group: appGroup,
-            searchTerms: terms("markdown", "editor", "md", "mc", "default app", "file association"),
-            entries: [SettingsEntry(
-                title: L10n.string("Open Markdown files in Threading"),
-                section: nil,
-                terms: ["md", "default app", "file association"]
-            ), SettingsEntry(
-                title: L10n.string("Open .mc files in Threading"),
-                section: nil,
-                terms: ["mc", "default app", "file association"]
-            )]
-        ) { MarkdownPreferencesViewController() },
         // MARK: Appearance
         Page(
             id: themesID,
@@ -306,15 +302,18 @@ enum SettingsPages {
         Page(
             id: profilesID,
             hostPage: .profiles,
-            title: L10n.string("Profiles"),
-            symbol: "person.crop.circle",
+            // Named for what it sets — the terminal's font, cursor, selection and colours. The
+            // ID stays `profiles`, because extensions contribute to the page by it.
+            title: L10n.string("Terminal"),
+            symbol: "terminal",
             group: appearanceGroup,
             searchTerms: terms(
                 // "terminal selection" sits third because the terms shown under a result are
                 // capped: a search for "terminal" lands on the two above it as well, and the
                 // one the reader is most likely to be hunting for has to survive the cap.
                 "terminal font", "terminal size", "terminal selection", "copy on select",
-                "clipboard", "cursor", "scrollback", "colour", "background", "dropped images"
+                "clipboard", "cursor", "scrollback", "colour", "background", "dropped images",
+                "profile", "profiles"
             ),
         ) { ProfilePreferencesViewController() },
         Page(
@@ -450,13 +449,13 @@ enum SettingsPages {
                 "files and folders", "keychain", "sandbox", "TCC", "security"
             ),
         ) { PrivacyPreferencesViewController() },
-        // MARK: Data
+        // MARK: System
         Page(
             id: storageID,
             hostPage: .storage,
             title: storageTitle,
             symbol: "internaldrive",
-            group: dataGroup,
+            group: systemGroup,
             searchTerms: terms("disk", "build output", "cache", "reclaim", "remove", "space")
         ) { StoragePreferencesViewController() },
         Page(
@@ -464,13 +463,13 @@ enum SettingsPages {
             hostPage: .archived,
             title: L10n.string("Archived"),
             symbol: "archivebox",
-            group: dataGroup,
+            group: systemGroup,
             searchTerms: terms("conversations", "sessions", "restore", "delete")
         ) { ArchivedPreferencesViewController() },
-        // Last of the built-in destinations, and deliberately: it is the page nobody needs
-        // until something is wrong, and its two buttons are the widest-reaching in Settings.
-        // Only the Extensions section follows, because `all` appends extension-contributed
-        // pages at the end and they have to land inside their own section's run.
+        // Last of the housekeeping, and deliberately: it is the page nobody needs until
+        // something is wrong, and its two buttons are the widest-reaching in Settings. Only
+        // Extensions follows, because `all` appends extension-contributed pages at the end and
+        // they have to land straight after the page that lists their packages.
         Page(
             id: advancedID,
             hostPage: nil,
@@ -478,19 +477,18 @@ enum SettingsPages {
             // Not `wrench.and.screwdriver`: Tools already wears it, and two sidebar rows in
             // one icon read as one destination twice.
             symbol: "gearshape.2",
-            group: dataGroup,
+            group: systemGroup,
             searchTerms: terms(
                 "reset", "start over", "fresh", "erase", "corrupt", "preferences file",
                 "application support", "where", "location", "reveal", "backup", "restart"
             ),
         ) { AdvancedPreferencesViewController() },
-        // MARK: Extensions
         Page(
             id: extensionsID,
             hostPage: .extensions,
             title: L10n.string("Extensions"),
             symbol: "puzzlepiece.extension",
-            group: extensionsGroup,
+            group: systemGroup,
             searchTerms: terms(
                 "plugins", "install", "enable", "reload", "remove", "capabilities",
                 "identity rendering"
@@ -506,7 +504,7 @@ enum SettingsPages {
                 hostPage: nil,
                 title: "\(registered.extensionName) — \(registered.page.title)",
                 symbol: registered.page.symbol,
-                group: extensionsGroup,
+                group: systemGroup,
                 searchTerms: ExtensionSettingsRegistry.searchTerms(for: registered),
                 // Stated rather than looked up: a page an extension contributes is built here,
                 // from this registration, so its rows come from the same value. The built-in
@@ -519,8 +517,13 @@ enum SettingsPages {
         }
     }
 
+    /// A page that moved into another one keeps its ID as a door: a visit in the history, an
+    /// old link or a test that asks for the Markdown page lands on General, where its rows are.
+    static let retiredIDs: [String: String] = [markdownID: generalID]
+
     static func page(id: String) -> Page? {
-        all.first { $0.id == id }
+        let id = retiredIDs[id] ?? id
+        return all.first { $0.id == id }
     }
 
     static func index(ofID id: String) -> Int? {

@@ -30,12 +30,16 @@ enum MarkdownFileAssociation {
     }
 }
 
-final class MarkdownPreferencesViewController: NSViewController {
+/// The two file associations, as the card General shows under Files.
+///
+/// It was a page of its own, two rows long, and a sidebar row for two buttons is what made the
+/// list scroll. The card keeps its own controller because the rows read the real handler each
+/// time they appear and register on a press, which is behaviour rather than layout.
+final class MarkdownAssociationsViewController: NSViewController {
     private lazy var defaultButton = SettingsUI.button("Make Default", target: self, action: #selector(makeDefault))
     private lazy var mcButton = SettingsUI.button("Make Default", target: self, action: #selector(makeMCDefault))
 
     override func loadView() {
-        view = NSView()
         let row = SettingsUI.row(
             title: "Open Markdown files in Threading",
             subtitle: "Choose Threading as the default app for .md files.",
@@ -56,15 +60,7 @@ final class MarkdownPreferencesViewController: NSViewController {
             ),
             control: mcButton
         )
-        let page = SettingsUI.page(title: "Markdown", sections: [SettingsUI.section(nil, SettingsCard(rows: [row, mcRow]))])
-        page.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(page)
-        NSLayoutConstraint.activate([
-            page.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            page.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            page.topAnchor.constraint(equalTo: view.topAnchor),
-            page.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
+        view = SettingsCard(rows: [row, mcRow])
         refresh()
     }
 

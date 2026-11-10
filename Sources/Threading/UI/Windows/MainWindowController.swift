@@ -4144,8 +4144,9 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
 
     /// `revealing` names a row on the page — a search result's anchor — for the pane to
     /// scroll to and mark once the page is up.
-    func showSettingsPage(id pageID: String, revealing anchorTitle: String? = nil) {
-        guard SettingsPages.page(id: pageID) != nil else { return }
+    func showSettingsPage(id requestedID: String, revealing anchorTitle: String? = nil) {
+        // A retired page's ID resolves to the page its rows moved into.
+        guard let pageID = SettingsPages.page(id: requestedID)?.id else { return }
         showSettings()
         sidebarViewController.selectSettingsPage(id: pageID)
         containerViewController.showSettingsPage(id: pageID, revealing: anchorTitle)

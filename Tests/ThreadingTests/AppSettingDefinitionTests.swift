@@ -554,14 +554,23 @@ final class AppSettingDefinitionTests: XCTestCase {
 #else
         XCTAssertEqual(authoredRows.count, 112)
 #endif
+        // Markdown associations are OS-owned actions, not persisted AppSettings: General states
+        // them after its projected rows, and they are the only rows not projected.
+        let fileAssociations = [
+            L10n.string("Open Markdown files in Threading"), L10n.string("Open .mc files in Threading")
+        ]
         XCTAssertEqual(
-            // Markdown associations are OS-owned actions, not persisted AppSettings.
-            SettingsPages.builtIn.filter { $0.id != SettingsPages.markdownID }.flatMap(\.entries).count,
+            SettingsPages.builtIn.flatMap(\.entries).filter { !fileAssociations.contains($0.title) }.count,
             authoredRows.count
         )
-        XCTAssertEqual(SettingsPages.page(id: SettingsPages.markdownID)?.entries.map(\.title), [
-            L10n.string("Open Markdown files in Threading"), L10n.string("Open .mc files in Threading")
-        ])
+        XCTAssertEqual(
+            SettingsPages.page(id: SettingsPages.generalID)?.entries.suffix(2).map(\.title),
+            fileAssociations
+        )
+        XCTAssertEqual(
+            SettingsPages.page(id: SettingsPages.markdownID)?.id, SettingsPages.generalID,
+            "the retired Markdown page no longer leads to where its rows went"
+        )
         XCTAssertEqual(
             SettingsPages.page(id: SettingsPages.remoteAccessID)?.entries.map(\.title),
             authoredRows.filter { $0.pageID == SettingsPages.remoteAccessID }
@@ -713,10 +722,16 @@ final class AppSettingDefinitionTests: XCTestCase {
         let definitions = AppSettingDefinitions.all.flatMap(\.presentations)
             .filter { $0.pageID == "general" }
             .sorted { $0.catalogueOrder < $1.catalogueOrder }
-        XCTAssertEqual(general.settings.map(\.title), definitions.map { L10n.string($0.rowAnchor) })
+        // After the definitions, the two OS-owned file associations that were the Markdown page.
+        let files = L10n.string("Files")
+        XCTAssertEqual(
+            general.settings.map(\.title),
+            definitions.map { L10n.string($0.rowAnchor) }
+                + [L10n.string("Open Markdown files in Threading"), L10n.string("Open .mc files in Threading")]
+        )
         XCTAssertEqual(
             general.settings.map(\.section),
-            definitions.map { $0.section.map { L10n.string($0) } }
+            definitions.map { $0.section.map { L10n.string($0) } } + [files, files]
         )
     }
 }

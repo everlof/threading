@@ -349,7 +349,9 @@ final class SettingsSidebar: NSView {
         let stack = NSStackView(views: resultViews)
         stack.orientation = .vertical
         stack.alignment = displayedItems.isEmpty ? .centerX : .leading
-        stack.spacing = Design.Spacing.hairline
+        // Rows touch: each one's plate is its own hover and selection, and a gap between them
+        // was height the list paid twenty times over.
+        stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         documentView.addSubview(stack)
         resultsStack = stack
@@ -430,11 +432,11 @@ final class SettingsSidebar: NSView {
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(
                 equalTo: container.topAnchor,
-                constant: isFirst ? Design.Spacing.tight : Design.Spacing.medium
+                constant: isFirst ? Design.Spacing.tight : Design.Spacing.small
             ),
             label.bottomAnchor.constraint(
                 equalTo: container.bottomAnchor,
-                constant: -Design.Spacing.tight
+                constant: -Design.Spacing.hairline
             ),
             label.leadingAnchor.constraint(
                 equalTo: container.leadingAnchor,

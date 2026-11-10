@@ -182,7 +182,7 @@ final class ProfilePreferencesViewController: NSViewController {
             SettingsUI.fullRow(previewContent())
         ])
 
-        let page = SettingsUI.page(title: "Profiles", sections: [
+        let page = SettingsUI.page(title: "Terminal", sections: [
             SettingsUI.section("Text & Colour", textAndColour),
             SettingsUI.section("Behaviour", behaviour),
             SettingsUI.section("Preview", preview)

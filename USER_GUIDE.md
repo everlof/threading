@@ -1288,7 +1288,7 @@ Drag to select, double-click for a word or a bracketed expression, triple-click 
 shift-click to extend what is already selected. **Cmd+C** copies, as does **Copy** in the
 terminal's right-click menu; neither touches the clipboard when nothing is selected.
 
-**Settings ▸ Profiles ▸ Selection ▸ Copy selected text to the clipboard** makes selecting enough
+**Settings ▸ Terminal ▸ Selection ▸ Copy selected text to the clipboard** makes selecting enough
 on its own, the way it works in a Linux terminal. It is off until you turn it on, because macOS
 keeps a single clipboard rather than a separate selection — with this on, a stray drag replaces
 whatever you last copied. Selecting nothing still leaves the clipboard alone, and a program that
@@ -4084,7 +4084,7 @@ As…** a new one. If the file is moved or deleted, the document stays open and 
 back. A Markdown block larger than 32 KB pauses the preview while keeping the complete source
 editable and saveable.
 
-**Settings ▸ Markdown** lets you explicitly make Threading the default application for `.md`
+**Settings ▸ General ▸ Files** lets you explicitly make Threading the default application for `.md`
 files or, separately, `.mc` files treated as Markdown. Both are opt-in; macOS may ask for
 confirmation. To change the default later, use Finder's **Get Info ▸ Open With ▸ Change All**.
 
@@ -6005,7 +6005,7 @@ collect in a stable end cell rather than rearranging the existing file layout.
 - **Cmd++** / **Cmd+-** increases or decreases the active terminal's font size.
 - On iPhone, pinch the TUI terminal to change its font size. The chosen 9–24 point size is saved
   on that iPhone; **Cmd++** / **Cmd+-** and VoiceOver actions reach the same setting.
-- **Settings ▸ Profiles ▸ Font** sets a profile's terminal family and size. Terminal text stays
+- **Settings ▸ Terminal ▸ Font** sets a profile's terminal family and size. Terminal text stays
   independent from app text so a dense shell and a comfortably readable interface can coexist.
 
 ### Full Screen
@@ -6378,7 +6378,7 @@ Three things deliberately never follow it:
 
 - **Code** — tool output, diffs, paths and commands stay monospaced under every theme.
 - **Numbers** in columns keep their aligned digits, so a usage figure does not shift about.
-- **The terminal**, which has always taken its font from **Settings ▸ Profiles** instead.
+- **The terminal**, which has always taken its font from **Settings ▸ Terminal** instead.
 
 **Settings ▸ Themes ▸ Fonts** overrides all of it with a font of your own:
 
@@ -6401,7 +6401,7 @@ a time, and the picker returns to its inherit row (**Follow Theme** for the app 
 **Follow App Font** for the conversation) rather than claiming a font that is no longer there.
 
 ### Profiles
-Configure in **Preferences > Profiles**:
+Configure in **Settings > Terminal**:
 - Font family and size
 - Cursor style: Block, Underline, or Bar
 - Cursor blink toggle
@@ -6505,12 +6505,13 @@ returns to the suggestions exactly as you left them. Clicking **Ask AI** again w
 query does the same thing — a held answer is re-shown, never re-bought; only a changed query
 starts a new run.
 
-The page list is grouped under six quiet captions — **App** (General, Sidebar, Chats,
-Notifications, Keyboard), **Appearance** (Themes, Profiles, Motion), **Agents** (Agents &
+The page list is grouped under five quiet captions — **App** (General, Sidebar, Chats,
+Notifications, Keyboard), **Appearance** (Themes, Terminal, Motion), **Agents** (Agents &
 Accounts, Integration, Tools, Usage, Usage Windows), **Access** (Remote Access, Remote Hosts,
-GitHub, Privacy), **Data** (Storage, Archived, Advanced), and **Extensions**, which also holds
-any page an extension contributes. While a search is typed the captions stand down: a result's
-geography is the page row above it, not the sidebar's sections.
+GitHub, Workrooms, Privacy), and **System** (Storage, Archived, Advanced, Extensions, then any
+page an extension contributes). The Markdown file associations are under **General ▸ Files**.
+While a search is typed the captions stand down: a result's geography is the page row above it,
+not the sidebar's sections.
 
 Every setting says what it does in **one short line** under its name, so a page can be read at a
 glance. Where there is more to know — the caveats, how it works, what it sends where — a **?**

@@ -81122,6 +81122,28 @@
         }
       }
     },
+    "profile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "profil"
+          }
+        }
+      }
+    },
+    "profiles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "profiler"
+          }
+        }
+      }
+    },
     "project icons" : {
       "extractionState" : "manual",
       "localizations" : {

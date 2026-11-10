@@ -241,7 +241,9 @@ public enum Design {
         }
         /// A selected destination in a horizontal strip or a sidebar.
         public static let tabHeight: CGFloat = 28
-        public static let sidebarTabHeight: CGFloat = 30
+        /// The Settings sidebar's row. 26, near what System Settings uses: at 30 with a gap
+        /// between rows, twenty-odd pages and their captions ran past a 760-point window.
+        public static let sidebarTabHeight: CGFloat = 26
         public static let tabIconSlot: CGFloat = 16
 
         /// Semantic image slots shared by ordinary extension nodes and navigator templates.

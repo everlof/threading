@@ -731,8 +731,9 @@ final class TerminalContainerViewController: NSViewController {
     /// The page is pinned straight to the pane — centred, capped at the shared Settings width,
     /// and floored by margins — rather than through an intermediate container, which did not
     /// size its child.
-    func showSettingsPage(id: String, revealing anchorTitle: String? = nil) {
-        guard let definition = SettingsPages.page(id: id) else { return }
+    func showSettingsPage(id requestedID: String, revealing anchorTitle: String? = nil) {
+        guard let definition = SettingsPages.page(id: requestedID) else { return }
+        let id = definition.id
 
         currentSettingsPageID = id
 
