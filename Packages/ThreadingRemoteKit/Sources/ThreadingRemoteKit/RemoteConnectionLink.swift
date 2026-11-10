@@ -297,6 +297,10 @@ public struct RemoteConnectionLink: Codable, Equatable, Hashable, Sendable {
         routeURL(.hostedDeviceCredential)
     }
 
+    public var hostedLinkCodeURL: URL {
+        routeURL(.hostedLinkCode)
+    }
+
     public func resumeURL(sessionID: String) -> URL {
         sessionActionURL(sessionID: sessionID, action: .resume)
     }

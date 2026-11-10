@@ -446,6 +446,26 @@ public struct PeerControlPlaneClient: Sendable {
         return response.accountID
     }
 
+    /// A one-use code an accountless host hands its owner's signed-in device, which links the host
+    /// to that account with it. Refused once the host is linked.
+    public func issueLinkCode(
+        hostCredential: PeerControlPlaneBearer,
+        hostID: String
+    ) async throws -> (code: String, expiresAt: Date) {
+        try validateIdentifier(hostID)
+        let response: LinkCodeResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "link-codes"),
+            bearer: hostCredential,
+            body: EmptyRequest()
+        )
+        guard response.hostID == hostID, response.linkCode.hasPrefix("th_link_"),
+              response.linkCode.utf8.count <= 128, response.expiresAt.isFinite else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return (response.linkCode, Date(timeIntervalSince1970: response.expiresAt / 1000))
+    }
+
     public func revokeDeviceCredential(
         hostCredential: PeerControlPlaneBearer,
         hostID: String,
@@ -692,6 +712,12 @@ private struct EmptyRequest: Encodable {}
 private struct OwnerClaimRedemptionRequest: Encodable {
     let claim: String
     let deviceID: String
+}
+
+private struct LinkCodeResponse: Decodable {
+    let hostID: String
+    let linkCode: String
+    let expiresAt: Double
 }
 
 private struct OwnerClaimRedemptionResponse: Decodable {

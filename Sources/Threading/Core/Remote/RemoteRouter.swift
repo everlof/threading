@@ -141,6 +141,7 @@ struct RemoteRouter {
     static let mobileDiagnosticsCaptureUploadPath = RemoteRoute.localDiagnosticsCapture.absolutePath
     static let invitationAcceptancePath = RemoteRoute.invitationAcceptance.absolutePath
     static let hostedDeviceCredentialPath = RemoteRoute.hostedDeviceCredential.absolutePath
+    static let hostedLinkCodePath = RemoteRoute.hostedLinkCode.absolutePath
     static let projectVisibilityPath = RemoteRoute.projectVisibility.absolutePath
     static let projectDefaultAccountsPath = RemoteRoute.projectDefaultAccounts.absolutePath
     static let mirrorEndPath = RemoteRoute.mirrorEnd.absolutePath

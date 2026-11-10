@@ -678,6 +678,9 @@ public enum RemoteRoute: String, CaseIterable, Sendable {
     case localDiagnosticsCapture = "api/local-diagnostics/capture"
     case invitationAcceptance = "api/invitations/accept"
     case hostedDeviceCredential = "api/hosted-device-credential"
+    /// A one-use code that links this Mac to its owner's Threading account, asked for by an
+    /// owner device that is signed in to that account.
+    case hostedLinkCode = "api/hosted-link-code"
     case settings = "api/settings"
     case projectVisibility = "api/project/visibility"
     case projectDefaultAccounts = "api/project/default-accounts"

@@ -309,7 +309,7 @@ final class RemoteHostedServiceController {
     private let store: RemoteHostedServicePersisting
     private let installationSecretStore: RemoteHostedInstallationSecretPersisting
     private let endpoint: PeerControlPlaneServiceEndpoint?
-    private let hostID: String
+    let hostID: String
     private let hostName: String
     private let localDevelopmentAuthentication: Bool
     private let developmentBrowserAuthentication: Bool
@@ -831,6 +831,16 @@ final class RemoteHostedServiceController {
             lifetimeSeconds: lifetimeSeconds
         )
         return credential
+    }
+
+    /// A code this Mac's owner, signed in on a phone, links this Mac to their account with.
+    func issueLinkCode() async throws -> (code: String, expiresAt: Date) {
+        guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }
+        let current = try await validRecord(client: PeerControlPlaneClient(endpoint: endpoint))
+        return try await PeerControlPlaneClient(endpoint: endpoint).issueLinkCode(
+            hostCredential: current.hostCredential.credential,
+            hostID: hostID
+        )
     }
 
     /// The account a device signed in with, from the claim it presented to this Mac.

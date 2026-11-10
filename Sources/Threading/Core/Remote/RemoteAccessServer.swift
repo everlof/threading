@@ -669,6 +669,10 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             return
         }
 
+        if request.method == "POST", path == RemoteRouter.hostedLinkCodePath {
+            handleHostedLinkCode(request, respond: respond)
+            return
+        }
         if request.method == "POST", path == RemoteRouter.hostedDeviceCredentialPath {
             handleHostedDeviceCredential(request, respond: respond)
             return
@@ -2462,6 +2466,42 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                     "Hosted service unavailable",
                     code: .hostedServiceUnavailable
                 )))
+            }
+        }
+    }
+
+    /// An owner device signed in to the owner's Threading account asks for a code to link this Mac
+    /// to it (`RemoteAccessCoordinator.issueHostedLinkCode`).
+    private func handleHostedLinkCode(
+        _ request: HTTPRequest,
+        respond: @escaping @Sendable (RemoteRouteDecision) -> Void
+    ) {
+        guard let authorization = authorizeREST(request, respond: respond) else { return }
+        guard authorization.canManageHost else {
+            respond(.respond(RemoteRouter.error(403, "Owner access required", code: .ownerAccessRequired)))
+            return
+        }
+        guard let deviceID = RemoteInboundPolicy.normalizedDeviceID(request.header(RemoteRouter.deviceHeader)) else {
+            respond(.respond(RemoteRouter.error(400, "Invalid device", code: .invalidDevice)))
+            return
+        }
+        Task { @MainActor in
+            do {
+                guard let hostCommands = self.hostCommands,
+                      let code = try await hostCommands.issueHostedLinkCode(
+                          accessToken: RemoteRouter.bearerToken(from: request) ?? "",
+                          deviceID: deviceID
+                      )
+                else {
+                    respond(.respond(RemoteRouter.error(403, "Owner access required", code: .ownerAccessRequired)))
+                    return
+                }
+                respond(.respond(RemoteRouter.json(code, status: 201, reason: "Created", maximumBytes: 4 * 1024)))
+            } catch RemoteHostedLinkCodeError.alreadyLinked {
+                respond(.respond(RemoteRouter.error(409, "Already linked to an account")))
+            } catch {
+                ThreadingLogger.remote.error("Hosted link code issue failed code=service")
+                respond(.respond(RemoteRouter.error(503, "Hosted service unavailable", code: .hostedServiceUnavailable)))
             }
         }
     }

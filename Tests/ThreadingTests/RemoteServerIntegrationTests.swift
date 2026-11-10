@@ -3939,6 +3939,26 @@ final class RemoteServerIntegrationTests: HostedStoreTestCase {
         XCTAssertEqual(commands.issueCount, 1)
     }
 
+    /// Only an owner reaches the link code route; a guest is refused before the Mac asks anything.
+    func testOnlyAnOwnerDeviceAsksForAHostedLinkCode() throws {
+        let commands = HostedGuestCommandSpy()
+        server.hostCommands = commands
+        authority.set(RemoteAuthorization(shareID: "membership", capability: .interact,
+            scope: .session(SessionID()), principal: .guest,
+            member: RemoteMember(id: "membership", displayName: "Guest", deviceID: "test-device")),
+            forToken: "guest-link-test")
+        let body = Data("{}".utf8)
+        XCTAssertEqual(try XCTUnwrap(post(RemoteRouter.hostedLinkCodePath, bearer: "guest-link-test",
+                                          body: body)).status, 403)
+        XCTAssertTrue(commands.linkCodeRequests.isEmpty)
+
+        let owner = try XCTUnwrap(post(RemoteRouter.hostedLinkCodePath, bearer: "goodtoken", body: body))
+        XCTAssertEqual(owner.status, 201)
+        let code = try JSONDecoder().decode(RemoteHostedLinkCodeDTO.self, from: owner.body)
+        XCTAssertEqual(code.linkCode, "th_link_test")
+        XCTAssertEqual(commands.linkCodeRequests, ["test-device"])
+    }
+
     func testInvitationAcceptanceIsIdempotentForAnExistingBearer() throws {
         let request = try JSONEncoder().encode(
             RemoteAcceptInvitationRequestDTO(displayName: "Test iPhone")
@@ -6762,6 +6782,12 @@ private final class HostedGuestCommandSpy: RemoteHostCommanding {
             expiresAt: Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
     }
     func completeHostedPairingBootstrap() { completedOwnerBootstrap = true }
+    var linkCodeRequests: [String] = []
+    func issueHostedLinkCode(accessToken: String, deviceID: String) async throws -> RemoteHostedLinkCodeDTO? {
+        linkCodeRequests.append(deviceID)
+        return RemoteHostedLinkCodeDTO(serviceURL: "https://remote.threading.codes", hostID: "host",
+                                       linkCode: "th_link_test", expiresAt: 1_800_000_000_000)
+    }
     func createSessionShare(for sessionID: SessionID, capability: RemoteCapability,
         canApprovePermissions: Bool) -> Result<RemoteCreatedShare, RemoteSharePreparationError> {
         .failure(.remoteAccessUnavailable)

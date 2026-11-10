@@ -151,6 +151,9 @@ protocol RemoteHostCommanding: AnyObject, Sendable {
     func issueHostedDeviceCredential(accessToken: String, deviceID: String) async throws
         -> RemoteHostedDeviceCredentialDTO
     func completeHostedPairingBootstrap()
+    /// A link code for the owner device holding `accessToken`; nil for anyone else. Throws
+    /// `RemoteHostedLinkCodeError.alreadyLinked` when this Mac is linked to an account already.
+    func issueHostedLinkCode(accessToken: String, deviceID: String) async throws -> RemoteHostedLinkCodeDTO?
     func prepareSessionShare(
         for sessionID: SessionID,
         capability: RemoteCapability,
@@ -282,7 +285,13 @@ struct RemoteAccessServerServices {
     }
 }
 
+enum RemoteHostedLinkCodeError: Error, Equatable {
+    case alreadyLinked
+}
+
 extension RemoteHostCommanding {
+    func issueHostedLinkCode(accessToken: String, deviceID: String) async throws -> RemoteHostedLinkCodeDTO? { nil }
+
     func prepareSessionShare(
         for sessionID: SessionID,
         capability: RemoteCapability,

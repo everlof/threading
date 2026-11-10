@@ -1719,6 +1719,23 @@ public struct RemoteHostedDeviceCredentialRequestDTO: Codable, Equatable, Sendab
     public init() {}
 }
 
+/// What an owner device presents to the hosted service to link this Mac to the account it is
+/// signed in to: the code stands in for the Mac's installation secret, which never leaves the Mac.
+public struct RemoteHostedLinkCodeDTO: Codable, Equatable, Sendable {
+    public let serviceURL: String
+    public let hostID: String
+    public let linkCode: String
+    /// Milliseconds since Unix epoch, matching the hosted service contract.
+    public let expiresAt: Double
+
+    public init(serviceURL: String, hostID: String, linkCode: String, expiresAt: Double) {
+        self.serviceURL = serviceURL
+        self.hostID = hostID
+        self.linkCode = linkCode
+        self.expiresAt = expiresAt
+    }
+}
+
 // MARK: - Usage dashboard
 
 /// Provider-neutral token categories. Reasoning is included in output and must not be added to

@@ -620,6 +620,35 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         }
     }
 
+    /// Linking this Mac to its owner's Threading account starts from the owner's phone, which is
+    /// signed in to it: the Mac's own host credential asks the service for a one-use code, and the
+    /// phone links with that code and its session. The installation secret never leaves this Mac,
+    /// and this Mac never signs in with Apple, which a Developer ID app cannot. Only an owner
+    /// device may ask; a guest or a workroom person gets nil.
+    func issueHostedLinkCode(accessToken: String, deviceID: String) async throws -> RemoteHostedLinkCodeDTO? {
+        guard let authorization = authority.authorization(forToken: accessToken),
+              authorization.isBound(to: deviceID),
+              authorization.canManageHost, authorization.principal == .ownerDevice else {
+            return nil
+        }
+        let service = hostedService
+        guard let serviceURL = service.serviceURL else { throw PeerControlPlaneError.invalidEndpoint }
+        let issued: (code: String, expiresAt: Date)
+        do {
+            issued = try await service.issueLinkCode()
+        } catch PeerControlPlaneError.rejected(status: 409, _) {
+            throw RemoteHostedLinkCodeError.alreadyLinked
+        }
+        guard authority.authorization(forToken: accessToken) == authorization else { return nil }
+        ThreadingLogger.remote.notice("Remote hosted link code issued for an owner device")
+        return RemoteHostedLinkCodeDTO(
+            serviceURL: serviceURL.absoluteString,
+            hostID: service.hostID,
+            linkCode: issued.code,
+            expiresAt: issued.expiresAt.timeIntervalSince1970 * 1000
+        )
+    }
+
     /// The stable host plus the routes an owner is allowed to consider. Guest payloads omit the
     /// list so a one-chat invitation never reveals the owner's other addresses; a guest reaches
     /// the one door its link names and learns nothing further about this Mac.

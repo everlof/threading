@@ -37,6 +37,7 @@ final class RemoteRouteVocabularyTests: XCTestCase {
             case .localDiagnosticsCapture: expected = "api/local-diagnostics/capture"
             case .invitationAcceptance: expected = "api/invitations/accept"
             case .hostedDeviceCredential: expected = "api/hosted-device-credential"
+            case .hostedLinkCode: expected = "api/hosted-link-code"
             case .settings: expected = "api/settings"
             case .mirrorEnd: expected = "api/mirror/end"
             case .workroom: expected = "api/workroom"
@@ -47,7 +48,7 @@ final class RemoteRouteVocabularyTests: XCTestCase {
             XCTAssertEqual(route.absolutePath, "/" + expected)
             XCTAssertEqual(route.prefix, "/" + expected + "/")
         }
-        XCTAssertEqual(RemoteRoute.allCases.count, 19)
+        XCTAssertEqual(RemoteRoute.allCases.count, 20)
     }
 
     func testEverySocketRouteKeepsItsWireSpelling() {
@@ -160,6 +161,9 @@ final class RemoteRouteVocabularyTests: XCTestCase {
             case .hostedDeviceCredential:
                 built = link.hostedDeviceCredentialURL
                 expected = "\(origin)/api/hosted-device-credential"
+            case .hostedLinkCode:
+                built = link.hostedLinkCodeURL
+                expected = "\(origin)/api/hosted-link-code"
             case .mirrorEnd:
                 built = link.mirrorEndURL
                 expected = "\(origin)/api/mirror/end"
