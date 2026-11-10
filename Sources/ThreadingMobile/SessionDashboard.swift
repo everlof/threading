@@ -5748,6 +5748,8 @@ private struct DashboardWorkroomEntry: View {
                         .padding(.horizontal, MobileDesign.Spacing.small)
                         .padding(.vertical, MobileDesign.Spacing.hairline)
                         .background(theme.accent, in: Capsule())
+                        .accessibilityLabel(MobileL10n.string(
+                            "%@ waiting for an answer", MobileWorkroomOwnerCount.text(waiting)))
                 }
                 Image(systemName: "chevron.right")
                     .font(theme.chromeSwiftUIFont(.footnote, weight: .semibold))
@@ -5767,11 +5769,11 @@ private struct DashboardWorkroomEntry: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// A count only when there is one: a Mac from before the owner's count reports zero whatever
-    /// waits, so zero cannot be read as "nothing waiting".
+    /// What the row is, always. The count is the badge's alone — saying it in the caption as well
+    /// printed the same number twice side by side. The badge shows only a count above zero: a Mac
+    /// from before the owner's count reports zero whatever waits, so zero cannot mean "nothing".
     private var detail: String {
-        guard let waiting, waiting > 0 else { return MobileL10n.string("Questions agents ask your people") }
-        return MobileL10n.string("%@ waiting for an answer", MobileWorkroomOwnerCount.text(waiting))
+        MobileL10n.string("Questions agents ask your people")
     }
 }
 
