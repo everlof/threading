@@ -160,8 +160,9 @@ export async function issueLinkCode(request: Request, env: Env, hostID: string):
 
 /// Moves a linked Mac back to its accountless identity. Either side may: the owner removing the
 /// Mac from their account, or the Mac signing out with its own installation session. Credentials
-/// held by signed-in devices end, because they reached the Mac through the account; credentials
-/// the Mac minted itself stay.
+/// the owner's signed-in devices hold end, because they reached the Mac through the owner's
+/// account; credentials the Mac minted itself stay, and so do its workroom members'
+/// (workroom-members.ts), which reached it through their own.
 export async function unlinkHostOwner(request: Request, env: Env, hostID: string): Promise<Response> {
   const principal = await authenticateAccess(request, env);
   if (!hostIDPattern.test(hostID)) throw new HttpError(400, "invalidHost", "Host ID is invalid");
@@ -176,17 +177,17 @@ export async function unlinkHostOwner(request: Request, env: Env, hostID: string
   if (owner === null) return new Response(null, { status: 204 });
 
   const now = Math.floor(Date.now() / 1000);
-  const heldBySignedInDevices = "SELECT device_id FROM rendezvous_credentials WHERE host_id = ? "
-    + "AND kind = 'device' AND holder_account_id IS NOT NULL AND revoked_at IS NULL";
+  const heldByOwnerDevices = "SELECT device_id FROM rendezvous_credentials WHERE host_id = ? "
+    + "AND kind = 'device' AND holder_account_id = ? AND revoked_at IS NULL";
   await env.DB.batch([
     env.DB.prepare(
       "UPDATE push_registrations SET revoked_at = ?, updated_at = ? "
-        + `WHERE host_id = ? AND revoked_at IS NULL AND device_id IN (${heldBySignedInDevices})`,
-    ).bind(now, now, hostID, hostID),
+        + `WHERE host_id = ? AND revoked_at IS NULL AND device_id IN (${heldByOwnerDevices})`,
+    ).bind(now, now, hostID, hostID, owner),
     env.DB.prepare(
       "UPDATE rendezvous_credentials SET revoked_at = ? "
-        + "WHERE host_id = ? AND holder_account_id IS NOT NULL AND revoked_at IS NULL",
-    ).bind(now, hostID),
+        + "WHERE host_id = ? AND holder_account_id = ? AND revoked_at IS NULL",
+    ).bind(now, hostID, owner),
     env.DB.prepare(
       "UPDATE rendezvous_credentials SET account_id = ? WHERE host_id = ? AND account_id = ?",
     ).bind(accountless, hostID, owner),

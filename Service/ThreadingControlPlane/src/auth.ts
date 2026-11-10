@@ -28,6 +28,9 @@ const maximumAppleTokensPerAccount = 8;
 // Active hosts have a lower product limit, but revoked host rows are retained so that an old
 // identifier can never silently move to another account. Keep the retained set bounded too.
 const maximumStoredHostsPerAccount = 64;
+// A workroom member holds at most four device credentials on each of at most 64 Macs
+// (workroom-members.ts); deleting the account closes their sockets one device at a time.
+const maximumMemberDevicesPerAccount = 4 * 64;
 const maximumConcurrentCleanupRequests = 4;
 const appleValidationIntervalSeconds = 24 * 60 * 60;
 const maximumAppleValidationsPerSchedule = 250;
@@ -422,6 +425,15 @@ async function removeAccount(accountID: string, env: Env): Promise<void> {
     ).bind(accountID).first<{ host_id: string }>()
     : null;
   const now = Math.floor(Date.now() / 1000);
+  // A workroom member's devices on Macs it does not own (workroom-members.ts) lose their credentials
+  // with the account, which they name as holder. Their push registrations are stamped with each
+  // Mac's owner, so they are revoked here, and their sockets closed once the account is gone.
+  const memberDevices = await env.DB.prepare(
+    "SELECT c.host_id, c.device_id FROM rendezvous_credentials c JOIN hosts h ON h.id = c.host_id "
+      + "WHERE c.holder_account_id = ? AND c.kind = 'device' AND c.revoked_at IS NULL AND c.expires_at > ? "
+      + "AND h.account_id != ? LIMIT ?",
+  ).bind(accountID, now, accountID, maximumMemberDevicesPerAccount)
+    .all<{ host_id: string; device_id: string }>();
   await env.DB.batch([
     ...(linked ? [
       env.DB.prepare("UPDATE hosts SET revoked_at = ?, updated_at = ? WHERE id = ? AND revoked_at IS NULL")
@@ -432,9 +444,16 @@ async function removeAccount(accountID: string, env: Env): Promise<void> {
         "UPDATE push_registrations SET revoked_at = ?, updated_at = ? WHERE host_id = ? AND revoked_at IS NULL",
       ).bind(now, now, linked.host_id),
     ] : []),
+    env.DB.prepare(
+      "UPDATE push_registrations SET revoked_at = ?, updated_at = ? WHERE revoked_at IS NULL "
+        + "AND (host_id, device_id) IN (SELECT c.host_id, c.device_id FROM rendezvous_credentials c "
+        + "JOIN hosts h ON h.id = c.host_id WHERE c.holder_account_id = ? AND c.kind = 'device' "
+        + "AND c.revoked_at IS NULL AND c.expires_at > ? AND h.account_id != ?)",
+    ).bind(now, now, accountID, now, accountID),
     env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(accountID),
   ]);
   await disconnectHostsBestEffort(linked ? [...hosts, { id: linked.host_id }] : hosts, env);
+  await disconnectDevicesBestEffort(memberDevices.results, env);
 }
 
 async function disconnectAccountHosts(accountID: string, env: Env): Promise<void> {
@@ -446,6 +465,27 @@ async function accountHosts(accountID: string, env: Env): Promise<Array<{ id: st
     "SELECT id FROM hosts WHERE account_id = ? LIMIT ?",
   ).bind(accountID, maximumStoredHostsPerAccount).all<{ id: string }>();
   return hosts.results;
+}
+
+async function disconnectDevicesBestEffort(
+  devices: Array<{ host_id: string; device_id: string }>,
+  env: Env,
+): Promise<void> {
+  await forEachBounded(devices, maximumConcurrentCleanupRequests, async (device) => {
+    try {
+      await env.HOST_RENDEZVOUS.getByName(device.host_id).fetch("https://internal/disconnect-device", {
+        method: "POST",
+        headers: {
+          "X-Threading-Internal-Action": "disconnect-device",
+          "X-Threading-Device-ID": device.device_id,
+        },
+      });
+    } catch (error) {
+      console.warn("account_device_disconnect_failed", {
+        reason: error instanceof Error ? error.name : "unknown",
+      });
+    }
+  });
 }
 
 async function disconnectHostsBestEffort(hosts: Array<{ id: string }>, env: Env): Promise<void> {

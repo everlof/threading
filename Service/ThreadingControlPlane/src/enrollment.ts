@@ -9,6 +9,8 @@ const hostCredentialLifetimeSeconds = 90 * 24 * 60 * 60;
 const deviceCredentialLifetimeSeconds = 30 * 24 * 60 * 60;
 const minimumDeviceCredentialLifetimeSeconds = 60;
 const maximumDevicesPerHost = 64;
+// The live credentials one workroom member's account holds on one Mac (workroom-members.ts).
+const maximumDevicesPerMember = 4;
 export const maximumHostsPerAccount = 16;
 export const maximumStoredHostsPerAccount = 64;
 
@@ -19,6 +21,10 @@ interface CredentialRow {
   device_id: string | null;
   expires_at: number;
 }
+
+type HostMutationAuthority =
+  | { member: false; ownerAccountID: string; holderAccountID: string | null }
+  | { member: true; ownerAccountID: string; holderAccountID: string };
 
 export async function enrollHost(request: Request, env: Env): Promise<Response> {
   const principal = await authenticateAccess(request, env);
@@ -117,7 +123,8 @@ export async function issueDeviceCredential(
   hostID: string,
 ): Promise<Response> {
   if (!validateIdentifier(hostID)) throw new HttpError(400, "invalidHost", "Host ID is invalid");
-  const { ownerAccountID, holderAccountID } = await authorizeHostMutation(request, env, hostID);
+  const authority = await authorizeHostMutation(request, env, hostID);
+  const { ownerAccountID, holderAccountID } = authority;
   const body = await readJSON(request);
   assertExactKeys(body, ["deviceID", "lifetimeSeconds"]);
   const deviceID = identifier(body.deviceID, "deviceID");
@@ -125,6 +132,7 @@ export async function issueDeviceCredential(
     ? deviceCredentialLifetimeSeconds
     : boundedDeviceCredentialLifetime(body.lifetimeSeconds);
   const now = Math.floor(Date.now() / 1000);
+  if (authority.member) await requireMemberDeviceSlot(hostID, deviceID, authority.holderAccountID, now, env);
   const active = await env.DB.prepare(
     "SELECT COUNT(*) AS count FROM rendezvous_credentials "
       + "WHERE host_id = ? AND kind = 'device' AND revoked_at IS NULL AND expires_at > ? "
@@ -135,8 +143,10 @@ export async function issueDeviceCredential(
   }
   const token = randomToken("th_device_");
   const expiresAt = now + lifetimeSeconds;
-  try {
-    await env.DB.batch([
+  const digest = await sha256Hex(token);
+  const statements = authority.member
+    ? memberDeviceIssuance(hostID, deviceID, authority.holderAccountID, digest, ownerAccountID, expiresAt, now, env)
+    : [
       env.DB.prepare(
         "UPDATE rendezvous_credentials SET revoked_at = ? "
           + "WHERE host_id = ? AND device_id = ? AND kind = 'device' AND revoked_at IS NULL",
@@ -145,14 +155,25 @@ export async function issueDeviceCredential(
         "INSERT INTO rendezvous_credentials "
           + "(digest, kind, account_id, host_id, device_id, expires_at, created_at, holder_account_id) "
           + "VALUES (?, 'device', ?, ?, ?, ?, ?, ?)",
-      ).bind(await sha256Hex(token), ownerAccountID, hostID, deviceID, expiresAt, now, holderAccountID),
-    ]);
+      ).bind(digest, ownerAccountID, hostID, deviceID, expiresAt, now, holderAccountID),
+    ];
+  let results: D1Result[];
+  try {
+    results = await env.DB.batch(statements);
   } catch (error) {
     if (String(error).includes("threading_device_limit")
       || String(error).includes("threading_anon_device_limit")) {
       throw new HttpError(429, "deviceLimit", "Host has too many active devices");
     }
     throw error;
+  }
+  if (authority.member && results[1]?.meta.changes !== 1) {
+    // Between the checks and the transaction another device took this id, or the Mac withdrew the
+    // member; the transaction changed nothing either way.
+    if (await env.DB.prepare(heldByAnotherDevice).bind(hostID, deviceID, now, authority.holderAccountID).first()) {
+      throw deviceTaken();
+    }
+    throw new HttpError(404, "hostNotFound", "Host was not found");
   }
   await disconnectDevice(hostID, deviceID, env);
   return json({ hostID, deviceID, credential: token, expiresAt: expiresAt * 1000 }, 201);
@@ -167,23 +188,118 @@ export async function revokeDeviceCredential(
   if (!validateIdentifier(hostID) || !validateIdentifier(deviceID)) {
     throw new HttpError(400, "invalidRequest", "Host or device ID is invalid");
   }
-  await authorizeHostMutation(request, env, hostID);
+  const authority = await authorizeHostMutation(request, env, hostID);
   const now = Math.floor(Date.now() / 1000);
-  await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE rendezvous_credentials SET revoked_at = ? "
-        + "WHERE host_id = ? AND device_id = ? AND kind = 'device' AND revoked_at IS NULL",
-    ).bind(now, hostID, deviceID),
-    env.DB.prepare(
-      "UPDATE push_registrations SET revoked_at = ?, updated_at = ? "
-        + "WHERE host_id = ? AND device_id = ? AND revoked_at IS NULL",
-    ).bind(now, now, hostID, deviceID),
-  ]);
+  if (authority.member) {
+    await revokeMemberDevice(hostID, deviceID, authority.holderAccountID, now, env);
+  } else {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE rendezvous_credentials SET revoked_at = ? "
+          + "WHERE host_id = ? AND device_id = ? AND kind = 'device' AND revoked_at IS NULL",
+      ).bind(now, hostID, deviceID),
+      env.DB.prepare(
+        "UPDATE push_registrations SET revoked_at = ?, updated_at = ? "
+          + "WHERE host_id = ? AND device_id = ? AND revoked_at IS NULL",
+      ).bind(now, now, hostID, deviceID),
+    ]);
+  }
   await disconnectDevice(hostID, deviceID, env);
   return new Response(null, { status: 204 });
 }
 
-async function disconnectDevice(hostID: string, deviceID: string, env: Env): Promise<void> {
+// A workroom member's device (workroom-members.ts) asks for a credential for itself alone. Issuing
+// by the Mac or its owner replaces whatever credential a device id has; a member's never displaces
+// the owner's device or another member's — only a credential its own account holds for that id —
+// and holds at most four at once on one Mac. The 8 and 64 per-Mac limits apply as to any device.
+
+// A live credential for this device id on this Mac that another account holds, or that the Mac
+// minted itself and so no account holds.
+const heldByAnotherDevice = "SELECT 1 AS found FROM rendezvous_credentials WHERE host_id = ? "
+  + "AND device_id = ? AND kind = 'device' AND revoked_at IS NULL AND expires_at > ? "
+  + "AND (holder_account_id IS NULL OR holder_account_id != ?)";
+
+async function requireMemberDeviceSlot(
+  hostID: string,
+  deviceID: string,
+  holderAccountID: string,
+  now: number,
+  env: Env,
+): Promise<void> {
+  if (await env.DB.prepare(heldByAnotherDevice).bind(hostID, deviceID, now, holderAccountID).first()) {
+    throw deviceTaken();
+  }
+  const held = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM rendezvous_credentials "
+      + "WHERE host_id = ? AND kind = 'device' AND holder_account_id = ? AND revoked_at IS NULL "
+      + "AND expires_at > ? AND device_id != ?",
+  ).bind(hostID, holderAccountID, now, deviceID).first<{ count: number }>();
+  if ((held?.count ?? 0) >= maximumDevicesPerMember) {
+    throw new HttpError(429, "memberDeviceLimit", "This account has too many devices on this Mac");
+  }
+}
+
+/// Replaces only the member's own credential for the device id, and only while its binding stands
+/// and no one else holds that id. Both statements ask the same in one transaction, so a withdrawal
+/// or another holder in between leaves everything as it was.
+function memberDeviceIssuance(
+  hostID: string,
+  deviceID: string,
+  holderAccountID: string,
+  digest: string,
+  ownerAccountID: string,
+  expiresAt: number,
+  now: number,
+  env: Env,
+): D1PreparedStatement[] {
+  const mayHold = "EXISTS (SELECT 1 FROM member_bindings WHERE host_id = ? AND account_id = ?) "
+    + `AND NOT EXISTS (${heldByAnotherDevice})`;
+  const mayHoldBindings = [hostID, holderAccountID, hostID, deviceID, now, holderAccountID];
+  return [
+    env.DB.prepare(
+      "UPDATE rendezvous_credentials SET revoked_at = ? "
+        + "WHERE host_id = ? AND device_id = ? AND kind = 'device' AND revoked_at IS NULL "
+        + `AND holder_account_id = ? AND ${mayHold}`,
+    ).bind(now, hostID, deviceID, holderAccountID, ...mayHoldBindings),
+    env.DB.prepare(
+      "INSERT INTO rendezvous_credentials "
+        + "(digest, kind, account_id, host_id, device_id, expires_at, created_at, holder_account_id) "
+        + `SELECT ?, 'device', ?, ?, ?, ?, ?, ? WHERE ${mayHold}`,
+    ).bind(digest, ownerAccountID, hostID, deviceID, expiresAt, now, holderAccountID, ...mayHoldBindings),
+  ];
+}
+
+/// A member's device signs out a device its own account holds, and nothing else on the Mac.
+async function revokeMemberDevice(
+  hostID: string,
+  deviceID: string,
+  holderAccountID: string,
+  now: number,
+  env: Env,
+): Promise<void> {
+  const heldLive = "SELECT 1 FROM rendezvous_credentials WHERE host_id = ? AND device_id = ? "
+    + "AND kind = 'device' AND holder_account_id = ? AND revoked_at IS NULL AND expires_at > ?";
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE push_registrations SET revoked_at = ?, updated_at = ? "
+        + `WHERE host_id = ? AND device_id = ? AND revoked_at IS NULL AND EXISTS (${heldLive})`,
+    ).bind(now, now, hostID, deviceID, hostID, deviceID, holderAccountID, now),
+    env.DB.prepare(
+      "UPDATE rendezvous_credentials SET revoked_at = ? "
+        + "WHERE host_id = ? AND device_id = ? AND kind = 'device' AND holder_account_id = ? "
+        + "AND revoked_at IS NULL AND expires_at > ?",
+    ).bind(now, hostID, deviceID, holderAccountID, now),
+  ]);
+  if ((results[1]?.meta.changes ?? 0) === 0) {
+    throw new HttpError(404, "deviceNotFound", "Device was not found");
+  }
+}
+
+function deviceTaken(): HttpError {
+  return new HttpError(409, "deviceTaken", "Another device holds this device ID on this Mac");
+}
+
+export async function disconnectDevice(hostID: string, deviceID: string, env: Env): Promise<void> {
   await env.HOST_RENDEZVOUS.getByName(hostID).fetch("https://internal/disconnect-device", {
     method: "POST",
     headers: {
@@ -286,25 +402,32 @@ async function rotateHostCredential(
 /// The account a device credential is stamped with — always the host's owner — and the account it
 /// is issued to: a signed-in device asking for itself holds what it gets, while a credential the
 /// Mac mints, with its host credential or its own installation session, is held by no account.
+/// A device signed into one of the Mac's workroom members is a `member`, and acts for itself alone.
 async function authorizeHostMutation(
   request: Request,
   env: Env,
   hostID: string,
-): Promise<{ ownerAccountID: string; holderAccountID: string | null }> {
+): Promise<HostMutationAuthority> {
   const token = bearerToken(request);
   if (token.startsWith("th_host_")) {
     const principal = await authorizeRendezvousCredential(token, "host", env);
     if (principal.kind !== "host" || principal.hostID !== hostID) {
       throw new HttpError(403, "forbidden", "Host credential does not match");
     }
-    return { ownerAccountID: principal.accountID, holderAccountID: null };
+    return { member: false, ownerAccountID: principal.accountID, holderAccountID: null };
   }
   const principal = await authenticateAccess(request, env);
-  const ownerAccountID = await requireHostOwner(hostID, principal.accountID, env);
-  return {
-    ownerAccountID,
-    holderAccountID: principal.accountID.startsWith("anon_") ? null : principal.accountID,
-  };
+  const ownerAccountID = await hostAuthority(hostID, principal.accountID, env);
+  if (ownerAccountID !== null) {
+    return {
+      member: false,
+      ownerAccountID,
+      holderAccountID: principal.accountID.startsWith("anon_") ? null : principal.accountID,
+    };
+  }
+  const memberOf = await memberHostOwner(hostID, principal.accountID, env);
+  if (memberOf === null) throw new HttpError(404, "hostNotFound", "Host was not found");
+  return { member: true, ownerAccountID: memberOf, holderAccountID: principal.accountID };
 }
 
 async function authorizeHostRevocation(request: Request, env: Env, hostID: string): Promise<void> {
@@ -346,6 +469,17 @@ export async function hostAuthority(
       + "AND (h.account_id = ? OR EXISTS (SELECT 1 FROM anonymous_host_identities i "
       + "WHERE i.host_id = h.id AND i.account_id = ? AND i.linked_account_id = h.account_id))",
   ).bind(hostID, accountID, accountID).first<{ account_id: string }>();
+  return row?.account_id ?? null;
+}
+
+/// The account that owns `hostID`, when `accountID` answers for one of its workroom people
+/// (workroom-members.ts): a member's device credential is stamped with the owner's account, as
+/// every device's is. Null otherwise, and for a revoked Mac.
+export async function memberHostOwner(hostID: string, accountID: string, env: Env): Promise<string | null> {
+  const row = await env.DB.prepare(
+    "SELECT h.account_id FROM hosts h JOIN member_bindings b ON b.host_id = h.id "
+      + "WHERE h.id = ? AND h.revoked_at IS NULL AND b.account_id = ?",
+  ).bind(hostID, accountID).first<{ account_id: string }>();
   return row?.account_id ?? null;
 }
 

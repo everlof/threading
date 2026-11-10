@@ -10,7 +10,7 @@ const windowMS = 15 * 60 * 1000;
 const cronOffsetMS = 7 * 60 * 1000;
 const retentionMS = 7 * 24 * 60 * 60 * 1000;
 const maximumSamples = 8;
-const routes = new Set(["reports", "auth", "push", "hosts", "account", "rendezvous"]);
+const routes = new Set(["reports", "auth", "push", "hosts", "account", "rendezvous", "memberships"]);
 const statuses = new Set([400, 409, 413, 415, 429, 500, 502, 503, 504]);
 // Fail closed if a future error accidentally passes through provider or submitted text.
 const codes = new Set([
@@ -21,6 +21,8 @@ const codes = new Set([
   "unsupportedEncoding", "unsupportedMediaType", "rateLimited", "reportCapacity",
   "installationLimit", "sessionLimit", "deviceLimit", "hostLimit", "pushUnavailable",
   "serviceConfiguration", "serviceState", "appleResponse", "appleRevocation", "appleValidation",
+  "memberBound", "invitationClaimed", "ownerAccount", "accountBound", "deviceTaken",
+  "invitationLimit", "memberLimit", "membershipLimit", "memberDeviceLimit", "claimLimit",
 ]);
 
 interface FailureSample {
@@ -122,7 +124,7 @@ async function principalReferences(request: Request): Promise<Pick<FailureSample
 /** The existing developer pickup credential reads bounded evidence, never an app credential. */
 export async function handleServiceFailurePickup(request: Request, env: Env, reference: string): Promise<Response> {
   await authorizeDeveloper(request, env);
-  const match = /^sf-([0-9]{13})-(reports|auth|push|hosts|account|rendezvous)-(400|409|413|415|429|500|502|503|504)$/u.exec(reference);
+  const match = /^sf-([0-9]{13})-(reports|auth|push|hosts|account|rendezvous|memberships)-(400|409|413|415|429|500|502|503|504)$/u.exec(reference);
   const window = Number(match?.[1]);
   if (!match || bucket(window) !== window || window < Date.now() - retentionMS) {
     throw new HttpError(404, "notFound", "Service failure diagnostic was not found or has expired");

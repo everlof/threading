@@ -5,6 +5,7 @@ import { HttpError } from "./environment";
 const encoder = new TextEncoder();
 const appleKeys = createRemoteJWKSet(new URL("https://appleid.apple.com/auth/keys"));
 const refreshReplacementKeyCache = new WeakMap<object, Promise<CryptoKey>>();
+const workroomMemberKeyCache = new WeakMap<object, Promise<CryptoKey>>();
 const maximumRefreshTokenBytes = 4096;
 
 export function randomToken(prefix: string): string {
@@ -64,6 +65,20 @@ export async function decryptRefreshReplacement(value: string, env: Env): Promis
 
 export async function accountIDForAppleSubject(subject: string): Promise<string> {
   return `acct_${(await sha256Hex(`apple:${subject}`)).slice(0, 40)}`;
+}
+
+/**
+ * A workroom member as one Mac alone sees it (workroom-members.ts): stable for that Mac and
+ * account, different on every other Mac, and keyed by a secret only the service holds, so a Mac
+ * never learns the account id and two owners' Macs cannot match up the same person.
+ */
+export async function workroomMemberID(hostID: string, accountID: string, env: Env): Promise<string> {
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    await workroomMemberKey(env),
+    encoder.encode(`${hostID}\n${accountID}`),
+  );
+  return `wm_${base64URL(new Uint8Array(signature))}`;
 }
 
 export async function signAccessToken(accountID: string, env: Env): Promise<string> {
@@ -230,6 +245,27 @@ async function refreshReplacementKey(env: Env): Promise<CryptoKey> {
     throw error;
   });
   refreshReplacementKeyCache.set(env, imported);
+  return imported;
+}
+
+async function workroomMemberKey(env: Env): Promise<CryptoKey> {
+  const cached = workroomMemberKeyCache.get(env);
+  if (cached) return cached;
+  const secret = signingKey(env);
+  const imported = crypto.subtle.digest(
+    "SHA-256",
+    concatBytes(encoder.encode("threading-workroom-member-v1:"), secret),
+  ).then((material) => crypto.subtle.importKey(
+    "raw",
+    material,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  )).catch((error) => {
+    workroomMemberKeyCache.delete(env);
+    throw error;
+  });
+  workroomMemberKeyCache.set(env, imported);
   return imported;
 }
 

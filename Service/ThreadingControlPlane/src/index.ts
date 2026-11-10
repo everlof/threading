@@ -49,6 +49,15 @@ import {
   registerPushRecipient,
   validatePushTokenEncryptionConfiguration,
 } from "./push-registrations";
+import {
+  claimMemberInvitation,
+  issueMemberClaim,
+  issueMemberInvitation,
+  listMembers,
+  listMemberships,
+  redeemMemberClaim,
+  withdrawMember,
+} from "./workroom-members";
 
 export { HostRendezvous } from "./host-rendezvous";
 
@@ -110,6 +119,9 @@ export default {
       if (request.method === "GET" && url.pathname === "/v1/hosts") {
         return await listHosts(request, env);
       }
+      if (request.method === "GET" && url.pathname === "/v1/memberships") {
+        return await listMemberships(request, env);
+      }
       if (request.method === "POST" && (url.pathname === "/v1/reports" || url.pathname === "/v1/reports/validate")
         && !isOperatedDevelopment(env)) {
         return await handleIssueReport(request, env, url.pathname.endsWith("/validate"));
@@ -156,6 +168,26 @@ export default {
       }
       if (request.method === "DELETE" && ownerMatch?.[1]) {
         return await unlinkHostOwner(request, env, decodePath(ownerMatch[1]));
+      }
+      const invitationMatch = /^\/v1\/hosts\/([^/]+)\/member-invitations(\/claim)?$/u.exec(url.pathname);
+      if (request.method === "POST" && invitationMatch?.[1]) {
+        return invitationMatch[2]
+          ? await claimMemberInvitation(request, env, decodePath(invitationMatch[1]))
+          : await issueMemberInvitation(request, env, decodePath(invitationMatch[1]));
+      }
+      const memberClaimMatch = /^\/v1\/hosts\/([^/]+)\/member-claims(\/redeem)?$/u.exec(url.pathname);
+      if (request.method === "POST" && memberClaimMatch?.[1]) {
+        return memberClaimMatch[2]
+          ? await redeemMemberClaim(request, env, decodePath(memberClaimMatch[1]))
+          : await issueMemberClaim(request, env, decodePath(memberClaimMatch[1]));
+      }
+      const membersMatch = /^\/v1\/hosts\/([^/]+)\/members$/u.exec(url.pathname);
+      if (request.method === "GET" && membersMatch?.[1]) {
+        return await listMembers(request, env, decodePath(membersMatch[1]));
+      }
+      const memberMatch = /^\/v1\/hosts\/([^/]+)\/members\/([^/]+)$/u.exec(url.pathname);
+      if (request.method === "DELETE" && memberMatch?.[1] && memberMatch[2]) {
+        return await withdrawMember(request, env, decodePath(memberMatch[1]), decodePath(memberMatch[2]));
       }
       const hostMatch = /^\/v1\/hosts\/([^/]+)$/u.exec(url.pathname);
       if (request.method === "DELETE" && hostMatch?.[1]) {
@@ -238,6 +270,16 @@ export default {
             + "(SELECT digest FROM push_registrations WHERE revoked_at IS NOT NULL "
             + `AND revoked_at < ? LIMIT ${cleanupPageSize})`,
         ).bind(now - 7 * 24 * 60 * 60),
+        // A claimed invitation outlives its claim only to answer a repeated tap until it expires.
+        env.DB.prepare(
+          "DELETE FROM member_invitations WHERE digest IN "
+            + `(SELECT digest FROM member_invitations WHERE expires_at < ? LIMIT ${cleanupPageSize})`,
+        ).bind(now),
+        env.DB.prepare(
+          "DELETE FROM member_claims WHERE digest IN "
+            + "(SELECT digest FROM member_claims WHERE expires_at < ? OR redeemed_at IS NOT NULL "
+            + `LIMIT ${cleanupPageSize})`,
+        ).bind(now),
       );
       await env.DB.prepare("DELETE FROM issue_report_daily_quota WHERE day < ?")
         .bind(reportQuotaCutoffDay)
@@ -375,6 +417,13 @@ async function probeStorage(env: Env, includeIssueReports = true): Promise<void>
     env.DB.prepare("SELECT claimed_secret_digest FROM pilot_invitations LIMIT 1"),
     env.DB.prepare("SELECT count, maximum FROM turn_issuance_budget LIMIT 1"),
     env.DB.prepare("SELECT samples, count FROM service_failure_diagnostics LIMIT 1"),
+    env.DB.prepare("SELECT linked_account_id FROM anonymous_host_identities LIMIT 1"),
+    env.DB.prepare("SELECT holder_account_id FROM rendezvous_credentials LIMIT 1"),
+    env.DB.prepare("SELECT redeemed_at FROM owner_claims LIMIT 1"),
+    env.DB.prepare("SELECT redeemed_at FROM host_link_codes LIMIT 1"),
+    env.DB.prepare("SELECT claimed_account_id FROM member_invitations LIMIT 1"),
+    env.DB.prepare("SELECT member_id FROM member_bindings LIMIT 1"),
+    env.DB.prepare("SELECT redeemed_at FROM member_claims LIMIT 1"),
   ]);
   if (includeIssueReports) {
     await env.ISSUE_REPORTS.head("health/readiness-probe");
@@ -507,5 +556,6 @@ function rateLimitGroup(pathname: string): string {
   if (pathname === "/v1/push" || pathname === "/v1/push/registrations"
     || pathname === "/v1/push/retractions") return "push";
   if (pathname === "/v1/account") return "account";
+  if (pathname === "/v1/memberships") return "memberships";
   return "unknown";
 }

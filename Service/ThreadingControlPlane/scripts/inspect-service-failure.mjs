@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
-const referencePattern = /^sf-[0-9]{13}-(reports|auth|push|hosts|account|rendezvous)-(400|409|413|415|429|500|502|503|504)$/u;
+const referencePattern = /^sf-[0-9]{13}-(reports|auth|push|hosts|account|rendezvous|memberships)-(400|409|413|415|429|500|502|503|504)$/u;
 const maximumResponseBytes = 32 * 1024;
 
 export async function inspectServiceFailure(reference, {

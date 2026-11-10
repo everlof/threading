@@ -193,8 +193,9 @@ The installation secret keeps working after the link: the Mac still signs in wit
 and rotates its own host credential, which is then stamped with the owner's account
 (`hostAuthority` in `src/enrollment.ts`). A Mac linked to one account is never moved to another
 (`409 hostLinked`); `DELETE /v1/hosts/{hostID}/owner`, from the owner or from the Mac's own
-session, moves it back. Unlinking revokes the credentials that signed-in devices hold
-(`holder_account_id`) and their push registrations, and keeps the ones the Mac minted itself.
+session, moves it back. Unlinking revokes the credentials the owner's signed-in devices hold
+(`holder_account_id`) and their push registrations, and keeps the ones the Mac minted itself and
+the ones its workroom members hold (below).
 Deleting the owner's account deletes the host with it and leaves the Mac accountless, able to
 enroll again. An owner who revokes a linked Mac (`DELETE /v1/hosts/{hostID}`, for a lost one) keeps
 it out: its installation secret can no longer re-enroll it into the account (`403 hostRevoked`),
@@ -221,6 +222,59 @@ service only says who signed in; the Mac decides whether that makes the device a
 A claim is good only while its account still owns the Mac, so unlinking or deleting the account
 ends every outstanding claim, and at most 16 are outstanding per Mac. Every refusal of a redeem is
 the same `404 claimInvalid`, so a Mac learns nothing about claims that are not its own.
+
+### Member invitations (Linked Workroom accounts)
+
+A Linked Workroom invites a person, not a phone (`0016_workroom_members.sql`,
+`src/workroom-members.ts`). The Mac's host credential registers an invitation for one of its
+workroom people with `POST /v1/hosts/{hostID}/member-invitations` and `{"personID": …}` — the
+Mac's own lowercase UUID for the person, nothing about who they are — and gets a `th_invite_…`
+code that lasts seven days. A new invitation replaces the person's unclaimed one; a person someone
+already claimed is refused (`409 memberBound`) until the Mac withdraws them. The code is delivery,
+not access: the person signs in and claims it at `POST /v1/hosts/{hostID}/member-invitations/claim`
+with their session and `{"invitation": …}`, which binds their account to that person on that Mac
+and answers the Mac's name. Spending the code and making the binding are one transaction, so of
+two accounts claiming one code at once exactly one is bound and the other gets
+`409 invitationClaimed`; the same account tapping again gets the same membership. An unknown,
+expired or withdrawn code and another Mac's are the same `404 invitationInvalid`. The Mac's owner
+cannot claim on their own Mac (`409 ownerAccount`), an account is at most one person on a Mac
+(`409 accountBound`), and a Mac's installation session is not a person (`403 accountRequired`).
+
+From then on any device signed into that account reaches the Mac as an owner's device does, and
+`GET /v1/memberships` lists the Macs the account is a person on. The device asks
+`POST /v1/hosts/{hostID}/devices` for a credential of its own, held by the member and stamped with
+the Mac's owner like every device credential, so its relayed traffic is the owner's TURN budget.
+Unlike the Mac's own issuance it never displaces a live credential another account holds, or one
+the Mac minted (`409 deviceTaken`), and an account holds at most four on a Mac
+(`429 memberDeviceLimit`) inside the Mac's own 8 or 64; it can sign out a device it holds with
+`DELETE /v1/hosts/{hostID}/devices/{deviceID}`. It then asks
+`POST /v1/hosts/{hostID}/member-claims` for a `th_member_…` claim — two minutes, one use, naming
+that Mac and that device — and the Mac redeems it with its host credential at
+`POST /v1/hosts/{hostID}/member-claims/redeem`, which answers the person and `member`. A claim is
+good only while the binding stands, and every refused redeem is the same `404 claimInvalid`.
+
+The Mac never receives an account id. `member` is `wm_` and the unpadded base64url HMAC-SHA256 of
+the host id and the account id, under a key derived from `SESSION_SIGNING_SECRET` with its own
+label, so no new secret is needed. It is stable for that Mac and account and different on every
+other Mac, so two owners' Macs cannot match up a person; it is stored with the binding, so rotating
+the secret changes only bindings made afterwards. Nothing reaches the Mac unasked: it learns of
+claims by redeeming them and of everything else from `GET /v1/hosts/{hostID}/members`, its bound
+people and unclaimed invitations, both with its host credential. It removes a person with
+`DELETE /v1/hosts/{hostID}/members/{personID}`, which in one transaction deletes the binding, the
+person's invitations and the account's unused claims and revokes every credential that account
+holds on the Mac, with its push registration, then closes those devices' sockets. It is idempotent,
+and withdraws an invitation nobody claimed the same way. Deleting a member's account, in the app
+or through Apple's notifications, deletes its bindings and credentials and revokes those devices'
+push registrations; unlinking a Mac from its owner keeps its members'.
+
+Each Mac holds at most 32 unclaimed invitations (`429 invitationLimit`), 64 bound people
+(`429 memberLimit`) and 16 outstanding member claims (`429 claimLimit`), and an account is a person
+on at most 64 Macs (`429 membershipLimit`), each enforced by a D1 trigger under concurrent
+requests. Only digests of codes and claims are stored. A claimed or expired invitation stays until
+its own expiry so a repeated tap can be answered, then the Mac's next invitation or the daily
+cleanup deletes it; the cleanup also deletes spent and expired claims. The migration only adds
+tables, so it is expand-compatible: apply it before the Worker that uses it, as `npm run deploy`
+does, and the previous Worker keeps running against it.
 
 ## Production deployment checklist
 
