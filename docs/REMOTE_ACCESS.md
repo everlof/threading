@@ -235,6 +235,12 @@ Apple). Over their existing owner connection the iPhone asks the Mac for a link 
 five-minute code from the hosted service, and the iPhone links the Mac with that code and its
 account session. The Mac's installation secret never leaves it, and the Mac never signs in with
 Apple, which a Developer ID app cannot (`MobileAccount`, `RemoteAccessCoordinator.issueHostedLinkCode`).
+The Mac learns it is linked by asking the service with its own installation session, which lists
+the one host it may act on: Settings → Remote Access says **Ready · linked to your Threading
+account** and offers **Unlink**, which takes it out of the account while every paired device keeps
+working. Removing Hosted Direct access on a linked Mac takes it out of the account as well — the
+service revokes the host with the installation identity rather than leaving the account a Mac
+that can never come back.
 
 **The Mac's identity travels through iCloud Keychain, not through the service.** A phone that
 reaches a Mac through a claim has no QR code, and the code is what pins the Mac: without a pin,

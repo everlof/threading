@@ -112,6 +112,8 @@ final class RemoteAccessPreferencesViewController: NSViewController {
     private let hostedSignOutButton = ThemedButton()
     private let hostedDeleteAccountButton = ThemedButton()
     private let hostedEnableButton = ThemedButton()
+    /// Takes this Mac out of its owner's Threading account; shown only while it is linked.
+    private let hostedUnlinkButton = ThemedButton()
     private let hostedStatusLabel = NSTextField(labelWithString: "")
     private let hostedAccountControls = NSStackView()
     private let inputControlDefault = ThemedSegmentedControl()
@@ -179,6 +181,11 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         // name. Not a timer, and nothing waits for it: the page redraws when it answers.
         RemoteAccessCoordinator.shared.refreshTailscaleHostFacts()
         refresh()
+        // Whether the owner linked this Mac from their phone is the service's to say; asked once
+        // per visit, and the row redraws when it answers.
+        if hostedDirectIsOffered, hostedAnonymous {
+            Task { await RemoteAccessCoordinator.shared.refreshHostedAccountLink() }
+        }
         // A sleep proxy is a property of the network this Mac is attached to, so the answer is
         // read when somebody is looking at it and when the door under it moves. Never on a
         // timer: it costs a child process and a multicast browse each time.
@@ -609,6 +616,10 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             hostedEnableButton.target = self
             hostedEnableButton.action = #selector(enableHostedAccess)
             hostedEnableButton.setAccessibilityIdentifier("settings.remote-access.hosted-enable")
+            hostedUnlinkButton.title = L10n.string("Unlink")
+            hostedUnlinkButton.target = self
+            hostedUnlinkButton.action = #selector(unlinkHostedAccount)
+            hostedUnlinkButton.setAccessibilityIdentifier("settings.remote-access.hosted-unlink")
         }
         hostedStatusLabel.applyFont(.subheading)
         hostedStatusLabel.textColor = Design.Text.secondary
@@ -622,6 +633,7 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             hostedAccountControls.addArrangedSubview(hostedSignInButton)
             hostedAccountControls.addArrangedSubview(hostedSignOutButton)
         }
+        if hostedAnonymous { hostedAccountControls.addArrangedSubview(hostedUnlinkButton) }
         hostedAccountControls.addArrangedSubview(hostedDeleteAccountButton)
         if hostedAnonymous { hostedAccountControls.addArrangedSubview(hostedEnableButton) }
     }
@@ -1603,6 +1615,8 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         hostedSignOutButton.isHidden = true
         hostedDeleteAccountButton.isHidden = true
         hostedEnableButton.isHidden = true
+        hostedUnlinkButton.isHidden = true
+        hostedUnlinkButton.isEnabled = hostedAccountTask == nil
         hostedSignInButton.isEnabled = hostedAccountTask == nil
         hostedSignOutButton.isEnabled = hostedAccountTask == nil
         hostedDeleteAccountButton.isEnabled = hostedAccountTask == nil
@@ -1635,6 +1649,9 @@ final class RemoteAccessPreferencesViewController: NSViewController {
                     hostedStatusLabel.stringValue = L10n.string("Hosted access needs repair")
                 case .connecting:
                     hostedStatusLabel.stringValue = L10n.string("Connecting…")
+                case .ready where coordinator.hostedAccountLinked == true:
+                    hostedStatusLabel.stringValue = L10n.string("Ready · linked to your Threading account")
+                    hostedUnlinkButton.isHidden = false
                 case .ready:
                     hostedStatusLabel.stringValue = L10n.string("Ready · no account required")
                 case .unavailable(let reason):
@@ -1727,6 +1744,23 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             hostedAccountTask = nil
             refresh()
         }
+    }
+
+    /// Linking happens on the owner's phone; leaving can happen here too. Paired devices keep
+    /// working — only reaching this Mac through the account ends, until it is linked again.
+    @objc private func unlinkHostedAccount() {
+        guard hostedAccountTask == nil else { return }
+        hostedAccountError = nil
+        hostedAccountTask = Task { [weak self] in
+            do {
+                try await RemoteAccessCoordinator.shared.unlinkHostedAccount()
+            } catch {
+                self?.hostedAccountError = L10n.string("This Mac couldn’t leave the account. Try again.")
+            }
+            self?.hostedAccountTask = nil
+            self?.refresh()
+        }
+        refresh()
     }
 
     @objc private func deleteHostedServiceAccount() {

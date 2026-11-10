@@ -833,6 +833,36 @@ final class RemoteHostedServiceController {
         return credential
     }
 
+    /// Whether this Mac belongs to its owner's Threading account, as the service last said; nil
+    /// until asked. The owner links it from a phone (`issueLinkCode`), so the Mac learns it by
+    /// asking with its own installation session, which lists the one host it may act on.
+    private(set) var linkedToAccount: Bool?
+
+    @discardableResult
+    func refreshAccountLink() async -> Bool? {
+        guard let endpoint, anonymousAuthentication, var current = record else { return linkedToAccount }
+        let client = PeerControlPlaneClient(endpoint: endpoint)
+        do {
+            let session = try await validSession(current: &current, client: client)
+            let hosts = try await client.listHosts(accessToken: session.accessToken)
+            linkedToAccount = hosts.first { $0.hostID == hostID }?.linkedToAccount ?? false
+        } catch {
+            ThreadingLogger.remote.notice("Hosted account link status unavailable")
+        }
+        return linkedToAccount
+    }
+
+    /// Takes this Mac out of its owner's account. Devices paired with it keep working; phones
+    /// reach it again through the account only after it is linked again.
+    func unlinkFromAccount() async throws {
+        guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }
+        guard var current = record else { throw PeerControlPlaneError.invalidCredential }
+        let client = PeerControlPlaneClient(endpoint: endpoint)
+        let session = try await validSession(current: &current, client: client)
+        try await client.unlinkHost(accessToken: session.accessToken, hostID: hostID)
+        linkedToAccount = false
+    }
+
     /// A code this Mac's owner, signed in on a phone, links this Mac to their account with.
     func issueLinkCode() async throws -> (code: String, expiresAt: Date) {
         guard let endpoint else { throw PeerControlPlaneError.invalidEndpoint }

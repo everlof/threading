@@ -46994,6 +46994,17 @@
         }
       }
     },
+    "Ready · linked to your Threading account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redo · länkad till ditt Threading-konto"
+          }
+        }
+      }
+    },
     "Ready · no account required" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -67827,6 +67838,17 @@
         }
       }
     },
+    "This Mac couldn’t leave the account. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här Macen kunde inte lämna kontot. Försök igen."
+          }
+        }
+      }
+    },
     "This Mac couldn’t save the invitation in its Keychain. Try again, and unlock the Mac first if it is locked." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -72613,6 +72635,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Okänt sökfilter: %@"
+          }
+        }
+      }
+    },
+    "Unlink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avlänka"
           }
         }
       }

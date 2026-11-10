@@ -621,6 +621,17 @@ public struct PeerControlPlaneClient: Sendable {
         guard response.hostID == hostID else { throw PeerControlPlaneError.invalidResponse }
     }
 
+    /// Takes a linked host out of its owner's account, by the owner or by the host's own
+    /// installation session. Idempotent.
+    public func unlinkHost(accessToken: PeerControlPlaneBearer, hostID: String) async throws {
+        try validateIdentifier(hostID)
+        try await requestWithoutResponse(
+            method: "DELETE",
+            url: endpoint.route("v1", "hosts", hostID, "owner"),
+            bearer: accessToken
+        )
+    }
+
     public func deleteAccount(accessToken: PeerControlPlaneBearer) async throws {
         try await requestWithoutResponse(
             method: "DELETE",

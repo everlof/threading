@@ -480,6 +480,19 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
     /// What `tailscale status` last said about this Mac.
     var tailscaleHostFacts: TailscaleHostFacts { tailscale.hostFacts }
     var hostedServiceState: RemoteHostedServiceState { hostedService.state }
+    /// Whether this Mac is linked to its owner's Threading account; nil until the service said.
+    var hostedAccountLinked: Bool? { hostedService.linkedToAccount }
+
+    func refreshHostedAccountLink() async {
+        let before = hostedService.linkedToAccount
+        let after = await hostedService.refreshAccountLink()
+        if after != before { NotificationCenter.default.post(name: Self.statusDidChange, object: nil) }
+    }
+
+    func unlinkHostedAccount() async throws {
+        try await hostedService.unlinkFromAccount()
+        NotificationCenter.default.post(name: Self.statusDidChange, object: nil)
+    }
     var hostedServiceEnvironment: RemoteHostedServiceEnvironment {
         appSettings.remoteHostedServiceEnvironment
     }
