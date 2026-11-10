@@ -67,9 +67,15 @@ Upgrading the zone plan and setting the period to 60 is the whole fix; no code c
 - [ ] Create a Realtime TURN key through Cloudflare's API. It is not exposed by the current
   Terraform provider. Put its one-time API token directly in secret management, install
   `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`, and run forced relay-only probes over UDP, TCP and TLS.
-- [ ] Configure Sign in with Apple for `codes.threading` and `codes.threading.mobile`; install its
+- [x] Configure Sign in with Apple for `codes.threading` and `codes.threading.mobile`; install its
   team ID, key ID and `.p8`, and register
   `https://remote.threading.codes/v1/auth/apple/events` for server-to-server account events.
+  *(2026-11-10: `codes.threading` is the primary App ID and `codes.threading.mobile` is grouped
+  with it, so both share one Apple user identifier. The endpoint is set on the primary. Saving it
+  invalidated the Developer ID profile "Threading Provisioning Profile", which includes
+  `codes.threading`: Apple invalidates every profile of an App ID on any save there, even one that
+  adds no capability. It was regenerated under the same name and certificate and installed; the
+  next change on that App ID needs the same.)*
 - [ ] Create a separate APNs token key authorized for `codes.threading.mobile`; install
   `APNS_TEAM_ID`, `APNS_KEY_ID`, and `APNS_PRIVATE_KEY`. The `.p8` must not ship in either app or
   be installed on a user's Mac. The current single-secret Worker requires an existing/unrestricted
