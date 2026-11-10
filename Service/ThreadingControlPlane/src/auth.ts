@@ -413,8 +413,28 @@ async function invalidateAppleCredential(
 
 async function removeAccount(accountID: string, env: Env): Promise<void> {
   const hosts = await accountHosts(accountID, env);
-  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(accountID).run();
-  await disconnectHostsBestEffort(hosts, env);
+  // An accountless Mac linked to its owner keeps no host row of its own: the row is the owner's,
+  // and deleting the installation identity would leave the owner's account a Mac that can never
+  // come back. It leaves the account with its identity, revoked as an owner's revocation is.
+  const linked = accountID.startsWith("anon_")
+    ? await env.DB.prepare(
+      "SELECT host_id FROM anonymous_host_identities WHERE account_id = ? AND linked_account_id IS NOT NULL",
+    ).bind(accountID).first<{ host_id: string }>()
+    : null;
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.batch([
+    ...(linked ? [
+      env.DB.prepare("UPDATE hosts SET revoked_at = ?, updated_at = ? WHERE id = ? AND revoked_at IS NULL")
+        .bind(now, now, linked.host_id),
+      env.DB.prepare("UPDATE rendezvous_credentials SET revoked_at = ? WHERE host_id = ? AND revoked_at IS NULL")
+        .bind(now, linked.host_id),
+      env.DB.prepare(
+        "UPDATE push_registrations SET revoked_at = ?, updated_at = ? WHERE host_id = ? AND revoked_at IS NULL",
+      ).bind(now, now, linked.host_id),
+    ] : []),
+    env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(accountID),
+  ]);
+  await disconnectHostsBestEffort(linked ? [...hosts, { id: linked.host_id }] : hosts, env);
 }
 
 async function disconnectAccountHosts(accountID: string, env: Env): Promise<void> {

@@ -164,6 +164,23 @@ describe("linking an accountless Mac to its owner", () => {
     expect(await stamp("hosts", "id", mac.hostID)).toEqual([`anon_${mac.hostID}`]);
   });
 
+  it("takes a linked Mac out of its owner's account when the Mac removes its hosted access", async () => {
+    const mac = await accountlessMac();
+    const owner = await ownerAccount();
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner`, owner.access,
+      { installationSecret: mac.secret })).status).toBe(200);
+    const phone = await request("POST", `/v1/hosts/${mac.hostID}/devices`, owner.access, { deviceID: crypto.randomUUID() });
+    const phoneCredential = (await phone.json<{ credential: string }>()).credential;
+
+    expect((await request("DELETE", "/v1/account", mac.session)).status).toBe(204);
+
+    await expect((await request("GET", "/v1/hosts", owner.access)).json()).resolves.toEqual({ hosts: [] });
+    await expect(authorizeRendezvousCredential(mac.hostCredential, "host", testEnv)).rejects.toMatchObject({ status: 401 });
+    await expect(authorizeRendezvousCredential(phoneCredential, "device", testEnv)).rejects.toMatchObject({ status: 401 });
+    expect(await testEnv.DB.prepare("SELECT 1 FROM anonymous_host_identities WHERE host_id = ?")
+      .bind(mac.hostID).first()).toBeNull();
+  });
+
   it("refuses a move past the owner's host limit and changes nothing", async () => {
     const mac = await accountlessMac();
     const owner = await ownerAccount();
