@@ -563,6 +563,7 @@
 				ThreadingMobile/MobileButtonHaptics.swift,
 				ThreadingMobile/MobileCameraCapture.swift,
 				ThreadingMobile/MobileClipboardWriter.swift,
+				ThreadingMobile/MobileMacIdentitySync.swift,
 				ThreadingMobile/MobileMirrorController.swift,
 				ThreadingMobile/MobileMirrorEndIntent.swift,
 				ThreadingMobile/MobileMirrorLiveActivity.swift,

@@ -1,6 +1,8 @@
 import AuthenticationServices
 import SwiftUI
+import ThreadingPeerTransport
 import ThreadingRemoteKit
+import UIKit
 
 /// Settings ▸ Threading Account: sign in with Apple, link the Mac this iPhone is connected to, and
 /// see which Macs the account owns. Signing out and deleting the account are here too; Apple
@@ -13,6 +15,9 @@ struct MobileAccountView: View {
     @State private var confirmingDeletion = false
     @State private var linking = false
     @State private var linkFailure: String?
+    /// The account's Mac being added to this iPhone, and why an addition failed, per Mac.
+    @State private var adding: String?
+    @State private var addFailures: [String: String] = [:]
 
     var body: some View {
         ScrollView {
@@ -36,7 +41,10 @@ struct MobileAccountView: View {
         .mobileThemeBackdrop(theme)
         .navigationTitle("Threading Account")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await account.refreshHosts() }
+        .task {
+            account.publishIdentities(from: model.hosts)
+            await account.refreshHosts()
+        }
         .themedConfirmationDialog(
             "Delete your Threading account?",
             message: "Your Macs leave the account and keep working on this iPhone as before. Signing in again later starts a new account.",
@@ -96,16 +104,7 @@ struct MobileAccountView: View {
                 section("Macs in your account") {
                     ForEach(Array(account.hosts.enumerated()), id: \.element.hostID) { index, host in
                         if index > 0 { ThemedRowDivider() }
-                        Label {
-                            Text(verbatim: host.displayName)
-                                .font(theme.chromeSwiftUIFont(.body))
-                                .foregroundStyle(theme.label)
-                        } icon: {
-                            Image(systemName: "desktopcomputer")
-                                .foregroundStyle(theme.accent)
-                        }
-                        .padding(MobileDesign.Spacing.inset)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        accountMacRow(host)
                     }
                 }
             }
@@ -125,6 +124,66 @@ struct MobileAccountView: View {
                     .disabled(account.isWorking)
                 }
                 .padding(MobileDesign.Spacing.inset)
+            }
+        }
+    }
+
+    /// One of the account's Macs: already on this iPhone, addable without its code because
+    /// another of this person's phones shared its identity, or waiting for its code once.
+    private func accountMacRow(_ host: PeerAccountHost) -> some View {
+        let isHere = model.hosts.contains { $0.isOwnerDevice && $0.hostID == host.hostID }
+        return VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
+            HStack(spacing: MobileDesign.Spacing.medium) {
+                Label {
+                    Text(verbatim: host.displayName)
+                        .font(theme.chromeSwiftUIFont(.body))
+                        .foregroundStyle(theme.label)
+                } icon: {
+                    Image(systemName: "desktopcomputer")
+                        .foregroundStyle(theme.accent)
+                }
+                Spacer(minLength: MobileDesign.Spacing.small)
+                if isHere {
+                    Text("On this iPhone")
+                        .font(theme.chromeSwiftUIFont(.footnote))
+                        .foregroundStyle(theme.secondaryLabel)
+                } else if account.addableHostIDs.contains(host.hostID) {
+                    Button { add(host) } label: {
+                        Text(adding == host.hostID ? MobileL10n.string("Adding…") : MobileL10n.string("Add"))
+                    }
+                    .buttonStyle(MobileThemedActionButtonStyle(kind: .primary, theme: theme, width: .intrinsic))
+                    .disabled(adding != nil)
+                    .accessibilityLabel(MobileL10n.string("Add %@ to this iPhone", host.displayName))
+                }
+            }
+            if !isHere, !account.addableHostIDs.contains(host.hostID) {
+                Text("Scan its code once on this iPhone, or open Threading on an iPhone already paired with it.")
+                    .font(theme.chromeSwiftUIFont(.footnote))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let failure = addFailures[host.hostID] {
+                Text(failure)
+                    .font(theme.chromeSwiftUIFont(.footnote))
+                    .foregroundStyle(theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(MobileDesign.Spacing.inset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func add(_ host: PeerAccountHost) {
+        adding = host.hostID
+        addFailures[host.hostID] = nil
+        Task {
+            defer { adding = nil }
+            do {
+                let link = try await account.pairingLink(hostID: host.hostID, deviceID: RemoteDeviceIdentity.current)
+                try await model.pair(link, displayName: UIDevice.current.name)
+            } catch {
+                addFailures[host.hostID] = (error as? MobileAccount.Failure).map(MobileAccount.words(for:))
+                    ?? MobileL10n.string("%@ couldn’t be added. Make sure it is awake and try again.", host.displayName)
             }
         }
     }

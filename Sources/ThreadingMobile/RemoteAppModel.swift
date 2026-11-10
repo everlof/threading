@@ -1435,6 +1435,7 @@ final class RemoteAppModel: ObservableObject {
         do {
             try store.save(hosts)
             storageIssue = nil
+            hostsDidPersist?(hosts)
         } catch {
             hosts = previousHosts
             storageIssue = error.localizedDescription
@@ -4215,11 +4216,16 @@ final class RemoteAppModel: ObservableObject {
         }
     }
 
+    /// Told after every successful save of the paired records — the account shares the identities
+    /// of verified Macs through iCloud Keychain from here (`MobileAccount.publishIdentities`).
+    var hostsDidPersist: (@MainActor ([PairedRemoteHost]) -> Void)?
+
     @discardableResult
     private func persistHosts() -> Bool {
         do {
             try store.save(hosts)
             storageIssue = nil
+            hostsDidPersist?(hosts)
             return true
         } catch {
             storageIssue = error.localizedDescription

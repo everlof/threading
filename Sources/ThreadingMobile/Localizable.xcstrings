@@ -177,6 +177,17 @@
         }
       }
     },
+    "%@ couldn’t be added. Make sure it is awake and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kunde inte läggas till. Se till att den är vaken och försök igen."
+          }
+        }
+      }
+    },
     "%@ couldn’t be sent to your Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1721,6 +1732,17 @@
         }
       }
     },
+    "Add %@ to this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till %@ på den här iPhonen"
+          }
+        }
+      }
+    },
     "Add Connection" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1833,6 +1855,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lägg till i den pågående uppgiften…"
+          }
+        }
+      }
+    },
+    "Adding…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägger till…"
           }
         }
       }
@@ -9803,6 +9836,17 @@
         }
       }
     },
+    "Open Threading on an iPhone already paired with this Mac, signed in to the same Apple Account, or scan the Mac’s code here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppna Threading på en iPhone som redan är parkopplad med den här Macen och inloggad på samma Apple-konto, eller skanna Macens kod här."
+          }
+        }
+      }
+    },
     "Open Threading → Settings → Remote Access to show its pairing code." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12370,6 +12414,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skanna en QR-kod"
+          }
+        }
+      }
+    },
+    "Scan its code once on this iPhone, or open Threading on an iPhone already paired with it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skanna dess kod en gång på den här iPhonen, eller öppna Threading på en iPhone som redan är parkopplad med den."
           }
         }
       }

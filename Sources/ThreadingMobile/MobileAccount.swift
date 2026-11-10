@@ -29,6 +29,10 @@ protocol MobileAccountService: Sendable {
     func deleteAccount(_ accessToken: PeerControlPlaneBearer) async throws
     func listHosts(_ accessToken: PeerControlPlaneBearer) async throws -> [PeerAccountHost]
     func linkHost(_ accessToken: PeerControlPlaneBearer, hostID: String, linkCode: String) async throws
+    func deviceCredential(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
+        -> PeerDeviceServiceCredential
+    func ownerClaim(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
+        -> (claim: String, expiresAt: Date)
 }
 
 struct HostedMobileAccountService: MobileAccountService {
@@ -63,6 +67,18 @@ struct HostedMobileAccountService: MobileAccountService {
 
     func linkHost(_ accessToken: PeerControlPlaneBearer, hostID: String, linkCode: String) async throws {
         try await client.linkHost(accessToken: accessToken, hostID: hostID, linkCode: linkCode)
+    }
+
+    /// The service issues a device credential to any bearer that owns the host, a signed-in
+    /// account included; the parameter's name is the host's half of that route.
+    func deviceCredential(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
+        -> PeerDeviceServiceCredential {
+        try await client.issueDeviceCredential(hostCredential: accessToken, hostID: hostID, deviceID: deviceID)
+    }
+
+    func ownerClaim(_ accessToken: PeerControlPlaneBearer, hostID: String, deviceID: String) async throws
+        -> (claim: String, expiresAt: Date) {
+        try await client.issueOwnerClaim(accessToken: accessToken, hostID: hostID, deviceID: deviceID)
     }
 }
 
@@ -127,28 +143,39 @@ final class MobileAccount: ObservableObject {
         case notSignedIn
         case otherService
         case alreadyLinked
+        /// No phone of this person has shared the Mac's identity through iCloud Keychain.
+        case noIdentity
         case service(String)
     }
 
     static let shared = MobileAccount(service: HostedMobileAccountService.production,
-                                      store: KeychainMobileAccountSessionStore())
+                                      store: KeychainMobileAccountSessionStore(),
+                                      identities: ICloudKeychainMacIdentities())
 
     @Published private(set) var phase: Phase
     @Published private(set) var isWorking = false
     @Published var failure: String?
     /// The Macs this account owns, as last read from the service.
     @Published private(set) var hosts: [PeerAccountHost] = []
+    /// Those this iPhone can add without their code: another phone of this person shared the
+    /// Mac's identity through iCloud Keychain.
+    @Published private(set) var addableHostIDs: Set<String> = []
 
     private let service: MobileAccountService?
     private let store: MobileAccountSessionStoring
+    private let identities: MobileMacIdentitySyncing
     private let now: () -> Date
+    /// What this process last shared, so a host record saved again unchanged writes nothing.
+    private var published: [String: MobileSyncedMacIdentity] = [:]
     private var session: PeerControlPlaneSession?
     /// The nonce whose SHA-256 the pending Apple request carries; the service checks the raw one.
     private var pendingNonce: String?
 
-    init(service: MobileAccountService?, store: MobileAccountSessionStoring, now: @escaping () -> Date = Date.init) {
+    init(service: MobileAccountService?, store: MobileAccountSessionStoring,
+         identities: MobileMacIdentitySyncing, now: @escaping () -> Date = Date.init) {
         self.service = service
         self.store = store
+        self.identities = identities
         self.now = now
         do {
             session = try store.load()
@@ -178,8 +205,7 @@ final class MobileAccount: ObservableObject {
             failure = MobileL10n.string("Sign in with Apple didn’t finish. Try again.")
         case .success(let authorization):
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                  let identityToken = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }),
-                  let code = credential.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) })
+                  let (identityToken, code) = Self.credentialStrings(credential)
             else {
                 failure = MobileL10n.string("Sign in with Apple didn’t finish. Try again.")
                 return
@@ -260,7 +286,15 @@ final class MobileAccount: ObservableObject {
             hosts = try await service.listHosts(try await accessToken())
         } catch {
             failure = Self.words(for: error)
+            return
         }
+        let identities = self.identities
+        let hostIDs = hosts.map(\.hostID)
+        addableHostIDs = await Task.detached(priority: .userInitiated) {
+            Set(hostIDs.filter { hostID in
+                identities.identity(hostID: hostID)?.serviceURL.host == MobileAccountDefaults.serviceURL.host
+            })
+        }.value
     }
 
     // MARK: - Linking a Mac
@@ -278,6 +312,45 @@ final class MobileAccount: ObservableObject {
         await refreshHosts()
     }
 
+    // MARK: - Reaching the account's Macs
+
+    /// Shares, through iCloud Keychain, the identity of every Mac this iPhone has verified, while
+    /// signed in. Called whenever the paired records are saved, so a Mac's replaced certificate
+    /// reaches the other phones too. Keychain work runs off the main actor.
+    func publishIdentities(from hosts: [PairedRemoteHost]) {
+        guard case .signedIn = phase else { return }
+        let changed = hosts.compactMap(MobileSyncedMacIdentity.vouched(by:)).filter { published[$0.hostID] != $0 }
+        guard !changed.isEmpty else { return }
+        for identity in changed { published[identity.hostID] = identity }
+        let identities = self.identities
+        Task.detached(priority: .utility) {
+            for identity in changed { identities.publish(identity) }
+        }
+    }
+
+
+    /// The pairing a scanned code would have produced, made from the account instead: a device
+    /// credential and a one-use claim from the service, and the Mac's identity from iCloud
+    /// Keychain. `RemoteAppModel.pair` runs it like any other, so the Mac redeems the claim with
+    /// its own credential and the tunnel is pinned to the identity another phone verified.
+    func pairingLink(hostID: String, deviceID: String) async throws -> HostedPairingLink {
+        guard let service else { throw Failure.service("unavailable") }
+        guard let identity = identities.identity(hostID: hostID), let code = identity.pairingCode else {
+            throw Failure.noIdentity
+        }
+        guard identity.serviceURL.host == MobileAccountDefaults.serviceURL.host else { throw Failure.otherService }
+        let token = try await accessToken()
+        let credential = try await service.deviceCredential(token, hostID: hostID, deviceID: deviceID)
+        let claim = try await service.ownerClaim(token, hostID: hostID, deviceID: deviceID)
+        let link = credential.credential.withValue { rendezvous in
+            HostedPairingLink(serviceURL: identity.serviceURL, hostID: hostID, deviceID: deviceID,
+                              rendezvousCredential: rendezvous, bootstrapToken: claim.claim,
+                              expiresAt: claim.expiresAt, pinnedFingerprintCode: code, now: now())
+        }
+        guard let link else { throw Failure.service("invalid") }
+        return link
+    }
+
     func isLinked(hostID: String?) -> Bool {
         guard let hostID else { return false }
         return hosts.contains { $0.hostID == hostID && $0.linkedToAccount }
@@ -289,6 +362,7 @@ final class MobileAccount: ObservableObject {
         store.delete()
         session = nil
         hosts = []
+        addableHostIDs = []
         phase = .signedOut
     }
 
@@ -297,6 +371,8 @@ final class MobileAccount: ObservableObject {
         case Failure.notSignedIn: return MobileL10n.string("Sign in with Apple first.")
         case Failure.otherService: return MobileL10n.string("This Mac uses a different hosted service.")
         case Failure.alreadyLinked: return MobileL10n.string("This Mac is already linked to an account.")
+        case Failure.noIdentity:
+            return MobileL10n.string("Open Threading on an iPhone already paired with this Mac, signed in to the same Apple Account, or scan the Mac’s code here.")
         case PeerControlPlaneError.rejected(status: 409, _):
             return MobileL10n.string("This Mac is already linked to an account.")
         case PeerControlPlaneError.rejected(status: 429, _):
@@ -306,6 +382,16 @@ final class MobileAccount: ObservableObject {
         default:
             return MobileL10n.string("The Threading service couldn’t be reached. Try again.")
         }
+    }
+
+    /// Apple's identity token and authorization code, as the service reads them. Two short
+    /// UTF-8 strings, decoded off the main actor's bookkeeping like every other decode.
+    nonisolated private static func credentialStrings(_ credential: ASAuthorizationAppleIDCredential)
+        -> (String, String)? {
+        guard let token = credential.identityToken, let code = credential.authorizationCode,
+              let identityToken = String(data: token, encoding: .utf8),
+              let authorizationCode = String(data: code, encoding: .utf8) else { return nil }
+        return (identityToken, authorizationCode)
     }
 
     private static func rawNonce() -> String {

@@ -236,6 +236,17 @@ five-minute code from the hosted service, and the iPhone links the Mac with that
 account session. The Mac's installation secret never leaves it, and the Mac never signs in with
 Apple, which a Developer ID app cannot (`MobileAccount`, `RemoteAccessCoordinator.issueHostedLinkCode`).
 
+**The Mac's identity travels through iCloud Keychain, not through the service.** A phone that
+reaches a Mac through a claim has no QR code, and the code is what pins the Mac: without a pin,
+whoever relays the tunnel could stand in for it. So while signed in, a phone shares the fingerprint
+of each Mac it verified — by scanning, or by a shared fingerprint verified the same way — as a
+synchronizable Keychain item (`MobileMacIdentitySync`), on every save of its paired records so a
+replaced certificate travels too. Another iPhone signed in to the same Apple Account reads it and
+adds the Mac from Settings → Account → Threading Account: the service issues a device credential
+and a claim, and the ordinary hosted pairing runs with the claim in place of the code and the
+synced fingerprint as its pin. The Threading service therefore never vouches for a Mac's identity.
+Without iCloud Keychain the new phone scans the Mac's code once.
+
 **A device signed into the Mac's owner account pairs without a code** once the Mac is linked to
 that account (`Service/ThreadingControlPlane/README.md`, "Linking a Mac to its owner's account").
 The device asks the hosted service for an owner claim for this Mac and presents it to the Mac's

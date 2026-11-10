@@ -584,6 +584,28 @@ public struct PeerControlPlaneClient: Sendable {
         }
     }
 
+    /// A one-use, two-minute claim for this device on a host the signed-in account owns. The
+    /// device presents it to the host, which redeems it with its own credential.
+    public func issueOwnerClaim(
+        accessToken: PeerControlPlaneBearer,
+        hostID: String,
+        deviceID: String
+    ) async throws -> (claim: String, expiresAt: Date) {
+        try validateIdentifier(hostID)
+        try validateIdentifier(deviceID)
+        let response: OwnerClaimResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "owner-claims"),
+            bearer: accessToken,
+            body: OwnerClaimRequest(deviceID: deviceID)
+        )
+        guard response.hostID == hostID, response.deviceID == deviceID, response.claim.hasPrefix("th_claim_"),
+              response.claim.utf8.count <= 128, response.expiresAt.isFinite else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return (response.claim, Date(timeIntervalSince1970: response.expiresAt / 1000))
+    }
+
     /// Links an accountless host to the signed-in account with a code the host issued.
     public func linkHost(accessToken: PeerControlPlaneBearer, hostID: String, linkCode: String) async throws {
         try validateIdentifier(hostID)
@@ -764,6 +786,17 @@ private struct HostListResponse: Decodable {
         let linkedToAccount: Bool
     }
     let hosts: [Host]
+}
+
+private struct OwnerClaimRequest: Encodable {
+    let deviceID: String
+}
+
+private struct OwnerClaimResponse: Decodable {
+    let hostID: String
+    let deviceID: String
+    let claim: String
+    let expiresAt: Double
 }
 
 private struct HostLinkRequest: Encodable {
