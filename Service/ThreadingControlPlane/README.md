@@ -202,6 +202,14 @@ only unlink it and carry on accountless. `GET /v1/hosts` lists the hosts a sessi
 signed-in iPhone reads it to find its owner's Macs, and a Mac's own session sees whether it is
 linked.
 
+A phone can do the linking, so the Mac never signs in with Apple (a Developer ID app cannot carry
+that entitlement). The Mac's host credential asks `POST /v1/hosts/{hostID}/link-codes` for a
+`th_link_…` code (`0015_host_link_codes.sql`): five minutes, one use, at most four outstanding,
+and only while the Mac is accountless. It hands the code to its owner's phone over their owner
+connection, and the phone links with `{"linkCode": …}` in place of the installation secret, which
+never leaves the Mac. The code is checked and spent inside the same transaction as the move, so a
+move refused by the owner's host limit leaves it usable.
+
 ### Owner claims
 
 A device signed into the owner's account reaches a linked Mac without a pairing code through a

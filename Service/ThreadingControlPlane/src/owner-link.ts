@@ -27,6 +27,8 @@ import { validateIdentifier } from "./protocol";
 const maximumListedHosts = maximumHostsPerAccount;
 const claimLifetimeSeconds = 2 * 60;
 const claimPattern = /^th_claim_[A-Za-z0-9_-]{43}$/u;
+const linkCodeLifetimeSeconds = 5 * 60;
+const linkCodePattern = /^th_link_[A-Za-z0-9_-]{43}$/u;
 
 interface IdentityRow {
   secret_digest: string;
@@ -39,21 +41,18 @@ export async function linkHostOwner(request: Request, env: Env, hostID: string):
     throw new HttpError(403, "ownerAccountRequired", "Sign in to link this Mac to your account");
   }
   const body = await readJSON(request, 1024);
-  assertExactKeys(body, ["installationSecret"]);
-  if (!hostIDPattern.test(hostID) || typeof body.installationSecret !== "string"
-    || !secretPattern.test(body.installationSecret)) {
-    throw new HttpError(400, "invalidRequest", "Installation identity is invalid");
-  }
+  const proof = linkProof(body);
+  if (!hostIDPattern.test(hostID)) throw new HttpError(400, "invalidRequest", "Installation identity is invalid");
   const owner = principal.accountID;
   const accountless = `anon_${hostID}`;
-  const digest = await sha256Hex(body.installationSecret);
+  const digest = await sha256Hex(proof.value);
   const identity = await env.DB.prepare(
     "SELECT secret_digest, linked_account_id FROM anonymous_host_identities "
       + "WHERE account_id = ? AND host_id = ?",
   ).bind(accountless, hostID).first<IdentityRow>();
   // A missing identity and a wrong secret are one answer, so the route says nothing about which
-  // Macs exist.
-  if (!identity || identity.secret_digest !== digest) {
+  // Macs exist. A link code is checked inside the transaction, where it is also spent.
+  if (!identity || (proof.kind === "secret" && identity.secret_digest !== digest)) {
     throw new HttpError(401, "unauthorized", "Installation credential is invalid");
   }
   if (identity.linked_account_id === owner) return linked(hostID, owner);
@@ -62,21 +61,27 @@ export async function linkHostOwner(request: Request, env: Env, hostID: string):
   }
 
   const now = Math.floor(Date.now() / 1000);
-  // One transaction. The host moves only within the owner's host limits; every later statement
-  // is conditioned on that move, so a refused move changes nothing at all.
+  const proven = proof.kind === "secret"
+    ? "EXISTS (SELECT 1 FROM anonymous_host_identities WHERE account_id = ? AND secret_digest = ?)"
+    : "EXISTS (SELECT 1 FROM host_link_codes WHERE host_id = ? AND digest = ? "
+      + "AND redeemed_at IS NULL AND expires_at > ?)";
+  const provenBindings = proof.kind === "secret" ? [accountless, digest] : [hostID, digest, now];
+  // One transaction. The host moves only with its proof and within the owner's host limits;
+  // every later statement is conditioned on that move, so a refused move changes nothing at all
+  // and a link code is spent only by the move it made.
   const ownedByOwner = "EXISTS (SELECT 1 FROM hosts WHERE id = ? AND account_id = ?)";
-  const results = await env.DB.batch([
+  const statements = [
     env.DB.prepare(
       "UPDATE hosts SET account_id = ?, updated_at = ? "
         + "WHERE id = ? AND account_id = ? AND revoked_at IS NULL "
         + "AND (SELECT COUNT(*) FROM hosts WHERE account_id = ? AND revoked_at IS NULL) < ? "
-        + "AND (SELECT COUNT(*) FROM hosts WHERE account_id = ?) < ?",
+        + `AND (SELECT COUNT(*) FROM hosts WHERE account_id = ?) < ? AND ${proven}`,
     ).bind(owner, now, hostID, accountless, owner, maximumHostsPerAccount, owner,
-      maximumStoredHostsPerAccount),
+      maximumStoredHostsPerAccount, ...provenBindings),
     env.DB.prepare(
       "UPDATE anonymous_host_identities SET linked_account_id = ? "
-        + `WHERE account_id = ? AND secret_digest = ? AND linked_account_id IS NULL AND ${ownedByOwner}`,
-    ).bind(owner, accountless, digest, hostID, owner),
+        + `WHERE account_id = ? AND linked_account_id IS NULL AND ${ownedByOwner}`,
+    ).bind(owner, accountless, hostID, owner),
     env.DB.prepare(
       `UPDATE rendezvous_credentials SET account_id = ? WHERE host_id = ? AND account_id = ? AND ${ownedByOwner}`,
     ).bind(owner, hostID, accountless, hostID, owner),
@@ -84,7 +89,14 @@ export async function linkHostOwner(request: Request, env: Env, hostID: string):
       "UPDATE push_registrations SET account_id = ?, updated_at = ? "
         + `WHERE host_id = ? AND account_id = ? AND ${ownedByOwner}`,
     ).bind(owner, now, hostID, accountless, hostID, owner),
-  ]);
+  ];
+  if (proof.kind === "code") {
+    statements.push(env.DB.prepare(
+      "UPDATE host_link_codes SET redeemed_at = ? "
+        + `WHERE host_id = ? AND digest = ? AND redeemed_at IS NULL AND ${ownedByOwner}`,
+    ).bind(now, hostID, digest, hostID, owner));
+  }
+  const results = await env.DB.batch(statements);
   if (results[0]?.meta.changes !== 1) {
     const host = await env.DB.prepare("SELECT account_id, revoked_at FROM hosts WHERE id = ?")
       .bind(hostID).first<{ account_id: string; revoked_at: number | null }>();
@@ -96,12 +108,54 @@ export async function linkHostOwner(request: Request, env: Env, hostID: string):
     if (host.account_id !== accountless) {
       throw new HttpError(409, "hostLinked", "This Mac is linked to another account");
     }
+    if (proof.kind === "code") {
+      const usable = await env.DB.prepare(
+        "SELECT 1 AS found FROM host_link_codes WHERE host_id = ? AND digest = ? "
+          + "AND redeemed_at IS NULL AND expires_at > ?",
+      ).bind(hostID, digest, now).first<{ found: number }>();
+      if (!usable) throw new HttpError(401, "linkCodeInvalid", "The link code has expired or was used");
+    }
     throw new HttpError(429, "hostLimit", "Account has too many hosts");
   }
   // Every open connection was authorized under the accountless stamp; each reconnects under the
   // owner's.
   await disconnectHost(hostID, env);
   return linked(hostID, owner);
+}
+
+/// The Mac's half of linking from a phone: its host credential asks for a code that its owner's
+/// signed-in phone presents in place of the installation secret, which never leaves the Mac. Only
+/// an accountless Mac may ask; one already linked has nothing to link.
+export async function issueLinkCode(request: Request, env: Env, hostID: string): Promise<Response> {
+  const token = bearerToken(request);
+  if (!token.startsWith("th_host_")) throw new HttpError(401, "unauthorized", "A host credential is required");
+  const principal = await authorizeRendezvousCredential(token, "host", env);
+  if (principal.kind !== "host" || principal.hostID !== hostID) {
+    throw new HttpError(403, "forbidden", "Host credential does not match");
+  }
+  assertExactKeys(await readJSON(request, 1024), []);
+  if (principal.accountID !== `anon_${hostID}`) {
+    throw new HttpError(409, "hostLinked", "This Mac is already linked to an account");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const linkCode = randomToken("th_link_");
+  const expiresAt = now + linkCodeLifetimeSeconds;
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "DELETE FROM host_link_codes WHERE host_id = ? AND (expires_at <= ? OR redeemed_at IS NOT NULL)",
+      ).bind(hostID, now),
+      env.DB.prepare(
+        "INSERT INTO host_link_codes (digest, host_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+      ).bind(await sha256Hex(linkCode), hostID, expiresAt, now),
+    ]);
+  } catch (error) {
+    if (String(error).includes("threading_link_code_limit")) {
+      throw new HttpError(429, "linkCodeLimit", "Too many unused link codes for this Mac");
+    }
+    throw error;
+  }
+  return json({ hostID, linkCode, expiresAt: expiresAt * 1000 }, 201);
 }
 
 /// Moves a linked Mac back to its accountless identity. Either side may: the owner removing the
@@ -241,6 +295,18 @@ export async function redeemOwnerClaim(request: Request, env: Env, hostID: strin
     throw new HttpError(404, "claimInvalid", "The claim has expired, was used, or is not for this Mac");
   }
   return json({ hostID, deviceID: body.deviceID, accountID: redeemed.account_id });
+}
+
+/// Exactly one proof that the Mac agrees: its installation secret, or a link code it issued.
+function linkProof(body: Record<string, unknown>): { kind: "secret" | "code"; value: string } {
+  const keys = Object.keys(body);
+  if (keys.length === 1 && typeof body.installationSecret === "string" && secretPattern.test(body.installationSecret)) {
+    return { kind: "secret", value: body.installationSecret };
+  }
+  if (keys.length === 1 && typeof body.linkCode === "string" && linkCodePattern.test(body.linkCode)) {
+    return { kind: "code", value: body.linkCode };
+  }
+  throw new HttpError(400, "invalidRequest", "Installation identity is invalid");
 }
 
 function linked(hostID: string, accountID: string): Response {

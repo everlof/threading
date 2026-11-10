@@ -185,6 +185,71 @@ describe("linking an accountless Mac to its owner", () => {
   });
 });
 
+describe("linking from the owner's phone with a code the Mac issued", () => {
+  it("links with a one-use code in place of the installation secret", async () => {
+    const mac = await accountlessMac();
+    const owner = await ownerAccount();
+    // Only the Mac's own host credential issues a code.
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/link-codes`, owner.access, {})).status).toBe(401);
+    const other = await accountlessMac();
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/link-codes`, other.hostCredential, {})).status).toBe(403);
+    const issued = await request("POST", `/v1/hosts/${mac.hostID}/link-codes`, mac.hostCredential, {});
+    expect(issued.status).toBe(201);
+    const { linkCode, expiresAt } = await issued.json<{ linkCode: string; expiresAt: number }>();
+    expect(linkCode).toMatch(/^th_link_/u);
+    expect(expiresAt - Date.now()).toBeLessThanOrEqual(300_000);
+
+    // A code is the Mac's, not any Mac's, and both proofs at once are no proof.
+    const elsewhere = await request("POST", `/v1/hosts/${other.hostID}/owner`, owner.access, { linkCode });
+    expect(elsewhere.status).toBe(401);
+    await expect(elsewhere.json()).resolves.toMatchObject({ error: { code: "linkCodeInvalid" } });
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner`, owner.access,
+      { linkCode, installationSecret: mac.secret })).status).toBe(400);
+
+    const linked = await request("POST", `/v1/hosts/${mac.hostID}/owner`, owner.access, { linkCode });
+    expect(linked.status).toBe(200);
+    await expect(linked.json()).resolves.toEqual({ hostID: mac.hostID, accountID: owner.accountID });
+    expect(await stamp("hosts", "id", mac.hostID)).toEqual([owner.accountID]);
+    // A linked Mac has nothing to link, and the spent code moves nothing again.
+    const renewed = await request("POST", "/v1/auth/anonymous-host", undefined,
+      { hostID: mac.hostID, installationSecret: mac.secret });
+    const session = (await renewed.json<{ accessToken: string }>()).accessToken;
+    const rotated = await request("POST", `/v1/hosts/${mac.hostID}/credentials/rotate`, session, {});
+    const hostCredential = (await rotated.json<{ credential: string }>()).credential;
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/link-codes`, hostCredential, {})).status).toBe(409);
+    expect((await request("DELETE", `/v1/hosts/${mac.hostID}/owner`, owner.access)).status).toBe(204);
+    const someoneElse = await ownerAccount();
+    const spent = await request("POST", `/v1/hosts/${mac.hostID}/owner`, someoneElse.access, { linkCode });
+    expect(spent.status).toBe(401);
+  });
+
+  it("does not spend a code on a move the owner's host limit refuses", async () => {
+    const mac = await accountlessMac();
+    const owner = await ownerAccount();
+    const now = Math.floor(Date.now() / 1000);
+    for (let index = 0; index < 16; index += 1) {
+      await testEnv.DB.prepare(
+        "INSERT INTO hosts (id, account_id, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+      ).bind(`owned-${crypto.randomUUID()}`, owner.accountID, "Owned Mac", now, now).run();
+    }
+    const { linkCode } = await (await request("POST", `/v1/hosts/${mac.hostID}/link-codes`, mac.hostCredential, {}))
+      .json<{ linkCode: string }>();
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner`, owner.access, { linkCode })).status).toBe(429);
+    const roomy = await ownerAccount();
+    expect((await request("POST", `/v1/hosts/${mac.hostID}/owner`, roomy.access, { linkCode })).status).toBe(200);
+  });
+
+  it("bounds the codes outstanding for one Mac", async () => {
+    const mac = await accountlessMac();
+    for (let index = 0; index < 4; index += 1) {
+      expect((await request("POST", `/v1/hosts/${mac.hostID}/link-codes`, mac.hostCredential, {})).status).toBe(201);
+    }
+    const refused = await request("POST", `/v1/hosts/${mac.hostID}/link-codes`, mac.hostCredential, {});
+    expect(refused.status).toBe(429);
+    await expect(refused.json()).resolves.toMatchObject({ error: { code: "linkCodeLimit" } });
+  });
+});
+
 describe("a signed-in device claiming its owner's Mac", () => {
   it("issues a one-use claim for one device on one Mac that only that Mac can redeem", async () => {
     const mac = await accountlessMac();

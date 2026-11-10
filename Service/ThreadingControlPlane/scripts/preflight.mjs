@@ -176,6 +176,7 @@ const expectedMigrations = [
   "0012_service_failure_diagnostics.sql",
   "0013_owner_links.sql",
   "0014_owner_claims.sql",
+  "0015_host_link_codes.sql",
 ];
 if (JSON.stringify(migrations) !== JSON.stringify(expectedMigrations)) {
   failures.push("the production migration set differs from the reviewed ordered list");

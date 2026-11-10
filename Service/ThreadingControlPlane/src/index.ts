@@ -36,7 +36,14 @@ import {
   validateReportAlertConfiguration,
 } from "./issue-report-notifications";
 import { handleIssueReportPickup } from "./issue-report-pickup";
-import { issueOwnerClaim, linkHostOwner, listHosts, redeemOwnerClaim, unlinkHostOwner } from "./owner-link";
+import {
+  issueLinkCode,
+  issueOwnerClaim,
+  linkHostOwner,
+  listHosts,
+  redeemOwnerClaim,
+  unlinkHostOwner,
+} from "./owner-link";
 import { BOUNDS, validateIdentifier } from "./protocol";
 import {
   registerPushRecipient,
@@ -138,6 +145,10 @@ export default {
         return claimMatch[2]
           ? await redeemOwnerClaim(request, env, decodePath(claimMatch[1]))
           : await issueOwnerClaim(request, env, decodePath(claimMatch[1]));
+      }
+      const linkCodeMatch = /^\/v1\/hosts\/([^/]+)\/link-codes$/u.exec(url.pathname);
+      if (request.method === "POST" && linkCodeMatch?.[1]) {
+        return await issueLinkCode(request, env, decodePath(linkCodeMatch[1]));
       }
       const ownerMatch = /^\/v1\/hosts\/([^/]+)\/owner$/u.exec(url.pathname);
       if (request.method === "POST" && ownerMatch?.[1]) {
