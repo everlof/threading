@@ -1327,7 +1327,7 @@ enum AppSettingDefinitions {
         identity: .remoteAccessEnabled,
         persistenceKey: "remoteAccessEnabled",
         absence: .falseValue,
-        presentations: [row("remote-access", 0, "Connection", "Remote Access",
+        presentations: [row("remote-access", 0, nil, "Remote Access",
                             ["iPhone", "remote", "sharing"])]
     )
     /// Public hosted enrollment needs its own affirmative choice. An existing LAN opt-in must
@@ -1345,7 +1345,7 @@ enum AppSettingDefinitions {
         persistenceKey: "remoteAccessKeepAwake",
         absence: .registered(RemoteAccessKeepAwake.off.rawValue),
         validation: .allowedStrings(Set(RemoteAccessKeepAwake.allCases.map(\.rawValue))),
-        presentations: [row("remote-access", 1, "Connection", "Keep this Mac awake",
+        presentations: [row("remote-access", 1, "Availability", "Keep this Mac awake",
                             ["sleep", "awake", "battery", "plugged in", "power", "energy",
                              "away from home", "lid"])]
     )
@@ -1355,8 +1355,8 @@ enum AppSettingDefinitions {
         absence: .registered(MacNotificationActivityWindow.twoMinutes.rawValue),
         validation: .allowedStrings(Set(MacNotificationActivityWindow.allCases.map(\.rawValue))),
         presentations: [row(
-            "remote-access", 5, "Notification Delivery", "Mac activity window",
-            ["notifications", "active", "iPhone", "completion", "timeout"]
+            "remote-access", 5, "Notifications", "Quiet while you use this Mac",
+            ["notifications", "active", "iPhone", "completion", "timeout", "Mac activity window"]
         )]
     )
     /// Developer-enabled builds may select the isolated hosted service without changing their
@@ -1522,7 +1522,7 @@ enum AppSettingDefinitions {
         persistenceKey: "phoneReportWorkspace",
         absence: .registered(PhoneReportWorkspacePolicy.sameCheckout.rawValue),
         validation: .allowedStrings(Set(PhoneReportWorkspacePolicy.allCases.map(\.rawValue))),
-        presentations: [row("remote-access", 7, "Sharing & Security", "Reports from your phone",
+        presentations: [row("remote-access", 7, "Sharing", "Reports from your phone",
                             ["shake", "report", "worktree", "workspace", "isolated"])]
     )
     static let remoteInputControlDefault = AppSettingDescriptor<String>(
@@ -1530,7 +1530,7 @@ enum AppSettingDefinitions {
         persistenceKey: "remoteInputControlDefault",
         absence: .registered(RemoteInputControlDefault.collaborative.rawValue),
         validation: .allowedStrings(Set(RemoteInputControlDefault.allCases.map(\.rawValue))),
-        presentations: [row("remote-access", 6, "Sharing & Security", "New shared chats",
+        presentations: [row("remote-access", 6, "Sharing", "New shared chats",
                             ["security", "collaborative", "focused", "share"])],
         remotePolicy: .ownerMutable
     )
@@ -1777,7 +1777,7 @@ enum AppSettingDefinitions {
         // migration record with no row of its own. Only a channel that offers Hosted Direct
         // lists it; see `definitions(on:)`.
         surfaced(hostedDirectIdentity, pageID: "remote-access", order: 9,
-                  section: "Connection", title: "Hosted Direct",
+                  section: "Ways In", title: "Hosted Direct",
                   "direct", "introduce", "sign in", "Threading Direct"),
         surfaced("github.ghCLI", pageID: "github", order: 1,
                   section: "Command-Line Fallbacks", title: "gh CLI",

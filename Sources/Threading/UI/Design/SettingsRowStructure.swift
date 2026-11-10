@@ -4,8 +4,9 @@ import AppKit
 /// this component owns the label column, adaptive control placement, and card insets.
 @MainActor
 enum SettingsRowStructure {
-    static func make(title: String, subtitle: String?, control: NSView?,
-                     helpButton: NSView? = nil) -> NSView {
+    /// - Parameter lines: wrapping lines after the subtitle that the caller keeps and writes into.
+    static func make(title: String, subtitle: String?, lines: [NSTextField] = [],
+                     control: NSView?, helpButton: NSView? = nil) -> NSView {
         if let control, control.accessibilityLabel()?.isEmpty != false {
             control.setAccessibilityLabel(title)
         }
@@ -17,7 +18,34 @@ enum SettingsRowStructure {
 
         var labels: [NSView] = [helpButton.map { titleLine(name, helpButton: $0) } ?? name]
         if let subtitle { labels.append(wrappingSubtitle(subtitle)) }
-        return assemble(labels, control: control)
+        return assemble(labels + lines, control: control)
+    }
+
+    /// The same row without a card row's insets, for a row standing in a column that already has
+    /// them — a feature's detail. The control keeps the trailing edge, and moves under the words
+    /// in a pane too narrow for both, as on every other row.
+    static func nested(title: String, subtitle: String?, helpButton: NSView? = nil,
+                       control: NSView?) -> NSView {
+        if let control, control.accessibilityLabel()?.isEmpty != false {
+            control.setAccessibilityLabel(title)
+        }
+        let name = NSTextField(labelWithString: title)
+        name.applyFont(.body)
+        name.textColor = Design.Text.label
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        name.lineBreakMode = .byTruncatingTail
+
+        var labelViews: [NSView] = [helpButton.map { titleLine(name, helpButton: $0) } ?? name]
+        if let subtitle { labelViews.append(wrappingSubtitle(subtitle)) }
+        let labels = NSStackView(views: labelViews)
+        labels.orientation = .vertical
+        labels.alignment = .leading
+        labels.spacing = Design.Spacing.hairline
+        fill(labels)
+        labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        guard let control else { return labels }
+        holdsItsWidth(control)
+        return SettingsAdaptiveControlRow(labels: labels, control: control)
     }
 
     static func titleLine(_ title: NSView, helpButton: NSView) -> NSView {

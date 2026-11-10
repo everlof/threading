@@ -172,7 +172,7 @@ extension RemoteDoorStatus {
                         + "cannot reach it then.",
                     duration(minutes: battery)
                 ),
-                hint: L10n.string("Choose “Always” above to keep it awake on battery too."),
+                hint: L10n.string("Choose “Always” to keep it awake on battery too."),
                 tone: .off
             )
         case .whilePluggedIn:
@@ -199,8 +199,8 @@ extension RemoteDoorStatus {
                     duration(minutes: battery)
                 ),
                 hint: L10n.string(
-                    "Plugged in, it stays awake. Choose “Always” above to keep it awake on "
-                        + "battery too."
+                    "Plugged in, it stays awake. Choose “Always” to keep it awake on battery "
+                        + "too."
                 ),
                 tone: .off
             )
@@ -255,7 +255,7 @@ extension RemoteDoorStatus {
     }
 
     private static var choosePluggedInHint: String {
-        L10n.string("Choose “Plugged in” above to keep it awake while Remote Access is on.")
+        L10n.string("Choose “Plugged in” to keep it awake while Remote Access is on.")
     }
 
     private static func duration(minutes: Int) -> String {

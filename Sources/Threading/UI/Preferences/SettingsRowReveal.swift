@@ -40,13 +40,13 @@ enum SettingsRowAnchor {
     ///
     /// `find` answers about the tree as it stands, which is the honest question for a test about
     /// tagging. This is the question a *reveal* is asking, and the two stopped being the same
-    /// question when a page grew a run of segments: Remote Access shows one way in's rows and the
-    /// other choices' rows do not exist, while the catalogue still promises every switch on the
-    /// page. Without this, a search result for the tailnet's browser option opened the page and
-    /// did nothing else.
+    /// question when pages began folding rows away: Remote Access keeps a way in's finer switches
+    /// in a detail that is not in the tree until its header opens, while the catalogue still
+    /// promises every switch on the page. Without this, a search result for the tailnet's browser
+    /// option opened the page and did nothing else.
     ///
-    /// Bounded and rare: it runs once per click, and each surface answers by trying its own
-    /// small fixed set of panels.
+    /// Bounded and rare: it runs once per click, and each surface answers by checking its own
+    /// small fixed detail.
     static func locate(title: String, in root: NSView) -> NSView? {
         if let found = find(title: title, in: root) { return found }
         for surface in revealingSurfaces(in: root)
@@ -84,11 +84,12 @@ enum SettingsRowAnchor {
 
 /// A view that owns settings rows it is not currently showing.
 ///
-/// The ways-in run on Remote Access is the first and, so far, the only one: three choices share a
-/// card, the selected choice's rows are built and the other two choices' rows do not exist. That
-/// is the point of the run, and it is also a promise the settings catalogue keeps making about
-/// rows the reveal can no longer see. So the surface is asked to bring one on screen before
-/// `SettingsRowAnchor.locate(title:in:)` gives up.
+/// A folded feature is the common one: Remote Access's ways in keep their finer switches — the
+/// announcement, the tailnet's browser option — under a header that is closed until somebody
+/// opens it, and a folded detail is not in the view tree. That is the point of folding it, and it
+/// is also a promise the settings catalogue keeps making about rows the reveal can no longer see.
+/// So the surface is asked to bring one on screen before `SettingsRowAnchor.locate(title:in:)`
+/// gives up.
 ///
 /// An implementation answers by *trying*, not by holding a second list of the titles it owns: a
 /// list would be one more thing to drift from the rows themselves, which is the failure this
@@ -102,6 +103,18 @@ protocol SettingsRowRevealing: NSView {
 extension SettingsPageRootView: SettingsRowRevealing {
     func prepareToReveal(title: String) -> Bool {
         onPrepareToReveal?(title) ?? false
+    }
+}
+
+/// A folded feature opens for a row that is its own, and only then: its detail is asked by the
+/// same tag the reveal looks for, so a title it does not hold leaves it folded.
+extension SettingsFeatureView: SettingsRowRevealing {
+    func prepareToReveal(title: String) -> Bool {
+        guard !isExpanded, let detail,
+              SettingsRowAnchor.find(title: title, in: detail) != nil else { return false }
+        setExpanded(true)
+        onToggle?(true)
+        return true
     }
 }
 

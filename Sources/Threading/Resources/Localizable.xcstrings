@@ -5589,6 +5589,17 @@
         }
       }
     },
+    "A state in a word or two on its tone's quiet plate, with a dot for anyone who does not read colour." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett tillstånd i ett eller två ord på tonens dämpade platta, med en prick för den som inte läser färg."
+          }
+        }
+      }
+    },
     "A stop nobody typed — the mark a session wears when its account’s usage limit is spent. Negative and warning roles, and corners taken from the theme: square a style’s panels and this squares with them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5750,6 +5761,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En skrivskyddad länk kan se utdata medan skalet körs. En länk med full kontroll kan starta skalet och köra kommandon som din Mac-användare. Projektmappen är bara startkatalogen, inte en säkerhetsgräns. Ingen av behörigheterna kan godkänna AI-behörigheter eller hantera Threading."
+          }
+        }
+      }
+    },
+    "A way in as one row: its badge, its “?” and its switch, and the facts that fold out under its name." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En väg in som en rad: dess bricka, dess ”?” och dess brytare, och fakta som fälls ut under namnet."
           }
         }
       }
@@ -8465,6 +8487,17 @@
         }
       }
     },
+    "Also" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Också"
+          }
+        }
+      }
+    },
     "Also reachable at %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9075,6 +9108,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annonsera i det här nätverket"
+          }
+        }
+      }
+    },
+    "Announced as" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annonseras som"
           }
         }
       }
@@ -10989,6 +11033,17 @@
         }
       }
     },
+    "Availability" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillgänglighet"
+          }
+        }
+      }
+    },
     "Availability is checked when Claude Code starts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12111,6 +12166,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Webbinloggning"
+          }
+        }
+      }
+    },
+    "Browser address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webbläsaradress"
           }
         }
       }
@@ -15018,24 +15084,24 @@
         }
       }
     },
-    "Choose “Always” above to keep it awake on battery too." : {
+    "Choose “Always” to keep it awake on battery too." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Välj ”Alltid” ovan för att hålla den vaken även på batteri."
+            "value" : "Välj ”Alltid” för att hålla den vaken även på batteri."
           }
         }
       }
     },
-    "Choose “Plugged in” above to keep it awake while Remote Access is on." : {
+    "Choose “Plugged in” to keep it awake while Remote Access is on." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Välj ”Med laddare” ovan för att hålla den vaken medan fjärråtkomst är på."
+            "value" : "Välj ”Med laddare” för att hålla den vaken medan fjärråtkomst är på."
           }
         }
       }
@@ -23303,6 +23369,17 @@
         }
       }
     },
+    "Each way in is separate. A paired device uses whichever one works at the time." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varje väg in är fristående. En parkopplad enhet använder den som fungerar just då."
+          }
+        }
+      }
+    },
     "Earlier messages are not shown." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30301,6 +30378,17 @@
         }
       }
     },
+    "Input in any app counts, and locking the screen ends the wait at once. Off never holds alerts back because this Mac is in use." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inmatning i vilken app som helst räknas, och att låsa skärmen avslutar väntan direkt. Av håller aldrig tillbaka aviseringar för att den här Macen används."
+          }
+        }
+      }
+    },
     "Inside the restore window, past the limit of %d." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33333,6 +33421,28 @@
         }
       }
     },
+    "Link it from Account in Threading on your iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länka den från Konto i Threading på din iPhone."
+          }
+        }
+      }
+    },
+    "Linked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länkad"
+          }
+        }
+      }
+    },
     "Linked Workrooms" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34981,6 +35091,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Maximal körtid (minuter)"
+          }
+        }
+      }
+    },
+    "May be blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan vara blockerad"
           }
         }
       }
@@ -36688,6 +36809,28 @@
         }
       }
     },
+    "Needs invitation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behöver inbjudan"
+          }
+        }
+      }
+    },
+    "Needs repair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behöver lagas"
+          }
+        }
+      }
+    },
     "Negative" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38327,6 +38470,17 @@
         }
       }
     },
+    "No paired devices yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga parkopplade enheter än"
+          }
+        }
+      }
+    },
     "No permission checks at all." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39015,6 +39169,17 @@
         }
       }
     },
+    "Not available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte tillgänglig"
+          }
+        }
+      }
+    },
     "Not available in this build. Sign-in falls back to revealing the field for you." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39259,6 +39424,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inte från en utlösare"
+          }
+        }
+      }
+    },
+    "Not in a Threading account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte med i ett Threading-konto"
           }
         }
       }
@@ -42740,6 +42916,17 @@
         }
       }
     },
+    "Paired Devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkopplade enheter"
+          }
+        }
+      }
+    },
     "Paired devices" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43434,6 +43621,17 @@
         }
       }
     },
+    "Pilot full" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piloten är full"
+          }
+        }
+      }
+    },
     "Pilot invitation code" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43693,13 +43891,13 @@
         }
       }
     },
-    "Plugged in, it stays awake. Choose “Always” above to keep it awake on battery too." : {
+    "Plugged in, it stays awake. Choose “Always” to keep it awake on battery too." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Med laddare förblir den vaken. Välj ”Alltid” ovan för att hålla den vaken även på batteri."
+            "value" : "Med laddare förblir den vaken. Välj ”Alltid” för att hålla den vaken även på batteri."
           }
         }
       }
@@ -46014,6 +46212,17 @@
         }
       }
     },
+    "Quiet while you use this Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tyst medan du använder Macen"
+          }
+        }
+      }
+    },
     "Quit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -46307,6 +46516,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nå den här Mac-datorn var som helst medan den är vaken, utan VPN. Threading kopplar ihop de två enheterna direkt när det går och faller tillbaka på ett relä när nätverket inte tillåter en direktanslutning."
+          }
+        }
+      }
+    },
+    "Reachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nåbar"
           }
         }
       }
@@ -50617,6 +50837,17 @@
         }
       }
     },
+    "Routine alerts stay off your devices for this long after your last input." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vanliga aviseringar hålls borta från dina enheter så här länge efter din senaste inmatning."
+          }
+        }
+      }
+    },
     "Row" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -51844,6 +52075,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skanna den valda artefakten eller mappen igen."
+          }
+        }
+      }
+    },
+    "Scan the code above with Threading on your iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skanna koden ovan med Threading på din iPhone."
           }
         }
       }
@@ -54752,6 +54994,17 @@
         }
       }
     },
+    "SettingsFeatureView" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SettingsFeatureView"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56597,6 +56850,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inloggad — används när ingen appanslutning svarar."
+          }
+        }
+      }
+    },
+    "Signed out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utloggad"
           }
         }
       }
@@ -64107,6 +64371,17 @@
         }
       }
     },
+    "The mark a feature row leads with, so a list scans by shape before it is read." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Märket en funktionsrad börjar med, så att en lista kan överblickas efter form innan den läses."
+          }
+        }
+      }
+    },
     "The marks app-owned floating content names semantically. Switch to a period theme: every one of them drops its SF Symbol for the one-bit mark that material draws instead." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -67017,6 +67292,17 @@
         }
       }
     },
+    "ThemedIconTile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThemedIconTile"
+          }
+        }
+      }
+    },
     "ThemedImagePreview" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -67299,6 +67585,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ThemedStackedBandChartView"
+          }
+        }
+      }
+    },
+    "ThemedStatusBadge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThemedStatusBadge"
           }
         }
       }
@@ -67933,6 +68230,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här Mac-datorn skapar sitt certifikat första gången en väg in behöver ett."
+          }
+        }
+      }
+    },
+    "This Mac’s Identity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macens identitet"
           }
         }
       }
@@ -71179,6 +71487,17 @@
         }
       }
     },
+    "To test a notification, choose Push Test from the + in a chat’s panel. It sends from that chat to this Mac, your iPhone or both, and shows the chat’s latest agent request so you can send it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Välj Testnotis från + i en chatts panel för att testa en notis. Den skickar från chatten till den här Macen, din iPhone eller båda, och visar chattens senaste begäran från agenten så att du kan skicka den igen."
+          }
+        }
+      }
+    },
     "ToastView" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -72104,13 +72423,13 @@
         }
       }
     },
-    "Turning this on does not put Threading on any other network. Each way in above is separate." : {
+    "Turning this on does not put Threading on any other network. Each way in is separate." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Att slå på det här lägger inte Threading på något annat nätverk. Varje väg in ovan är separat."
+            "value" : "Att slå på det här lägger inte Threading på något annat nätverk. Varje väg in är separat."
           }
         }
       }
@@ -74924,6 +75243,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Väntar ut en dröjning och stängs i samma ögonblick som pekaren lämnar."
+          }
+        }
+      }
+    },
+    "Wake" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väckning"
           }
         }
       }

@@ -17,9 +17,11 @@ struct RemoteCredentialStoragePresentation: Equatable {
 
 /// Remote Access gets a page of its own because it is a setup flow, not a behavioural toggle.
 ///
-/// General used to hide the feature below several unrelated sections and then put the actual
-/// pairing instructions in an alert. This page keeps the whole journey visible: opt in, watch
-/// the listener and selected transport come up, scan the code, and understand the authority.
+/// It reads in the order somebody sets this up in. The page's own switch and its state sit in
+/// the header; under it, the code to scan, the ways a phone gets here, then what is shared and
+/// with whom. Each way in is one feature row — a tile, its name, a badge with its state, its
+/// switch — and its addresses and finer switches fold out beneath it. A working page is a short
+/// list of badges that all say so, and a way in that stops working opens to say why.
 final class RemoteAccessPreferencesViewController: NSViewController {
 
     private let credentialStorageIsShellReachable: Bool
@@ -29,69 +31,23 @@ final class RemoteAccessPreferencesViewController: NSViewController {
     private let hostedAnonymousOverride: Bool?
     private var hostedAnonymous: Bool
 
-    // MARK: - Controls
+    // MARK: - Header
 
     private let remoteAccessToggle = ThemedToggle()
-    private let thisNetworkToggle = ThemedToggle()
-    private let tailscaleToggle = ThemedToggle()
-    private let tailscaleServeToggle = ThemedToggle()
-    /// The Serve sub-option's own status line, and the admin-console page that fixes it.
-    private var tailscaleServeStatusViews: WayInStatusViews?
-    private let tailscaleServeRemedyButton = ThemedButton()
-    /// The page `tailscaleServeRemedyButton` opens, held here because a target-action carries no
-    /// payload. Cleared on every update so a stale page cannot outlive the failure that offered it.
-    private var tailscaleServeRemedyURL: URL?
-    private var wayInStatusViews: [RemoteAccessWayIn: WayInStatusViews] = [:]
+    /// The page's own state, beside its switch.
+    private let connectionBadge = ThemedStatusBadge("", tone: .neutral)
+    /// Why the badge says what it says, at the top of the page — and only while there is
+    /// something to explain. A page that is working says so in its badge and nowhere else.
+    private let connectionNote = NSTextField(wrappingLabelWithString: "")
 
-    /// The run of ways in, and the one whose detail is on the page.
-    ///
-    /// A segmented run rather than a card each: three cards of four questions was the page a
-    /// person had to read top to bottom to find the one switch they came for, and two of the
-    /// three were always describing something they had not chosen. The run keeps every choice on
-    /// screen and shows one panel, and each segment carries its own state mark so a way in you
-    /// are *not* looking at can still say it came up.
-    private let waysInControl = ThemedSegmentedControl()
-    /// The card under the run, rebuilt when the choice moves. Not on every update: a status line
-    /// changes on every interface event, and a card rebuilt to change two strings is how a page
-    /// starts flickering under a network that is settling.
-    private let waysInHost = WaysInHostView()
-    private var waysInCard: SettingsCard?
-    private var waysIn: [RemoteAccessWayIn] = [.thisNetwork, .tailscale]
-    private var selectedWayIn: RemoteAccessWayIn = .thisNetwork
-    /// The structure the card was last built for. The rebuild trigger, and nothing else.
-    private var builtWaysIn: [RemoteAccessWayIn]?
-    private var builtSelection: RemoteAccessWayIn?
-    /// The last values the page was handed, so a rebuilt card can be repainted without asking
-    /// the coordinator again — which a test driving `apply` must never make it do.
-    private var lastDoors = RemoteAccessDoorsPresentation.idle
-    private var lastDiscovery = RemoteDiscoveryPresentation.idle
+    // MARK: - Pairing
 
-    private let discoveryToggle = ThemedToggle()
-    /// The announced fact's whole row, held so it can leave the card rather than leave a gap.
-    /// Hiding the label alone keeps the mark column's height constraint and prints a blank line.
-    private var announcedRow: NSView?
-    private let announcedGlyph = NSTextField(labelWithString: DoorMark.idle)
-    private let announcedLabel = NSTextField(wrappingLabelWithString: "")
-    /// The announcement is on or it is not, so this slot never spins. It is here because the
-    /// mark column's width is the spinner's, and a fact line indented differently from the
-    /// status line above it is a misalignment a reader sees before they read either.
-    private let announcedSpinner = ThemedSpinner()
-    private let wakeGlyph = NSTextField(labelWithString: DoorMark.idle)
-    private let wakeLabel = NSTextField(wrappingLabelWithString: "")
-    /// This one does spin: reading the two wake facts costs a child process and a browse, and
-    /// silence for the length of both is what "Not checked yet" would otherwise look like.
-    private let wakeSpinner = ThemedSpinner()
-    /// The door state the wake facts were last read against, and the read in flight.
-    ///
-    /// Both exist to keep this off a timer without asking for the same answer forever:
-    /// `wakeOnDemand` posts the page's own status notification when it lands, so refreshing on
-    /// every notification would re-probe for every answer it received.
-    private var wakeFactsDoorState: RemoteAccessDoorState?
-    private var wakeFactsTask: Task<Void, Never>?
-    /// The Connection card's sleep line, and what it was last handed. See `RemoteSleepFacts`.
-    private var sleepStatusViews: WayInStatusViews?
-    private var lastSleep = RemoteSleepFacts.unknown
-    private var sleepFactsTask: Task<Void, Never>?
+    private let pairingTitle = NSTextField(labelWithString: "")
+    private let pairingSpinner = ThemedSpinner()
+    private let pairingDetail = NSTextField(wrappingLabelWithString: "")
+    private let pairingCode = NSImageView()
+    private let pairingActionButton = ThemedButton()
+    private let openLocallyButton = ThemedButton()
     private let identityCaption = NSTextField(labelWithString: "")
     /// Wrapping, and by character: 26 characters a person compares glyph by glyph must not be
     /// truncated, and in a squeezed pane the only alternative to truncating them is a second
@@ -99,49 +55,98 @@ final class RemoteAccessPreferencesViewController: NSViewController {
     /// text column past the card.
     private let identityCode = NSTextField(wrappingLabelWithString: "")
     /// The one identity line that stays on the page: *why there is no code*, or that none has
-    /// been minted yet. The explanation of what the code is for moved into the hero's "?" —
-    /// a reason is not an explanation, and only one of the two belongs beside a control.
+    /// been minted yet. What the code is for is behind the hero's "?" — a reason is not an
+    /// explanation, and only one of the two belongs beside a control.
     private let identityDetail = NSTextField(wrappingLabelWithString: "")
     private let identitySuccessor = NSTextField(wrappingLabelWithString: "")
-    private let identityResetButton = ThemedButton()
-    private let identityPrepareButton = ThemedButton()
-    private let identityActivateButton = ThemedButton()
-    private var identityTask: Task<Void, Never>?
+    private var copiedReset: DispatchWorkItem?
+
+    // MARK: - Ways In
+
+    private let thisNetworkToggle = ThemedToggle()
+    private let tailscaleToggle = ThemedToggle()
+    private let discoveryToggle = ThemedToggle()
+    private let tailscaleServeToggle = ThemedToggle()
+    private let tailscaleServeRemedyButton = ThemedButton()
+    /// The remedy's own line in the tailnet's detail, which leaves the column with the button so
+    /// a working Serve does not keep an empty gap open.
+    private var tailscaleServeRemedyRow: NSView?
+    /// The page `tailscaleServeRemedyButton` opens, held here because a target-action carries no
+    /// payload. Cleared on every update so a stale page cannot outlive the failure that offered it.
+    private var tailscaleServeRemedyURL: URL?
+
+    /// Each way in's row, built once. Its badge and facts are written into on every update and
+    /// never rebuilt: a status changes on every interface event, and a row rebuilt to change two
+    /// strings is how a page starts flickering under a network that is settling.
+    private var features: [RemoteAccessWayIn: SettingsFeatureView] = [:]
+    private let networkBadge = ThemedStatusBadge("", tone: .neutral)
+    private let tailnetBadge = ThemedStatusBadge("", tone: .neutral)
+    private let networkFacts = FactSheetView(facts: [])
+    private let tailnetFacts = FactSheetView(facts: [])
+    private let serveFacts = FactSheetView(facts: [])
+    /// Whether each way in's state needs the person now, from its badge.
+    private var needsPerson: [RemoteAccessWayIn: Bool] = [:]
+    /// The rows the page opened because they needed the person. It closes them again once they
+    /// stop needing them; a row the person opened or closed is theirs, and the page leaves it.
+    private var openedForAttention: Set<RemoteAccessWayIn> = []
+    /// Rows the person closed while they still needed attention, which stay closed until the
+    /// state that opened them has passed.
+    private var closedDespiteAttention: Set<RemoteAccessWayIn> = []
+    /// The last values the page was handed, so one half of the page can be repainted without
+    /// asking the coordinator again — which a test driving `apply` must never make it do.
+    private var lastDoors = RemoteAccessDoorsPresentation.idle
+    private var lastDiscovery = RemoteDiscoveryPresentation.idle
+    /// The door state the wake facts were last read against, and the read in flight.
+    ///
+    /// Both exist to keep this off a timer without asking for the same answer forever:
+    /// `wakeOnDemand` posts the page's own status notification when it lands, so refreshing on
+    /// every notification would re-probe for every answer it received.
+    private var wakeFactsDoorState: RemoteAccessDoorState?
+    private var wakeFactsTask: Task<Void, Never>?
+
+    // MARK: - Hosted Direct
+
+    private let hostedBadge = ThemedStatusBadge("", tone: .neutral)
+    private let hostedFacts = FactSheetView(facts: [])
+    private let hostedSpinner = ThemedSpinner()
     /// Lazy so a build without Hosted Direct never constructs Apple's sign-in button.
     private lazy var hostedSignInButton = HostedServiceSignInButton()
-    private let hostedSignOutButton = ThemedButton()
-    private let hostedDeleteAccountButton = ThemedButton()
     private let hostedEnableButton = ThemedButton()
     /// Takes this Mac out of its owner's Threading account; shown only while it is linked.
     private let hostedUnlinkButton = ThemedButton()
-    private let hostedStatusLabel = NSTextField(labelWithString: "")
-    private let hostedAccountControls = NSStackView()
-    private let inputControlDefault = ThemedSegmentedControl()
-    private let keepAwakeControl = ThemedSegmentedControl()
-    /// The choice the sleep line was last rendered against. See `apply(keepAwake:)`.
-    private var lastKeepAwake = RemoteAccessKeepAwake.off
-    private let phoneReportWorkspacePopUp = ThemedPopUp()
-    private let macActivityWindowPopUp = ThemedPopUp()
-    private let openLocallyButton = ThemedButton()
-    private let pairingActionButton = ThemedButton()
-    private let pairedDevicesStack = NSStackView()
-
-    private let statusGlyph = NSTextField(labelWithString: "●")
-    private let statusSpinner = ThemedSpinner()
-    private let statusTitle = NSTextField(labelWithString: "")
-    private let statusDetail = NSTextField(wrappingLabelWithString: "")
-
-    private let pairingTitle = NSTextField(labelWithString: "")
-    private let pairingSpinner = ThemedSpinner()
-    private let pairingDetail = NSTextField(wrappingLabelWithString: "")
-    private let pairingCode = NSImageView()
-    private let hostedSpinner = ThemedSpinner()
-
-    private var copiedReset: DispatchWorkItem?
-    private var pairedDeviceIDs: [String] = []
+    private let hostedSignOutButton = ThemedButton()
+    private let hostedDeleteAccountButton = ThemedButton()
+    /// Beside the row: the one press that turns hosted access on, or signs in.
+    private let hostedControls = NSStackView()
+    /// Inside the row: leaving the account, and ending hosted access.
+    private let hostedActions = NSStackView()
     private var hostedAppleSignIn: RemoteHostedAppleSignIn?
     private var hostedAccountTask: Task<Void, Never>?
     private var hostedAccountError: String?
+
+    // MARK: - Availability, Notifications and Sharing
+
+    private let keepAwakeControl = ThemedSegmentedControl()
+    /// The choice the sleep line was last rendered against. See `apply(keepAwake:)`.
+    private var lastKeepAwake = RemoteAccessKeepAwake.off
+    /// When this Mac goes to sleep, and what to do about it, under the choice that changes it.
+    private var sleepStatus: NSTextField?
+    private var sleepHint: NSTextField?
+    private var lastSleep = RemoteSleepFacts.unknown
+    private var sleepFactsTask: Task<Void, Never>?
+    private let macActivityWindowPopUp = ThemedPopUp()
+    private let inputControlDefault = ThemedSegmentedControl()
+    private let phoneReportWorkspacePopUp = ThemedPopUp()
+    private let pairedDevicesStack = NSStackView()
+    private var pairedDeviceIDs: [String] = []
+
+    // MARK: - Identity
+
+    private let identityPrepareButton = ThemedButton()
+    private let identityActivateButton = ThemedButton()
+    private let identityResetButton = ThemedButton()
+    private var identityTask: Task<Void, Never>?
+
     private let appEvents = AppEventObservations()
 
     // MARK: - Lifecycle
@@ -205,32 +210,32 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         remoteAccessToggle.target = self
         remoteAccessToggle.action = #selector(remoteAccessChanged)
         remoteAccessToggle.setAccessibilityIdentifier("settings.remote-access.enabled")
+        remoteAccessToggle.setAccessibilityLabel(L10n.string("Remote Access"))
+        // The page's switch is in its header, and a search for it still has to arrive somewhere.
+        SettingsRowAnchor.tag(remoteAccessToggle, title: L10n.string("Remote Access"))
+        connectionBadge.setAccessibilityIdentifier("settings.remote-access.status")
+        connectionNote.applyFont(.subheading)
+        connectionNote.textColor = Design.Text.secondary
+        connectionNote.isHidden = true
+        connectionNote.setAccessibilityIdentifier(Identifier.statusDetail)
 
         thisNetworkToggle.target = self
         thisNetworkToggle.action = #selector(thisNetworkDoorChanged)
         thisNetworkToggle.setAccessibilityIdentifier(Identifier.doorToggle(.thisNetwork))
         thisNetworkToggle.setAccessibilityLabel(RemoteAccessWayIn.thisNetwork.title)
+        networkBadge.setAccessibilityIdentifier(Identifier.badge(.thisNetwork))
 
         tailscaleToggle.target = self
         tailscaleToggle.action = #selector(tailscaleDoorChanged)
         tailscaleToggle.setAccessibilityIdentifier(Identifier.doorToggle(.tailscale))
         tailscaleToggle.setAccessibilityLabel(RemoteAccessWayIn.tailscale.title)
+        tailnetBadge.setAccessibilityIdentifier(Identifier.badge(.tailscale))
+        hostedBadge.setAccessibilityIdentifier(Identifier.badge(.threadingDirect))
 
         discoveryToggle.target = self
         discoveryToggle.action = #selector(discoveryChanged)
         discoveryToggle.setAccessibilityIdentifier(Identifier.discoveryToggle)
         discoveryToggle.setAccessibilityLabel(L10n.string("Announce on this network"))
-        announcedGlyph.applyFont(.subheading)
-        announcedGlyph.setContentHuggingPriority(.required, for: .horizontal)
-        announcedLabel.applyFont(.subheading)
-        announcedLabel.textColor = Design.Text.secondary
-        announcedLabel.setAccessibilityIdentifier(Identifier.announcedName)
-        wakeGlyph.applyFont(.subheading)
-        wakeGlyph.setContentHuggingPriority(.required, for: .horizontal)
-        wakeGlyph.setAccessibilityIdentifier(Identifier.wakeOnDemandMark)
-        wakeLabel.applyFont(.subheading)
-        wakeLabel.textColor = Design.Text.secondary
-        wakeLabel.setAccessibilityIdentifier(Identifier.wakeOnDemand)
 
         tailscaleServeToggle.target = self
         tailscaleServeToggle.action = #selector(tailscaleServeChanged)
@@ -239,12 +244,6 @@ final class RemoteAccessPreferencesViewController: NSViewController {
 
         tailscaleServeRemedyButton.target = self
         tailscaleServeRemedyButton.action = #selector(openServeRemedy)
-        tailscaleServeRemedyButton.isHidden = true
-        tailscaleServeRemedyButton.setContentHuggingPriority(.required, for: .horizontal)
-        tailscaleServeRemedyButton.setContentCompressionResistancePriority(
-            .required,
-            for: .horizontal
-        )
         tailscaleServeRemedyButton.setAccessibilityIdentifier(Identifier.serveRemedy)
 
         // The caption names what the 26 characters are *for* in one line, so the code under the
@@ -266,10 +265,6 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         identitySuccessor.textColor = Design.Text.secondary
         identitySuccessor.setAccessibilityIdentifier("settings.remote-access.identity-successor")
 
-        identityResetButton.title = L10n.string("Reset Identity…")
-        identityResetButton.target = self
-        identityResetButton.action = #selector(resetIdentity)
-        identityResetButton.setAccessibilityIdentifier("settings.remote-access.identity-reset")
         identityPrepareButton.title = L10n.string("Prepare Rotation")
         identityPrepareButton.target = self
         identityPrepareButton.action = #selector(prepareIdentityRotation)
@@ -277,18 +272,14 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         identityActivateButton.title = L10n.string("Activate Rotation")
         identityActivateButton.target = self
         identityActivateButton.action = #selector(activateIdentityRotation)
-        identityActivateButton.setAccessibilityIdentifier(
-            "settings.remote-access.identity-activate"
-        )
+        identityActivateButton.setAccessibilityIdentifier("settings.remote-access.identity-activate")
+        identityResetButton.title = L10n.string("Reset Identity…")
+        identityResetButton.target = self
+        identityResetButton.action = #selector(resetIdentity)
+        identityResetButton.setAccessibilityIdentifier("settings.remote-access.identity-reset")
 
         if hostedDirectIsOffered { configureHostedAccountControls() }
 
-        inputControlDefault.configure(
-            titles: RemoteInputControlDefault.allCases.map(\.title),
-            selectedIndex: RemoteInputControlDefault.allCases.firstIndex(
-                of: AppSettings.shared.remoteInputControlDefault
-            ) ?? 0
-        )
         keepAwakeControl.configure(
             titles: RemoteAccessKeepAwake.allCases.map(\.title),
             selectedIndex: RemoteAccessKeepAwake.allCases.firstIndex(
@@ -311,6 +302,12 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             width: SettingsUIDefaults.compactSegmentedControlWidth
         )
 
+        inputControlDefault.configure(
+            titles: RemoteInputControlDefault.allCases.map(\.title),
+            selectedIndex: RemoteInputControlDefault.allCases.firstIndex(
+                of: AppSettings.shared.remoteInputControlDefault
+            ) ?? 0
+        )
         inputControlDefault.onSelect = { index in
             guard RemoteInputControlDefault.allCases.indices.contains(index) else { return }
             AppSettings.shared.remoteInputControlDefault =
@@ -321,10 +318,8 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         )
         // The measure the run *wants*, not a contract. Required, it was 380 points of a 300-point
         // row, and the sentence beside it was pinned to what was left: a subtitle one character
-        // wide, wrapping down the card for eleven lines. The content pane stops at 320 points, so
-        // that is a pane somebody can actually drag to. A truncated run of two choices is
-        // legible; a column of single letters is not. This is where a squeeze is answered — a
-        // floor on the words instead would only push this control out of the card.
+        // wide, wrapping down the card for eleven lines. A truncated run of two choices is
+        // legible; a column of single letters is not.
         SettingsUI.preferControlWidth(
             inputControlDefault,
             width: SettingsUIDefaults.wideSegmentedControlWidth
@@ -365,16 +360,6 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         pairingActionButton.action = #selector(pairingAction)
         pairingActionButton.setAccessibilityIdentifier("settings.remote-access.pair")
 
-        statusGlyph.applyFont(.body)
-        statusGlyph.setContentHuggingPriority(.required, for: .horizontal)
-
-        statusTitle.applyFont(.body)
-        statusTitle.textColor = Design.Text.label
-        statusTitle.setAccessibilityIdentifier("settings.remote-access.status")
-
-        statusDetail.applyFont(.subheading)
-        statusDetail.textColor = Design.Text.secondary
-
         // A card's title, at body scale: the page already has one heading, and a second one
         // inside a card is what made this read as a poster rather than as a settings card.
         pairingTitle.applyFont(.emphasizedBody)
@@ -410,25 +395,34 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         appEvents.observe(AppThemeDidChange.self) { [weak self] _ in self?.refresh() }
     }
 
-    /// The page, in the order somebody sets this up in: pair the phone, see whether anything can
-    /// reach this Mac, choose a way in, then decide what is shared.
-    ///
-    /// It used to run the other way — a connection card, three way-in cards each carrying four
-    /// questions, a readiness card duplicating one of them, and the pairing code below all of it.
-    /// The thing the page exists for was the last thing on it, and everything above it was prose.
+    /// The page, in the order somebody sets this up in: the switch and its state in the header,
+    /// then pair the phone, choose the ways in, decide how long it stays awake, what reaches the
+    /// phone and what is shared, and last the operations that change who this Mac is.
     private func buildPage() {
         let approvals = SecretApprovalSettingsViewController()
         addChild(approvals)
         let page = SettingsUI.page(
             title: "Remote Access",
             summary: "Continue chats from Threading on iPhone or a private browser.",
+            actions: [connectionBadge, remoteAccessToggle],
             sections: [
+                connectionNote,
                 SettingsUI.section("Set Up Your iPhone", heroCard()),
-                SettingsUI.section("Connection", connectionCard()),
-                SettingsUI.section("Ways In", waysInSection()),
-                SettingsUI.section("Notification Delivery", notificationDeliveryCard()),
-                SettingsUI.section("Sharing & Security", securityCard()),
+                SettingsUI.section(
+                    "Ways In",
+                    waysInCard(),
+                    help: SettingsUI.help(
+                        "Ways In",
+                        "Each way in is separate. A paired device uses whichever one works at "
+                            + "the time."
+                    )
+                ),
+                SettingsUI.section("Availability", availabilityCard()),
+                SettingsUI.section("Notifications", notificationsCard()),
+                SettingsUI.section("Sharing", sharingCard(), help: Self.otherPeopleHelp),
+                SettingsUI.section("Paired Devices", pairedDevicesCard(), help: Self.ownDevicesHelp),
                 SettingsUI.section("Face ID Approvals", approvals.view),
+                SettingsUI.section("This Mac’s Identity", identityCard(), help: Self.identityHelp),
                 SettingsUI.note(
                     "Remote Access publishes only Threading’s authenticated remote surface. "
                         + "MCP, extension services and other local ports stay on this Mac."
@@ -450,10 +444,10 @@ final class RemoteAccessPreferencesViewController: NSViewController {
 
     /// The code, and the identity the code is a fingerprint of, as one thing.
     ///
-    /// They were two cards a page apart, which is exactly backwards: the 26 characters under the
-    /// QR are what the phone compares against the certificate the QR carries, so a person reading
-    /// one is reading the other. The prose that used to sit between them — what pinning is, what
-    /// an owner code costs — is behind the "?" beside the title, one press away and complete.
+    /// The 26 characters under the title are what the phone compares against the certificate the
+    /// QR carries, so a person reading one is reading the other. The prose that used to sit
+    /// between them — what pinning is, what an owner code costs — is behind the "?" beside the
+    /// title, one press away and complete.
     private func heroCard() -> SettingsCard {
         let heading = NSStackView(views: [
             pairingTitle,
@@ -469,7 +463,9 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         identity.alignment = .leading
         identity.spacing = Design.Spacing.hairline
 
-        let actions = NSStackView(views: [pairingActionButton])
+        // A plain run, not a control group: the column stretches every line to its width, and a
+        // group that hugs its buttons hands that width to them — one button across the card.
+        let actions = NSStackView(views: [pairingActionButton, openLocallyButton])
         actions.orientation = .horizontal
         actions.alignment = .centerY
         actions.spacing = Design.Spacing.small
@@ -490,10 +486,8 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         // in, or it wraps at whatever width it happens to prefer.
         text.setHuggingPriority(.defaultLow, for: .horizontal)
         // A stack has no intrinsic height of its own, so beside a 168pt code it was handed the
-        // code's height and spread its rows through it: the title floated a quarter of the way
-        // down the card and the gaps came out uneven where all of them are meant to be `medium`.
-        // Hugging vertically is what makes the column its content's height and the spacing the
-        // token that states it.
+        // code's height and spread its rows through it. Hugging vertically is what makes the
+        // column its content's height and the spacing the token that states it.
         for stack in [heading, identity, actions, text] {
             stack.setHuggingPriority(.required, for: .vertical)
         }
@@ -512,39 +506,15 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             identityDetail.widthAnchor.constraint(equalTo: text.widthAnchor),
             identitySuccessor.widthAnchor.constraint(equalTo: text.widthAnchor),
             // The code is a wrapping label too, so it is stated like the others rather than left
-            // to hug. Left to itself it took the column in a tree laid out once and its own 177
-            // points in a window, which is the same coin toss `fillingColumn(_:spacing:)`
-            // describes — and the one the fixture and the app disagreed about. The line is
-            // leading-aligned either way, so stating it changes no pixel and settles the layout.
+            // to hug: left to itself it took the column in a tree laid out once and its own width
+            // in a window. The line is leading-aligned either way, so stating it changes no pixel
+            // and settles the layout.
             identityCode.widthAnchor.constraint(equalTo: text.widthAnchor)
         ])
         pairingCode.setContentHuggingPriority(.required, for: .horizontal)
         pairingCode.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let identityActions = SettingsUI.controlGroup(
-            [identityPrepareButton, identityActivateButton, identityResetButton],
-            spacing: Design.Spacing.small
-        )
-        // Three sibling buttons on one row share their width. Equal at a priority every real
-        // constraint outranks, so nothing about the wide layout is forced — and in a squeezed
-        // pane the pressure is spread across all three, each truncating its own title, instead
-        // of the solver picking one to crush into a sliver while its neighbours stay whole.
-        for button in [identityActivateButton, identityResetButton] {
-            let equal = button.widthAnchor.constraint(
-                equalTo: identityPrepareButton.widthAnchor
-            )
-            equal.priority = .defaultLow
-            equal.isActive = true
-        }
-
-        return SettingsCard(rows: [
-            SettingsUI.fullRow(content),
-            SettingsUI.row(
-                title: "Rotate or reset this Mac’s identity",
-                help: Self.identityHelp,
-                control: identityActions
-            )
-        ])
+        return SettingsCard(rows: [SettingsUI.fullRow(content)])
     }
 
     enum PairingCardLayout {
@@ -593,16 +563,239 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         )
     }
 
-    /// The Hosted Direct account row's controls. Configured only in a build that offers Hosted
-    /// Direct, because the row that holds them exists only there.
+    /// The one sentence about owner access that used to be a row of its own under Sharing.
+    private static var ownDevicesHelp: HelpTopic {
+        HelpTopic(
+            title: L10n.string("Your own devices"),
+            paragraphs: [
+                L10n.string("The QR code is owner access."),
+                L10n.string(
+                    "A paired device can see and manage your chats, send prompts, and review "
+                        + "permission requests."
+                )
+            ]
+        )
+    }
+
+    /// How somebody else gets one chat, which is not a setting on this page.
+    private static var otherPeopleHelp: HelpTopic {
+        HelpTopic(
+            title: L10n.string("Other people"),
+            paragraphs: [
+                L10n.string("Use Share Chat… from that chat’s ⋯ menu."),
+                L10n.string(
+                    "It grants only the selected chat, with view, collaboration and approval "
+                        + "rights chosen separately. The invitation points at a way in above, so "
+                        + "the person needs the Threading app and a way onto that network."
+                )
+            ]
+        )
+    }
+
+    // MARK: - Ways In
+
+    /// The ways in as one list: the two doors, and the service when this build offers it.
+    private func waysInCard() -> SettingsCard {
+        var rows: [NSView] = [networkFeature(), tailnetFeature()]
+        if hostedDirectIsOffered { rows.append(hostedFeature()) }
+        return SettingsCard(rows: rows)
+    }
+
+    /// This network, with what the LAN listeners announce and the VPN that reaches them.
+    ///
+    /// The announcement belongs to this way in and to no other: only the LAN listeners carry it,
+    /// and only a Mac on the same network can be woken by one. "Through a VPN" is the same way in
+    /// reached from a tunnel, so it is a line inside it rather than a row of its own, and keeps
+    /// its own four lines behind its "?".
+    private func networkFeature() -> NSView {
+        let feature = SettingsUI.feature(
+            symbol: "wifi",
+            title: RemoteAccessWayIn.thisNetwork.title,
+            subtitle: RemoteAccessWayIn.thisNetwork.promise,
+            help: Self.help(for: .thisNetwork),
+            badge: networkBadge,
+            control: thisNetworkToggle,
+            detail: [
+                networkFacts,
+                SettingsUI.subrow(
+                    title: "Announce on this network",
+                    subtitle: "Lets a paired iPhone find this Mac after its address changes.",
+                    help: Self.announcementHelp,
+                    control: discoveryToggle
+                ),
+                SettingsUI.subrow(
+                    title: RemoteAccessWayIn.throughAVPN.title,
+                    subtitle: RemoteAccessWayIn.throughAVPN.promise,
+                    help: Self.help(for: .throughAVPN),
+                    localizes: false
+                )
+            ],
+            // The copy arrives already localized from `RemoteAccessWayIn`, so the row must not
+            // look it up a second time: under a translated build that lookup takes the Swedish
+            // sentence as a key and finds nothing.
+            localizes: false,
+            accessibilityIdentifier: Identifier.wayIn(.thisNetwork)
+        )
+        adopt(feature, as: .thisNetwork)
+        return feature
+    }
+
+    /// Tailscale, with the browser option that publishes this Mac's tailnet name.
+    ///
+    /// Serve is a sub-option and not a way in: the phone reaches this Mac at the tailnet address
+    /// the listener binds, with the certificate it pinned. What Serve buys is the one thing a
+    /// pinned self-signed identity cannot give a *browser* — a publicly trusted certificate for
+    /// the `*.ts.net` name — and what it costs is a public certificate-transparency entry naming
+    /// this Mac and the tailnet, which is why the cost is one press from its switch.
+    private func tailnetFeature() -> NSView {
+        // A plain run rather than a control group: the detail column gives every line its whole
+        // width, and the button keeps its own at the leading edge.
+        let remedy = NSStackView(views: [tailscaleServeRemedyButton])
+        remedy.orientation = .horizontal
+        remedy.isHidden = true
+        tailscaleServeRemedyRow = remedy
+        let feature = SettingsUI.feature(
+            symbol: "point.3.connected.trianglepath.dotted",
+            title: RemoteAccessWayIn.tailscale.title,
+            subtitle: RemoteAccessWayIn.tailscale.promise,
+            help: Self.help(for: .tailscale),
+            badge: tailnetBadge,
+            control: tailscaleToggle,
+            detail: [
+                tailnetFacts,
+                SettingsUI.subrow(
+                    title: "Open in a browser on your tailnet",
+                    subtitle: "Lets a browser on your tailnet open Threading without a "
+                        + "certificate warning. The Threading app does not need this.",
+                    help: HelpTopic(
+                        title: L10n.string("Open in a browser on your tailnet"),
+                        paragraphs: [
+                            L10n.string(
+                                "Turning it on publishes this Mac’s name and your tailnet name in "
+                                    + "public certificate logs."
+                            )
+                        ]
+                    ),
+                    control: tailscaleServeToggle
+                ),
+                serveFacts,
+                remedy
+            ],
+            localizes: false,
+            accessibilityIdentifier: Identifier.wayIn(.tailscale)
+        )
+        adopt(feature, as: .tailscale)
+        return feature
+    }
+
+    /// Hosted Direct: the service that introduces the phone to this Mac from anywhere. It has no
+    /// switch, because turning it off is not undone by turning it on — removing it revokes every
+    /// paired iPhone's hosted access — so its row offers the step it needs, and its removal is an
+    /// action inside it that asks first.
+    private func hostedFeature() -> NSView {
+        let feature = SettingsUI.feature(
+            symbol: "icloud",
+            title: "Hosted Direct",
+            subtitle: "Threading’s service connects them and relays encrypted traffic when needed.",
+            help: Self.hostedHelp,
+            badge: hostedBadge,
+            control: hostedControls,
+            detail: [hostedFacts, hostedActions],
+            accessibilityIdentifier: Identifier.wayIn(.threadingDirect)
+        )
+        adopt(feature, as: .threadingDirect)
+        return feature
+    }
+
+    /// Keeps a way in's row, and hands what the person does with it to `personToggled`.
+    private func adopt(_ feature: SettingsFeatureView, as wayIn: RemoteAccessWayIn) {
+        features[wayIn] = feature
+        feature.onToggle = { [weak self] expanded in self?.personToggled(wayIn, expanded) }
+    }
+
+    /// The four questions a way in answers, plus whatever else it has to say, behind its "?".
+    ///
+    /// The four lines are never optional and always in the same order and the same words. They
+    /// are behind a press rather than on the page, one press from the name they belong to and in
+    /// the button's accessibility help for a reader who presses nothing.
+    static func help(for wayIn: RemoteAccessWayIn) -> HelpTopic {
+        HelpTopic(
+            title: wayIn.title,
+            lines: wayIn.disclosure.lines.map {
+                HelpTopic.Line(term: $0.question, detail: $0.answer)
+            },
+            paragraphs: wayIn.note.map { [$0] } ?? []
+        )
+    }
+
+    /// Hosted Direct is the service and Threading Direct the way in it carries, so its "?" answers
+    /// the way in's four questions under the name the row shows.
+    private static var hostedHelp: HelpTopic {
+        HelpTopic(
+            title: L10n.string("Hosted Direct"),
+            lines: RemoteAccessWayIn.threadingDirect.disclosure.lines.map {
+                HelpTopic.Line(term: $0.question, detail: $0.answer)
+            },
+            paragraphs: [
+                L10n.string(
+                    "It then prefers a direct encrypted connection. TURN is used only when direct "
+                        + "network traversal cannot connect."
+                )
+            ]
+        )
+    }
+
+    /// The exact payload of the announcement. A broadcast is visible to everyone on the network,
+    /// so the person switching it on is entitled to read exactly what leaves this Mac — which is
+    /// why it is one press away and complete, and not four lines of the page for everybody who
+    /// has already decided.
+    private static var announcementHelp: HelpTopic {
+        HelpTopic(
+            title: L10n.string("Announce on this network"),
+            paragraphs: [
+                L10n.string(
+                    "Broadcasts an opaque name, this Mac’s id, its protocol version and its "
+                        + "certificate fingerprint, so a paired iPhone can find this Mac "
+                        + "after its address changes. Never the computer name and never your "
+                        + "name, and pairing still needs the code."
+                )
+            ]
+        )
+    }
+
+    /// The Hosted Direct row's controls. Configured only in a build that offers Hosted Direct,
+    /// because the row that holds them exists only there, and again when the service behind the
+    /// page changes how it signs in.
     private func configureHostedAccountControls() {
-        if !hostedAnonymous {
+        hostedControls.orientation = .horizontal
+        hostedControls.alignment = .centerY
+        hostedControls.spacing = Design.Spacing.small
+        hostedActions.orientation = .horizontal
+        hostedActions.alignment = .centerY
+        hostedActions.spacing = Design.Spacing.small
+        hostedSpinner.setAccessibilityLabel(L10n.string("Connecting…"))
+        hostedControls.addArrangedSubview(hostedSpinner)
+
+        if hostedAnonymous {
+            hostedEnableButton.title = L10n.string("Enable Hosted Access")
+            hostedEnableButton.target = self
+            hostedEnableButton.action = #selector(enableHostedAccess)
+            hostedEnableButton.setAccessibilityIdentifier("settings.remote-access.hosted-enable")
+            hostedControls.addArrangedSubview(hostedEnableButton)
+            hostedUnlinkButton.title = L10n.string("Unlink")
+            hostedUnlinkButton.target = self
+            hostedUnlinkButton.action = #selector(unlinkHostedAccount)
+            hostedUnlinkButton.setAccessibilityIdentifier("settings.remote-access.hosted-unlink")
+            hostedActions.addArrangedSubview(hostedUnlinkButton)
+        } else {
             hostedSignInButton.configure(target: self, action: #selector(signInHostedService))
             hostedSignInButton.setAccessibilityIdentifier("settings.remote-access.hosted-sign-in")
+            hostedControls.addArrangedSubview(hostedSignInButton)
             hostedSignOutButton.title = L10n.string("Sign Out")
             hostedSignOutButton.target = self
             hostedSignOutButton.action = #selector(signOutHostedService)
             hostedSignOutButton.setAccessibilityIdentifier("settings.remote-access.hosted-sign-out")
+            hostedActions.addArrangedSubview(hostedSignOutButton)
         }
         hostedDeleteAccountButton.title = hostedAnonymous
             ? L10n.string("Remove Hosted Access") : L10n.string("Delete Account")
@@ -611,75 +804,33 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         hostedDeleteAccountButton.setAccessibilityIdentifier(
             "settings.remote-access.hosted-delete-account"
         )
-        if hostedAnonymous {
-            hostedEnableButton.title = L10n.string("Enable Hosted Access")
-            hostedEnableButton.target = self
-            hostedEnableButton.action = #selector(enableHostedAccess)
-            hostedEnableButton.setAccessibilityIdentifier("settings.remote-access.hosted-enable")
-            hostedUnlinkButton.title = L10n.string("Unlink")
-            hostedUnlinkButton.target = self
-            hostedUnlinkButton.action = #selector(unlinkHostedAccount)
-            hostedUnlinkButton.setAccessibilityIdentifier("settings.remote-access.hosted-unlink")
+        hostedActions.addArrangedSubview(hostedDeleteAccountButton)
+        // Set as action rows are: in the label's ink, the one that ends something in the negative
+        // one — a plain button's resting grey read as disabled beside the red.
+        for button in [hostedUnlinkButton, hostedSignOutButton, hostedDeleteAccountButton] {
+            button.emphasis = .tertiary
+            button.contentTintColor = button === hostedDeleteAccountButton
+                ? Design.Status.negative : Design.Text.label
         }
-        hostedStatusLabel.applyFont(.subheading)
-        hostedStatusLabel.textColor = Design.Text.secondary
-        hostedSpinner.setAccessibilityLabel(L10n.string("Connecting…"))
-        hostedAccountControls.orientation = .horizontal
-        hostedAccountControls.alignment = .centerY
-        hostedAccountControls.spacing = Design.Spacing.small
-        hostedAccountControls.addArrangedSubview(hostedSpinner)
-        hostedAccountControls.addArrangedSubview(hostedStatusLabel)
-        if !hostedAnonymous {
-            hostedAccountControls.addArrangedSubview(hostedSignInButton)
-            hostedAccountControls.addArrangedSubview(hostedSignOutButton)
-        }
-        if hostedAnonymous { hostedAccountControls.addArrangedSubview(hostedUnlinkButton) }
-        hostedAccountControls.addArrangedSubview(hostedDeleteAccountButton)
-        if hostedAnonymous { hostedAccountControls.addArrangedSubview(hostedEnableButton) }
     }
 
-    // MARK: - Connection
+    // MARK: - Availability, Notifications and Sharing
 
-    private func connectionCard() -> SettingsCard {
-        var rows: [NSView] = [
-            SettingsUI.row(
-                title: "Remote Access",
-                subtitle: "Turning it off closes every connection and shared-chat link.",
-                help: HelpTopic(
-                    title: L10n.string("Remote Access"),
-                    paragraphs: [
-                        L10n.string(
-                            "Your explicitly paired devices remain paired for the next time."
-                        )
-                    ]
-                ),
-                control: remoteAccessToggle
-            )
-        ]
-        if hostedDirectIsOffered {
-            rows.append(SettingsUI.row(
-                title: "Hosted Direct",
-                subtitle: "Threading’s service connects them and relays encrypted traffic when needed.",
-                help: HelpTopic(
-                    title: L10n.string("Hosted Direct"),
-                    paragraphs: [
-                        L10n.string(
-                            "It then prefers a direct encrypted connection. TURN is used only "
-                                + "when direct network traversal cannot connect."
-                        )
-                    ]
-                ),
-                control: hostedAccountControls
-            ))
-        }
-        rows.append(SettingsUI.fullRow(connectionStatusRow()))
-        rows.append(SettingsUI.row(
+    /// How long this Mac stays awake, over the line saying when it goes to sleep.
+    ///
+    /// "From anywhere" is true only while the Mac is awake, so the line is on every page whichever
+    /// way in is on: a sleeping Mac answers nothing. It sits directly under the choice that
+    /// rewrites it, so it reads as that choice's consequence.
+    private func availabilityCard() -> SettingsCard {
+        let live = SettingsUI.liveRow(
             title: "Keep this Mac awake",
-            subtitle: "While Remote Access is on, so a phone away from home can reach it. The "
-                + "display still turns off.",
             help: HelpTopic(
                 title: L10n.string("Keep this Mac awake"),
                 paragraphs: [
+                    L10n.string(
+                        "While Remote Access is on, so a phone away from home can reach it. The "
+                            + "display still turns off."
+                    ),
                     L10n.string(
                         "Plugged in keeps it awake on the power adapter and lets it sleep as usual "
                             + "on battery. Always keeps it awake on battery too, which uses charge "
@@ -692,437 +843,45 @@ final class RemoteAccessPreferencesViewController: NSViewController {
                 ]
             ),
             control: keepAwakeControl
-        ))
-        rows.append(SettingsUI.fullRow(sleepStatusRow()))
-        return SettingsCard(rows: rows)
-    }
-
-    /// When this Mac goes to sleep, under the switch that turns Remote Access on.
-    ///
-    /// On the Connection card rather than in a way in's panel because it is true of every one of
-    /// them: a sleeping Mac answers nothing, and "from anywhere" is the promise a person is
-    /// reading when they decide which to turn on. Each way in's "Away from home" line says the
-    /// same thing in its own words; this line says when it applies to *this* Mac.
-    private func sleepStatusRow() -> NSView {
-        let views = statusViews(
-            statusIdentifier: Identifier.sleepStatus,
-            markIdentifier: Identifier.sleepStatusMark,
-            hintIdentifier: Identifier.sleepStatusHint
         )
-        sleepStatusViews = views
-        apply(RemoteDoorStatus.sleep(lastSleep, keepAwake: lastKeepAwake), to: views)
-        return statusRow(views, action: nil)
+        live.status.setAccessibilityIdentifier(Identifier.sleepStatus)
+        live.hint.setAccessibilityIdentifier(Identifier.sleepStatusHint)
+        sleepStatus = live.status
+        sleepHint = live.hint
+        applySleepLine()
+        return SettingsCard(rows: [live.row])
     }
 
-    private func connectionStatusRow() -> NSView {
-        let labels = fillingColumn([statusTitle, statusDetail], spacing: Design.Spacing.hairline)
-
-        let row = NSStackView(views: [
-            markSlot(glyph: statusGlyph, spinner: statusSpinner),
-            labels,
-            openLocallyButton
-        ])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = Design.Spacing.medium
-        return row
-    }
-
-    // MARK: - Ways in
-
-    /// The run of ways in, over the one panel it selects.
-    private func waysInSection() -> NSView {
-        waysInHost.translatesAutoresizingMaskIntoConstraints = false
-        // A search result naming a row on a way in nobody is looking at still has to arrive at
-        // it. See `SettingsRowRevealing`.
-        waysInHost.onReveal = { [weak self] title in self?.showWayIn(carrying: title) ?? false }
-        rebuildWaysInCard()
-        return waysInHost
-    }
-
-    /// Selects the way in whose panel carries `title`, for a reveal that could not find it.
-    ///
-    /// It answers by trying each segment and asking the page, rather than by holding a list of
-    /// which row belongs to which way in. A list would be a second statement of what
-    /// `waysInRows()` already builds, and a row moved from one panel to another would leave the
-    /// search pointing at the panel it came from with nothing to say it had.
-    private func showWayIn(carrying title: String) -> Bool {
-        let original = selectedWayIn
-        for wayIn in waysIn where wayIn != original {
-            select(wayIn)
-            view.layoutSubtreeIfNeeded()
-            if SettingsRowAnchor.find(title: title, in: view) != nil { return true }
-        }
-        select(original)
-        return false
-    }
-
-    /// Builds the card for whichever way in is selected.
-    ///
-    /// Everything the panel shows is created here, including the status views the page writes
-    /// into, so the last thing this does is hand the current values back to the new views. A page
-    /// driven entirely by `apply(_:)` — which is what makes every state photographable — must
-    /// never reach for the coordinator to repaint itself.
-    private func rebuildWaysInCard() {
-        waysInCard?.removeFromSuperview()
-        wayInStatusViews.removeAll()
-        tailscaleServeStatusViews = nil
-        announcedRow = nil
-
-        waysInControl.configure(
-            titles: waysIn.map(\.title),
-            marks: waysIn.map { segmentMark(for: $0) },
-            selectedIndex: waysIn.firstIndex(of: selectedWayIn) ?? 0
-        )
-        waysInControl.onSelect = { [weak self] index in
-            guard let self, waysIn.indices.contains(index) else { return }
-            selectedWayIn = waysIn[index]
-            rebuildWaysInCard()
-        }
-        waysInControl.setAccessibilityIdentifier(Identifier.waysInControl)
-        waysInControl.setAccessibilityLabel(L10n.string("Ways In"))
-
-        let card = SettingsCard(rows: [SettingsUI.fullRow(waysInControl)] + waysInRows())
-        card.translatesAutoresizingMaskIntoConstraints = false
-        waysInHost.addSubview(card)
-        NSLayoutConstraint.activate([
-            card.topAnchor.constraint(equalTo: waysInHost.topAnchor),
-            card.bottomAnchor.constraint(equalTo: waysInHost.bottomAnchor),
-            card.leadingAnchor.constraint(equalTo: waysInHost.leadingAnchor),
-            card.trailingAnchor.constraint(equalTo: waysInHost.trailingAnchor)
-        ])
-        waysInCard = card
-        builtWaysIn = waysIn
-        builtSelection = selectedWayIn
-
-        applyWayIns()
-    }
-
-    /// One way in's panel: what it is, its switch, what it is doing, and its own sub-rows.
-    private func waysInRows() -> [NSView] {
-        let wayIn = selectedWayIn
-        // The copy arrives already localized from `RemoteAccessWayIn`, so the row must not look
-        // it up a second time: under a translated build that lookup takes the Swedish sentence
-        // as a key and finds nothing.
-        var rows: [NSView] = [
-            SettingsUI.row(
-                title: wayIn.title,
-                subtitle: wayIn.promise,
-                help: Self.help(for: wayIn),
-                control: toggle(for: wayIn),
-                localizes: false
-            ),
-            SettingsUI.fullRow(statusRow(for: wayIn))
-        ]
-        switch wayIn {
-        case .thisNetwork:
-            // The announcement and what it buys belong to this way in and to no other: only the
-            // LAN listeners carry it, and only a Mac on the same network can be woken by one.
-            rows.append(contentsOf: discoveryRows())
-            // "Through a VPN" is the same way in reached from a tunnel, so it belongs to the
-            // network panel rather than to a segment of its own. It keeps its own four lines,
-            // because a way in never appears without them.
-            rows.append(throughAVPNRow())
-        case .tailscale:
-            rows.append(contentsOf: tailscaleServeRows())
-        case .throughAVPN, .threadingDirect:
-            break
-        }
-        return rows
-    }
-
-    private func toggle(for wayIn: RemoteAccessWayIn) -> NSView? {
-        switch wayIn {
-        case .thisNetwork: return thisNetworkToggle
-        case .tailscale: return tailscaleToggle
-        case .throughAVPN, .threadingDirect: return nil
-        }
-    }
-
-    /// The four questions a way in answers, plus whatever else it has to say, behind its "?".
-    ///
-    /// The four lines are still never optional and still in the same order and the same words.
-    /// What changed is where they are: on the page they were three quarters of its height and
-    /// were being scrolled past, and behind a press they are one press from the name they belong
-    /// to and in the button's accessibility help for a reader who presses nothing.
-    static func help(for wayIn: RemoteAccessWayIn) -> HelpTopic {
-        HelpTopic(
-            title: wayIn.title,
-            lines: wayIn.disclosure.lines.map {
-                HelpTopic.Line(term: $0.question, detail: $0.answer)
-            },
-            paragraphs: wayIn.note.map { [$0] } ?? []
-        )
-    }
-
-    /// The VPN, as a note inside the network panel.
-    private func throughAVPNRow() -> NSView {
-        SettingsUI.row(
-            title: RemoteAccessWayIn.throughAVPN.title,
-            subtitle: RemoteAccessWayIn.throughAVPN.promise,
-            help: Self.help(for: .throughAVPN),
-            localizes: false
-        )
-    }
-
-    /// The announcement's switch and the two facts that follow from it.
-    ///
-    /// It is not a way in: the door works without it and closing it changes nothing about who can
-    /// reach this Mac. What it changes is whether a paired phone can still find the Mac after the
-    /// router hands it a new address, and whether a connection can wake it.
-    ///
-    /// The exact payload is behind the "?" rather than in the subtitle. A broadcast is visible to
-    /// everyone on the network, so the person switching it on is entitled to read exactly what
-    /// leaves this Mac — which is why it is one press away and complete, and not why it should be
-    /// four lines of the page for everybody who has already decided.
-    private func discoveryRows() -> [NSView] {
-        let row = SettingsUI.row(
-            title: "Announce on this network",
-            subtitle: "Lets a paired iPhone find this Mac after its address changes.",
-            help: HelpTopic(
-                title: L10n.string("Announce on this network"),
-                paragraphs: [
-                    L10n.string(
-                        "Broadcasts an opaque name, this Mac’s id, its protocol version and its "
-                            + "certificate fingerprint, so a paired iPhone can find this Mac "
-                            + "after its address changes. Never the computer name and never your "
-                            + "name, and pairing still needs the code."
-                    )
-                ]
-            ),
-            control: discoveryToggle
-        )
-
-        let announced = factRow(glyph: announcedGlyph, spinner: announcedSpinner, label: announcedLabel)
-        announcedRow = announced
-        let wake = factRow(glyph: wakeGlyph, spinner: wakeSpinner, label: wakeLabel)
-
-        let facts = NSStackView(views: [announced, wake])
-        facts.orientation = .vertical
-        facts.alignment = .leading
-        facts.spacing = Design.Spacing.small
-        // Both fact rows take the card's width, for the reason `fillingColumn(_:spacing:)` gives:
-        // a vertical stack aligned `.leading` hands each row its fitting width, and a row whose
-        // only wide thing is a wrapping label has none worth having.
-        //
-        // **A preference, and the priority is the whole point.** Required, this crushed the page.
-        // The announcement leaves the card by hiding its label *and* its row, and a hidden view
-        // leaves an `NSStackView`'s layout while its constraints stay active — so the row became
-        // its 14-point mark slot, `row.width == facts.width` handed that 14 to the column, and
-        // the column handed it up a chain of required edges to the card, the section and the
-        // page. Every state without an announcement laid out against a broken required
-        // constraint, which is a width nobody chose: 532 points inside a 1,124-point canvas.
-        for fact in [announced, wake] {
-            let pin = fact.widthAnchor.constraint(equalTo: facts.widthAnchor)
-            pin.priority = NSLayoutConstraint.Priority(
-                NSLayoutConstraint.Priority.defaultLow.rawValue + 1
-            )
-            pin.isActive = true
-        }
-        return [row, SettingsUI.fullRow(facts)]
-    }
-
-    /// One announced fact: the mark, then the line, on the status column above it.
-    private func factRow(
-        glyph: NSTextField,
-        spinner: ThemedSpinner,
-        label: NSTextField
-    ) -> NSStackView {
-        label.setContentHuggingPriority(.init(1), for: .horizontal)
-        let row = NSStackView(views: [markSlot(glyph: glyph, spinner: spinner), label])
-        row.orientation = .horizontal
-        row.alignment = .top
-        row.distribution = .fill
-        row.spacing = Design.Spacing.medium
-        return row
-    }
-
-    /// The Serve sub-option, under the tailnet way in.
-    ///
-    /// It is a sub-option and not a way in: the phone reaches this Mac at the tailnet address the
-    /// listener binds, with the certificate it pinned, so nothing here is a route. What Serve buys
-    /// is the one thing a pinned self-signed identity cannot give a *browser* — a publicly trusted
-    /// certificate for the `*.ts.net` name — and what it costs is a public certificate-transparency
-    /// entry naming this Mac and the tailnet, which is why the cost is one press from the switch
-    /// rather than in a document.
-    private func tailscaleServeRows() -> [NSView] {
-        let row = SettingsUI.row(
-            title: "Open in a browser on your tailnet",
-            subtitle: "Lets a browser on your tailnet open Threading without a certificate "
-                + "warning. The Threading app does not need this.",
-            help: HelpTopic(
-                title: L10n.string("Open in a browser on your tailnet"),
-                paragraphs: [
-                    L10n.string(
-                        "Turning it on publishes this Mac’s name and your tailnet name in public "
-                            + "certificate logs."
-                    )
-                ]
-            ),
-            control: tailscaleServeToggle
-        )
-        return [row, SettingsUI.fullRow(serveStatusRow())]
-    }
-
-    /// Serve's own status line, with the admin-console page that fixes it beside the sentence.
-    private func serveStatusRow() -> NSView {
-        let views = statusViews(
-            statusIdentifier: Identifier.serveStatus,
-            markIdentifier: Identifier.serveStatusMark,
-            hintIdentifier: Identifier.serveStatusHint
-        )
-        tailscaleServeStatusViews = views
-        return statusRow(views, action: tailscaleServeRemedyButton)
-    }
-
-    /// One way in's live status: a mark, the fact, and the remedy when the fact alone does not
-    /// say what to do about it.
-    private func statusRow(for wayIn: RemoteAccessWayIn) -> NSView {
-        let views = statusViews(
-            statusIdentifier: Identifier.status(wayIn),
-            markIdentifier: Identifier.statusMark(wayIn),
-            hintIdentifier: Identifier.statusHint(wayIn)
-        )
-        wayInStatusViews[wayIn] = views
-        return statusRow(views, action: nil)
-    }
-
-    private func statusViews(
-        statusIdentifier: String,
-        markIdentifier: String,
-        hintIdentifier: String
-    ) -> WayInStatusViews {
-        let glyph = NSTextField(labelWithString: DoorMark.idle)
-        glyph.applyFont(.body)
-        glyph.setContentHuggingPriority(.required, for: .horizontal)
-        glyph.setAccessibilityIdentifier(markIdentifier)
-
-        let text = NSTextField(wrappingLabelWithString: "")
-        text.applyFont(.body)
-        text.textColor = Design.Text.label
-        text.setAccessibilityIdentifier(statusIdentifier)
-
-        let hint = NSTextField(wrappingLabelWithString: "")
-        hint.applyFont(.subheading)
-        hint.textColor = Design.Text.secondary
-        hint.setAccessibilityIdentifier(hintIdentifier)
-
-        // Neither line argues for a width of its own: see `fillingColumn(_:)`.
-        for label in [text, hint] {
-            label.setContentHuggingPriority(.init(1), for: .horizontal)
-        }
-        return WayInStatusViews(glyph: glyph, spinner: ThemedSpinner(), text: text, hint: hint)
-    }
-
-    private func statusRow(_ views: WayInStatusViews, action: NSView?) -> NSView {
-        let labels = fillingColumn([views.text, views.hint], spacing: Design.Spacing.hairline)
-
-        var members: [NSView] = [
-            markSlot(glyph: views.glyph, spinner: views.spinner),
-            labels
-        ]
-        if let action { members.append(action) }
-
-        let row = NSStackView(views: members)
-        row.orientation = .horizontal
-        row.alignment = .top
-        row.distribution = .fill
-        row.spacing = Design.Spacing.medium
-        return row
-    }
-
-    /// A column of wrapping lines that takes the width it is given, rather than the width it
-    /// happens to prefer.
-    ///
-    /// **A wrapping `NSTextField` hugs horizontally at `.defaultLow`, which is the same priority
-    /// a low-hugging label column uses to claim its row's slack.** Two constraints at 250 wanting
-    /// opposite things is not a layout, and the engine settled it differently depending on how
-    /// many passes the tree had been through: laid out once in a detached fixture every status
-    /// line spanned its card, and the same page in a window gave each line its own fitting width.
-    /// The render tests photographed the first and the app drew the second, which is most of what
-    /// "it doesn't look like your image" was. Stating both halves — no opinion from the label, an
-    /// equal-width pin from the column — leaves nothing for a later pass to decide.
-    private func fillingColumn(_ labels: [NSTextField], spacing: CGFloat) -> NSStackView {
-        let column = NSStackView(views: labels)
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = spacing
-        column.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        for label in labels {
-            label.setContentHuggingPriority(.init(1), for: .horizontal)
-            // The pin the comment above is about. A preference rather than a requirement: in a
-            // squeezed pane the row's own edges win, and a status line that ran a few points
-            // past its column is better than one the solver had to break a card to satisfy.
-            let pin = label.widthAnchor.constraint(equalTo: column.widthAnchor)
-            pin.priority = NSLayoutConstraint.Priority(
-                NSLayoutConstraint.Priority.defaultLow.rawValue + 1
-            )
-            pin.isActive = true
-        }
-        return column
-    }
-
-    /// One fixed-width slot holding a step's glyph and its in-flight spinner, so swapping the
-    /// mark never shifts the text beside it — `SessionStatusIndicator`'s reserved-slot rule.
-    /// The spinner hides itself while it is not animating; the glyph is hidden by the state
-    /// that animates the spinner.
-    private func markSlot(glyph: NSTextField, spinner: ThemedSpinner) -> NSView {
-        let slot = NSView()
-        slot.translatesAutoresizingMaskIntoConstraints = false
-        glyph.translatesAutoresizingMaskIntoConstraints = false
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        slot.addSubview(glyph)
-        slot.addSubview(spinner)
-        NSLayoutConstraint.activate([
-            slot.widthAnchor.constraint(
-                equalToConstant: spinner.intrinsicContentSize.width
-            ),
-            glyph.topAnchor.constraint(equalTo: slot.topAnchor),
-            glyph.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
-            glyph.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
-            spinner.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
-            spinner.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
-        ])
-        return slot
-    }
-
-    // MARK: - Sharing
-
-    private func notificationDeliveryCard() -> SettingsCard {
+    private func notificationsCard() -> SettingsCard {
         SettingsCard(rows: [
             SettingsUI.row(
-                title: "Mac activity window",
-                subtitle: "While this Mac is in use, in any app, routine turn-completion alerts "
-                    + "stay off your paired devices for this long after its last input. Locking "
-                    + "the screen ends that at once. Off never uses Mac activity to suppress "
-                    + "them.",
-                control: macActivityWindowPopUp
-            ),
-            // Sending needs a chat — the recipient, the tap target and consent are all a chat's
-            // — so the page points at the tab rather than growing a second sender of its own.
-            SettingsUI.detailRow(
-                symbol: "bell.badge",
-                title: "Test a notification",
-                detail: "Choose Push Test from the + in a chat’s panel.",
+                title: "Quiet while you use this Mac",
+                subtitle: "Routine alerts stay off your devices for this long after your last input.",
                 help: HelpTopic(
-                    title: L10n.string("Test a notification"),
+                    title: L10n.string("Quiet while you use this Mac"),
                     paragraphs: [
                         L10n.string(
-                            "It sends from that chat to this Mac, your iPhone or both, and "
-                                + "shows the chat’s latest agent request so you can send it "
-                                + "again."
+                            "Input in any app counts, and locking the screen ends the wait at "
+                                + "once. Off never holds alerts back because this Mac is in use."
+                        ),
+                        // Sending needs a chat — the recipient, the tap target and consent are
+                        // all a chat's — so the page points at the tab rather than growing a
+                        // second sender of its own.
+                        L10n.string(
+                            "To test a notification, choose Push Test from the + in a chat’s "
+                                + "panel. It sends from that chat to this Mac, your iPhone or "
+                                + "both, and shows the chat’s latest agent request so you can "
+                                + "send it again."
                         )
                     ]
-                )
+                ),
+                control: macActivityWindowPopUp
             )
         ])
     }
 
-    private func securityCard() -> SettingsCard {
-        let credentialStorage = RemoteCredentialStoragePresentation.resolve(
-            isShellReachable: credentialStorageIsShellReachable
-        )
-        return SettingsCard(rows: [
+    private func sharingCard() -> SettingsCard {
+        SettingsCard(rows: [
             SettingsUI.row(
                 title: "New shared chats",
                 subtitle: "Collaborative lets everyone with reply access send. Focused starts "
@@ -1148,44 +907,33 @@ final class RemoteAccessPreferencesViewController: NSViewController {
                     ]
                 ),
                 control: phoneReportWorkspacePopUp
-            ),
-            SettingsUI.detailRow(
-                symbol: "lock.shield",
-                title: "Your own devices",
-                detail: "The QR code is owner access.",
-                help: HelpTopic(
-                    title: L10n.string("Your own devices"),
-                    paragraphs: [
-                        L10n.string(
-                            "A paired device can see and manage your chats, send prompts, and "
-                                + "review permission requests."
-                        )
-                    ]
-                )
-            ),
-            SettingsUI.detailRow(
-                symbol: "person.2",
-                title: "Other people",
-                detail: "Use Share Chat… from that chat’s ⋯ menu.",
-                help: HelpTopic(
-                    title: L10n.string("Other people"),
-                    paragraphs: [
-                        L10n.string(
-                            "It grants only the selected chat, with view, collaboration and "
-                                + "approval rights chosen separately. The invitation points at a "
-                                + "way in above, so the person needs the Threading app and a way "
-                                + "onto that network."
-                        )
-                    ]
-                )
-            ),
+            )
+        ])
+    }
+
+    /// The paired devices, each with its Revoke, and where their credentials are kept.
+    private func pairedDevicesCard() -> SettingsCard {
+        let credentialStorage = RemoteCredentialStoragePresentation.resolve(
+            isShellReachable: credentialStorageIsShellReachable
+        )
+        return SettingsCard(rows: [
+            pairedDevicesStack,
             SettingsUI.detailRow(
                 symbol: "key.fill",
                 title: credentialStorage.title,
                 detail: credentialStorage.detail,
                 localizes: false
-            ),
-            pairedDevicesStack
+            )
+        ])
+    }
+
+    /// The operations that change this Mac's certificate, last on the page and one per row: the
+    /// two that keep devices paired, then the one that unpairs every one of them.
+    private func identityCard() -> SettingsCard {
+        SettingsCard(rows: [
+            SettingsUI.actionRow(button: identityPrepareButton),
+            SettingsUI.actionRow(button: identityActivateButton),
+            SettingsUI.actionRow(button: identityResetButton, tone: .destructive)
         ])
     }
 
@@ -1217,7 +965,6 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             ) ?? 0
         )
         openLocallyButton.isHidden = coordinator.localURL == nil
-        openLocallyButton.isEnabled = coordinator.localURL != nil
         rebuildPairedDevices(coordinator.pairedOwnerDevices, error: coordinator.ownerDevicePersistenceError)
         if hostedDirectIsOffered { updateHostedAccount(coordinator) }
         apply(doors)
@@ -1225,11 +972,7 @@ final class RemoteAccessPreferencesViewController: NSViewController {
 
         switch coordinator.status {
         case .disabled:
-            updateConnection(
-                title: L10n.string("Off"),
-                detail: L10n.string("This Mac is not reachable from another device."),
-                color: Design.Text.tertiary
-            )
+            updateConnection(RemoteStatusBadge(text: L10n.string("Off"), tone: .neutral), note: nil)
             updatePairing(
                 title: L10n.string("Connect your iPhone"),
                 detail: L10n.string(
@@ -1243,10 +986,7 @@ final class RemoteAccessPreferencesViewController: NSViewController {
 
         case .starting:
             updateConnection(
-                title: L10n.string("Starting"),
-                detail: L10n.string("Preparing the private listener on this Mac…"),
-                color: Design.Status.warning,
-                busy: true
+                RemoteStatusBadge(text: L10n.string("Starting"), tone: .neutral), note: nil
             )
             updatePairing(
                 title: L10n.string("Preparing your connection"),
@@ -1275,9 +1015,8 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             // The reason is already a sentence with a remedy in it; a page that wrapped it in
             // "The private listener failed (portRangeInUse)" was printing a diagnostic token.
             updateConnection(
-                title: L10n.string("Couldn’t start"),
-                detail: reason,
-                color: Design.Status.negative
+                RemoteStatusBadge(text: L10n.string("Couldn’t start"), tone: .negative),
+                note: reason
             )
             updatePairing(
                 title: L10n.string("Remote Access needs attention"),
@@ -1377,14 +1116,13 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         guard force || state != wakeFactsDoorState else { return }
         guard wakeFactsTask == nil else { return }
         wakeFactsDoorState = state
-        wakeSpinner.isAnimating = true
-        wakeGlyph.isHidden = true
         wakeFactsTask = Task { [weak self] in
             await RemoteAccessCoordinator.shared.refreshWakeOnDemandFacts()
             guard let self else { return }
             self.wakeFactsTask = nil
             self.refresh()
         }
+        applyNetworkFacts()
     }
 
     /// Reads when this Mac goes to sleep, once per visit to the page.
@@ -1418,9 +1156,15 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         applySleepLine()
     }
 
+    /// The fact, and under it what to do about it — in the caution ink when the fact is one a
+    /// person should not skim past, such as a Mac that sleeps on its adapter.
     private func applySleepLine() {
-        guard let sleepStatusViews else { return }
-        apply(RemoteDoorStatus.sleep(lastSleep, keepAwake: lastKeepAwake), to: sleepStatusViews)
+        guard let sleepStatus, let sleepHint else { return }
+        let line = RemoteDoorStatus.sleep(lastSleep, keepAwake: lastKeepAwake)
+        sleepStatus.stringValue = line.fact
+        sleepStatus.textColor = line.tone == .attention ? Design.Status.warning : Design.Text.secondary
+        sleepHint.stringValue = line.hint ?? ""
+        sleepHint.isHidden = line.hint == nil
     }
 
     /// Renders the ways in. The one entry point a test drives, for the same reason
@@ -1433,139 +1177,148 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         tailscaleToggle.state = doors.tailscaleIsOn ? .on : .off
         tailscaleServeToggle.state = doors.tailscaleServeIsOn ? .on : .off
 
-        // Threading Direct joins the run when this Mac signs in, and takes the selection with it
-        // only if the segment somebody was on has gone. A build without Hosted Direct never
-        // offers it, whatever presentation it is handed.
-        var offered: [RemoteAccessWayIn] = [.thisNetwork, .tailscale]
-        if hostedDirectIsOffered && doors.showsThreadingDirect { offered.append(.threadingDirect) }
-        waysIn = offered
-        if !offered.contains(selectedWayIn) { selectedWayIn = offered[0] }
-
-        if builtWaysIn != waysIn || builtSelection != selectedWayIn {
-            // Rebuilding calls back into here with the same value once the new views exist, so
-            // everything below runs against the panel that is actually on screen.
-            rebuildWaysInCard()
-            return
+        for (wayIn, badge) in [(RemoteAccessWayIn.thisNetwork, networkBadge), (.tailscale, tailnetBadge)] {
+            let state = doors.status(of: wayIn)?.badge
+                ?? RemoteStatusBadge(text: L10n.string("Off"), tone: .neutral)
+            badge.apply(state)
+            followAttention(wayIn, state)
         }
-
-        waysInControl.setMarks(waysIn.map { segmentMark(for: $0) })
-        applyWayIns()
+        applyNetworkFacts()
+        tailnetFacts.update(Self.facts(for: .tailscale, status: doors.status(of: .tailscale)))
+        applyServe()
+        apply(doors.identity)
     }
 
-    /// Chooses which way in's panel is on the page.
-    ///
-    /// Internal because it is the run's counterpart to `apply(_:)`: a test photographing the
-    /// tailnet panel has to be able to select it without a pointer, and the coordinator has
-    /// nothing to say about which segment somebody is looking at.
-    func select(_ wayIn: RemoteAccessWayIn) {
-        guard waysIn.contains(wayIn), wayIn != selectedWayIn else { return }
-        selectedWayIn = wayIn
-        rebuildWaysInCard()
+    /// Opens one way in's row, or closes it, as the person would. Internal because a test
+    /// photographing a way in's facts has to open it without a pointer, and the coordinator has
+    /// nothing to say about what somebody is looking at. Hosted Direct is `.threadingDirect`, the
+    /// way in it carries.
+    func setExpanded(_ wayIn: RemoteAccessWayIn, _ expanded: Bool) {
+        features[wayIn]?.setExpanded(expanded)
+        personToggled(wayIn, expanded)
     }
 
-    /// Which way in's panel is on the page.
-    var shownWayIn: RemoteAccessWayIn { selectedWayIn }
-
-    /// Paints the selected panel from the values the page was last handed.
-    private func applyWayIns() {
-        for (wayIn, views) in wayInStatusViews {
-            apply(lastDoors.status(of: wayIn), to: views)
-        }
-        if let views = tailscaleServeStatusViews {
-            apply(lastDoors.serveStatus, to: views)
-        }
-        tailscaleServeRemedyURL = lastDoors.serveRemedy?.url
-        tailscaleServeRemedyButton.isHidden = lastDoors.serveRemedy == nil
-        if let remedy = lastDoors.serveRemedy {
-            tailscaleServeRemedyButton.title = remedy.title
-            tailscaleServeRemedyButton.setAccessibilityLabel(remedy.title)
-        }
-        apply(lastDoors.identity)
-        apply(lastDiscovery)
+    func isExpanded(_ wayIn: RemoteAccessWayIn) -> Bool {
+        features[wayIn]?.isExpanded ?? false
     }
 
-    /// What a segment says about a way in you are not looking at.
-    ///
-    /// Read from the same status line the panel prints, so the mark and the sentence can never
-    /// disagree: a run that derived "on" from the *switch* would show a tick beside a way in
-    /// that is switched on and bound to nothing.
-    private func segmentMark(
-        for wayIn: RemoteAccessWayIn
-    ) -> ThemedSegmentedControl.SegmentMark? {
-        guard let status = lastDoors.status(of: wayIn) else { return nil }
-        switch status.tone {
-        case .ready: return .ready
-        case .attention: return .attention
-        case .off, .working: return .idle
+    /// Opens a way in when it needs the person — its badge says caution or worse — so the reason
+    /// and the remedy are on screen without a click, and closes it again once it is working, if
+    /// the page was what opened it. What the person opened or closed is theirs.
+    private func followAttention(_ wayIn: RemoteAccessWayIn, _ badge: RemoteStatusBadge) {
+        let needs = badge.tone == .caution || badge.tone == .negative
+        needsPerson[wayIn] = needs
+        guard let feature = features[wayIn] else { return }
+        if needs {
+            guard !feature.isExpanded, !closedDespiteAttention.contains(wayIn) else { return }
+            feature.setExpanded(true)
+            openedForAttention.insert(wayIn)
+        } else {
+            closedDespiteAttention.remove(wayIn)
+            guard openedForAttention.remove(wayIn) != nil else { return }
+            feature.setExpanded(false)
         }
     }
 
-    /// Renders the announcement and the wake fact. The other entry point a test drives.
+    private func personToggled(_ wayIn: RemoteAccessWayIn, _ expanded: Bool) {
+        openedForAttention.remove(wayIn)
+        if expanded {
+            closedDespiteAttention.remove(wayIn)
+        } else if needsPerson[wayIn] == true {
+            closedDespiteAttention.insert(wayIn)
+        }
+    }
+
+    /// A way in's facts: where it answers, or — when it answers nowhere — what it is doing and
+    /// what to do about it. Nothing for a way in that is off; its badge already says so.
+    static func facts(
+        for wayIn: RemoteAccessWayIn,
+        status: RemoteDoorStatus?
+    ) -> [FactSheetView.Fact] {
+        guard let status, status.tone != .off else { return [] }
+        let tone: FactSheetView.Fact.Tone = status.tone == .attention ? .caution : .normal
+        guard let address = status.boundAddress else {
+            return [FactSheetView.Fact(
+                label: L10n.string("Status"), value: status.text, detail: status.hint,
+                tone: tone, identifier: Identifier.status(wayIn)
+            )]
+        }
+        // A ready line's hint is the other addresses, which are a fact of their own below; an
+        // attention line's hint is what may be stopping a phone, and rides with the address.
+        var facts = [FactSheetView.Fact(
+            label: L10n.string("Address"), value: address,
+            detail: status.tone == .attention ? status.hint : nil,
+            tone: tone, identifier: Identifier.address(wayIn)
+        )]
+        if !status.otherAddresses.isEmpty {
+            facts.append(FactSheetView.Fact(
+                label: L10n.string("Also"), value: status.otherAddresses.joined(separator: "\n"),
+                identifier: Identifier.otherAddresses(wayIn)
+            ))
+        }
+        return facts
+    }
+
+    /// The network's facts, and what its announcement is doing while the door is open.
     ///
     /// The positive wake line is drawn from `RemoteDiscoveryPresentation.Wake` and from nothing
     /// else, so "can wake this Mac" cannot be printed without both facts holding, which is the
     /// promise §15 of the transport plan says settings must not make on a network that cannot
     /// keep it.
+    private func applyNetworkFacts() {
+        let status = lastDoors.status(of: .thisNetwork)
+        var facts = Self.facts(for: .thisNetwork, status: status)
+        if let status, status.tone != .off {
+            // Nothing registered is not a fact: the switch below says whether the announcement is
+            // meant to be running.
+            if let name = lastDiscovery.announcedName {
+                facts.append(FactSheetView.Fact(
+                    label: L10n.string("Announced as"), value: name,
+                    identifier: Identifier.announcedName
+                ))
+            }
+            facts.append(FactSheetView.Fact(
+                label: L10n.string("Wake"),
+                value: wakeFactsTask == nil ? lastDiscovery.wake.text : L10n.string("Checking…"),
+                identifier: Identifier.wakeOnDemand
+            ))
+        }
+        networkFacts.update(facts)
+    }
+
+    /// Serve's facts, and the admin-console page that fixes it when it failed for a reason a page
+    /// can name.
+    private func applyServe() {
+        var facts: [FactSheetView.Fact] = []
+        if let status = lastDoors.serveStatus, status.tone != .off {
+            if let origin = status.boundAddress {
+                facts = [FactSheetView.Fact(
+                    label: L10n.string("Browser address"), value: origin,
+                    identifier: Identifier.serveAddress
+                )]
+            } else {
+                facts = [FactSheetView.Fact(
+                    label: L10n.string("Status"), value: status.text, detail: status.hint,
+                    tone: status.tone == .attention ? .caution : .normal,
+                    identifier: Identifier.serveStatus
+                )]
+            }
+        }
+        serveFacts.update(facts)
+        tailscaleServeRemedyURL = lastDoors.serveRemedy?.url
+        tailscaleServeRemedyRow?.isHidden = lastDoors.serveRemedy == nil
+        if let remedy = lastDoors.serveRemedy {
+            tailscaleServeRemedyButton.title = remedy.title
+            tailscaleServeRemedyButton.setAccessibilityLabel(remedy.title)
+        }
+    }
+
+    /// Renders the announcement switch and the facts it decides. The other entry point a test
+    /// drives.
     func apply(_ discovery: RemoteDiscoveryPresentation) {
         lastDiscovery = discovery
         discoveryToggle.state = discovery.isEnabled ? .on : .off
-
-        announcedLabel.stringValue = discovery.announcement ?? ""
-        // Nothing registered is not a state with a line in it: the switch above already says
-        // whether the announcement is meant to be running, and a door with no address under it
-        // has its own status line three rows up.
-        let isAnnounced = discovery.announcement != nil
-        announcedRow?.isHidden = !isAnnounced
-        announcedLabel.isHidden = !isAnnounced
-        announcedGlyph.isHidden = !isAnnounced
-        announcedGlyph.stringValue = DoorMark.ready
-        announcedGlyph.textColor = Self.ink(for: .ready)
-        announcedSpinner.isAnimating = false
-
-        let wake = discovery.wake
-        wakeLabel.stringValue = wake.text
-        wakeGlyph.stringValue = Self.mark(for: wake.tone)
-        wakeGlyph.textColor = Self.ink(for: wake.tone)
-        wakeSpinner.isAnimating = wakeFactsTask != nil
-        wakeGlyph.isHidden = wakeFactsTask != nil
-        wakeSpinner.setAccessibilityLabel(wake.text)
-    }
-
-    private func apply(_ status: RemoteDoorStatus?, to views: WayInStatusViews) {
-        guard let status else {
-            views.text.stringValue = ""
-            views.hint.stringValue = ""
-            views.hint.isHidden = true
-            views.glyph.isHidden = true
-            views.spinner.isAnimating = false
-            return
-        }
-        views.text.stringValue = status.text
-        views.hint.stringValue = status.hint ?? ""
-        views.hint.isHidden = status.hint == nil
-        views.spinner.setAccessibilityLabel(status.text)
-        views.spinner.isAnimating = status.isBusy
-        views.glyph.isHidden = status.isBusy
-        // A mark as well as a colour: status has to be identifiable without colour alone, and
-        // this is also the page's only signal under Differentiate Without Colour.
-        views.glyph.stringValue = Self.mark(for: status.tone)
-        views.glyph.textColor = Self.ink(for: status.tone)
-    }
-
-    private static func mark(for tone: RemoteDoorStatus.Tone) -> String {
-        switch tone {
-        case .ready: return DoorMark.ready
-        case .attention: return DoorMark.attention
-        case .off, .working: return DoorMark.idle
-        }
-    }
-
-    private static func ink(for tone: RemoteDoorStatus.Tone) -> NSColor {
-        switch tone {
-        case .ready: return Design.Status.positive
-        case .attention: return Design.Status.warning
-        case .off, .working: return Design.Text.tertiary
-        }
+        applyNetworkFacts()
     }
 
     private func apply(_ identity: RemoteIdentityCardPresentation) {
@@ -1591,119 +1344,77 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         identityResetButton.isEnabled = identityTask == nil
     }
 
-    /// Settings retains the page when the selected service changes. Rebuild only this fixed
-    /// row's controls so its authentication stays in step with the service behind it.
+    /// Settings retains the page when the selected service changes. Rebuild only the Hosted
+    /// Direct row's controls so its authentication stays in step with the service behind it.
     func apply(hostedAnonymous anonymous: Bool) {
         guard hostedDirectIsOffered, hostedAnonymous != anonymous else { return }
         hostedAnonymous = anonymous
         hostedAppleSignIn = anonymous ? nil : RemoteHostedAppleSignIn()
         hostedAccountError = nil
-        for control in hostedAccountControls.arrangedSubviews {
-            hostedAccountControls.removeArrangedSubview(control)
-            control.removeFromSuperview()
+        for stack in [hostedControls, hostedActions] {
+            for control in stack.arrangedSubviews {
+                stack.removeArrangedSubview(control)
+                control.removeFromSuperview()
+            }
         }
         configureHostedAccountControls()
     }
 
     private func updateHostedAccount(_ coordinator: RemoteAccessCoordinator) {
-        // A running account task is the sign-in/out exchange; `.connecting` is the service
-        // itself coming up. Both are work in progress the row would otherwise state as text
-        // beside controls that merely went quiet.
-        hostedSpinner.isAnimating = hostedAccountTask != nil
-            || coordinator.hostedServiceState == .connecting
-        hostedSignInButton.isHidden = true
-        hostedSignOutButton.isHidden = true
-        hostedDeleteAccountButton.isHidden = true
-        hostedEnableButton.isHidden = true
-        hostedUnlinkButton.isHidden = true
-        hostedUnlinkButton.isEnabled = hostedAccountTask == nil
-        hostedSignInButton.isEnabled = hostedAccountTask == nil
-        hostedSignOutButton.isEnabled = hostedAccountTask == nil
-        hostedDeleteAccountButton.isEnabled = hostedAccountTask == nil
-        hostedEnableButton.isEnabled = hostedAccountTask == nil
-        hostedEnableButton.title = L10n.string("Enable Hosted Access")
+        apply(
+            hosted: .resolve(
+                anonymous: hostedAnonymous,
+                enrollmentIsOff: coordinator.hostedAnonymousEnrollmentIsDisabled
+                    || !AppSettings.shared.remoteHostedEnrollmentEnabled,
+                state: coordinator.hostedServiceState,
+                isLinked: coordinator.hostedAccountLinked,
+                canIssueCredentials: coordinator.canIssueHostedDeviceCredentials,
+                error: hostedAccountError
+            ),
+            // A running account task is the sign-in or sign-out exchange; `.connecting` is the
+            // service itself coming up. Both are work in progress beside controls that went quiet.
+            isBusy: hostedAccountTask != nil || coordinator.hostedServiceState == .connecting
+        )
+    }
 
+    /// Renders the Hosted Direct row. An entry point a test drives: a full pilot, an outage and a
+    /// revoked enrollment are none of them states a developer's Mac reaches on purpose.
+    func apply(hosted: RemoteHostedPresentation, isBusy: Bool = false) {
+        guard hostedDirectIsOffered else { return }
+        hostedBadge.apply(hosted.badge)
+        var facts: [FactSheetView.Fact] = []
+        if let status = hosted.status {
+            facts.append(FactSheetView.Fact(
+                label: L10n.string("Status"), value: status, identifier: Identifier.hostedStatus
+            ))
+        }
+        if let account = hosted.account {
+            facts.append(FactSheetView.Fact(
+                label: L10n.string("Account"), value: account, detail: hosted.accountHint,
+                identifier: Identifier.hostedAccount
+            ))
+        }
+        hostedFacts.update(facts)
+        hostedSpinner.isAnimating = isBusy
+
+        let idle = hostedAccountTask == nil
         if hostedAnonymous {
-            if coordinator.hostedAnonymousEnrollmentIsDisabled
-                || !AppSettings.shared.remoteHostedEnrollmentEnabled {
-                hostedStatusLabel.stringValue = L10n.string("Hosted access is off")
-                hostedEnableButton.isHidden = false
-                return
-            }
-            if coordinator.hostedServiceState == .unavailable("pilot-invitation") {
-                hostedStatusLabel.stringValue = hostedAccountError
-                    ?? L10n.string("Enter a valid pilot invitation to connect this Mac.")
-                hostedEnableButton.title = L10n.string("Enter Pilot Invitation…")
-                hostedEnableButton.isHidden = false
-                return
-            }
-            if let hostedAccountError {
-                hostedStatusLabel.stringValue = hostedAccountError
-            } else {
-                switch coordinator.hostedServiceState {
-                case .stopped:
-                    hostedStatusLabel.stringValue = L10n.string("On when Remote Access is on")
-                case .notConfigured:
-                    hostedStatusLabel.stringValue = L10n.string("Not configured in this build")
-                case .signInRequired:
-                    hostedStatusLabel.stringValue = L10n.string("Hosted access needs repair")
-                case .connecting:
-                    hostedStatusLabel.stringValue = L10n.string("Connecting…")
-                case .ready where coordinator.hostedAccountLinked == true:
-                    hostedStatusLabel.stringValue = L10n.string("Linked to your Threading account")
-                    hostedUnlinkButton.isHidden = false
-                case .ready:
-                    hostedStatusLabel.stringValue = L10n.string("Ready")
-                case .unavailable(let reason):
-                    hostedStatusLabel.stringValue = reason == "pilot-full"
-                        ? L10n.string("Hosted access pilot is full")
-                        : L10n.string("Temporarily unavailable")
-                }
-            }
-            hostedDeleteAccountButton.isHidden = false
-            return
+            hostedEnableButton.isHidden = hosted.action != .enable && hosted.action != .enterInvitation
+            hostedEnableButton.title = hosted.action == .enterInvitation
+                ? L10n.string("Enter Pilot Invitation…") : L10n.string("Enable Hosted Access")
+            hostedEnableButton.isEnabled = idle
+            hostedUnlinkButton.isHidden = !hosted.canUnlink
+            hostedUnlinkButton.isEnabled = idle
+        } else {
+            hostedSignInButton.isHidden = hosted.action != .signIn
+            hostedSignInButton.isEnabled = idle
+            hostedSignOutButton.isHidden = !hosted.canSignOut
+            hostedSignOutButton.isEnabled = idle
         }
-
-        if let hostedAccountError {
-            hostedStatusLabel.stringValue = hostedAccountError
-            if coordinator.canIssueHostedDeviceCredentials {
-                hostedSignOutButton.isHidden = false
-                hostedDeleteAccountButton.isHidden = false
-            } else {
-                hostedSignInButton.isHidden = false
-            }
-            return
-        }
-        switch coordinator.hostedServiceState {
-        case .stopped:
-            if coordinator.canIssueHostedDeviceCredentials {
-                hostedStatusLabel.stringValue = L10n.string("Signed in")
-                hostedSignOutButton.isHidden = false
-                hostedDeleteAccountButton.isHidden = false
-            } else {
-                hostedStatusLabel.stringValue = L10n.string("Not signed in")
-                hostedSignInButton.isHidden = false
-            }
-        case .notConfigured:
-            hostedStatusLabel.stringValue = L10n.string("Not configured in this build")
-        case .signInRequired:
-            hostedStatusLabel.stringValue = L10n.string("Sign in to enable zero-setup access")
-            hostedSignInButton.isHidden = false
-        case .connecting:
-            hostedStatusLabel.stringValue = L10n.string("Connecting…")
-        case .ready:
-            hostedStatusLabel.stringValue = L10n.string("Ready")
-            hostedSignOutButton.isHidden = false
-            hostedDeleteAccountButton.isHidden = false
-        case .unavailable:
-            hostedStatusLabel.stringValue = L10n.string("Temporarily unavailable")
-            if coordinator.canIssueHostedDeviceCredentials {
-                hostedSignOutButton.isHidden = false
-                hostedDeleteAccountButton.isHidden = false
-            } else {
-                hostedSignInButton.isHidden = false
-            }
-        }
+        hostedDeleteAccountButton.isHidden = hosted.removal == nil
+        hostedDeleteAccountButton.isEnabled = idle
+        hostedActions.isHidden = hostedActions.arrangedSubviews.allSatisfy(\.isHidden)
+        followAttention(.threadingDirect, hosted.badge)
     }
 
     @objc private func signInHostedService() {
@@ -1817,7 +1528,8 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         refresh()
     }
 
-    /// Applies one coherent listening-state page: the status row and the pairing card together.
+    /// Applies one coherent listening-state page: the header's state and the pairing card
+    /// together.
     ///
     /// Both come from values a test can build, because both states this page needed fixing in —
     /// a door that failed and a door that is still coming up — take a live tailnet to reach, and
@@ -1826,24 +1538,12 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         connection: RemoteConnectionStatusPresentation,
         card: RemotePairingCardState
     ) {
-        apply(connection)
+        // A working page says so in its badge, and the way in that works names its own address;
+        // anything else has a sentence to explain it — once. When the pairing card already prints
+        // that sentence as the reason it has no code, the header does not print it again above it.
         applyPairingCard(card)
-    }
-
-    private func apply(_ connection: RemoteConnectionStatusPresentation) {
-        updateConnection(
-            title: connection.title,
-            detail: connection.detail,
-            color: color(for: connection.tone),
-            busy: connection.isBusy
-        )
-    }
-
-    private func color(for tone: RemoteConnectionStatusPresentation.Tone) -> NSColor {
-        switch tone {
-        case .ready: return Design.Status.positive
-        case .attention, .working: return Design.Status.warning
-        }
+        let note = connection.tone == .ready ? nil : connection.detail
+        updateConnection(connection.badge, note: note == pairingDetail.stringValue ? nil : note)
     }
 
     private func applyPairingCard(_ state: RemotePairingCardState) {
@@ -1885,8 +1585,8 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             )
 
         case .connectionUnavailable(let reason):
-            // The reason is the panel's own, not a pointer at a row above it: the way in's
-            // status line states the fact and its remedy, and this is that sentence.
+            // The reason is the panel's own, not a pointer at a row below it: the way in's facts
+            // state the fact and its remedy, and this is that sentence.
             updatePairing(
                 title: L10n.string("Private connection unavailable"),
                 detail: reason,
@@ -1921,28 +1621,11 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         }
     }
 
-    private func updateConnection(
-        title: String,
-        detail: String,
-        color: NSColor,
-        busy: Bool = false
-    ) {
-        statusTitle.stringValue = title
-        statusDetail.stringValue = detail
-        statusGlyph.textColor = color
-        statusGlyph.isHidden = busy
-        statusSpinner.setAccessibilityLabel(title)
-        statusSpinner.isAnimating = busy
+    private func updateConnection(_ badge: RemoteStatusBadge, note: String?) {
+        connectionBadge.apply(badge)
+        connectionNote.stringValue = note ?? ""
+        connectionNote.isHidden = note == nil
     }
-
-    /// The tailnet readiness rows are gone from the page, and the value behind them stays.
-    ///
-    /// They named three steps — installed, signed in, an address — and the tailnet way in's own
-    /// status line already states whichever of the three failed *with its remedy in the same
-    /// sentence*: "Tailscale is not installed on this Mac. Install Tailscale and sign in on this
-    /// Mac. The door comes back on its own." A card repeating that under it was a second place
-    /// for the same fact to be, which is the arrangement §9's copy rules were written against.
-    /// `RemoteTailnetReadinessPresentation` and its tests are untouched; nothing draws it.
 
     private func rebuildPairedDevices(
         _ devices: [RemoteAccessCoordinator.PairedOwnerDevice],
@@ -1963,9 +1646,10 @@ final class RemoteAccessPreferencesViewController: NSViewController {
             return
         }
         guard !devices.isEmpty else {
+            // Under a "Paired Devices" caption, a row titled "Paired devices" said its name twice.
             addPairedDeviceRow(SettingsUI.row(
-                title: L10n.string("Paired devices"),
-                subtitle: L10n.string("No durable owner devices are paired yet."),
+                title: L10n.string("No paired devices yet"),
+                subtitle: L10n.string("Scan the code above with Threading on your iPhone."),
                 localizes: false
             ))
             return
@@ -2227,76 +1911,65 @@ final class RemoteAccessPreferencesViewController: NSViewController {
         return formatter
     }()
 
-    /// The views one way in's status line writes into. Held rather than rebuilt: a status line
-    /// changes on every interface event, and rebuilding a card to change two strings is how a
-    /// page starts flickering under a network that is settling.
-    private struct WayInStatusViews {
-        let glyph: NSTextField
-        let spinner: ThemedSpinner
-        let text: NSTextField
-        let hint: NSTextField
-    }
-
-    /// The mark beside a status line, so the state survives Differentiate Without Colour.
-    private enum DoorMark {
-        static let ready = "✓"
-        static let attention = "!"
-        static let idle = "–"
-    }
-
-    /// Accessibility identifiers, built once so a test and the page cannot spell them apart.
+    /// Accessibility identifiers, built once so a test and the page cannot spell them apart. A
+    /// fact's identifier is the sheet's: `FactSheetView` prefixes it with `fact.` on the reading
+    /// and adds `.detail` on the line under it.
     enum Identifier {
+        /// The sentence under the header that explains a page that is not working.
+        static let statusDetail = "settings.remote-access.status-detail"
         static let discoveryToggle = "settings.remote-access.discovery"
         static let announcedName = "settings.remote-access.announced-as"
         static let wakeOnDemand = "settings.remote-access.wake-on-demand"
-        static let wakeOnDemandMark = "settings.remote-access.wake-on-demand-mark"
         static let sleepStatus = "settings.remote-access.status.sleep"
-        static let sleepStatusMark = "settings.remote-access.status-mark.sleep"
         static let sleepStatusHint = "settings.remote-access.status-hint.sleep"
         static let keepAwakeControl = "settings.remote-access.keep-awake"
+        static let identityCaption = "settings.remote-access.identity-caption"
+        static let hostedStatus = "settings.remote-access.hosted-status"
+        static let hostedAccount = "settings.remote-access.hosted-account"
+
+        /// A way in's row: its disclosure, which opens it.
+        static func wayIn(_ wayIn: RemoteAccessWayIn) -> String {
+            "settings.remote-access.way-in.\(wayIn.identifierComponent)"
+        }
+
+        static func badge(_ wayIn: RemoteAccessWayIn) -> String {
+            "settings.remote-access.badge.\(wayIn.identifierComponent)"
+        }
 
         static func doorToggle(_ wayIn: RemoteAccessWayIn) -> String {
             "settings.remote-access.door.\(wayIn.identifierComponent)"
         }
 
+        /// What a way in that answers nowhere is doing, with its remedy as the fact's detail.
         static func status(_ wayIn: RemoteAccessWayIn) -> String {
             "settings.remote-access.status.\(wayIn.identifierComponent)"
         }
 
-        static func statusMark(_ wayIn: RemoteAccessWayIn) -> String {
-            "settings.remote-access.status-mark.\(wayIn.identifierComponent)"
+        static func address(_ wayIn: RemoteAccessWayIn) -> String {
+            "settings.remote-access.address.\(wayIn.identifierComponent)"
         }
 
-        static func statusHint(_ wayIn: RemoteAccessWayIn) -> String {
-            "settings.remote-access.status-hint.\(wayIn.identifierComponent)"
+        static func otherAddresses(_ wayIn: RemoteAccessWayIn) -> String {
+            "settings.remote-access.also.\(wayIn.identifierComponent)"
         }
-
-        /// The run of ways in, and the caption above the hero's identity code.
-        static let waysInControl = "settings.remote-access.ways-in"
-        static let identityCaption = "settings.remote-access.identity-caption"
 
         /// The Serve sub-option. Not a way in, so it is named rather than derived from one.
         static let serveToggle = "settings.remote-access.tailscale-serve"
         static let serveStatus = "settings.remote-access.status.tailscale-serve"
-        static let serveStatusMark = "settings.remote-access.status-mark.tailscale-serve"
-        static let serveStatusHint = "settings.remote-access.status-hint.tailscale-serve"
+        static let serveAddress = "settings.remote-access.address.tailscale-serve"
         static let serveRemedy = "settings.remote-access.tailscale-serve-remedy"
     }
-
 }
 
-// MARK: - Ways In Host
-
-/// The view the ways-in card stands in, and the page's answer to a search result naming a row
-/// behind a segment nobody is on.
-///
-/// A bare `NSView` with one closure: it chooses no styling of its own, and the knowledge of what
-/// is on which segment stays with the controller that built them.
-private final class WaysInHostView: NSView, SettingsRowRevealing {
-
-    var onReveal: ((String) -> Bool)?
-
-    func prepareToReveal(title: String) -> Bool {
-        onReveal?(title) ?? false
+private extension ThemedStatusBadge {
+    /// A state the page resolved, in the badge's own tones.
+    func apply(_ badge: RemoteStatusBadge) {
+        text = badge.text
+        switch badge.tone {
+        case .positive: tone = .positive
+        case .caution: tone = .caution
+        case .neutral: tone = .neutral
+        case .negative: tone = .negative
+        }
     }
 }

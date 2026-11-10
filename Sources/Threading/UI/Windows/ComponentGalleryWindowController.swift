@@ -103,6 +103,9 @@ final class ComponentGalleryViewController: NSViewController {
     static let componentNames: Set<String> = [
         "AudioSpectrumView",
         "FactSheetView",
+        "SettingsFeatureView",
+        "ThemedIconTile",
+        "ThemedStatusBadge",
         "AnnotationSendBar",
         "KeyEquivalentScopeView",
         "AgentActivityBeamView",
@@ -711,8 +714,8 @@ final class ComponentGalleryViewController: NSViewController {
             ],
             paragraphs: [
                 L10n.string(
-                    "Turning this on does not put Threading on any other network. Each way in "
-                        + "above is separate."
+                    "Turning this on does not put Threading on any other network. Each way in is "
+                        + "separate."
                 )
             ]
         ))
@@ -1009,6 +1012,12 @@ final class ComponentGalleryViewController: NSViewController {
                     "ThemedDisclosureRow",
                     "A full-width collapsible header with hover, focus, keyboard, and accessibility states.",
                     disclosureStory
+                ),
+                story(
+                    "SettingsFeatureView",
+                    "A way in as one row: its badge, its “?” and its switch, and the facts that "
+                        + "fold out under its name.",
+                    makeFeatureSample()
                 ),
                 story(
                     "ThemedSegmentedControl",
@@ -2236,6 +2245,17 @@ final class ComponentGalleryViewController: NSViewController {
                     "ThemedStatusReceiptButton",
                     "Complete provider outcomes wrap as units; press the receipt like its card row.",
                     statusReceipt
+                ),
+                story(
+                    "ThemedStatusBadge",
+                    "A state in a word or two on its tone's quiet plate, with a dot for anyone "
+                        + "who does not read colour.",
+                    makeStatusBadgeSample()
+                ),
+                story(
+                    "ThemedIconTile",
+                    "The mark a feature row leads with, so a list scans by shape before it is read.",
+                    makeIconTileSample()
                 ),
                 story(
                     "ThemedStickerBadge",
@@ -3654,6 +3674,61 @@ final class ComponentGalleryViewController: NSViewController {
             bar.heightAnchor.constraint(equalToConstant: bar.preferredHeight(for: 180)),
         ])
         return bar
+    }
+
+    private func makeStatusBadgeSample() -> NSView {
+        let row = NSStackView(views: [
+            ThemedStatusBadge(L10n.string("Reachable"), tone: .positive),
+            ThemedStatusBadge(L10n.string("May be blocked"), tone: .caution),
+            ThemedStatusBadge(L10n.string("Off"), tone: .neutral),
+            ThemedStatusBadge(L10n.string("Couldn’t start"), tone: .negative)
+        ])
+        row.orientation = .horizontal
+        row.spacing = Design.Spacing.medium
+        return row
+    }
+
+    private func makeIconTileSample() -> NSView {
+        let symbols = ["wifi", "point.3.connected.trianglepath.dotted", "icloud"]
+        let row = NSStackView(views: symbols.map { ThemedIconTile(symbol: $0) })
+        row.orientation = .horizontal
+        row.spacing = Design.Spacing.medium
+        return row
+    }
+
+    /// Two ways in as Remote Access sets them: one open on its facts, one folded.
+    private func makeFeatureSample() -> NSView {
+        let network = SettingsUI.feature(
+            symbol: "wifi",
+            title: "This network",
+            subtitle: "Your phone reaches this Mac when both are on the same Wi-Fi.",
+            help: HelpTopic(
+                title: L10n.string("This network"),
+                paragraphs: [L10n.string("Your phone reaches this Mac when both are on the same Wi-Fi.")]
+            ),
+            badge: ThemedStatusBadge(L10n.string("Reachable"), tone: .positive),
+            control: SettingsUI.toggle(isOn: true, target: self, action: #selector(sampleToggleChanged)),
+            detail: [SettingsUI.facts([
+                .init(label: L10n.string("Address"), value: "192.168.1.42:8760"),
+                .init(label: L10n.string("Also"), value: "10.0.0.7:8760")
+            ])],
+            isExpanded: true
+        )
+        let tailnet = SettingsUI.feature(
+            symbol: "point.3.connected.trianglepath.dotted",
+            title: "Tailscale",
+            subtitle: "Reach this Mac from anywhere on your tailnet while it is awake. Needs "
+                + "Tailscale installed and signed in on both devices.",
+            badge: ThemedStatusBadge(L10n.string("Off"), tone: .neutral),
+            control: SettingsUI.toggle(isOn: false, target: self, action: #selector(sampleToggleChanged)),
+            detail: [SettingsUI.facts([
+                .init(label: L10n.string("Status"),
+                      value: L10n.string("Off. Threading is not published on your tailnet."))
+            ])]
+        )
+        let card = SettingsCard(rows: [network, tailnet])
+        SettingsUI.preferControlWidth(card, width: SettingsUIDefaults.wideSegmentedControlWidth + 140)
+        return card
     }
 
     private func makeStickerBadgeSample() -> NSView {

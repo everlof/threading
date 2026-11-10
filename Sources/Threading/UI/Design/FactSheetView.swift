@@ -21,15 +21,16 @@ final class FactSheetView: NSView {
         var identifier: String?
     }
 
-    let facts: [Fact]
+    private(set) var facts: [Fact]
 
     /// The measure this sheet was given, or nil when it follows the width its host lays it out
     /// at.
     private let fixedWidth: CGFloat?
-    private let labelWidth: CGFloat
+    private var labelWidth: CGFloat = 0
     /// Every wrapping reading line, so a sheet that follows its host can re-measure them.
     private var readings: [NSTextField] = []
-    private var readingWidth: CGFloat
+    private var readingWidth: CGFloat = 1
+    private var grid: NSGridView?
 
     /// `width` is the sheet's whole measure; the reading column wraps inside what the label
     /// column leaves of it.
@@ -47,11 +48,35 @@ final class FactSheetView: NSView {
     private init(facts: [Fact], fixedWidth: CGFloat?) {
         self.facts = facts
         self.fixedWidth = fixedWidth
-        let labels = facts.map(Self.makeLabel)
-        labelWidth = ceil(labels.map(\.fittingSize.width).max() ?? 0)
-        readingWidth = max(1, (fixedWidth ?? Design.Size.readableWidth) - labelWidth - Design.Spacing.medium)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        if let fixedWidth {
+            widthAnchor.constraint(equalToConstant: fixedWidth).isActive = true
+        }
+        setAccessibilityElement(false)
+        build()
+    }
+
+    /// Shows a new set of facts in place, for a page whose readings change while it is open — an
+    /// address that moves with the network. The same facts leave the sheet untouched, so a page
+    /// that updates on every interface event redraws only when something it says has changed.
+    func update(_ facts: [Fact]) {
+        guard facts != self.facts else { return }
+        self.facts = facts
+        build()
+    }
+
+    /// The grid for the current facts. A sheet with nothing to say takes no room: it hides, and a
+    /// stack it stands in closes the gap it would have left.
+    private func build() {
+        grid?.removeFromSuperview()
+        readings.removeAll()
+        isHidden = facts.isEmpty
+
+        let labels = facts.map(Self.makeLabel)
+        labelWidth = ceil(labels.map(\.fittingSize.width).max() ?? 0)
+        let measure = fixedWidth ?? (bounds.width > 0 ? bounds.width : Design.Size.readableWidth)
+        readingWidth = max(1, measure - labelWidth - Design.Spacing.medium)
 
         let rows: [[NSView]] = zip(facts, labels).map { fact, label in
             [label, makeReading(fact)]
@@ -61,10 +86,12 @@ final class FactSheetView: NSView {
         grid.rowSpacing = Design.Spacing.small
         grid.columnSpacing = Design.Spacing.medium
         grid.rowAlignment = .firstBaseline
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 0).width = labelWidth
-        grid.column(at: 1).xPlacement = .leading
-        if fixedWidth != nil { grid.column(at: 1).width = readingWidth }
+        if !facts.isEmpty {
+            grid.column(at: 0).xPlacement = .trailing
+            grid.column(at: 0).width = labelWidth
+            grid.column(at: 1).xPlacement = .leading
+            if fixedWidth != nil { grid.column(at: 1).width = readingWidth }
+        }
         addSubview(grid)
         NSLayoutConstraint.activate([
             grid.topAnchor.constraint(equalTo: topAnchor),
@@ -72,10 +99,7 @@ final class FactSheetView: NSView {
             grid.leadingAnchor.constraint(equalTo: leadingAnchor),
             grid.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
         ])
-        if let fixedWidth {
-            widthAnchor.constraint(equalToConstant: fixedWidth).isActive = true
-        }
-        setAccessibilityElement(false)
+        self.grid = grid
     }
 
     @available(*, unavailable)

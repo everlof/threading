@@ -105,8 +105,8 @@ enum RemoteAccessWayIn: String, CaseIterable, Sendable {
             )
         case .tailscale:
             return L10n.string(
-                "Turning this on does not put Threading on any other network. Each way in above "
-                    + "is separate."
+                "Turning this on does not put Threading on any other network. Each way in is "
+                    + "separate."
             )
         }
     }
@@ -258,18 +258,25 @@ struct RemoteDoorStatus: Equatable, Sendable {
     /// nothing is bound while a listener sits on it.
     let boundAddress: String?
 
+    /// The other addresses the same listener answers at, after `boundAddress`: a second interface,
+    /// the tailnet's IPv6 address, its MagicDNS name. The hint says them as a sentence; this is
+    /// them as values, for a page that lists them as facts.
+    let otherAddresses: [String]
+
     init(
         text: String,
         hint: String? = nil,
         tone: Tone,
         isBusy: Bool = false,
-        boundAddress: String? = nil
+        boundAddress: String? = nil,
+        otherAddresses: [String] = []
     ) {
         self.text = text
         self.hint = hint
         self.tone = tone
         self.isBusy = isBusy
         self.boundAddress = boundAddress
+        self.otherAddresses = otherAddresses
     }
 
     /// Whether this line is claiming a peer can get through. Only ever true beside an address.
@@ -361,10 +368,12 @@ struct RemoteDoorStatus: Equatable, Sendable {
                 text: text,
                 hint: firewallHint,
                 tone: .attention,
-                boundAddress: primary
+                boundAddress: primary,
+                otherAddresses: Array(others)
             )
         }
-        return RemoteDoorStatus(text: text, hint: hint, tone: .ready, boundAddress: primary)
+        return RemoteDoorStatus(text: text, hint: hint, tone: .ready, boundAddress: primary,
+                                otherAddresses: Array(others))
     }
 
     private static func unreachable(

@@ -636,11 +636,11 @@ final class AppSettingDefinitionTests: XCTestCase {
         ])
         // The mode and its two relay switches are gone; the ways in are rows of their own, and
         // the browser convenience is a row under the tailnet one rather than a way in. The
-        // sign-in row is last because it is the one row on this page that is not a stored
+        // Hosted Direct row is last because it is the one row on this page that is not a stored
         // setting, so it is surfaced rather than persisted and cannot be interleaved.
         XCTAssertEqual(actual["remote-access"], [
             "Remote Access", "Keep this Mac awake", "This network", "Tailscale",
-            "Open in a browser on your tailnet", "Mac activity window", "New shared chats",
+            "Open in a browser on your tailnet", "Quiet while you use this Mac", "New shared chats",
             "Reports from your phone", "Approve with Face ID on iPhone", "Hosted Direct"
         ])
         // Public builds offer Hosted Direct without account sign-in, so their catalogue includes
@@ -652,7 +652,7 @@ final class AppSettingDefinitionTests: XCTestCase {
             .map(\.rowAnchor)
         XCTAssertEqual(publicRemoteAccess, [
             "Remote Access", "Keep this Mac awake", "This network", "Tailscale",
-            "Open in a browser on your tailnet", "Mac activity window", "New shared chats",
+            "Open in a browser on your tailnet", "Quiet while you use this Mac", "New shared chats",
             "Reports from your phone", "Approve with Face ID on iPhone", "Hosted Direct"
         ])
         XCTAssertEqual(

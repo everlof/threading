@@ -534,6 +534,27 @@ enum SettingsUI {
         SettingsRowStructure.holdsItsWidth(control)
     }
 
+    /// A row whose lines under the title are the page's to write: what is true now, and what to do
+    /// about it — Remote Access's line saying when this Mac goes to sleep, under the choice that
+    /// changes it. Each line is one fact; the second hides when there is nothing to do.
+    static func liveRow(
+        title: String,
+        help: HelpTopic? = nil,
+        control: NSView? = nil,
+        localizes: Bool = true
+    ) -> (row: NSView, status: NSTextField, hint: NSTextField) {
+        let displayTitle = localized(title, if: localizes)
+        let status = wrappingSubtitle("")
+        let hint = wrappingSubtitle("")
+        hint.isHidden = true
+        let row = SettingsRowStructure.make(
+            title: displayTitle, subtitle: nil, lines: [status, hint], control: control,
+            helpButton: help.map { HelpPopoverButton(topic: $0) }
+        )
+        SettingsRowAnchor.tag(row, title: displayTitle)
+        return (row, status, hint)
+    }
+
     /// The common case — no caller needs the subtitle back.
     static func row(
         title: String,
@@ -682,11 +703,13 @@ enum SettingsUI {
     /// One shape for all of them, so a page reads as one list instead of three cards that each
     /// said "on" in their own vocabulary. The state is the badge and only the badge; the line
     /// under the title says what the thing *is*, never how it is doing. The switch stays a sibling
-    /// of the disclosure, as `ThemedDisclosureRow` requires, so it remains its own control.
+    /// of the disclosure, as `ThemedDisclosureRow` requires, so it remains its own control, and so
+    /// does the "?" — beside the switch, as System Settings sets one on a sharing service.
     static func featureRow(
         symbol: String,
         title: String,
         subtitle: String? = nil,
+        help: HelpTopic? = nil,
         badge: ThemedStatusBadge? = nil,
         control: NSView? = nil,
         isExpanded: Bool,
@@ -695,6 +718,54 @@ enum SettingsUI {
         accessibilityIdentifier: String? = nil,
         onToggle: @escaping (Bool) -> Void
     ) -> NSView {
+        let header = featureHeader(
+            symbol: symbol, title: title, subtitle: subtitle, help: help, badge: badge,
+            control: control, isExpanded: isExpanded, isCollapsible: isCollapsible,
+            localizes: localizes, accessibilityIdentifier: accessibilityIdentifier
+        )
+        header.disclosure.onToggle = onToggle
+        return header.row
+    }
+
+    /// A `featureRow` and the detail that folds out under it, as one card row that opens and
+    /// closes itself. The detail is built once and kept: write live values into its views and they
+    /// are current whenever it is opened.
+    static func feature(
+        symbol: String,
+        title: String,
+        subtitle: String? = nil,
+        help: HelpTopic? = nil,
+        badge: ThemedStatusBadge? = nil,
+        control: NSView? = nil,
+        detail: [NSView],
+        isExpanded: Bool = false,
+        localizes: Bool = true,
+        accessibilityIdentifier: String? = nil
+    ) -> SettingsFeatureView {
+        let header = featureHeader(
+            symbol: symbol, title: title, subtitle: subtitle, help: help, badge: badge,
+            control: control, isExpanded: isExpanded, isCollapsible: !detail.isEmpty,
+            localizes: localizes, accessibilityIdentifier: accessibilityIdentifier
+        )
+        return SettingsFeatureView(
+            header: header.row,
+            disclosure: header.disclosure,
+            detail: detail.isEmpty ? nil : featureDetail(detail)
+        )
+    }
+
+    private static func featureHeader(
+        symbol: String,
+        title: String,
+        subtitle: String?,
+        help: HelpTopic?,
+        badge: ThemedStatusBadge?,
+        control: NSView?,
+        isExpanded: Bool,
+        isCollapsible: Bool,
+        localizes: Bool,
+        accessibilityIdentifier: String?
+    ) -> (row: NSView, disclosure: ThemedDisclosureRow) {
         let displayTitle = localized(title, if: localizes)
         let titleLabel = NSTextField(labelWithString: displayTitle)
         titleLabel.applyFont(.body)
@@ -712,24 +783,20 @@ enum SettingsUI {
         labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
         fill(labels)
 
-        var contentViews: [NSView] = [ThemedIconTile(symbol: symbol), labels]
-        if let badge { contentViews.append(badge) }
-        let content = NSStackView(views: contentViews)
-        content.orientation = .horizontal
-        content.alignment = .centerY
-        content.distribution = .fill
-        content.spacing = Design.Spacing.medium
-
+        let content = SettingsFeatureSummary(tile: ThemedIconTile(symbol: symbol), words: labels,
+                                             badge: badge)
         let disclosure = ThemedDisclosureRow(content: content, isExpanded: isExpanded,
                                              isCollapsible: isCollapsible)
-        disclosure.onToggle = onToggle
         disclosure.setAccessibilityLabel(displayTitle)
         disclosure.accessibilityStatus = { [weak badge] in badge?.text }
         if let accessibilityIdentifier { disclosure.setAccessibilityIdentifier(accessibilityIdentifier) }
         SettingsRowAnchor.tag(disclosure, title: displayTitle)
 
-        guard let control else { return disclosure }
-        if control.accessibilityLabel()?.isEmpty != false { control.setAccessibilityLabel(displayTitle) }
+        let trailing = [help.map { HelpPopoverButton(topic: $0) as NSView }, control].compactMap { $0 }
+        guard !trailing.isEmpty else { return (disclosure, disclosure) }
+        if let control, control.accessibilityLabel()?.isEmpty != false {
+            control.setAccessibilityLabel(displayTitle)
+        }
         let row = NSStackView()
         row.orientation = .horizontal
         row.alignment = .centerY
@@ -737,10 +804,15 @@ enum SettingsUI {
         row.spacing = Design.Spacing.medium
         row.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Design.Spacing.inset)
         disclosure.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        holdsItsWidth(control)
         row.addArrangedSubview(disclosure)
-        row.addArrangedSubview(control)
-        return row
+        for view in trailing {
+            // The words yield in a narrow pane, never a control: a squeezed "?" slid under the
+            // switch beside it.
+            holdsItsWidth(view)
+            view.setContentCompressionResistancePriority(.required, for: .horizontal)
+            row.addArrangedSubview(view)
+        }
+        return (row, disclosure)
     }
 
     /// What folds out under a `featureRow`: its facts and finer controls, starting where the
@@ -750,6 +822,27 @@ enum SettingsUI {
             views,
             leading: ThemedDisclosureRow.standardContentInset + ThemedIconTile.Layout.side + Design.Spacing.medium
         )
+    }
+
+    /// A finer switch inside a feature's detail — the announcement under This network, the
+    /// browser option under Tailscale: a title, one line and its control, on the detail's own
+    /// edges rather than a card row's insets, so it lines up under the feature's title.
+    static func subrow(
+        title: String,
+        subtitle: String? = nil,
+        help: HelpTopic? = nil,
+        control: NSView? = nil,
+        localizes: Bool = true
+    ) -> NSView {
+        let displayTitle = localized(title, if: localizes)
+        let row = SettingsRowStructure.nested(
+            title: displayTitle,
+            subtitle: subtitle.map { localized($0, if: localizes) },
+            helpButton: help.map { HelpPopoverButton(topic: $0) },
+            control: control
+        )
+        SettingsRowAnchor.tag(row, title: displayTitle)
+        return row
     }
 
     /// The facts of a feature or a page — an address, a code, an account — as labelled readings in
@@ -768,7 +861,8 @@ enum SettingsUI {
 
     /// A rare action as a row of its own — an Advanced card, Sign Out and Delete at the foot of
     /// an account: no plate until the pointer is on it, the whole row the target, its words on
-    /// the same edge as every row title above it.
+    /// the same edge as every row title above it, in the label's ink — a plain button's resting
+    /// grey read as disabled beside one that was — or the negative one when it ends something.
     static func actionRow(
         _ title: String,
         tone: ActionTone = .standard,
@@ -777,14 +871,20 @@ enum SettingsUI {
         localizes: Bool = true,
         accessibilityIdentifier: String? = nil
     ) -> NSView {
-        let displayTitle = localized(title, if: localizes)
-        let button = ThemedButton(title: displayTitle, target: target, action: action)
+        let button = ThemedButton(title: localized(title, if: localizes), target: target,
+                                  action: action)
+        if let accessibilityIdentifier { button.setAccessibilityIdentifier(accessibilityIdentifier) }
+        return actionRow(button: button, tone: tone)
+    }
+
+    /// The same row around a button the page keeps, because it enables and retitles it as its
+    /// state moves — an operation that is running, a step that has nothing to act on yet.
+    static func actionRow(button: ThemedButton, tone: ActionTone = .standard) -> NSView {
         button.emphasis = .tertiary
         button.contentAlignment = .leading
-        if tone == .destructive { button.contentTintColor = Design.Status.negative }
-        if let accessibilityIdentifier { button.setAccessibilityIdentifier(accessibilityIdentifier) }
+        button.contentTintColor = tone == .destructive ? Design.Status.negative : Design.Text.label
         let container = SettingsRowStructure.spanningControl(button)
-        SettingsRowAnchor.tag(container, title: displayTitle)
+        SettingsRowAnchor.tag(container, title: button.title)
         return container
     }
 

@@ -93,6 +93,122 @@ final class SettingsFeatureComponentsTests: XCTestCase {
                        "the detail starts where the row's title starts")
     }
 
+    // MARK: - Feature
+
+    /// A folded feature's detail is out of the tree rather than hidden in it, and comes back as it
+    /// was left: its views are kept, so what a page wrote into them while folded is there at once.
+    func testAFoldedFeaturesDetailLeavesTheTreeAndComesBackAsItWas() throws {
+        var toggled: [Bool] = []
+        let reading = NSTextField(labelWithString: "192.168.1.42:8760")
+        let feature = SettingsUI.feature(symbol: "wifi", title: "This network", detail: [reading],
+                                         localizes: false)
+        feature.onToggle = { toggled.append($0) }
+        XCTAssertFalse(feature.isExpanded)
+        XCTAssertFalse(reading.isDescendant(of: feature), "a folded detail is still in the tree")
+
+        reading.stringValue = "10.0.0.7:8760"
+        XCTAssertTrue(feature.disclosure.accessibilityPerformPress())
+        XCTAssertEqual(toggled, [true])
+        XCTAssertTrue(reading.isDescendant(of: feature))
+        XCTAssertEqual(reading.stringValue, "10.0.0.7:8760")
+
+        feature.setExpanded(false)
+        XCTAssertEqual(toggled, [true], "the page closing a feature was reported as the person's")
+        XCTAssertFalse(reading.isDescendant(of: feature))
+    }
+
+    /// A feature with nothing to fold out is not a disclosure that does nothing when pressed.
+    func testAFeatureWithoutDetailCannotBeOpened() {
+        let feature = SettingsUI.feature(symbol: "icloud", title: "Hosted Direct", detail: [],
+                                         localizes: false)
+        XCTAssertNil(feature.detail)
+        XCTAssertFalse(feature.disclosure.accessibilityPerformPress())
+        XCTAssertFalse(feature.isExpanded)
+    }
+
+    /// The settings search opens a folded feature for a row inside it, and only for one.
+    func testASearchOpensTheFeatureThatHoldsItsRow() {
+        let title = "Open in a browser on your tailnet"
+        let feature = SettingsUI.feature(
+            symbol: "point.3.connected.trianglepath.dotted", title: "Tailscale",
+            detail: [SettingsUI.subrow(
+                title: title,
+                control: SettingsUI.toggle(isOn: false, target: self, action: #selector(noop)),
+                localizes: false
+            )],
+            localizes: false
+        )
+        let root = NSView()
+        root.addSubview(feature)
+        XCTAssertNil(SettingsRowAnchor.find(title: title, in: root))
+        XCTAssertNil(SettingsRowAnchor.locate(title: "Nothing here", in: root))
+        XCTAssertFalse(feature.isExpanded, "a search for another row opened it")
+        XCTAssertNotNil(SettingsRowAnchor.locate(title: title, in: root))
+        XCTAssertTrue(feature.isExpanded)
+    }
+
+    /// The "?" and the switch sit beside the disclosure, never inside the one accessibility element
+    /// it is, where neither could be reached.
+    func testAFeaturesHelpAndSwitchStayTheirOwnControls() throws {
+        let toggle = SettingsUI.toggle(isOn: true, target: self, action: #selector(noop))
+        let feature = SettingsUI.feature(
+            symbol: "wifi", title: "This network",
+            help: HelpTopic(title: "This network", paragraphs: ["Same Wi-Fi."]),
+            control: toggle, detail: [], localizes: false
+        )
+        let help = try XCTUnwrap(Self.first(HelpPopoverButton.self, in: feature))
+        XCTAssertFalse(help.isDescendant(of: feature.disclosure))
+        XCTAssertFalse(toggle.isDescendant(of: feature.disclosure))
+        XCTAssertEqual(toggle.accessibilityLabel(), "This network")
+    }
+
+    /// A sheet whose readings change writes them in place, hides when it has nothing to say, and
+    /// leaves the same facts alone.
+    func testAFactSheetUpdatesInPlaceAndHidesWhenEmpty() throws {
+        let sheet = SettingsUI.facts([])
+        XCTAssertTrue(sheet.isHidden)
+        let address = FactSheetView.Fact(label: "Address", value: "192.168.1.42:8760",
+                                         identifier: "address")
+        sheet.update([address])
+        XCTAssertFalse(sheet.isHidden)
+        let reading = try XCTUnwrap(Self.labels(in: sheet).first { $0.stringValue == address.value })
+        sheet.update([address])
+        XCTAssertTrue(reading.isDescendant(of: sheet), "the same facts rebuilt the sheet")
+        sheet.update([])
+        XCTAssertTrue(sheet.isHidden)
+    }
+
+    /// In a pane too narrow for the words, the badge, the "?" and the switch on one line, the badge
+    /// drops under the words and the switch keeps the trailing edge; given room, it comes back.
+    func testANarrowFeatureRowPutsItsBadgeUnderItsWords() throws {
+        func layout(width: CGFloat) throws -> (badge: NSRect, title: NSRect, toggle: NSRect) {
+            let host = Self.host(width: width)
+            let badge = ThemedStatusBadge("Reachable", tone: .positive)
+            let toggle = SettingsUI.toggle(isOn: true, target: self, action: #selector(noop))
+            let feature = SettingsUI.feature(
+                symbol: "wifi", title: "This network",
+                subtitle: "Your phone reaches this Mac when both are on the same Wi-Fi.",
+                help: HelpTopic(title: "This network", paragraphs: ["Same Wi-Fi."]),
+                badge: badge, control: toggle, detail: [], localizes: false
+            )
+            Self.install(SettingsCard(rows: [feature]), in: host)
+            host.layoutSubtreeIfNeeded()
+            let title = try XCTUnwrap(Self.labels(in: feature).first { $0.stringValue == "This network" })
+            return (Self.ink(of: badge, in: host), Self.ink(of: title, in: host),
+                    Self.ink(of: toggle, in: host))
+        }
+
+        let wide = try layout(width: 640)
+        XCTAssertGreaterThan(wide.badge.minX, wide.title.maxX, "the badge left a row with room for it")
+
+        let narrow = try layout(width: 380)
+        XCTAssertLessThan(narrow.badge.maxY, narrow.title.minY, "the badge kept squeezing the words")
+        XCTAssertEqual(narrow.badge.minX, narrow.title.minX, accuracy: 0.5,
+                       "the badge under the words does not start where they start")
+        XCTAssertGreaterThanOrEqual(narrow.title.width, 60, "the name is still truncated to nothing")
+        XCTAssertGreaterThan(narrow.toggle.minX, narrow.title.maxX, "the switch left its edge")
+    }
+
     // MARK: - Action Row
 
     func testAnActionRowSetsItsWordsOnTheRowInsetAndADestructiveOneInTheNegativeInk() throws {
@@ -106,7 +222,8 @@ final class SettingsFeatureComponentsTests: XCTestCase {
         let button = try XCTUnwrap(Self.first(ThemedButton.self, in: destructive))
         XCTAssertEqual(button.emphasis, .tertiary)
         XCTAssertEqual(button.contentTintColor, Design.Status.negative)
-        XCTAssertNil(try XCTUnwrap(Self.first(ThemedButton.self, in: plain)).contentTintColor)
+        XCTAssertEqual(try XCTUnwrap(Self.first(ThemedButton.self, in: plain)).contentTintColor,
+                       Design.Text.label, "a standard action rests in the label's ink, not as if disabled")
         let inkX = button.convert(button.bounds, to: destructive).minX + button.opticalHorizontalInset
         XCTAssertEqual(inkX, Design.Spacing.inset, accuracy: 0.5)
     }
@@ -130,33 +247,53 @@ final class SettingsFeatureComponentsTests: XCTestCase {
             appearance?.performAsCurrentDrawingAppearance {
                 // A window and the theme's ground, as the Settings pane has: a card drawn on a
                 // bare view loses its surface and, in the dark, every word on it.
-                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 640),
                                       styleMask: [.titled], backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false
                 window.appearance = appearance
-                let host = Self.host(width: 560)
+                let host = Self.host(width: 560, height: 640)
                 window.contentView = host
                 host.appearance = appearance
                 host.layer?.backgroundColor = Design.Surface.ground.cgColor
+                let help = HelpTopic(title: "Ways in", paragraphs: ["Each way in is separate."])
                 let card = SettingsCard(rows: [
-                    SettingsUI.featureRow(symbol: "wifi", title: "This network", subtitle: "Same Wi-Fi, or a VPN into it.",
-                                          badge: ThemedStatusBadge("Reachable", tone: .positive),
-                                          control: SettingsUI.toggle(isOn: true, target: self, action: #selector(noop)),
-                                          isExpanded: true, localizes: false, onToggle: { _ in }),
-                    SettingsUI.featureDetail([SettingsUI.facts([
-                        FactSheetView.Fact(label: "Address", value: "192.168.1.42:8760"),
-                        FactSheetView.Fact(label: "Also", value: "10.0.0.7:8760")
-                    ])]),
-                    SettingsUI.featureRow(symbol: "point.3.connected.trianglepath.dotted", title: "Tailscale",
-                                          subtitle: "From anywhere on your tailnet.",
-                                          badge: ThemedStatusBadge("Off", tone: .neutral),
-                                          control: SettingsUI.toggle(isOn: false, target: self, action: #selector(noop)),
-                                          isExpanded: false, localizes: false, onToggle: { _ in }),
-                    SettingsUI.featureRow(symbol: "icloud", title: "Hosted Direct",
-                                          subtitle: "Threading's service connects them.",
-                                          badge: ThemedStatusBadge("Needs repair", tone: .caution),
-                                          isExpanded: false, localizes: false, onToggle: { _ in }),
-                    SettingsUI.actionRow("Prepare Rotation…", target: self, action: #selector(noop), localizes: false),
+                    SettingsUI.feature(
+                        symbol: "wifi", title: "This network", subtitle: "Same Wi-Fi, or a VPN into it.",
+                        help: help, badge: ThemedStatusBadge("Reachable", tone: .positive),
+                        control: SettingsUI.toggle(isOn: true, target: self, action: #selector(noop)),
+                        detail: [
+                            SettingsUI.facts([
+                                FactSheetView.Fact(label: "Address", value: "192.168.1.42:8760"),
+                                FactSheetView.Fact(label: "Also", value: "10.0.0.7:8760")
+                            ]),
+                            SettingsUI.subrow(
+                                title: "Announce on this network",
+                                subtitle: "A paired iPhone finds this Mac after its address changes.",
+                                help: help,
+                                control: SettingsUI.toggle(isOn: true, target: self, action: #selector(noop)),
+                                localizes: false
+                            )
+                        ],
+                        isExpanded: true, localizes: false
+                    ),
+                    SettingsUI.feature(
+                        symbol: "point.3.connected.trianglepath.dotted", title: "Tailscale",
+                        subtitle: "From anywhere on your tailnet.", help: help,
+                        badge: ThemedStatusBadge("Off", tone: .neutral),
+                        control: SettingsUI.toggle(isOn: false, target: self, action: #selector(noop)),
+                        detail: [SettingsUI.facts([FactSheetView.Fact(label: "Status", value: "Off")])],
+                        localizes: false
+                    ),
+                    SettingsUI.feature(
+                        symbol: "icloud", title: "Hosted Direct", subtitle: "Threading's service connects them.",
+                        help: help, badge: ThemedStatusBadge("Needs repair", tone: .caution),
+                        detail: [SettingsUI.facts([
+                            FactSheetView.Fact(label: "Status", value: "Hosted access needs repair",
+                                               detail: "Remove it and turn it on again.", tone: .caution)
+                        ])],
+                        isExpanded: true, localizes: false
+                    ),
+                    SettingsUI.actionRow("Prepare Rotation", target: self, action: #selector(noop), localizes: false),
                     SettingsUI.actionRow("Reset Identity…", tone: .destructive, target: self,
                                          action: #selector(noop), localizes: false)
                 ])
@@ -175,9 +312,12 @@ final class SettingsFeatureComponentsTests: XCTestCase {
 
     @objc private func noop() {}
 
-    private static func host(width: CGFloat) -> NSView {
-        let host = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 420))
+    /// A pane's stand-in. Its width is stated as a split view states a pane's: a frame alone
+    /// constrains nothing, and a card in it grows to whatever width its content prefers.
+    private static func host(width: CGFloat, height: CGFloat = 420) -> NSView {
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         host.wantsLayer = true
+        host.widthAnchor.constraint(equalToConstant: width).isActive = true
         return host
     }
 

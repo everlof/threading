@@ -60,14 +60,30 @@ changes who can route packets to Threading; it never expands what a bearer may d
 because an old phone decodes it and maps anything it does not understand to `privateOnly` as well;
 `relayOnly` and `preferPrivate` are never sent again.
 
+**The settings screen's shape.** The page's switch and its state are in the fixed header: a
+`ThemedStatusBadge` with the connection's title (`RemoteConnectionStatusPresentation.badge`), and,
+only when that title is not good news, its sentence at the top of the page. Each way in is one
+`SettingsUI.feature` row in one card — an icon tile, its name and promise, a badge with its state
+(`RemoteDoorStatus.badge`), its "?" and its switch — and its facts and finer switches fold out
+beneath it (`SettingsFeatureView`). A way in whose badge turns to caution opens itself and closes
+again once it works, unless the person closed it (`followAttention`). Folded detail leaves the view
+tree, so the settings search opens the row that holds a catalogue entry rather than scrolling to a
+hidden view. Hosted Direct is the same kind of row, without a switch — removing it revokes every
+paired iPhone's hosted access, which turning it back on does not undo — and its states, account
+link and actions come from `RemoteHostedPresentation`. Availability, notifications, sharing, paired
+devices and Face ID approvals follow as ordinary rows; the identity operations are the last card,
+one action row each, the reset in the negative ink.
+
 **The settings screen's copy rules.** A way in is never presented without its four lines; a way in
-whose four lines are embarrassing is one to fix or remove, not to describe vaguely. A status line
-states a fact, an address and a port or the specific reason there is none, and never a mood. A
-reason and its remedy live in the panel that shows the failure, not in a row somewhere else on the
-page. Nothing claims to be reachable on the strength of a firewall reading: the Mac cannot observe
-whether an incoming connection was allowed, because a probe from this Mac to its own LAN address is
-local traffic the Application Firewall does not filter, so a bound address behind a suspect
-firewall reads *May not be reachable* with the address and the fix in the same line.
+whose four lines are embarrassing is one to fix or remove, not to describe vaguely. A state is a
+badge in a word or two; a value is a fact of its own — an address and a port, or the specific
+reason there is none — and never a mood, and no label joins two of them with "·"
+([design-system.md](architecture/design-system.md), "One fact per label"). A reason and its remedy
+live in the row of the way in that failed, as a fact and the line under it, not in a row somewhere
+else on the page. Nothing claims to be reachable on the strength of a firewall reading: the Mac
+cannot observe whether an incoming connection was allowed, because a probe from this Mac to its
+own LAN address is local traffic the Application Firewall does not filter, so a bound address
+behind a suspect firewall is badged *May be blocked*, with the address and the fix in one fact.
 
 **Certificate management is on the page.** `RemoteIdentityCardPresentation` prints the
 26-character pairing code of the certificate the routable ways in present, offers **Prepare
@@ -108,8 +124,8 @@ over Threading Direct only sometimes, and the explanation was not only the trans
 not. (Threading Direct also had the dead control socket described under
 [Hosted service](#hosted-service), which made it fail while awake too.)
 
-So the **Connection** card, under the Remote Access switch, carries a **Keep this Mac awake**
-choice and, directly under it, a sleep line read from `pmset -g custom` each time the page appears
+So the **Availability** card carries a **Keep this Mac awake** choice and, beside it under the
+row's title, a sleep line read from `pmset -g custom` each time the page appears
 (`RemoteSleepFacts`, `RemoteDoorStatus.sleep(_:keepAwake:)`).
 
 **Keep this Mac awake** (`remoteAccessKeepAwake`, `RemoteAccessKeepAwake`) is **Off**, **Plugged
@@ -159,7 +175,8 @@ minutes. The line is a fact rather than a way in's status, so it lives on the ca
 shares instead of being repeated in each panel. `RemoteSleepFactsTests` pins the reading (from that
 MacBook's verbatim output) and every sentence; `RemoteAccessKeepAwakeTests` pins which choice holds
 on which source and that the assertion follows Remote Access, the choice and the power source in
-both directions; the render tests pin that the choice sits above the line and rewrites it.
+both directions; the render tests pin that the choice and the line share a row and that choosing
+rewrites the line.
 
 ## Pair an iPhone
 
@@ -167,8 +184,7 @@ both directions; the render tests pin that the choice sits above the line and re
 2. **This network** is on by default, so a phone on the same Wi-Fi needs nothing else.
    Choose **Enable Hosted Access** to let **Hosted Direct** connect across networks without
    another installed service or an account; the Mac must be awake and online. **Tailscale** remains
-   an optional private way in, and its
-   readiness card identifies setup problems.
+   an optional private way in, and its row opens to name a setup problem and its fix.
 3. In Threading on the iPhone, choose **Pair a Mac** and scan the QR code shown on the page.
 
 The iPhone checks the scanned or pasted link against its current network path. When the link
@@ -183,7 +199,7 @@ stated as a fact, the remedy, the readiness row it belongs to (or `nil` for the 
 and the title of the page that fixes it. Before that, the pairing panel said only "Private
 connection unavailable" while "Enable Tailscale Serve for this tailnet" sat three rows above it.
 The panel now reads a *way in* rather than a transport (`RemotePairingCardState.resolve(wayIn:)`,
-fed by `mostAdvanced(of:)`), so what it shows is the door's own status line, which already carries
+fed by `mostAdvanced(of:)`), so what it shows is the door's own status, which already carries
 the fact and its remedy as words. Serve's failures reach the sub-option's row instead, with the
 admin-console button beside them: a browser convenience is not what a pairing code waits for.
 
@@ -2213,7 +2229,7 @@ presence for another Mac.
 
 For the owner, the Mac counts as active while it is in use: any keyboard, pointer or scroll
 input anywhere on this Mac, in whichever application is in front. **Settings → Remote Access →
-Notification Delivery → Mac activity window** controls how long after the last input that lasts:
+Notifications → Quiet while you use this Mac** controls how long after the last input that lasts:
 Off, 1 minute, 2 minutes, 5 minutes or 10 minutes; 2 minutes is the default. Off means Mac input
 never suppresses paired-device notifications. Locking the screen, sleeping the display or
 switching to another login session makes the Mac inactive immediately; merely leaving Threading
@@ -3115,7 +3131,7 @@ everywhere. `BuildChannel.offersHostedDirect` now includes public channels:
 
 - **Production Hosted Direct is accountless on every channel.** A fresh Mac enrolls with a private installation secret
   instead of the Sign in with Apple entitlement that Developer ID cannot carry. The Settings page
-  shows the Hosted Direct row and the Threading Direct way in without an Apple button. The person
+  shows the Hosted Direct row, which carries the Threading Direct way in, without an Apple button. The person
   can remove its hosted identity and re-enable enrollment later.
 - **An inherited opt-in is cleared once.** A public build installed over a development build shares
   its defaults domain. On its first launch `AppSettings` clears a stored `remoteAccessEnabled =

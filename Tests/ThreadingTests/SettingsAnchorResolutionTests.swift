@@ -37,36 +37,38 @@ final class SettingsAnchorResolutionTests: XCTestCase {
         }
     }
 
-    /// The half of that contract a run of segments introduced: some rows are not on the page
-    /// until the page is asked for them.
+    /// The half of that contract folding introduced: some rows are not on the page until the
+    /// page is asked for them.
     ///
-    /// Remote Access shows one way in's rows and builds none of the others', so two catalogue
-    /// entries are behind a selection. `locate` has to move that selection, and `find` — which is
-    /// the honest question about the tree as it stands — has to keep saying no.
-    func testARowBehindASegmentIsNotFoundUntilThePageIsAskedForIt() throws {
+    /// Remote Access keeps a way in's finer switches under its row, out of the tree until the row
+    /// opens, so a catalogue entry can name a row that is folded away. `locate` has to open its
+    /// row, and `find` — which is the honest question about the tree as it stands — has to keep
+    /// saying no.
+    func testARowInsideAFoldedFeatureIsNotFoundUntilThePageIsAskedForIt() throws {
         let controller = RemoteAccessPreferencesViewController()
         let host = fixture(holding: controller.view)
         let title = L10n.string("Open in a browser on your tailnet")
+        controller.setExpanded(.thisNetwork, false)
+        controller.setExpanded(.tailscale, false)
 
-        XCTAssertEqual(controller.shownWayIn, .thisNetwork, "the page did not open where it used to")
         XCTAssertNil(
             SettingsRowAnchor.find(title: title, in: controller.view),
-            "the row was built for a way in nobody selected"
+            "the row is in the tree while its way in is folded"
         )
-
         XCTAssertNotNil(
             SettingsRowAnchor.locate(title: title, in: controller.view),
             "asking the page for the row did not bring it on screen"
         )
-        XCTAssertEqual(
-            controller.shownWayIn, .tailscale,
-            "the row appeared without its own way in being selected"
+        XCTAssertTrue(
+            controller.isExpanded(.tailscale),
+            "the row appeared without its own way in opening"
         )
 
-        // A title nothing owns leaves the page exactly where it was, rather than on whichever
-        // segment the search happened to stop at.
+        // A title nothing owns leaves every way in as it was, rather than open whichever one the
+        // search happened to try.
         XCTAssertNil(SettingsRowAnchor.locate(title: "Nothing on this page", in: controller.view))
-        XCTAssertEqual(controller.shownWayIn, .tailscale, "a failed lookup moved the selection")
+        XCTAssertFalse(controller.isExpanded(.thisNetwork), "a failed lookup opened a way in")
+        XCTAssertTrue(controller.isExpanded(.tailscale))
         withExtendedLifetime(host) {}
     }
 

@@ -28,7 +28,7 @@ final class HelpPopoverButtonTests: XCTestCase {
             HelpTopic.Line(term: "Away from home", detail: "yes")
         ],
         paragraphs: [
-            "Turning this on does not put Threading on any other network. Each way in above is "
+            "Turning this on does not put Threading on any other network. Each way in is "
                 + "separate."
         ]
     )

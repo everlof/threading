@@ -107,7 +107,7 @@ final class RemoteSleepFactsTests: XCTestCase {
         )
         XCTAssertEqual(
             status.hint,
-            "Plugged in, it stays awake. Choose “Always” above to keep it awake on battery too."
+            "Plugged in, it stays awake. Choose “Always” to keep it awake on battery too."
         )
         XCTAssertEqual(status.tone, .off)
     }
@@ -122,7 +122,7 @@ final class RemoteSleepFactsTests: XCTestCase {
         XCTAssertTrue(laptop.text.contains("after 10 minutes idle, even plugged in"), laptop.text)
         XCTAssertEqual(
             laptop.hint,
-            "Choose “Plugged in” above to keep it awake while Remote Access is on."
+            "Choose “Plugged in” to keep it awake while Remote Access is on."
         )
         XCTAssertEqual(laptop.tone, .attention)
 
@@ -150,7 +150,7 @@ final class RemoteSleepFactsTests: XCTestCase {
                 + "goes to sleep after 5 minutes idle, and a phone away from home cannot reach it "
                 + "then."
         )
-        XCTAssertEqual(status.hint, "Choose “Always” above to keep it awake on battery too.")
+        XCTAssertEqual(status.hint, "Choose “Always” to keep it awake on battery too.")
         XCTAssertEqual(status.tone, .off)
     }
 

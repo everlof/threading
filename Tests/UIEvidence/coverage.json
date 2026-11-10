@@ -1421,8 +1421,8 @@
       "status": "implemented",
       "priority": "critical",
       "title": "Remote Access settings",
-      "description": "The deterministic Remote Access setup page with connection mode, authority, listener state and pairing guidance.",
-      "states": ["Remote access disabled", "Pairing guidance", "Connection choices", "Pilot invitation prompt"],
+      "description": "The deterministic Remote Access setup page: its switch and state badge in the header, the pairing card, each way in as a feature row with its badge and folding facts, and the identity operations as action rows.",
+      "states": ["Remote access disabled", "Pairing guidance", "Ways in folded and open", "Pilot invitation prompt"],
       "matrix": {
         "themes": ["System"],
         "appearances": ["Light", "Dark"],
@@ -1434,6 +1434,27 @@
       },
       "capture": {
         "glob": "remote-access-*.png"
+      }
+    },
+    {
+      "id": "settings-feature-vocabulary",
+      "kind": "component",
+      "status": "implemented",
+      "priority": "important",
+      "title": "Settings feature vocabulary",
+      "description": "The status badge, icon tile, folding feature rows with their help and switch, fact sheet, subrow and action rows that settings pages are rebuilt from.",
+      "states": ["Feature open with facts and a subrow", "Feature folded", "Caution badge", "Destructive action row"],
+      "matrix": {
+        "themes": ["System", "Cyberpunk", "Win98"],
+        "appearances": ["Light", "Dark"],
+        "sizes": ["560 × 640 points"]
+      },
+      "source": {
+        "path": "Tests/ThreadingTests/SettingsFeatureComponentsTests.swift",
+        "test": "ThreadingTests/SettingsFeatureComponentsTests/testRendersTheFeatureVocabulary"
+      },
+      "capture": {
+        "glob": "settings-features-*.png"
       }
     },
     {

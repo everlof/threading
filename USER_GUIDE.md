@@ -3138,40 +3138,46 @@ the storage error on iPhone without opening a blocking Mac alert. You can still 
 catalogue and already-running chats. Starting new work requires freeing space and recovering
 the Mac's ability to save.
 
-Open **Settings > Remote Access** and turn on **Remote Access** to reach Threading from the
-Threading iPhone app or a browser. Under it is a list of **ways in**, each with its own switch, a
-status line, and four lines saying who can reach it, who can see the traffic, what happens after a
-restart, and whether it works away from home.
+Open **Settings > Remote Access** and turn on the switch at the top of the page to reach
+Threading from the Threading iPhone app or a browser. The badge beside it says whether anything can
+reach this Mac — **Ready**, **No way in**, **Not reachable** — and when it is not good news, the
+reason is written under the page's title. Under **Ways In** each way in is one row: its name, a
+badge with its state (**Reachable**, **Off**, **Not reachable**, **May be blocked**), a **?** with
+four lines saying who can reach it, who can see the traffic, what happens after a restart and
+whether it works away from home, and its switch. Click a row to open it and see its addresses and
+finer switches. A way in that needs attention opens by itself to say why, and closes again once it
+works, unless you closed it yourself.
 
 When returning to an open chat, “Reconnecting…” means the phone is restoring its connection to
 the existing session. The agent is not restarted. If recovery cannot find a route, the connection
 error becomes visible again.
 
-- **This network** (on). Your phone reaches this Mac when both are on the same Wi-Fi. The status
-  line names the address and port it is answering on, such as `Reachable at 192.168.1.42:8760`, or
-  the specific reason there is none. The port stays the same across restarts, so a paired phone
-  reconnects without scanning again.
-- **Through a VPN**. The same way in, reached from a VPN into this network, including UniFi
-  Teleport and WireGuard. It follows **This network** and has no switch of its own. Connect the VPN
-  on the phone first; a phone can run only one VPN at a time, so this and Tailscale cannot both be
-  connected.
+- **This network** (on). Your phone reaches this Mac when both are on the same Wi-Fi. Opened, the
+  row lists the address and port it answers on, such as **Address** `192.168.1.42:8760`, any others
+  under **Also**, or the specific reason there is none. The port stays the same across restarts, so
+  a paired phone reconnects without scanning again.
+- **Through a VPN**, inside **This network**. The same way in, reached from a VPN into this
+  network, including UniFi Teleport and WireGuard. It follows **This network** and has no switch of
+  its own. Connect the VPN on the phone first; a phone can run only one VPN at a time, so this and
+  Tailscale cannot both be connected.
 - **Tailscale** (off). Reach this Mac from anywhere on your tailnet while it is awake. Threading
   answers on the address this Mac holds there, with the same certificate the other ways in present,
-  so the status line names it the same way: `Reachable at 100.65.47.126:8760`, and your Mac's
-  `*.ts.net` name beside it once Threading has read it. Turning it on does not put Threading on any
-  other network: every way in is bound separately, so "tailnet only" means this one on and the
-  others off. If the door is not up, the line says which of the three reasons it is: Tailscale is
-  not installed, this Mac is not signed in, or Tailscale is not connected. All three come back on
-  their own once Tailscale does; there is nothing to press.
+  so its row lists it the same way: **Address** `100.65.47.126:8760`, with your Mac's `*.ts.net`
+  name under **Also** once Threading has read it. Turning it on does not put Threading on any other
+  network: every way in is bound separately, so "tailnet only" means this one on and the others
+  off. If the door is not up, its row says which of the three reasons it is: Tailscale is not
+  installed, this Mac is not signed in, or Tailscale is not connected. All three come back on their
+  own once Tailscale does; there is nothing to press.
   - **Open in a browser on your tailnet** (off) is a sub-option under it, and not a way in. It runs
     Tailscale Serve, which publishes Threading at your Mac's `*.ts.net` name with a publicly
     trusted certificate, so a *browser* on your tailnet opens it without a certificate warning. The
     Threading iPhone app does not need it: it pins the certificate this Mac holds and reaches the
     tailnet address directly. Turning it on publishes this Mac's name and your tailnet name in
-    public certificate logs, so it is off unless you want the browser. Its own status line says
-    where it is serving, or which admin-console setting is missing, with the button that opens it.
-- **Threading Direct** (every build). Choose **Enable Hosted Access** under **Connection →
-  Hosted Direct** and wait for **Ready**. New Macs in the pilot need a one-use invitation; if
+    public certificate logs, so it is off unless you want the browser. Under its switch the row
+    says where it is serving, or which admin-console setting is missing, with the button that
+    opens it.
+- **Hosted Direct** (every build), which carries Threading Direct. Choose **Enable Hosted Access**
+  on its row and wait for its badge to say **Ready**. New Macs in the pilot need a one-use invitation; if
   prompted, choose **Enter Pilot Invitation…** and paste your code. Existing installations can
   reconnect without another code. No Apple sign-in is required, including in local and
   internal builds using Production. Paired iPhones and invited chat guests can connect across
@@ -3188,10 +3194,10 @@ connections. Public releases always use Production. After switching, open Thread
 once so its hosted push registration is refreshed for that service.
 
 **A sleeping Mac cannot be reached from away.** No way in answers while the Mac sleeps; only a
-phone on the same network can wake it, and only when the **This network** panel says it can. The
+phone on the same network can wake it, and only when **This network**'s **Wake** says it can. The
 ways in that work away from home say so in their "?" panels: "yes, while this Mac is awake".
 
-**Keep this Mac awake** on the **Connection** card chooses what Threading does about it while Remote
+**Keep this Mac awake**, under **Availability**, chooses what Threading does about it while Remote
 Access is on:
 
 - **Off** (the default). Your Mac sleeps as its energy settings say.
@@ -3209,30 +3215,31 @@ even refresh that list before the Mac sleeps again. If a chat will not open, wak
 its lid if closed, and reconnect with Threading running. **Always** prevents idle sleep; it does
 not override closed-lid sleep.
 
-Under the choice, a line says when your Mac goes to sleep given its energy settings and that choice,
-for example "On battery this Mac goes to sleep after 5 minutes idle, and a phone away from home
-cannot reach it while it sleeps. Plugged in, it stays awake. Choose “Always” above to keep it awake
-on battery too." While Threading is keeping the Mac awake, `pmset -g assertions` in Terminal lists
+Beside the choice, a line says when your Mac goes to sleep given its energy settings and that
+choice, for example "On battery this Mac goes to sleep after 5 minutes idle, and a phone away from
+home cannot reach it while it sleeps." and under it "Plugged in, it stays awake. Choose “Always” to
+keep it awake on battery too." While Threading is keeping the Mac awake, `pmset -g assertions` in Terminal lists
 "Threading is keeping this Mac reachable for Remote Access".
 
-A way in that cannot carry traffic says why on its own line, with the fix beside it. If the macOS
-firewall may be blocking the listener, the page says so and where to allow it; because a Mac cannot
-observe whether an incoming connection was allowed, it never claims to be reachable on that basis
-alone. With no way in switched on, the page says that too rather than waiting for a pairing code
-that is never coming.
+A way in that cannot carry traffic says why in its own row, with the fix under the reason. If the
+macOS firewall may be blocking the listener, its badge says **May be blocked** and the row says
+where to allow it; because a Mac cannot observe whether an incoming connection was allowed, it
+never claims to be reachable on that basis alone. With no way in switched on, the page says that
+too rather than waiting for a pairing code that is never coming.
 
-The Tailscale readiness card appears when that way in is on: Tailscale installed, signed in and
-running, and this Mac's tailnet address. The first two are what the `tailscale` command reports,
-and the third is what Threading actually bound. If your tailnet has not approved HTTPS
+When the tailnet way in is on and not up, its row names which of three things is missing:
+Tailscale installed, signed in and running, or this Mac's tailnet address. The first two are what
+the `tailscale` command reports, and the third is what Threading actually bound. If your tailnet has not approved HTTPS
 certificates, that is a Serve problem rather than a way-in problem, so it appears on the **Open in
 a browser on your tailnet** row with an **Enable HTTPS…** button that opens the tailnet's approval
 page; approve there, then **Retry Connection**. The first certificate a tailnet issues can take up
-to a minute, and the row says so until it answers. **Open in Browser** tests the client on the Mac,
-and the page shows an owner-device QR code for the native app.
+to a minute, and the row says so until it answers. **Open in Browser**, beside **Copy Pairing
+Link**, tests the client on the Mac, and the page shows an owner-device QR code for the native app.
 
-**This Mac's Identity** prints the 26-character pairing code of the certificate every routable way
-in presents. Your phone pins that certificate when it scans the QR code and compares this code with
-what answers every time it connects, so the two can be checked by eye. **Prepare Rotation** mints
+Beside the QR code is the 26-character pairing code of the certificate every routable way in
+presents. Your phone pins that certificate when it scans the QR code and compares this code with
+what answers every time it connects, so the two can be checked by eye. At the bottom of the page,
+**This Mac’s Identity** holds the operations that change it. **Prepare Rotation** mints
 the next certificate and announces it over the connection your devices already trust; **Activate
 Rotation** switches to it, and a device that has connected since the announcement keeps working
 with nothing to do. **Reset Identity…** throws the certificate away and mints a new one, which
@@ -3397,8 +3404,8 @@ connection.
 Tapping the title takes you to the pairing screen or to Settings rather than repeating the
 attempt.
 
-On the same Wi-Fi, the iPhone finds the Mac by itself. **Announce on this network**, in the
-**This network** card, is the switch for it, and it is on to begin with. The announcement carries
+On the same Wi-Fi, the iPhone finds the Mac by itself. **Announce on this network**, inside the
+**This network** row, is the switch for it, and it is on to begin with. The announcement carries
 an opaque name plus three things: this Mac's id, the protocol version, and its certificate
 fingerprint. It never carries your name, the computer's name, or anything about your chats, and
 it is not a way in: pairing is still only ever the QR code. The iPhone pays attention to an
@@ -3800,7 +3807,8 @@ both indicators.
 
 **Push Test** sends a notification from a chat so you can see how it arrives. Open it
 from the **+** in the chat's display panel, from **View**, or by searching the command palette for
-“test notification”; **Settings → Remote Access → Notification Delivery** points to it too. It
+“test notification”; the **?** of **Settings → Remote Access → Notifications → Quiet while you use
+this Mac** points to it too. It
 tests the Mac as well as the iPhone, whatever the name says. It starts
 from the chat's latest request — an agent's `notify_user` call or your own last test — with its
 title, message and delivery (**iPhone**, **This Mac** or **iPhone and Mac**), and shows how that
@@ -3822,8 +3830,8 @@ discards its text and link. Test sends go through the same permission and recipi
 Routine completion alerts are activity-aware per participant. A foreground authenticated phone,
 a follow-up from any authorized device, or another accepted remote interaction suppresses or
 cancels that participant's obsolete completion across this Mac's shared chats without affecting
-anyone else. The owner can also choose **Settings → Remote Access → Notification Delivery → Mac
-activity window**: Off, 1, 2, 5 or 10 minutes, with 2 minutes as the default. While the Mac is in
+anyone else. The owner can also choose **Settings → Remote Access → Notifications → Quiet while
+you use this Mac**: Off, 1, 2, 5 or 10 minutes, with 2 minutes as the default. While the Mac is in
 use — any clicking, typing or scrolling, in whichever app is in front — the owner's completion
 waits until that long after the last input; a keystroke or click in Threading itself cancels it as
 already seen. Locking the screen or sleeping the display sends a waiting completion at once, since
@@ -3906,8 +3914,9 @@ itself and its private installation key never leaves it. A linked Mac may have 6
 of 8. The screen lists the Macs in your account; on another iPhone signed in to the same Apple
 Account, **Add** puts one on that phone without scanning its code, because the Mac's identity
 code reaches it through iCloud Keychain. Without iCloud Keychain, scan the Mac's code once. On the
-Mac, Settings → Remote Access says **Ready · linked to your Threading account**, and **Unlink**
-takes it out of the account; devices already paired with it keep working.
+Mac, **Hosted Direct** under **Settings → Remote Access → Ways In** says **Linked**, and opened, its
+**Account** says **Linked to your Threading account**; **Unlink** there takes it out of the account,
+and devices already paired with it keep working.
 **Sign Out** ends this iPhone's session, even
 offline; **Delete Account…** removes the account and everything the service keeps for it, and your
 Macs go back to working without one. Pairing on your own network or over Tailscale never needs an

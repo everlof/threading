@@ -4496,27 +4496,25 @@ final class ThemedControlTests: HostedStoreTestCase {
         let ids = identifiers()
         XCTAssertTrue(ids.contains("settings.remote-access.page"))
         XCTAssertTrue(ids.contains("settings.remote-access.enabled"))
-        XCTAssertTrue(ids.contains(
-            RemoteAccessPreferencesViewController.Identifier.waysInControl
-        ))
-        XCTAssertTrue(ids.contains(
-            RemoteAccessPreferencesViewController.Identifier.doorToggle(.thisNetwork)
-        ))
-        XCTAssertTrue(ids.contains(
-            RemoteAccessPreferencesViewController.Identifier.status(.thisNetwork)
-        ))
+        for wayIn in [RemoteAccessWayIn.thisNetwork, .tailscale] {
+            XCTAssertTrue(ids.contains(RemoteAccessPreferencesViewController.Identifier.wayIn(wayIn)))
+            XCTAssertTrue(ids.contains(RemoteAccessPreferencesViewController.Identifier.badge(wayIn)))
+            // A way in's switch is on its row, so it is there whether or not the row is open.
+            XCTAssertTrue(ids.contains(
+                RemoteAccessPreferencesViewController.Identifier.doorToggle(wayIn)
+            ))
+        }
         XCTAssertTrue(ids.contains("settings.remote-access.identity-reset"))
         XCTAssertTrue(ids.contains("settings.remote-access.input-control-default"))
         XCTAssertTrue(ids.contains("settings.remote-access.status"))
         XCTAssertTrue(ids.contains("settings.remote-access.pair"))
 
-        // The ways in are a run of segments now, so the tailnet's switch is one selection away
-        // rather than another card down the page. Both routes still have to exist.
+        // The finer switches fold away under their way in, one press from its row.
         let remote = try XCTUnwrap(controller as? RemoteAccessPreferencesViewController)
-        remote.select(.tailscale)
+        remote.setExpanded(.tailscale, true)
         controller.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(identifiers().contains(
-            RemoteAccessPreferencesViewController.Identifier.doorToggle(.tailscale)
+            RemoteAccessPreferencesViewController.Identifier.serveToggle
         ))
         XCTAssertEqual(ThemeBoundaryAudit.violations(in: controller.view), [])
     }
@@ -8017,6 +8015,9 @@ final class ThemedControlTests: HostedStoreTestCase {
             [
                 "AudioSpectrumView",
                 "FactSheetView",
+                "SettingsFeatureView",
+                "ThemedIconTile",
+                "ThemedStatusBadge",
                 "AnnotationSendBar",
                 "KeyEquivalentScopeView",
                 "AgentActivityBeamView",
@@ -8286,6 +8287,7 @@ final class ThemedControlTests: HostedStoreTestCase {
             "account-token-prompt": ["ThemedAlertContentView", "ThemedAlertBodyView"],
             "settings-shared-canvas": ["SettingsCard", "SettingsFlippedView",
                                        "SettingsPageView", "SettingsAdaptiveControlRow"],
+            "settings-feature-vocabulary": ["SettingsFeatureSummary"],
             "curfew-menu": ["ScheduleMomentPickerView"],
             "session-composer-layout": ["OpeningComposerContentView", "OpeningComposerActionRowView",
                                         "ComposerWelcomeStackView", "PromptContentView",
