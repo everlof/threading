@@ -7367,7 +7367,7 @@ enum MCPTools {
       ),
       title: "Move this chat to a checkout",
       detail: "Queue this conversation to resume in another checkout of the same repository.",
-      symbol: "arrow.right.folder",
+      symbol: "arrow.forward.folder",
       decodeArguments: { container in
         try container.decodeIfPresent(SetSessionCheckoutArguments.self, forKey: .arguments)
           ?? SetSessionCheckoutArguments(checkoutPath: nil, authorityBasis: nil, reason: nil)
@@ -7964,7 +7964,7 @@ enum MCPTools {
       ),
       title: "Move session to account",
       detail: "Move an idle child after a fresh usage check and within its hop budget.",
-      symbol: "person.crop.circle.badge.arrow.forward",
+      symbol: "person.crop.circle",
       decodeArguments: { container in
         try container.decodeIfPresent(MoveSessionToAccountArguments.self, forKey: .arguments)
           ?? MoveSessionToAccountArguments(sessionID: nil, accountID: nil)

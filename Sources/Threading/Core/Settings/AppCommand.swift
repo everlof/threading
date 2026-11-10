@@ -343,7 +343,7 @@ enum AppCommands {
                    isEditable: true, scope: .session),
         AppCommand(id: ID.chooseSessionCheckout, group: .session, title: "Choose Existing Checkout…",
                    defaultShortcut: nil, isEditable: true, scope: .session,
-                   iconName: "arrow.right.folder"),
+                   iconName: "arrow.forward.folder"),
         AppCommand(id: ID.toggleCheckoutNotices, group: .session, title: "Toggle Checkout Notices",
                    detail: "Mutes or unmutes checkout-move notices for this chat.",
                    defaultShortcut: nil, isEditable: true, scope: .session),

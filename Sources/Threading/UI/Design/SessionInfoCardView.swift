@@ -316,7 +316,7 @@ enum SessionPopoverDefaults {
     static let branchSymbol = "arrow.triangle.branch"
     /// The same arrow the checkout-move menu item carries, so "it is over there" and "move it
     /// over there" are recognisably about the same place.
-    static let elsewhereSymbol = "arrow.right.folder"
+    static let elsewhereSymbol = "arrow.forward.folder"
     /// The hover card's line for a sound the chat does not inherit — the same speaker the
     /// Sounds submenu wears.
     static let soundSymbol = "speaker.wave.2"

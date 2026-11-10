@@ -930,7 +930,7 @@ extension ProjectSidebarViewController {
                 projectStore.project(withID: sibling.projectID).map { ($0, sibling.branch) }
             }.sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
             for (project, branch) in siblings {
-                submenu.append(action(branch, symbol: "arrow.right.folder") { [weak self] in
+                submenu.append(action(branch, symbol: "arrow.forward.folder") { [weak self] in
                     self?.requestCheckoutMove(for: session.id, to: project.folderPath)
                 })
             }
@@ -947,7 +947,7 @@ extension ProjectSidebarViewController {
 
         return .item(ThemedMenuItem(
             title: L10n.string("Move to Checkout"),
-            image: ThemedMenuIcon.symbol("arrow.right.folder"),
+            image: ThemedMenuIcon.symbol("arrow.forward.folder"),
             submenu: submenu
         ))
     }

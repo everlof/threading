@@ -297,7 +297,7 @@ struct MobileSessionSettingsView: View {
                 + "conversation. Work currently in progress is interrupted.",
             isPresented: $isConfirmingAccountMove,
             actions: [
-                ThemedDialogAction("Move Chat", systemImage: "person.crop.circle.badge.arrow.forward") {
+                ThemedDialogAction("Move Chat", systemImage: "person.crop.circle") {
                     moveToPendingAccount()
                 },
                 ThemedDialogAction("Cancel", role: .cancel),
