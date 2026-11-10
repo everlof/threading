@@ -187,8 +187,11 @@ to its owner is therefore moving it from its `anon_` account to the owner's, not
    account"). Deployed the same day, then owner claims: a signed-in device's one-use claim that the
    Mac redeems with its host credential, which is the "assertion" the Mac checks; and the Mac's
    side, which pairs a device that presents a redeemed claim as an owner device
-   (`REMOTE_ACCESS.md`). Still to build: iPhone sign-in and its claim flow, and the Mac's sign-in
-   and link, both waiting on the Sign in with Apple gates in section 9.*
+   (`REMOTE_ACCESS.md`). Then (2026-11-10) linking from the phone instead of the Mac: the Mac's
+   host credential issues a one-use link code to its owner device, and iPhone Sign in with Apple
+   (Settings → Account) links it with that code, so the Mac never signs in. Still to build: a
+   new phone reaching the account's Macs through claims, which needs a source for the Mac's
+   certificate pin that the QR code carries today.*
 2. **Account-backed workroom invitations.** Invite, claim with sign-in, rooms follow the person,
    remove person and device. Existing device memberships keep working until re-invited; new
    invitations require sign-in.

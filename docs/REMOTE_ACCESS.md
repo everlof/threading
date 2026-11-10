@@ -229,6 +229,13 @@ A Keychain that cannot be read yet (before the first unlock) is never written ov
 uses the UserDefaults copy for now and asks again, so the id a reinstall depends on cannot be
 replaced by one minted while the phone was locked.
 
+**The owner links a Mac from the iPhone** (Settings → Account → Threading Account, signed in with
+Apple). Over their existing owner connection the iPhone asks the Mac for a link code
+(`POST /api/hosted-link-code`, owner devices only); the Mac's host credential gets a one-use,
+five-minute code from the hosted service, and the iPhone links the Mac with that code and its
+account session. The Mac's installation secret never leaves it, and the Mac never signs in with
+Apple, which a Developer ID app cannot (`MobileAccount`, `RemoteAccessCoordinator.issueHostedLinkCode`).
+
 **A device signed into the Mac's owner account pairs without a code** once the Mac is linked to
 that account (`Service/ThreadingControlPlane/README.md`, "Linking a Mac to its owner's account").
 The device asks the hosted service for an owner claim for this Mac and presents it to the Mac's

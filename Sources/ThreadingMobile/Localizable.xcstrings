@@ -210,6 +210,17 @@
         }
       }
     },
+    "%@ is in your account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ finns i ditt konto"
+          }
+        }
+      }
+    },
     "%@ is typing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2318,6 +2329,17 @@
         }
       }
     },
+    "Apple didn’t confirm the sign-in. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple bekräftade inte inloggningen. Försök igen."
+          }
+        }
+      }
+    },
     "Apply" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4044,6 +4066,17 @@
         }
       }
     },
+    "Connect to a Mac you own over Hosted Direct to link it to your account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anslut till en Mac du äger via Hosted Direct för att länka den till ditt konto."
+          }
+        }
+      }
+    },
     "Connect to your Mac to search projects and conversations." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5246,6 +5279,28 @@
         }
       }
     },
+    "Delete Account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radera kontot"
+          }
+        }
+      }
+    },
+    "Delete Account…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radera kontot…"
+          }
+        }
+      }
+    },
     "Delete the code nobody will miss…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5253,6 +5308,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ta bort koden ingen kommer sakna…"
+          }
+        }
+      }
+    },
+    "Delete your Threading account?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radera ditt Threading-konto?"
           }
         }
       }
@@ -7765,6 +7831,17 @@
         }
       }
     },
+    "Link %@ to Your Account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länka %@ till ditt konto"
+          }
+        }
+      }
+    },
     "Link actions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7816,6 +7893,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Linked Workrooms"
+          }
+        }
+      }
+    },
+    "Linking lets this account reach %@ from any iPhone you sign in on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länkning gör att kontot når %@ från varje iPhone du loggar in på."
+          }
+        }
+      }
+    },
+    "Linking…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länkar…"
           }
         }
       }
@@ -8130,6 +8229,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac-datorer"
+          }
+        }
+      }
+    },
+    "Macs in your account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macar i ditt konto"
           }
         }
       }
@@ -9295,6 +9405,17 @@
         }
       }
     },
+    "Not signed in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte inloggad"
+          }
+        }
+      }
+    },
     "Not sure" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10143,6 +10264,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parkopplad Mac · lokalt nätverk"
+          }
+        }
+      }
+    },
+    "Pairing on your own network or over Tailscale never needs an account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkoppling på ditt eget nätverk eller via Tailscale behöver aldrig något konto."
           }
         }
       }
@@ -13346,6 +13478,61 @@
         }
       }
     },
+    "Sign Out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga ut"
+          }
+        }
+      }
+    },
+    "Sign in once, and this iPhone reaches every Mac linked to your account — after a reinstall or on a new phone — without scanning a code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in en gång, så når den här iPhonen varje Mac som är länkad till ditt konto – efter en ominstallation eller på en ny telefon – utan att skanna någon kod."
+          }
+        }
+      }
+    },
+    "Sign in with Apple didn’t finish. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in med Apple slutfördes inte. Försök igen."
+          }
+        }
+      }
+    },
+    "Sign in with Apple first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in med Apple först."
+          }
+        }
+      }
+    },
+    "Signed in with Apple" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggad med Apple"
+          }
+        }
+      }
+    },
     "Since metrics reset" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14890,6 +15077,17 @@
         }
       }
     },
+    "The Threading service couldn’t be reached. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att nå Threading-tjänsten. Försök igen."
+          }
+        }
+      }
+    },
     "The agent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15614,6 +15812,17 @@
         }
       }
     },
+    "This Mac is already linked to an account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här Macen är redan länkad till ett konto."
+          }
+        }
+      }
+    },
     "This Mac needs a newer version of Threading. Update Threading on the Mac and try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15632,6 +15841,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här Mac-datorn känner inte längre igen enheten. Skanna en ny QR-kod för att ansluta igen."
+          }
+        }
+      }
+    },
+    "This Mac uses a different hosted service." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här Macen använder en annan värdtjänst."
           }
         }
       }
@@ -16456,6 +16676,17 @@
         }
       }
     },
+    "Threading Account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading-konto"
+          }
+        }
+      }
+    },
     "Threading Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16595,6 +16826,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I morgon bitti"
+          }
+        }
+      }
+    },
+    "Too many tries. Wait a moment and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För många försök. Vänta en stund och försök igen."
           }
         }
       }
@@ -16942,6 +17184,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Okänt"
+          }
+        }
+      }
+    },
+    "Unlock this iPhone to read your Threading account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lås upp den här iPhonen för att läsa ditt Threading-konto."
           }
         }
       }
@@ -18161,6 +18414,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Din Mac använder %@"
+          }
+        }
+      }
+    },
+    "Your Macs leave the account and keep working on this iPhone as before. Signing in again later starts a new account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dina Macar lämnar kontot och fungerar som förut på den här iPhonen. Om du loggar in igen senare skapas ett nytt konto."
           }
         }
       }

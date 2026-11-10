@@ -1241,6 +1241,18 @@ struct RemoteClient {
         )
     }
 
+    /// A one-use code that links this Mac to the Threading account this iPhone is signed in to.
+    /// Owner devices only; the Mac answers 409 once it is linked.
+    func issueHostedLinkCode(
+        requestID: String = UUID().uuidString.lowercased()
+    ) async throws -> RemoteHostedLinkCodeDTO {
+        try await postResponse(
+            RemoteHostedDeviceCredentialRequestDTO(),
+            to: link.hostedLinkCodeURL,
+            requestID: requestID
+        )
+    }
+
     /// Asks the Mac to bring a dormant session back.
     ///
     /// `retryFailedLaunch` is the person's answer to a `sessionLaunchFailed` refusal, and is

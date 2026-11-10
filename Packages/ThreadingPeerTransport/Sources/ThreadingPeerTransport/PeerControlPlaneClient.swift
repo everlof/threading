@@ -58,6 +58,19 @@ public struct PeerControlPlaneBearer: Codable, Equatable, Hashable, Sendable, Cu
     }
 }
 
+/// A host as a signed-in account sees it.
+public struct PeerAccountHost: Equatable, Hashable, Sendable {
+    public let hostID: String
+    public let displayName: String
+    public let linkedToAccount: Bool
+
+    public init(hostID: String, displayName: String, linkedToAccount: Bool) {
+        self.hostID = hostID
+        self.displayName = displayName
+        self.linkedToAccount = linkedToAccount
+    }
+}
+
 public struct PeerControlPlaneSession: Codable, Equatable, Hashable, Sendable {
     public let accountID: String
     public let accessToken: PeerControlPlaneBearer
@@ -556,6 +569,36 @@ public struct PeerControlPlaneClient: Sendable {
         )
     }
 
+    /// The hosts a signed-in account owns: its linked Macs.
+    public func listHosts(accessToken: PeerControlPlaneBearer) async throws -> [PeerAccountHost] {
+        let request = try makeRequest(method: "GET", url: endpoint.route("v1", "hosts"), bearer: accessToken)
+        let (data, response) = try await BoundedHTTP.perform(request)
+        try validateHTTP(response, data: data, expectedStatuses: 200..<300)
+        guard let listing = try? JSONDecoder().decode(HostListResponse.self, from: data) else {
+            throw PeerControlPlaneError.invalidResponse
+        }
+        return try listing.hosts.map { host in
+            try validateIdentifier(host.hostID)
+            return PeerAccountHost(hostID: host.hostID, displayName: host.displayName,
+                                   linkedToAccount: host.linkedToAccount)
+        }
+    }
+
+    /// Links an accountless host to the signed-in account with a code the host issued.
+    public func linkHost(accessToken: PeerControlPlaneBearer, hostID: String, linkCode: String) async throws {
+        try validateIdentifier(hostID)
+        guard linkCode.hasPrefix("th_link_"), linkCode.utf8.count <= 128 else {
+            throw PeerControlPlaneError.invalidRequest
+        }
+        let response: HostLinkResponse = try await request(
+            method: "POST",
+            url: endpoint.route("v1", "hosts", hostID, "owner"),
+            bearer: accessToken,
+            body: HostLinkRequest(linkCode: linkCode)
+        )
+        guard response.hostID == hostID else { throw PeerControlPlaneError.invalidResponse }
+    }
+
     public func deleteAccount(accessToken: PeerControlPlaneBearer) async throws {
         try await requestWithoutResponse(
             method: "DELETE",
@@ -712,6 +755,23 @@ private struct EmptyRequest: Encodable {}
 private struct OwnerClaimRedemptionRequest: Encodable {
     let claim: String
     let deviceID: String
+}
+
+private struct HostListResponse: Decodable {
+    struct Host: Decodable {
+        let hostID: String
+        let displayName: String
+        let linkedToAccount: Bool
+    }
+    let hosts: [Host]
+}
+
+private struct HostLinkRequest: Encodable {
+    let linkCode: String
+}
+
+private struct HostLinkResponse: Decodable {
+    let hostID: String
 }
 
 private struct LinkCodeResponse: Decodable {

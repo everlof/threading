@@ -13,6 +13,7 @@
 		7C000008000000000000A005 /* PTYHostCLIControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C000008000000000000B005 /* PTYHostCLIControl.swift */; };
 		D7C100010000000000000003 /* ThreadingPTYClient in PTYHost Frameworks */ = {isa = PBXBuildFile; productRef = D7C100010000000000000014 /* ThreadingPTYClient */; };
 		D4F83001A8124C5BA937FE10 /* MobilePairingRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F83001A8124C5BA937FE11 /* MobilePairingRecoveryTests.swift */; };
+		A11CC0A11CC0A11CC0A11C10 /* MobileAccountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CC0A11CC0A11CC0A11C11 /* MobileAccountTests.swift */; };
 		F10A00010000000000000001 /* MobileConversationQuestionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10A00010000000000000002 /* MobileConversationQuestionTests.swift */; };
 		F10B00010000000000000001 /* RemoteWireEncodingLaneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00010000000000000002 /* RemoteWireEncodingLaneTests.swift */; };
 		09EEC39439CEDA7EAFBC697C /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 724489E037A877AC092F16DE /* main.swift */; };
@@ -382,6 +383,7 @@
 /* Begin PBXFileReference section */
 		7C000008000000000000B005 /* PTYHostCLIControl.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PTYHostCLIControl.swift; sourceTree = "<group>"; };
 		D4F83001A8124C5BA937FE11 /* MobilePairingRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobilePairingRecoveryTests.swift; sourceTree = "<group>"; };
+		A11CC0A11CC0A11CC0A11C11 /* MobileAccountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAccountTests.swift; sourceTree = "<group>"; };
 		F10A00010000000000000002 /* MobileConversationQuestionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileConversationQuestionTests.swift; sourceTree = "<group>"; };
 		F10B00010000000000000002 /* RemoteWireEncodingLaneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteWireEncodingLaneTests.swift; sourceTree = "<group>"; };
 		7C000009000000000000E000 /* DeviceLogsPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DeviceLogsPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -551,7 +553,9 @@
 				ThreadingMobile/FirstSuccessfulTaskRace.swift,
 				ThreadingMobile/HostedRemoteConnectionManager.swift,
 				ThreadingMobile/Localizable.xcstrings,
+				ThreadingMobile/MobileAccount.swift,
 				ThreadingMobile/MobileAccountImages.swift,
+				ThreadingMobile/MobileAccountView.swift,
 				ThreadingMobile/MobileAgentIdentity.swift,
 				ThreadingMobile/MobileBrowserPermissionPrompt.swift,
 				ThreadingMobile/MobileBrowserProxy.swift,
@@ -1007,6 +1011,7 @@
 				D3A0F1E1000000000000AA02 /* MobileDraftWelcomeTests.swift */,
 				A71200010000000000000002 /* MobileButtonHapticsTests.swift */,
 				D4F83001A8124C5BA937FE11 /* MobilePairingRecoveryTests.swift */,
+				A11CC0A11CC0A11CC0A11C11 /* MobileAccountTests.swift */,
 				A71300010000000000000002 /* MobileDashboardCacheStoreTests.swift */,
 				A71400010000000000000002 /* RemoteNotificationPresentationPolicyTests.swift */,
 				A71500010000000000000002 /* MobileIdentityPickerTests.swift */,
@@ -2028,6 +2033,7 @@
 				D3A0F1E1000000000000AA01 /* MobileDraftWelcomeTests.swift in Sources */,
 				A71200010000000000000001 /* MobileButtonHapticsTests.swift in Sources */,
 				D4F83001A8124C5BA937FE10 /* MobilePairingRecoveryTests.swift in Sources */,
+				A11CC0A11CC0A11CC0A11C10 /* MobileAccountTests.swift in Sources */,
 				A71300010000000000000001 /* MobileDashboardCacheStoreTests.swift in Sources */,
 				A71400010000000000000001 /* RemoteNotificationPresentationPolicyTests.swift in Sources */,
 				A71500010000000000000001 /* MobileIdentityPickerTests.swift in Sources */,

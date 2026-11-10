@@ -14,6 +14,7 @@ struct MobileSettingsView: View {
     @AppStorage(MobileThemeMotionPreferences.strengthKey) private var reactionStrength = 100.0
     @AppStorage(MobileThemeMotionPreferences.extensionBackdropsKey) private var extensionBackdrops = true
     @ObservedObject private var sentryDiagnostics = MobileSentryDiagnosticsStatus.shared
+    @ObservedObject private var account = MobileAccount.shared
     /// Mirror's switches live outside SwiftUI's store; a bump re-reads them.
     @State private var mirrorSettingsRevision = 0
     /// The paired record a person asked to forget or leave, while the confirmation is up.
@@ -47,6 +48,16 @@ struct MobileSettingsView: View {
                                     forget: { forgetting = model.hosts.first { $0.id == mac.id } }
                                 )
                             }
+                        }
+                    }
+
+                    settingsSection("Account") {
+                        SettingsNavigationRow(
+                            symbol: "person.crop.circle",
+                            title: "Threading Account",
+                            detail: account.phase == .signedOut ? "Not signed in" : "Signed in with Apple"
+                        ) {
+                            MobileAccountView()
                         }
                     }
 

@@ -3892,6 +3892,17 @@ tailnet way in has no address to bind and says so. **Open in Browser** still wor
 [Remote access](docs/REMOTE_ACCESS.md) for pairing, notifications, the complete security model,
 and beta limitations.
 
+### Your Threading account on iPhone
+
+**Settings → Account → Threading Account** signs in with Apple. No name or email is asked for. While
+connected to a Mac you own over Hosted Direct, **Link … to Your Account** adds that Mac to the
+account: the Mac hands your iPhone a one-time code over your own connection, so it never signs in
+itself and its private installation key never leaves it. A linked Mac may have 64 devices instead
+of 8. The screen lists the Macs in your account. **Sign Out** ends this iPhone's session, even
+offline; **Delete Account…** removes the account and everything the service keeps for it, and your
+Macs go back to working without one. Pairing on your own network or over Tailscale never needs an
+account.
+
 ### Reporting a problem from your iPhone
 
 Shake the phone to open a report sheet on the screen the problem happened on. That screen is
