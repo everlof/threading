@@ -221,17 +221,6 @@
         }
       }
     },
-    "%@ is in your account" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ finns i ditt konto"
-          }
-        }
-      }
-    },
     "%@ is typing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1447,6 +1436,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En deterministisk felsökningsvy för visuell granskning och framtida gränssnittstester."
+          }
+        }
+      }
+    },
+    "A linked Mac can be reached from every iPhone you sign in on. Its identity code travels between your devices in iCloud Keychain, never through the Threading service." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En länkad Mac nås från varje iPhone du loggar in på. Dess identitetskod färdas mellan dina enheter i iCloud-nyckelringen, aldrig via Threading-tjänsten."
           }
         }
       }
@@ -4099,13 +4099,13 @@
         }
       }
     },
-    "Connect to a Mac you own over Hosted Direct to link it to your account." : {
+    "Connect to a Mac you own over Hosted Direct to link it." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anslut till en Mac du äger via Hosted Direct för att länka den till ditt konto."
+            "value" : "Anslut till en Mac du äger via Hosted Direct för att länka den."
           }
         }
       }
@@ -7303,6 +7303,39 @@
         }
       }
     },
+    "In your account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I ditt konto"
+          }
+        }
+      }
+    },
+    "In your account · on this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I ditt konto · på den här iPhonen"
+          }
+        }
+      }
+    },
+    "In your account · scan its code once on this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I ditt konto · skanna dess kod en gång på den här iPhonen"
+          }
+        }
+      }
+    },
     "In-app collaboration" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7864,7 +7897,18 @@
         }
       }
     },
-    "Link %@ to Your Account" : {
+    "Link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länka"
+          }
+        }
+      }
+    },
+    "Link %@ to your account" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
@@ -7926,17 +7970,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Linked Workrooms"
-          }
-        }
-      }
-    },
-    "Linking lets this account reach %@ from any iPhone you sign in on." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Länkning gör att kontot når %@ från varje iPhone du loggar in på."
           }
         }
       }
@@ -8262,17 +8295,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac-datorer"
-          }
-        }
-      }
-    },
-    "Macs in your account" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macar i ditt konto"
           }
         }
       }
@@ -9064,6 +9086,17 @@
         }
       }
     },
+    "No Macs yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga Macar ännu"
+          }
+        }
+      }
+    },
     "No active windows" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9203,6 +9236,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga träffar"
+          }
+        }
+      }
+    },
+    "No name or email is kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inget namn eller e-post sparas."
           }
         }
       }
@@ -9368,6 +9412,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inte ansluten till någon Mac"
+          }
+        }
+      }
+    },
+    "Not in your account yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte i ditt konto ännu"
           }
         }
       }
@@ -12414,17 +12469,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skanna en QR-kod"
-          }
-        }
-      }
-    },
-    "Scan its code once on this iPhone, or open Threading on an iPhone already paired with it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skanna dess kod en gång på den här iPhonen, eller öppna Threading på en iPhone som redan är parkopplad med den."
           }
         }
       }

@@ -1,5 +1,7 @@
 import AuthenticationServices
 import Foundation
+import SwiftUI
+import UIKit
 import XCTest
 @testable import ThreadingMobile
 import ThreadingPeerTransport
@@ -162,6 +164,55 @@ final class MobileAccountTests: XCTestCase {
             XCTFail("A Mac nobody vouched for was paired")
         } catch MobileAccount.Failure.noIdentity {}
         XCTAssertEqual(service.calls.count, 3, "nothing is asked of the service without a verified identity")
+    }
+
+    /// The account screen signed in — a Mac on this iPhone, one another phone shared, one that
+    /// needs its code — and signed out, drawn for review.
+    func testRendersTheAccountScreen() async throws {
+        guard let out = ProcessInfo.processInfo.environment["THREADING_RENDER_OUT"], !out.isEmpty else {
+            throw XCTSkip("Set THREADING_RENDER_OUT to draw the account screen")
+        }
+        let paired = try host(id: "studio", fingerprint: fingerprint, paired: true)
+        let suite = "MobileAccountTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let data = try JSONEncoder().encode([paired])
+        let model = RemoteAppModel(
+            continuity: MobileSessionContinuityStore(defaults: defaults),
+            newSessionDefaults: MobileNewSessionDefaultsStore(defaults: defaults),
+            themeCache: MobileThemeCacheStore(defaults: defaults),
+            dashboardCache: MobileDashboardCacheStore(suiteName: suite),
+            hostStore: RemoteHostStore(reader: { .success(data) }),
+            protectedDataAvailable: { true }
+        )
+        _ = await model.restorePairedHostsIfNeeded()
+
+        let service = AccountServiceDouble(session: nil)
+        service.hosts = [PeerAccountHost(hostID: "mac", displayName: "Studio", linkedToAccount: true),
+                         PeerAccountHost(hostID: "attic", displayName: "Attic mini", linkedToAccount: true),
+                         PeerAccountHost(hostID: "office", displayName: "Office iMac", linkedToAccount: true)]
+        identities.publish(MobileSyncedMacIdentity(hostID: "attic", name: "Attic mini", fingerprint: fingerprint,
+                                                   serviceURL: MobileAccountDefaults.serviceURL))
+        let signedIn = MobileAccount(service: service, store: MemorySessionStore(session: try session(expiringIn: 900)),
+                                     identities: identities, now: { self.now })
+        await signedIn.refreshHosts()
+        let signedOut = MobileAccount(service: service, store: MemorySessionStore(), identities: identities)
+
+        for (name, account) in [("account-signed-in", signedIn), ("account-signed-out", signedOut)] {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+            let host = UIHostingController(rootView: NavigationStack { MobileAccountView(account: account) }
+                .environment(\.colorScheme, .dark)
+                .environmentObject(model))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .milliseconds(800))
+            host.view.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
+                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+            }
+            try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: out).appendingPathComponent("\(name).png"))
+            window.isHidden = true
+        }
     }
 
     private let fingerprint = String(repeating: "a", count: 64)

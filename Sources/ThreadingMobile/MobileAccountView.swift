@@ -4,20 +4,25 @@ import ThreadingPeerTransport
 import ThreadingRemoteKit
 import UIKit
 
-/// Settings ▸ Threading Account: sign in with Apple, link the Mac this iPhone is connected to, and
-/// see which Macs the account owns. Signing out and deleting the account are here too; Apple
-/// requires deletion to be possible in the app.
+/// Settings ▸ Threading Account: who is signed in, the Macs of the account and the one this
+/// iPhone is connected to, and — last, because they are rare — signing out and deleting the
+/// account, which Apple requires to be possible in the app.
+///
+/// Built from the rows Settings uses: an accent tile, a title and a caption, with one compact
+/// action on the trailing edge only where there is something to do.
 struct MobileAccountView: View {
     @EnvironmentObject private var model: RemoteAppModel
-    @ObservedObject private var account = MobileAccount.shared
+    @ObservedObject private var account: MobileAccount
     @Environment(\.remoteTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
     @State private var confirmingDeletion = false
-    @State private var linking = false
-    @State private var linkFailure: String?
-    /// The account's Mac being added to this iPhone, and why an addition failed, per Mac.
-    @State private var adding: String?
-    @State private var addFailures: [String: String] = [:]
+    /// The Mac being linked or added, and why an attempt failed, per Mac.
+    @State private var working: String?
+    @State private var failures: [String: String] = [:]
+
+    init(account: MobileAccount = .shared) {
+        self.account = account
+    }
 
     var body: some View {
         ScrollView {
@@ -25,13 +30,14 @@ struct MobileAccountView: View {
                 switch account.phase {
                 case .signedOut: signedOut
                 case .signedIn: signedIn
-                case .unavailable: unavailable
+                case .unavailable:
+                    ThemedRowGroup {
+                        AccountRow(symbol: "lock", title: "Threading Account",
+                                   detail: MobileL10n.string("Unlock this iPhone to read your Threading account."))
+                    }
                 }
                 if let failure = account.failure {
-                    Text(failure)
-                        .font(theme.chromeSwiftUIFont(.footnote))
-                        .foregroundStyle(theme.warning)
-                        .padding(.horizontal, MobileDesign.Spacing.inset)
+                    caption(failure, color: theme.warning)
                         .accessibilityIdentifier("account.failure")
                 }
             }
@@ -61,37 +67,28 @@ struct MobileAccountView: View {
     // MARK: - Signed out
 
     private var signedOut: some View {
-        ThemedRowGroup {
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
-                Text("Sign in once, and this iPhone reaches every Mac linked to your account — after a reinstall or on a new phone — without scanning a code.")
-                    .font(theme.chromeSwiftUIFont(.subheadline))
-                    .foregroundStyle(theme.label)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Pairing on your own network or over Tailscale never needs an account.")
-                    .font(theme.chromeSwiftUIFont(.footnote))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-                SignInWithAppleButton(.signIn) { request in
-                    account.prepare(request)
-                } onCompletion: { result in
-                    Task { await account.completeSignIn(result) }
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
+            ThemedRowGroup {
+                VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+                    Text("Sign in once, and this iPhone reaches every Mac linked to your account — after a reinstall or on a new phone — without scanning a code.")
+                        .font(theme.chromeSwiftUIFont(.subheadline))
+                        .foregroundStyle(theme.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                    SignInWithAppleButton(.signIn) { request in
+                        account.prepare(request)
+                    } onCompletion: { result in
+                        Task { await account.completeSignIn(result) }
+                    }
+                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                    .frame(height: MobileDesign.Size.dialogActionHeight)
+                    .disabled(account.isWorking)
+                    .opacity(account.isWorking ? MobileAccountViewDefaults.workingOpacity : 1)
+                    .accessibilityIdentifier("account.sign-in")
                 }
-                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: MobileDesign.Size.dialogActionHeight)
-                .disabled(account.isWorking)
-                .opacity(account.isWorking ? MobileAccountViewDefaults.workingOpacity : 1)
-                .accessibilityIdentifier("account.sign-in")
-            }
-            .padding(MobileDesign.Spacing.inset)
-        }
-    }
-
-    private var unavailable: some View {
-        ThemedRowGroup {
-            Text("Unlock this iPhone to read your Threading account.")
-                .font(theme.chromeSwiftUIFont(.subheadline))
-                .foregroundStyle(theme.secondaryLabel)
                 .padding(MobileDesign.Spacing.inset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            caption(MobileL10n.string("Pairing on your own network or over Tailscale never needs an account."))
         }
     }
 
@@ -99,167 +96,244 @@ struct MobileAccountView: View {
 
     private var signedIn: some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.pane) {
-            section("This Mac") { thisMac }
-            if !account.hosts.isEmpty {
-                section("Macs in your account") {
-                    ForEach(Array(account.hosts.enumerated()), id: \.element.hostID) { index, host in
-                        if index > 0 { ThemedRowDivider() }
-                        accountMacRow(host)
+            ThemedRowGroup {
+                AccountRow(symbol: "person.crop.circle.badge.checkmark", title: "Signed in with Apple",
+                           detail: MobileL10n.string("No name or email is kept."))
+            }
+
+            VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
+                sectionTitle("Macs")
+                ThemedRowGroup {
+                    let macs = rows
+                    if macs.isEmpty {
+                        AccountRow(symbol: "desktopcomputer", title: "No Macs yet",
+                                   detail: MobileL10n.string("Connect to a Mac you own over Hosted Direct to link it."))
+                    }
+                    ForEach(Array(macs.enumerated()), id: \.element.id) { index, mac in
+                        if index > 0 { ThemedRowDivider(leadingInset: MobileAccountViewDefaults.dividerInset) }
+                        macRow(mac)
                     }
                 }
+                caption(MobileL10n.string("A linked Mac can be reached from every iPhone you sign in on. Its identity code travels between your devices in iCloud Keychain, never through the Threading service."))
             }
-            section("Account") {
-                VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
-                    Label("Signed in with Apple", systemImage: "person.crop.circle.badge.checkmark")
-                        .font(theme.chromeSwiftUIFont(.body))
-                        .foregroundStyle(theme.label)
-                    HStack(spacing: MobileDesign.Spacing.medium) {
-                        Button { Task { await account.signOut() } } label: { Text("Sign Out") }
-                            .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme, width: .intrinsic))
-                            .accessibilityIdentifier("account.sign-out")
-                        Button(role: .destructive) { confirmingDeletion = true } label: { Text("Delete Account…") }
-                            .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme, width: .intrinsic))
-                            .accessibilityIdentifier("account.delete")
-                    }
-                    .disabled(account.isWorking)
+
+            ThemedRowGroup {
+                actionRow(MobileL10n.string("Sign Out"), color: theme.label) {
+                    Task { await account.signOut() }
                 }
-                .padding(MobileDesign.Spacing.inset)
+                .accessibilityIdentifier("account.sign-out")
+                ThemedRowDivider()
+                actionRow(MobileL10n.string("Delete Account…"), color: theme.negative) {
+                    confirmingDeletion = true
+                }
+                .accessibilityIdentifier("account.delete")
             }
+            .disabled(account.isWorking)
         }
     }
 
-    /// One of the account's Macs: already on this iPhone, addable without its code because
-    /// another of this person's phones shared its identity, or waiting for its code once.
-    private func accountMacRow(_ host: PeerAccountHost) -> some View {
-        let isHere = model.hosts.contains { $0.isOwnerDevice && $0.hostID == host.hostID }
-        return VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
+    // MARK: - Macs
+
+    private enum MacState { case here, addable, needsCode, linkable }
+
+    private struct MacEntry: Identifiable {
+        let id: String
+        let name: String
+        let state: MacState
+    }
+
+    /// The account's Macs, and the Mac this iPhone is connected to when it is not in the account
+    /// yet, first: that is the one there is something to do with.
+    private var rows: [MacEntry] {
+        var entries = account.hosts.map { host -> MacEntry in
+            let state: MacState
+            if model.hosts.contains(where: { $0.isOwnerDevice && $0.hostID == host.hostID }) {
+                state = .here
+            } else if account.addableHostIDs.contains(host.hostID) {
+                state = .addable
+            } else {
+                state = .needsCode
+            }
+            return MacEntry(id: host.hostID, name: host.displayName, state: state)
+        }
+        if let host = model.activeHost, host.isOwnerDevice, host.hostedServiceURL != nil,
+           let hostID = host.hostID, !account.isLinked(hostID: hostID) {
+            entries.insert(MacEntry(id: hostID, name: host.name, state: .linkable), at: 0)
+        }
+        return entries
+    }
+
+    private func macRow(_ mac: MacEntry) -> some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
             HStack(spacing: MobileDesign.Spacing.medium) {
-                Label {
-                    Text(verbatim: host.displayName)
-                        .font(theme.chromeSwiftUIFont(.body))
+                AccountTile(symbol: "desktopcomputer")
+                VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
+                    Text(verbatim: mac.name)
                         .foregroundStyle(theme.label)
-                } icon: {
-                    Image(systemName: "desktopcomputer")
-                        .foregroundStyle(theme.accent)
+                        .lineLimit(1)
+                    Text(detail(for: mac.state))
+                        .font(theme.chromeSwiftUIFont(.caption))
+                        .foregroundStyle(theme.secondaryLabel)
+                        .lineLimit(2)
                 }
                 Spacer(minLength: MobileDesign.Spacing.small)
-                if isHere {
-                    Text("On this iPhone")
-                        .font(theme.chromeSwiftUIFont(.footnote))
-                        .foregroundStyle(theme.secondaryLabel)
-                } else if account.addableHostIDs.contains(host.hostID) {
-                    Button { add(host) } label: {
-                        Text(adding == host.hostID ? MobileL10n.string("Adding…") : MobileL10n.string("Add"))
-                    }
-                    .buttonStyle(MobileThemedActionButtonStyle(kind: .primary, theme: theme, width: .intrinsic))
-                    .disabled(adding != nil)
-                    .accessibilityLabel(MobileL10n.string("Add %@ to this iPhone", host.displayName))
+                switch mac.state {
+                case .linkable:
+                    compactButton(working == mac.id ? MobileL10n.string("Linking…") : MobileL10n.string("Link"),
+                                  accessibility: MobileL10n.string("Link %@ to your account", mac.name)) { link() }
+                        .accessibilityIdentifier("account.link")
+                case .addable:
+                    compactButton(working == mac.id ? MobileL10n.string("Adding…") : MobileL10n.string("Add"),
+                                  accessibility: MobileL10n.string("Add %@ to this iPhone", mac.name)) { add(mac) }
+                case .here:
+                    Image(systemName: "checkmark")
+                        .font(theme.chromeSwiftUIFont(.caption, weight: .semibold))
+                        .foregroundStyle(theme.positive)
+                        .accessibilityHidden(true)
+                case .needsCode:
+                    EmptyView()
                 }
             }
-            if !isHere, !account.addableHostIDs.contains(host.hostID) {
-                Text("Scan its code once on this iPhone, or open Threading on an iPhone already paired with it.")
-                    .font(theme.chromeSwiftUIFont(.footnote))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let failure = addFailures[host.hostID] {
+            if let failure = failures[mac.id] {
                 Text(failure)
                     .font(theme.chromeSwiftUIFont(.footnote))
                     .foregroundStyle(theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(MobileDesign.Spacing.inset)
+        .padding(.horizontal, MobileDesign.Spacing.inset)
+        .padding(.vertical, MobileDesign.Spacing.small)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 
-    private func add(_ host: PeerAccountHost) {
-        adding = host.hostID
-        addFailures[host.hostID] = nil
-        Task {
-            defer { adding = nil }
-            do {
-                let link = try await account.pairingLink(hostID: host.hostID, deviceID: RemoteDeviceIdentity.current)
-                try await model.pair(link, displayName: UIDevice.current.name)
-            } catch {
-                addFailures[host.hostID] = (error as? MobileAccount.Failure).map(MobileAccount.words(for:))
-                    ?? MobileL10n.string("%@ couldn’t be added. Make sure it is awake and try again.", host.displayName)
-            }
+    private func detail(for state: MacState) -> String {
+        switch state {
+        case .here: MobileL10n.string("In your account · on this iPhone")
+        case .addable: MobileL10n.string("In your account")
+        case .needsCode: MobileL10n.string("In your account · scan its code once on this iPhone")
+        case .linkable: MobileL10n.string("Not in your account yet")
         }
-    }
-
-    /// The Mac this iPhone is connected to, and whether it belongs to the account. Linking needs
-    /// an owner connection over Hosted Direct: the Mac issues the code to its owner only.
-    @ViewBuilder
-    private var thisMac: some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
-            if let host = model.activeHost, host.isOwnerDevice, host.hostedServiceURL != nil {
-                if account.isLinked(hostID: host.hostID) {
-                    Label(MobileL10n.string("%@ is in your account", host.name), systemImage: "checkmark.circle.fill")
-                        .font(theme.chromeSwiftUIFont(.body))
-                        .foregroundStyle(theme.label)
-                        .accessibilityIdentifier("account.linked")
-                } else {
-                    Text("Linking lets this account reach \(host.name) from any iPhone you sign in on.")
-                        .font(theme.chromeSwiftUIFont(.subheadline))
-                        .foregroundStyle(theme.secondaryLabel)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button { link() } label: {
-                        Text(linking ? MobileL10n.string("Linking…") : MobileL10n.string("Link %@ to Your Account", host.name))
-                    }
-                    .buttonStyle(MobileThemedActionButtonStyle(kind: .primary, theme: theme))
-                    .disabled(linking || account.isWorking)
-                    .accessibilityIdentifier("account.link")
-                    if let linkFailure {
-                        Text(linkFailure)
-                            .font(theme.chromeSwiftUIFont(.footnote))
-                            .foregroundStyle(theme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            } else {
-                Text("Connect to a Mac you own over Hosted Direct to link it to your account.")
-                    .font(theme.chromeSwiftUIFont(.subheadline))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(MobileDesign.Spacing.inset)
     }
 
     private func link() {
-        guard let client = model.client else { return }
-        linking = true
-        linkFailure = nil
-        Task {
-            defer { linking = false }
+        guard let client = model.client, let hostID = model.activeHost?.hostID else { return }
+        run(hostID) {
             do {
                 try await account.link(try await client.issueHostedLinkCode())
             } catch RemoteClientError.server(status: 409, _, _) {
                 await account.refreshHosts()
-                linkFailure = MobileL10n.string("This Mac is already linked to an account.")
-            } catch let error as RemoteClientError {
-                linkFailure = error.localizedDescription
-            } catch {
-                linkFailure = MobileAccount.words(for: error)
+                throw MobileAccount.Failure.alreadyLinked
             }
         }
     }
 
-    private func section<Content: View>(
-        _ title: LocalizedStringKey,
-        @ViewBuilder content: @escaping () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            Text(title)
-                .font(theme.chromeSwiftUIFont(.headline))
-                .foregroundStyle(theme.label)
-                .padding(.horizontal, MobileDesign.Spacing.inset)
-            ThemedRowGroup(content: content)
+    private func add(_ mac: MacEntry) {
+        run(mac.id, otherwise: MobileL10n.string("%@ couldn’t be added. Make sure it is awake and try again.", mac.name)) {
+            let link = try await account.pairingLink(hostID: mac.id, deviceID: RemoteDeviceIdentity.current)
+            try await model.pair(link, displayName: UIDevice.current.name)
         }
+    }
+
+    private func run(_ hostID: String, otherwise: String? = nil,
+                     _ operation: @escaping @MainActor () async throws -> Void) {
+        working = hostID
+        failures[hostID] = nil
+        Task {
+            defer { working = nil }
+            do {
+                try await operation()
+            } catch let failure as MobileAccount.Failure {
+                failures[hostID] = MobileAccount.words(for: failure)
+            } catch let error as RemoteClientError {
+                failures[hostID] = otherwise ?? error.localizedDescription
+            } catch {
+                failures[hostID] = otherwise ?? MobileAccount.words(for: error)
+            }
+        }
+    }
+
+    // MARK: - Pieces
+
+    private func compactButton(_ title: String, accessibility: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title) }
+            .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme, width: .intrinsic))
+            .disabled(working != nil || account.isWorking)
+            .accessibilityLabel(accessibility)
+    }
+
+    private func actionRow(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity, minHeight: MobileDesign.Size.minimumTapTarget, alignment: .leading)
+                .padding(.horizontal, MobileDesign.Spacing.inset)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sectionTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(theme.chromeSwiftUIFont(.headline))
+            .foregroundStyle(theme.label)
+            .padding(.horizontal, MobileDesign.Spacing.inset)
+    }
+
+    private func caption(_ text: String, color: Color? = nil) -> some View {
+        Text(text)
+            .font(theme.chromeSwiftUIFont(.footnote))
+            .foregroundStyle(color ?? theme.secondaryLabel)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, MobileDesign.Spacing.inset)
+    }
+}
+
+/// The accent tile Settings rows lead with.
+private struct AccountTile: View {
+    @Environment(\.remoteTheme) private var theme
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: MobileAccountViewDefaults.tileSymbolSize, weight: .semibold))
+            .foregroundStyle(theme.accent)
+            .frame(width: MobileDesign.Size.minimumTapTarget, height: MobileDesign.Size.minimumTapTarget)
+            .background(theme.accentMuted, in: RoundedRectangle(cornerRadius: theme.controlRadius))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A tile, a title and a caption across the whole card.
+private struct AccountRow: View {
+    @Environment(\.remoteTheme) private var theme
+    let symbol: String
+    let title: LocalizedStringKey
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: MobileDesign.Spacing.medium) {
+            AccountTile(symbol: symbol)
+            VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
+                Text(title)
+                    .foregroundStyle(theme.label)
+                Text(detail)
+                    .font(theme.chromeSwiftUIFont(.caption))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, MobileDesign.Spacing.inset)
+        .padding(.vertical, MobileDesign.Spacing.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
 enum MobileAccountViewDefaults {
     static let workingOpacity = 0.5
+    static let tileSymbolSize: CGFloat = 16
+    /// Dividers between Mac rows start at the text, past the tile, as Settings lists do.
+    static let dividerInset = MobileDesign.Spacing.inset + MobileDesign.Size.minimumTapTarget + MobileDesign.Spacing.medium
 }
