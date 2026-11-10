@@ -103,13 +103,14 @@ final class SubagentAttachmentTests: HostedStoreTestCase {
         XCTAssertTrue(store.attachments(for: session).isEmpty)
     }
 
-    func testSharedContentPolicyExcludesThinkingAndToolPathsForMainAndChild() async throws {
+    func testSharedContentPolicyExcludesThinkingAndNonImageReadsForMainAndChild() async throws {
         let delivered = try file("delivered.png")
         let incidental = try file("incidental.png")
+        let code = try file("incidental.txt")
         let record: [String: Any] = ["type": "assistant", "isSidechain": true,
             "message": ["role": "assistant", "content": [
                 ["type": "thinking", "thinking": incidental.path],
-                ["type": "tool_use", "id": "read", "name": "Read", "input": ["file_path": incidental.path]],
+                ["type": "tool_use", "id": "read", "name": "Read", "input": ["file_path": code.path]],
                 ["type": "text", "text": delivered.path]
             ]]]
         XCTAssertNil(TranscriptReplay.claudeEvent(from: record))

@@ -507,9 +507,9 @@ enum TranscriptReplay {
     /// place that still has it intact.
     ///
     /// Reads backwards under a byte budget and stops at the newest real user-message boundary.
-    /// Tool results, reasoning and duplicated response-item messages are excluded by the same
-    /// provider normalization replay uses, so attachment detection cannot turn incidental tool
-    /// output into something the assistant presented to the user.
+    /// Tool results, reasoning and duplicated response-item messages are excluded. Explicit
+    /// image reads retain their full paths: Codex records an `ImageView` completion for each
+    /// nested code-mode call even when its terminal row shows only a basename.
     static func latestAssistantTexts(
         at url: URL,
         kind: AgentKind,
@@ -523,6 +523,9 @@ enum TranscriptReplay {
             if isChild, record["type"] as? String == "inter_agent_communication_metadata" {
                 return false
             }
+            if case .codex = format, let reference = codexViewedImageReference(from: record) {
+                newestFirst.append(reference)
+            }
             guard let event = event(from: record, format: format, isChild: isChild) else { return true }
 
             if case .userMessage = event { return false }
@@ -531,6 +534,16 @@ enum TranscriptReplay {
         }
 
         return newestFirst.reversed()
+    }
+
+    private static func codexViewedImageReference(from record: [String: Any]) -> String? {
+        guard record[CodexRolloutFormat.Key.type] as? String == CodexRolloutFormat.RecordType.eventMessage,
+              let payload = record[CodexRolloutFormat.Key.payload] as? [String: Any],
+              payload[CodexRolloutFormat.Key.type] as? String == CodexRolloutFormat.EventType.itemCompleted,
+              let item = payload[CodexRolloutFormat.Key.item] as? [String: Any],
+              item[CodexRolloutFormat.Key.type] as? String == CodexRolloutFormat.ItemType.imageView
+        else { return nil }
+        return AttachmentDetection.imageReference(path: item["path"] as? String)
     }
 
     /// The reasoning effort a turn actually ran at, where the record says.

@@ -51,6 +51,7 @@ enum CodexRolloutFormat {
         static let agentMessage = "AgentMessage"
         static let reasoning = "Reasoning"
         static let contextCompaction = "ContextCompaction"
+        static let imageView = "ImageView"
 
         /// Every item type measured so far. The tool-shaped ones replay from their paired
         /// `response_item` records rather than from here, so they map to nothing; being named
@@ -58,7 +59,7 @@ enum CodexRolloutFormat {
         static let known: Set<String> = [
             userMessage, agentMessage, reasoning, contextCompaction,
             "CommandExecution", "FileChange", "McpToolCall", "Extension",
-            "SubAgentActivity", "CollabAgentToolCall", "ImageView",
+            "SubAgentActivity", "CollabAgentToolCall", imageView,
         ]
     }
 

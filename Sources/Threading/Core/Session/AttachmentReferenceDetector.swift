@@ -194,6 +194,11 @@ enum AttachmentReferenceDetector {
         return nil
     }
 
+    /// Pure name classification for structured image reads, before worker-side resolution.
+    static func isImage(_ url: URL) -> Bool {
+        imageExtensions.contains(url.pathExtension.lowercased())
+    }
+
     /// Whether a name claims to be a movie the platform can play.
     ///
     /// The composer's question, asked before it spends a decoder on a dropped file. A name is a

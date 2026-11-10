@@ -1792,7 +1792,7 @@ order — the preview first, the list after it, and the footer, whose band is `r
 
 | | admitted | served to a paired phone |
 |---|---|---|
-| **scanned** — terminal output plus intact terminal-turn transcript prose, a native conversation's finished assistant prose | inside the checkout only | yes |
+| **scanned** — terminal output, intact terminal-turn transcript prose, finished native assistant prose and explicit image reads | inside the checkout only | yes |
 | **declared** — `display_image`, `display_compare_files`, an image dropped or pasted into a prompt or a terminal | anywhere, copied in if it is not already in the checkout | yes |
 
 The containment rule is real, but it is a rule about **what may leave over the wire**, and it was
@@ -1810,13 +1810,30 @@ agent TUIs have a second shape the emulator cannot solve: they often wrap markdo
 and paint each visual row with cursor movement, so every row is structurally independent in the
 terminal buffer. On a reported terminal-turn boundary, Claude and Codex therefore scan the
 bounded tail of their provider transcript off-main, through `TranscriptReplay`'s normalization,
-and admit only assistant text from the newest turn. Tool results, reasoning, response-item
+and admit assistant text and explicit image reads from the newest turn. Tool results, reasoning, response-item
 duplicates and older turns do not enter that scan. Stability retries cover the hook arriving
 before the transcript's final record is flushed; source-path dedupe keeps those retries from
 recopying or reordering a file. Codex's hook supplies the exact immutable rollout path; if hooks
 are absent, the fallback session-tree lookup runs off-main rather than putting externally growing
 filesystem work on the activity callback. Grok, OpenCode and ordinary shell output keep the
 logical-buffer path until they expose an equally authoritative transcript reader.
+
+**Viewed images keep their full tool paths.** Codex's terminal displays only a basename in
+`Viewed image`, even when the image lives several directories below the checkout. Direct
+`view_image` calls normalize to image reads. Code-mode `exec` wrappers may contain several
+`tools.view_image` calls; the rollout's completed `ImageView` items retain each resolved path,
+including parallel calls and calls using variables. Recovery reads those typed records without
+interpreting JavaScript. Native Codex
+`imageView` completions and Claude image reads use the same content policy. Non-image reads,
+other tool inputs and tool results stay excluded. Literal paths are percent-encoded before
+entering the ordinary scanner so spaces and quotes cannot split them. These are scanned
+references: detection preferences, outside-project custody, attribution and source-path dedupe
+all remain host-owned. This adds no presentation surface or extension slot.
+
+The usual turn has one or two image reads; the stress fixture has 4,096. Transcript reads
+retain the 2 MiB tail budget and the shared detector resolves at most 512 candidates. Each
+structured image path is capped at 4 KiB before encoding. File resolution remains on
+`AttachmentDetectionWorker`; no image bytes are decoded during discovery.
 
 Live observers share one serial preparation worker across the terminal fleet. Each keeps one
 active scan and one latest-buffer request; cancelling synchronous regex or file work does not

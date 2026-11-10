@@ -4892,7 +4892,9 @@ archives that went in either direction, newest first. Two things land there:
   HEIC, TIFF, BMP), movie (MOV, MP4, M4V), PDF, archive (ZIP, TAR, GZ, BZ2, XZ, 7Z, RAR), open
   document (ODT, ODS, ODP, DOCX, XLSX, PPTX, RTF), or diagram source (DOT, GV, MMD, Mermaid), in
   the terminal or in a native Chat reply, and any image it shows deliberately through the display
-  tool. Code files are ignored because Git Review already covers them.
+  tool. Images the agent reads also appear: Codex's **Viewed image** entries use the full tool
+  path, including several images viewed together. Code files are ignored because Git Review
+  already covers them.
 - **Comparisons the agent showed you.** A text comparison is kept as a `.diff` named after the
   file and previews as a diff; a picture comparison is one entry that previews interactively and
   is refreshed, not duplicated, when the agent compares the same pair again. A `.diff` or `.patch` file you drop into a composer does the same; one an
@@ -4909,6 +4911,8 @@ archives that went in either direction, newest first. Two things land there:
 
 Automatic terminal detection checks a bounded window of recent output. If a file is mentioned
 only in older scrollback, printing its path again brings it back into that window.
+For Claude Code and Codex, a completed turn also checks recent transcript records for image
+reads and intact paths that the terminal shortened or wrapped.
 
 An animation plays in the preview with play/pause, a scrubber and its elapsed time, and it keeps
 playing in the lightbox when you press Space or double-click. It stops when you look away —
@@ -5050,7 +5054,7 @@ into Threading, because nothing else is keeping it: temporary files are cleaned 
 list pointing at one would empty itself. Those copies are removed when the row falls off the end
 of the list or the session is deleted, and **Copy Path** gives you Threading's copy.
 
-Paths merely *printed* are restricted to the session's checkout by default: any text can name any
+Paths detected from printed text or image reads are restricted to the session's checkout by default: any text can name any
 file, and the list is what a paired phone can fetch, so one `find ~ -name '*.png'` in a terminal
 would otherwise enumerate your pictures into it. Missing paths, unsupported file types, directories,
 and symlinks escaping the checkout are ignored. Terminal discovery happens after an output burst

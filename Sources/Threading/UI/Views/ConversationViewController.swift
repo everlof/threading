@@ -3410,9 +3410,8 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
         }
     }
 
-    /// Native output is already structured, so only finished assistant prose is inspected.
-    /// Tool output and thinking may contain hundreds of incidental asset paths and are not the
-    /// agent telling the user that a visual deliverable exists.
+    /// Native output supplies finished assistant prose and explicit image reads. The shared
+    /// policy excludes tool output, thinking and other incidental asset paths.
     private func recordAttachments(in event: StreamEvent) {
         guard let session = currentSession,
               AppSettings.shared.detectsAttachmentReferences(for: session.kind) else {

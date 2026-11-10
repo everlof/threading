@@ -149,7 +149,7 @@ final class TranscriptReplayTests: XCTestCase {
                 #"{"type":"user","message":{"role":"user","content":"old"}}"#,
                 #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"old.png"}]}}"#,
                 #"{"type":"user","message":{"role":"user","content":"make the render"}}"#,
-                #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"read-1","name":"Read","input":{"file_path":"tool-input.png"}}]}}"#,
+                #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"read-1","name":"Read","input":{"file_path":"tool-input.txt"}}]}}"#,
                 #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"read-1","content":"tool-output.png"}]}}"#,
                 #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"reasoning.png"},{"type":"text","text":"Saved /tmp/final-render.png"}]}}"#
             ].joined(separator: "\n") + "\n",

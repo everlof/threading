@@ -922,6 +922,13 @@ records from its rollout and deliberately ignores the duplicate `response_item` 
 `.userMessage` exists only for replay: a live turn is echoed locally as it is sent, so producing
 it from the stream too would draw it twice.
 
+Codex's native `imageView` completion becomes a finished read tool row with its full path.
+`AttachmentDetection` admits image reads through the same scanned-reference path as assistant
+prose. Terminal transcript recovery additionally reads the completed `ImageView` items emitted
+for code-mode calls, including parallel calls; it does not expand that wrapper into invented
+timeline rows. The bounded scan, path custody and scope rules are documented under
+[Attachments](mcp-and-display.md#attachments).
+
 **Codex has written its dialogue two ways, and the reader knows both.** Up to 0.146 a user turn
 was an `event_msg` of type `user_message` and an answer an `agent_message`. 0.147 introduced an
 `item_completed` event whose `item.type` is `UserMessage`, `AgentMessage`, `Reasoning`,

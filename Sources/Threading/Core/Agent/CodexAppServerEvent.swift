@@ -144,6 +144,16 @@ enum CodexAppServerEvent {
             guard !text.isEmpty else { return [] }
             return [.assistantMessage(blocks: [.thinking(text)])]
 
+        case "imageView":
+            guard let id = item["id"] as? String,
+                  let path = item["path"] as? String else { return [] }
+            return [
+                .assistantMessage(blocks: [.toolUse(
+                    id: id, tool: .read, input: ["file_path": .string(path)]
+                )]),
+                .toolResults([ToolResult(toolUseID: id, text: "", isError: false)])
+            ]
+
         default:
             guard let result = toolResult(from: item) else { return [] }
             return [.toolResults([result])]
