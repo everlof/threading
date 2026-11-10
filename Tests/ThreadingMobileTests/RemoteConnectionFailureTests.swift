@@ -170,6 +170,11 @@ final class RemoteConnectionFailureTests: XCTestCase {
         connection.disconnect(markEnded: false)
 
         XCTAssertEqual(failure.cause, .helloTimeout)
+        XCTAssertEqual(failure.recovery, .reconnect)
+        // This peer never upgraded or authenticated. A greeting deadline cannot claim that
+        // the Mac accepted the session, nor diagnose sleep as a fact from silence alone.
+        XCTAssertFalse(failure.message.contains("accepted the connection"))
+        XCTAssertTrue(failure.message.contains("Make sure it’s awake"))
         XCTAssertLessThan(
             Date().timeIntervalSince(started),
             terminalAllowance,

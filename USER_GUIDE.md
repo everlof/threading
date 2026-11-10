@@ -3204,6 +3204,11 @@ display still turns off, and closing a laptop's lid (unless an external display 
 choosing Sleep, or a critical battery still put the Mac to sleep. Nothing can wake a Mac that is
 already asleep from away, and nothing is kept awake while Threading is not running.
 
+The iPhone can still show the last chat list while the Mac sleeps. A brief background wake may
+even refresh that list before the Mac sleeps again. If a chat will not open, wake the Mac, open
+its lid if closed, and reconnect with Threading running. **Always** prevents idle sleep; it does
+not override closed-lid sleep.
+
 Under the choice, a line says when your Mac goes to sleep given its energy settings and that choice,
 for example "On battery this Mac goes to sleep after 5 minutes idle, and a phone away from home
 cannot reach it while it sleeps. Plugged in, it stays awake. Choose “Always” above to keep it awake

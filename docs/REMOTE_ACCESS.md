@@ -131,6 +131,11 @@ already asleep, and it does nothing while Threading is not running. It is catalo
 than owner-mutable: a phone can reach this Mac only while it is already awake, so the setting a
 phone would want to change is the one it cannot use.
 
+A background dark wake may briefly refresh the iPhone's chat list before the Mac sleeps again.
+The list therefore does not prove that the Mac can open a chat now. A session greeting timeout
+asks the person to check that the Mac is awake and Threading is running, and to open a closed lid;
+the timeout itself does not prove that a connection was accepted or that sleep was the cause.
+
 The sleep line resolves the settings and the choice together, and every remedy names the control
 above it rather than a System Settings pane, so a person can have their Mac reachable for as long
 as Remote Access is on without changing how it sleeps the rest of the time:

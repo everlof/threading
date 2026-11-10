@@ -15850,17 +15850,6 @@
         }
       }
     },
-    "This Mac accepted the connection but never answered." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Den här Mac-datorn tog emot anslutningen men svarade aldrig."
-          }
-        }
-      }
-    },
     "This Mac can currently deliver while the live connection is open, but APNs provider delivery is not configured." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15879,6 +15868,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac-datorn svarade inte"
+          }
+        }
+      }
+    },
+    "This Mac didn’t respond. Make sure it’s awake and Threading is running, then reconnect. If its lid is closed, open it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-datorn svarade inte. Kontrollera att den är vaken och att Threading körs och anslut sedan igen. Öppna locket om det är stängt."
           }
         }
       }

@@ -1339,6 +1339,7 @@ final class MobileDemoSceneTests: XCTestCase {
             case .terminalSoloPresence: expected = ("terminal-solo-presence", .terminal)
             case .terminalReconnecting: expected = ("terminal-reconnecting", .terminal)
             case .terminalRecoveryFailed: expected = ("terminal-recovery-failed", .terminal)
+            case .terminalHelloTimeout: expected = ("terminal-hello-timeout", .terminal)
             case .terminalCompose: expected = ("terminal-compose", .terminal)
             case .terminalComposeEmpty: expected = ("terminal-compose-empty", .terminal)
             case .terminalScrollback: expected = ("terminal-scrollback", .terminal)
@@ -1556,6 +1557,7 @@ final class MobileDemoSceneTests: XCTestCase {
             "terminal-compose-empty",
             "terminal-reconnecting",
             "terminal-recovery-failed",
+            "terminal-hello-timeout",
             "terminal-scrollback",
             "terminal-selection",
             "terminal-solo-presence",

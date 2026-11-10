@@ -1402,6 +1402,7 @@ struct TerminalRemoteView: View {
     @Environment(\.remoteTheme) private var inheritedTheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @State private var waitedLongEnough = false
     @State private var openingSnapshot: UIImage?
     @State private var showsAttentionRequest = false
@@ -1471,7 +1472,8 @@ struct TerminalRemoteView: View {
             isLoading: isCatchingUp,
             keepsLiveScreen: keepsLiveScreen,
             hasSnapshot: openingSnapshot != nil,
-            waitedLongEnough: waitedLongEnough
+            waitedLongEnough: waitedLongEnough,
+            failure: connection.phase.failure
         )
     }
 
@@ -1490,7 +1492,7 @@ struct TerminalRemoteView: View {
         switch presentation {
         case .live: return 1
         case .lockedLive: return SessionDetailMetrics.reconnectDim
-        case .snapshot, .loader: return 0
+        case .snapshot, .loader, .failed: return 0
         }
     }
 
@@ -1821,6 +1823,20 @@ struct TerminalRemoteView: View {
                     MobileLoadingPlaceholder(openingStatus)
                         .background(terminalBackground)
                 }
+            case let .failed(failure):
+                ContentUnavailableView {
+                    Label(MobileL10n.string("Not connected"), systemImage: "wifi.exclamationmark")
+                        .foregroundStyle(theme.label)
+                } description: {
+                    Text(failure.message)
+                        .foregroundStyle(theme.secondaryLabel)
+                } actions: {
+                    Button(failure.recoveryTitle) { recover(from: failure) }
+                        .buttonStyle(MobileThemedActionButtonStyle(
+                            kind: .primary, theme: theme, width: .intrinsic
+                        ))
+                }
+                .background(theme.ground)
             }
         }
         // Hydration releases buffered replay and the presentation lock in the same main-actor
@@ -1855,6 +1871,20 @@ struct TerminalRemoteView: View {
     private var terminalContinuity: MobileSessionContinuityStore.SessionState? {
         guard let hostID = model.activeHostID else { return nil }
         return continuity.state(hostID: hostID, sessionID: connection.session.id)
+    }
+
+    private func recover(from failure: RemoteConnectionFailure) {
+        switch failure.recovery {
+        case .reconnect:
+            connection.retryNow()
+        case .pairAgain:
+            model.isPairing = true
+        case .openLocalNetworkSettings:
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            openURL(url)
+        case let .openUpdatePage(url):
+            openURL(url)
+        }
     }
 
     private var initialTerminalScrollProgress: Double? {

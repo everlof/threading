@@ -162,7 +162,8 @@ enum RemoteMobileConnectionDefaults {
     static let reconnectOutrightAfterBackground: TimeInterval = 30
     /// Stay inside the Mac's five-minute replay window even after timer and network jitter.
     static let acknowledgedSubmissionRetrySeconds: TimeInterval = 4 * 60
-    /// How long a socket may stay open without the Mac greeting it.
+    /// How long a connection attempt may wait without the Mac greeting it, including TCP/TLS
+    /// setup. Expiry does not prove that a sleeping or unreachable host accepted the connection.
     ///
     /// Nothing in URLSession is relied on to bound "the TCP connection was accepted and no
     /// frame ever arrived": whether `URLSessionWebSocketTask` honours
@@ -3264,6 +3265,10 @@ final class RemoteSessionConnection: ObservableObject {
             ]
         }
         connection.pendingTerminalOutput = Data(lines.joined(separator: "\r\n").utf8)
+        if demoMode == "terminal-hello-timeout" {
+            connection.pendingTerminalOutput = Data()
+            connection.phase = .failed(.helloTimeout())
+        }
         if demoMode == "terminal-reconnecting" || demoMode == "terminal-recovery-failed" {
             connection.hasEverConnected = true
             Task { [weak connection] in

@@ -89,6 +89,7 @@ extension MobileDemoScene {
         "terminal-solo-presence",
         "terminal-reconnecting",
         "terminal-recovery-failed",
+        "terminal-hello-timeout",
         "terminal-compose",
         "terminal-compose-empty",
         "terminal-ansi",
@@ -211,6 +212,7 @@ enum MobileDemoFixture: String, CaseIterable {
     case terminalSoloPresence = "terminal-solo-presence"
     case terminalReconnecting = "terminal-reconnecting"
     case terminalRecoveryFailed = "terminal-recovery-failed"
+    case terminalHelloTimeout = "terminal-hello-timeout"
     case terminalCompose = "terminal-compose"
     case terminalComposeEmpty = "terminal-compose-empty"
     case terminalScrollback = "terminal-scrollback"
@@ -500,7 +502,8 @@ struct RootView: View {
                 if isMarketingTerminalFixture
                     || ProcessInfo.processInfo.environment[MobileDemoScene.environmentKey] == "terminal-attachment-notice"
                     || ProcessInfo.processInfo.environment[MobileDemoScene.environmentKey] == "terminal-reconnecting"
-                    || ProcessInfo.processInfo.environment[MobileDemoScene.environmentKey] == "terminal-recovery-failed" {
+                    || ProcessInfo.processInfo.environment[MobileDemoScene.environmentKey] == "terminal-recovery-failed"
+                    || ProcessInfo.processInfo.environment[MobileDemoScene.environmentKey] == "terminal-hello-timeout" {
                     // Use the shipping detail chrome so the capture proves the actual account,
                     // usage, Workspace and session-actions menu rather than a fixture facsimile.
                     SessionDetailView(evidenceConnection: demoTerminal)

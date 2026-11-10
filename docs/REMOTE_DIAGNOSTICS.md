@@ -141,9 +141,13 @@ Every record has:
   reasons), so an audit reads the hit rate from the Mac's copy.
 - App/build, OS and remote-protocol versions in the report manifest.
 
-Every connect reaches a terminal event. A socket that opens and is never greeted is ended by a
-client-side hello deadline rather than awaited, because `URLSessionWebSocketTask` honours no
-resource timeout and would otherwise leave a report that stops after `socketConnecting`. Where
+Every connect reaches a terminal event. A connection attempt that receives no greeting is ended
+by a client-side hello deadline rather than awaited, because `URLSessionWebSocketTask` honours no
+resource timeout and would otherwise leave a report that stops after `socketConnecting`. This
+deadline starts at `resume()`, before TCP, TLS or the WebSocket upgrade is known to have completed;
+`connection.helloTimeout` does not prove that the Mac accepted anything. The recovery message asks
+the person to check that the Mac is awake and Threading is running, including opening a closed lid,
+without asserting that sleep caused an otherwise unexplained timeout. Where
 URLSession kept the HTTP response behind a `NSURLErrorBadServerResponse`, its status is recorded
 too: 530, 502 and 404 behind the same error code mean three different things.
 
@@ -223,17 +227,29 @@ The protocol needs operation ids rather than relying on stable personal identifi
 Optional fields must be introduced compatibly; diagnostics must never force an otherwise
 compatible old client to update.
 
-**Every route reaching TLS and then waiting is the Mac's main queue, not the network.** When a
+**A successful refresh does not prove that the Mac stayed awake for the next chat.** When a
+report shows a successful catalogue/events connection followed by session attempts with no greeting,
+compare those exact intervals with `pmset -g log` and the Mac's network and stall records. Normalize
+the power log's local offset to the report's UTC timestamps. A background dark wake can answer a
+catalogue and then return to sleep with TCP keepalive still enabled; the retained list and socket
+are not proof that application requests can still run. In the 2026-11-10 closed-lid report, the
+Mac entered maintenance sleep at 16:39:26 UTC, logged sleep-transition acknowledgements at
+16:39:54, and dark woke at 16:40:19. The three abandoned opens began at 16:39:59, 16:40:03 and
+16:40:13. New incoming LAN traffic reached the Mac at 16:40:19, matching wake rather than an
+attach-handler stall.
+Notification registration's separate `persistenceUnavailable` refusals do not establish why a
+session socket was silent.
+
+**An awake Mac accepting requests without answering may be blocked on its main queue.** When a
 phone's report shows `trust.accepted` with `tcpMS`/`tlsMS` of a few milliseconds, catalogue
 requests ending at `networkStage: server`, and sockets failing `connection.helloTimeout` — on
-LAN, Tailscale and Hosted Direct alike — the listener accepted and the answer never left,
-because hellos and catalogue projections are answered on the main queue. Read the Mac's
-`Performance/Stalls` incidents for that window before the network: both known occurrences were
-a `ThemedAlert` modal session waiting for a click on an unattended Mac
+LAN, Tailscale and Hosted Direct alike — inspect the Mac's `Performance/Stalls` incidents for that
+same window. Hellos and catalogue projections need the main queue, and past incidents were
+`ThemedAlert` modal sessions waiting for a click on an unattended Mac
 ([`launch-failure.md`](architecture/launch-failure.md),
 [`design-system.md`](architecture/design-system.md)). The Mac's remote journal records no
 `socketConnected` or `terminalAttachEnded` for that window, since those are recorded on the
-queue that is waiting.
+queue that is waiting. That absence alone cannot distinguish a blocked app from a sleeping host.
 
 ## Health checks
 

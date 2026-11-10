@@ -61,6 +61,26 @@ final class MobileTerminalPresentationTests: XCTestCase {
         }
     }
 
+    func testAConnectionFailureReplacesHydrationAndCachedScreenLoaders() {
+        let failure = RemoteConnectionFailure.helloTimeout()
+        for isLoading in [false, true] {
+            for keepsLiveScreen in [false, true] {
+                for hasSnapshot in [false, true] {
+                    let presentation = TerminalSurfacePresentation.resolve(
+                        isLoading: isLoading,
+                        keepsLiveScreen: keepsLiveScreen,
+                        hasSnapshot: hasSnapshot,
+                        waitedLongEnough: true,
+                        failure: failure
+                    )
+                    XCTAssertEqual(presentation, .failed(failure))
+                    XCTAssertFalse(presentation.showsLoader)
+                    XCTAssertFalse(presentation.delaysLoader)
+                }
+            }
+        }
+    }
+
     func testTheKeyboardComesBackOnlyWhenLeftUpRecently() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let justNow = now.timeIntervalSince1970 - 60

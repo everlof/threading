@@ -117,6 +117,13 @@ Do not leave `ProgressView` behind after the task, socket or route walk has sett
 start another named attempt, but a completed failure must remain a failure surface with a recovery
 action rather than reverting to indefinite progress.
 
+The iPhone terminal resolves a typed connection failure before its hydration flags or cached
+screen. A host that never sends a greeting leaves hydration pending; that flag must not keep
+“Opening chat…” covering a settled failure. The full message and typed recovery action replace
+the loader, while the retained terminal remains available for a new connection attempt. This
+constant-size recovery surface is deliberately host-owned: themes supply its palette, while
+Threading owns connection truth, pairing/settings routing, deadlines and retry authority.
+
 `scripts/config/status-integrity.json` records the current raw `ProgressView` ceiling by iPhone
 source file. The ceiling is a ratchet, not approval of every existing site: counts may fall without
 editing policy; a new site or increase requires an explicit policy change and review against the

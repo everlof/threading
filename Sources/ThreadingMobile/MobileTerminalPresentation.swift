@@ -12,18 +12,24 @@ import UIKit
 /// - Opening a chat with no picture: the loader, at once.
 /// - Coming back to a live screen (a reconnect, or the lock from leaving the app): the live
 ///   screen softened, and the loader over it once the wait has lasted a beat.
+/// - A failed socket replaces progress with its recovery surface, even if hydration never began.
+///   The connection generation owns the hello deadline and retry; hydration flags and cached
+///   pictures cannot keep that completed attempt looking busy. A new attempt may show progress.
 enum TerminalSurfacePresentation: Equatable {
     case live
     case lockedLive(showsLoader: Bool)
     case snapshot(showsLoader: Bool)
     case loader
+    case failed(RemoteConnectionFailure)
 
     static func resolve(
         isLoading: Bool,
         keepsLiveScreen: Bool,
         hasSnapshot: Bool,
-        waitedLongEnough: Bool
+        waitedLongEnough: Bool,
+        failure: RemoteConnectionFailure? = nil
     ) -> TerminalSurfacePresentation {
+        if let failure { return .failed(failure) }
         guard isLoading else { return .live }
         if keepsLiveScreen { return .lockedLive(showsLoader: waitedLongEnough) }
         if hasSnapshot { return .snapshot(showsLoader: waitedLongEnough) }
@@ -32,7 +38,7 @@ enum TerminalSurfacePresentation: Equatable {
 
     var showsLoader: Bool {
         switch self {
-        case .live: return false
+        case .live, .failed: return false
         case .lockedLive(let showsLoader), .snapshot(let showsLoader): return showsLoader
         case .loader: return true
         }
@@ -42,7 +48,7 @@ enum TerminalSurfacePresentation: Equatable {
     var delaysLoader: Bool {
         switch self {
         case .lockedLive, .snapshot: return true
-        case .live, .loader: return false
+        case .live, .loader, .failed: return false
         }
     }
 }

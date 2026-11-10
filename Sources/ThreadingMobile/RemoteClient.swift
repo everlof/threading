@@ -486,7 +486,7 @@ struct RemoteConnectionFailure: Equatable {
         case localNetworkDenied
         /// One side is too old for the other. The message says which.
         case upgradeRequired
-        /// The socket opened and the Mac never greeted it.
+        /// No host greeting arrived before the deadline. The transport may not have connected.
         case helloTimeout
         /// The Mac refused an action over an otherwise healthy socket.
         case remoteAction
@@ -531,7 +531,7 @@ struct RemoteConnectionFailure: Equatable {
     static func helloTimeout() -> RemoteConnectionFailure {
         RemoteConnectionFailure(
             cause: .helloTimeout,
-            message: MobileL10n.string("This Mac accepted the connection but never answered.")
+            message: MobileL10n.string("This Mac didn’t respond. Make sure it’s awake and Threading is running, then reconnect. If its lid is closed, open it.")
         )
     }
 
