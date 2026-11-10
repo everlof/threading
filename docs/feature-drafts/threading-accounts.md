@@ -184,7 +184,9 @@ to its owner is therefore moving it from its `anon_` account to the owner's, not
    for the person who feels them most. *Service side of the link built (2026-11-10, not yet
    deployed): `POST`/`DELETE /v1/hosts/{hostID}/owner`, `GET /v1/hosts`, and the credential
    holder column (`Service/ThreadingControlPlane/README.md`, "Linking a Mac to its owner's
-   account"). Still to build: the owner-device assertion the Mac checks, iPhone and Mac sign-in.*
+   account"). Deployed the same day, then owner claims: a signed-in device's one-use claim that the
+   Mac redeems with its host credential, which is the "assertion" the Mac checks. Still to build:
+   the Mac redeeming a claim into an owner device, and iPhone and Mac sign-in.*
 2. **Account-backed workroom invitations.** Invite, claim with sign-in, rooms follow the person,
    remove person and device. Existing device memberships keep working until re-invited; new
    invitations require sign-in.

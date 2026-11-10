@@ -198,8 +198,21 @@ session, moves it back. Unlinking revokes the credentials that signed-in devices
 Deleting the owner's account deletes the host with it and leaves the Mac accountless, able to
 enroll again. An owner who revokes a linked Mac (`DELETE /v1/hosts/{hostID}`, for a lost one) keeps
 it out: its installation secret can no longer re-enroll it into the account (`403 hostRevoked`),
-only unlink it and carry on accountless. `GET /v1/hosts` lists the hosts a session may act on; a signed-in iPhone reads it to
-find its owner's Macs, and a Mac's own session sees whether it is linked.
+only unlink it and carry on accountless. `GET /v1/hosts` lists the hosts a session may act on; a
+signed-in iPhone reads it to find its owner's Macs, and a Mac's own session sees whether it is
+linked.
+
+### Owner claims
+
+A device signed into the owner's account reaches a linked Mac without a pairing code through a
+claim (`0014_owner_claims.sql`). It asks `POST /v1/hosts/{hostID}/owner-claims` with its session
+and its `deviceID`, and gets a `th_claim_…` that lasts two minutes, works once, and names that Mac
+and that device. It hands the claim to the Mac, and the Mac redeems it with its own host credential
+at `POST /v1/hosts/{hostID}/owner-claims/redeem`, which answers which account signed in. The
+service only says who signed in; the Mac decides whether that makes the device an owner device.
+A claim is good only while its account still owns the Mac, so unlinking or deleting the account
+ends every outstanding claim, and at most 16 are outstanding per Mac. Every refusal of a redeem is
+the same `404 claimInvalid`, so a Mac learns nothing about claims that are not its own.
 
 ## Production deployment checklist
 
