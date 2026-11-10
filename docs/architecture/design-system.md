@@ -10,6 +10,15 @@ this file is the vocabulary and the reasoning behind it.
 the default, not a preference: a screen assembled from `NSPopUpButton`, `NSBox` and bezelled
 buttons will not match anything else in the app.
 
+**One fact per label — never join facts with "·".** "Connected · LAN", "Ready · no account
+required" and "In your account · on this iPhone" each read as one thing while meaning two: neither
+part can be styled, truncated, or announced on its own, and each is a component that was never
+built. A state is a status badge, a value is a fact row (label and value), and a second fact is a
+second line. `scripts/check_ui_separators.py` (chained from the theme boundary script, so every
+build runs it) is a ratchet over `scripts/config/ui-separators.json`: no Swift file and neither
+string catalog may gain a "·", and the ceilings fall as pages are rebuilt — lower them with
+`--update` once a page sheds its dots.
+
 Linux navigator cells pass their actual row ground to the shared session/terminal-content ink and to
 `GlyphView.contrastGround`. Selection and hover are painted by `SidebarHoverRowView`, so an
 ancestor walk of layer fills cannot recover that face. The navigator cell is an `NSTableCellView`

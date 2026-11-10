@@ -209,9 +209,9 @@ struct MobileAccountView: View {
 
     private func detail(for state: MacState) -> String {
         switch state {
-        case .here: MobileL10n.string("In your account · on this iPhone")
-        case .addable: MobileL10n.string("In your account")
-        case .needsCode: MobileL10n.string("In your account · scan its code once on this iPhone")
+        case .here: MobileL10n.string("On this iPhone")
+        case .addable: MobileL10n.string("Not on this iPhone yet")
+        case .needsCode: MobileL10n.string("Scan its code once on this iPhone")
         case .linkable: MobileL10n.string("Not in your account yet")
         }
     }

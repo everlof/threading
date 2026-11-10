@@ -33344,6 +33344,17 @@
         }
       }
     },
+    "Linked to your Threading account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länkad till ditt Threading-konto"
+          }
+        }
+      }
+    },
     "Link…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -46990,28 +47001,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Redo · bakgrundsarbete pågår"
-          }
-        }
-      }
-    },
-    "Ready · linked to your Threading account" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Redo · länkad till ditt Threading-konto"
-          }
-        }
-      }
-    },
-    "Ready · no account required" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Redo · inget konto krävs"
           }
         }
       }

@@ -7303,39 +7303,6 @@
         }
       }
     },
-    "In your account" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I ditt konto"
-          }
-        }
-      }
-    },
-    "In your account · on this iPhone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I ditt konto · på den här iPhonen"
-          }
-        }
-      }
-    },
-    "In your account · scan its code once on this iPhone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I ditt konto · skanna dess kod en gång på den här iPhonen"
-          }
-        }
-      }
-    },
     "In-app collaboration" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9434,6 +9401,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inte nu"
+          }
+        }
+      }
+    },
+    "Not on this iPhone yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte på den här iPhonen ännu"
           }
         }
       }
@@ -12469,6 +12447,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skanna en QR-kod"
+          }
+        }
+      }
+    },
+    "Scan its code once on this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skanna dess kod en gång på den här iPhonen"
           }
         }
       }

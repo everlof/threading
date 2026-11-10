@@ -43,3 +43,9 @@ if ! mobile_theme_lint_tests="$(python3 "$script_dir/tests/test_mobile_theme_bou
     exit 1
 fi
 "$script_dir/check_localization_boundaries.sh"
+python3 "$script_dir/check_ui_separators.py" "$repo_root"
+if ! ui_separator_tests="$(python3 "$script_dir/tests/test_ui_separators.py" 2>&1)"; then
+    printf '%s\n' "$ui_separator_tests" >&2
+    echo "theme-boundary: UI separator checker regression tests failed" >&2
+    exit 1
+fi

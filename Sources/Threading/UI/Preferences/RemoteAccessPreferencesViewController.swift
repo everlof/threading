@@ -1650,10 +1650,10 @@ final class RemoteAccessPreferencesViewController: NSViewController {
                 case .connecting:
                     hostedStatusLabel.stringValue = L10n.string("Connecting…")
                 case .ready where coordinator.hostedAccountLinked == true:
-                    hostedStatusLabel.stringValue = L10n.string("Ready · linked to your Threading account")
+                    hostedStatusLabel.stringValue = L10n.string("Linked to your Threading account")
                     hostedUnlinkButton.isHidden = false
                 case .ready:
-                    hostedStatusLabel.stringValue = L10n.string("Ready · no account required")
+                    hostedStatusLabel.stringValue = L10n.string("Ready")
                 case .unavailable(let reason):
                     hostedStatusLabel.stringValue = reason == "pilot-full"
                         ? L10n.string("Hosted access pilot is full")
