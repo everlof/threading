@@ -250,7 +250,7 @@ A Keychain that cannot be read yet (before the first unlock) is never written ov
 uses the UserDefaults copy for now and asks again, so the id a reinstall depends on cannot be
 replaced by one minted while the phone was locked.
 
-**The owner links a Mac from the iPhone** (Settings → Account → Threading Account, signed in with
+**The owner links a Mac from the iPhone** (Settings → Threading Account, signed in with
 Apple). Over their existing owner connection the iPhone asks the Mac for a link code
 (`POST /api/hosted-link-code`, owner devices only); the Mac's host credential gets a one-use,
 five-minute code from the hosted service, and the iPhone links the Mac with that code and its
@@ -269,7 +269,7 @@ whoever relays the tunnel could stand in for it. So while signed in, a phone sha
 of each Mac it verified — by scanning, or by a shared fingerprint verified the same way — as a
 synchronizable Keychain item (`MobileMacIdentitySync`), on every save of its paired records so a
 replaced certificate travels too. Another iPhone signed in to the same Apple Account reads it and
-adds the Mac from Settings → Account → Threading Account: the service issues a device credential
+adds the Mac from Settings → Threading Account: the service issues a device credential
 and a claim, and the ordinary hosted pairing runs with the claim in place of the code and the
 synced fingerprint as its pin. The Threading service therefore never vouches for a Mac's identity.
 Without iCloud Keychain the new phone scans the Mac's code once.
@@ -2208,7 +2208,7 @@ notifications**. Notification settings keep seven choices independent:
   [Face ID approvals](#face-id-approvals)).
 
 A Mirror invite is not one of these choices: it follows the Mirror switch for that Mac in
-**Settings → Mirror** (see [Mirror](#mirror)).
+**Settings → This Mac** (see [Mirror](#mirror)).
 
 The response-needed event is an activity edge supplied by the hook/BEL/session layer; the
 notification service never scrapes Claude Code or Codex terminal text. A structured Native
@@ -2726,7 +2726,7 @@ mirror runs, a Live Activity in the Dynamic Island and on the Lock Screen offers
 **Ending.** **End Mirror** on the phone, **Stop Mirroring** in the Mac chip, **End** in the Live
 Activity, revoking the device or turning Remote Access off. Every one returns the phone to the
 screen it was on, with any draft untouched. A phone that leaves the app keeps its mirror for
-thirty minutes and returns to it directly. **Settings → Mirror → Allow Mirror from this Mac**
+thirty minutes and returns to it directly. **Settings → This Mac → Allow Mirror from this Mac**
 switches it off per Mac.
 
 ## Security model

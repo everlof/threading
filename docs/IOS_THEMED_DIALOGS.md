@@ -328,7 +328,7 @@ ways.
 top-level Settings surface is already the user's modal detour from the app; opening a second sheet
 inside it makes a destination look temporary, starts it at a partial-height detent, and replaces
 the established Back path with another Done button. Fixed Settings destinations use
-`SettingsNavigationRow` and supply page content without their own `NavigationStack`. Sheets inside
+`MobileSettingsNavigationRow` and supply page content without their own `NavigationStack`. Sheets inside
 those destinations remain appropriate for temporary system workflows such as sharing a report.
 
 A `List` or `Form` gets its *rows* from UIKit, not from the theme. Hiding the scroll background
@@ -357,6 +357,49 @@ editors, Notifications, Diagnostics, Mac appearance, Ask for input and the issue
   `panel` exactly once and a theme's panel may be translucent. A screen picks one: a `List` when
   its rows are editable or reordered, the group when the form is a small fixed shape or the
   screen already builds its rows lazily.
+
+### The settings kit
+
+Every page had grown its own `settingsSection` helper, its own accent-tile row, its own metric
+row and a paragraph under each card, and the copies had drifted apart: a 44-point tile on one
+page and none on the next, the theme's typeface on one caption and the system's on another, three
+sentences of footer under a card of one switch, a "●" beside "Ready", and a middle dot joining a
+login to its usage. `Sources/ThreadingMobile/MobileSettingsKit.swift` is the one vocabulary the
+pages are assembled from now — the Mac's `SettingsUI` rules
+([`design-system.md`](architecture/design-system.md)) stated for SwiftUI:
+
+- **`MobileSettingsPage`** is a destination: the moving backdrop, sections `pane` apart, the
+  surface-role bar. **`MobileSettingsSection`** is a caption and a `ThemedRowGroup` card; a card
+  of one row takes no caption. Rows are separated by **`MobileSettingsDivider`**, which starts
+  where the words start (past the tile in a tiled card) and runs to the card's trailing edge.
+- **A row says one thing in one line.** **`MobileSettingsRow`** is a tile (directory pages
+  only), a title, at most one short line under it, and what it ends with. The wrappers name the
+  ending: `MobileSettingsNavigationRow`, `MobileSettingsToggleRow`, `MobileSettingsValueRow`,
+  `MobileSettingsStepperRow`, `MobileSettingsSliderRow`, `MobileSettingsActionRow` (accent, or
+  the negative ink when it cannot be taken back) and a compact `MobileSettingsButton` at a row's
+  edge. Every row stands at least a tap target tall.
+- **Explanations are the "?".** `MobileSettingsHelp` beside a caption or a title opens a
+  `mobileThemedPopover` (allowed to hang from either side of the anchor, since a "?" can be
+  anywhere down a page) and gives the whole explanation to VoiceOver as the button's hint. A row
+  that leads somewhere or opens a menu takes no "?": a button inside a link's label is two
+  answers to one tap, and the page it leads to explains itself. A line the reader must see — a
+  refusal, a result — is a caution line on the row it concerns, or a `MobileSettingsNotice`.
+- **A state is a `MobileStatusBadge`** — positive, caution, neutral or negative, a dot and the
+  word on a wash of its tone — beside the control that changes it.
+- **Words are keys unless they say otherwise.** Titles and lines are `MobileSettingsText`: a
+  string literal is an English source key localized when the row is drawn, and anything else is
+  `.verbatim(…)`, so a Mac's name is never looked up as a key and a key never ships untranslated.
+  The localization lint knows every kit initializer, so a literal handed to one needs its Swedish.
+- **A switch is the control, not its words.** Tapping the title does nothing, as in iOS
+  Settings; the switch is named by the title and hinted by the line, so VoiceOver hears it once.
+
+Notifications, Diagnostics, Local diagnostics, App diagnostics and Terminal Keys were `List`s
+only because the group did not exist when they were built; they are fixed forms, so they stand on
+the kit. The key editor and its three forms, Default Accounts and Mac appearance stay `List`s —
+reordering, swipe to delete and a Mac-sized catalogue — and caption their sections the same way
+through `ThemedSettingsSection(_:help:)`. `MobileSettingsKitTests` pins the row height, the help
+button's spoken explanation, the single switch element and the badge's word, and with
+`THREADING_RENDER_OUT` draws every page whole in a dark, a light and a square theme.
 
 ## Dashboard swipe lifecycle
 

@@ -655,105 +655,31 @@ struct RemoteDiagnosticsView: View {
     @ObservedObject private var diagnosticSharing = MobileDiagnostics.sharing
 
     var body: some View {
-        List {
-            ThemedSettingsSection {
-                diagnosticRow(
-                    "Mac",
-                    value: model.activeHost?.name ?? MobileL10n.string("None")
+        MobileSettingsPage("Diagnostics") {
+            MobileSettingsSection("Connection") {
+                MobileSettingsValueRow(
+                    title: "Mac",
+                    value: model.activeHost.map { MobileSettingsText.verbatim($0.name) } ?? "None"
                 )
-                diagnosticRow("Status", value: connectionStatus)
-                diagnosticRow(
-                    "Remote protocol",
-                    value: MobileL10n.string(
-                        "%lld · accepts %lld+",
+                MobileSettingsDivider()
+                MobileSettingsRow(title: "Status") {
+                    MobileStatusBadge(text: connectionStatus.text, tone: connectionStatus.tone)
+                }
+                MobileSettingsDivider()
+                MobileSettingsValueRow(
+                    title: "Remote protocol",
+                    value: .verbatim(MobileL10n.string(
+                        "%lld, accepts %lld and later",
                         Int64(RemoteProtocol.current),
                         Int64(RemoteProtocol.minimumSupported)
-                    )
+                    ))
                 )
-            } header: {
-                Text("Connection")
-            }
-
-            ThemedSettingsSection {
-                diagnosticRow("Permission", value: authorizationStatus)
-                diagnosticRow(
-                    "APNs device token",
-                    value: MobileL10n.string(
-                        notifications.deviceToken == nil ? "Waiting" : "Registered"
-                    )
-                )
-                diagnosticRow("Delivery", value: deliveryStatus)
-            } header: {
-                Text("Notifications")
-            }
-
-            if let host = model.activeHost, host.isOwnerDevice {
-                ThemedSettingsSection {
-                    if diagnosticSharing.isSharing(with: host.link),
-                       let until = diagnosticSharing.sharingUntil {
-                        diagnosticRow(
-                            "Sharing",
-                            value: MobileL10n.string(
-                                "Until %@",
-                                until.formatted(date: .omitted, time: .shortened)
-                            )
-                        )
-                        Button {
-                            isChangingSharing = true
-                            Task {
-                                await diagnosticSharing.endSharing()
-                                isChangingSharing = false
-                            }
-                        } label: {
-                            Label(
-                                "Stop sharing diagnostics",
-                                systemImage: "stop.circle"
-                            )
-                        }
-                        .disabled(isChangingSharing)
-                    } else {
-                        Button {
-                            isChangingSharing = true
-                            Task {
-                                do {
-                                    try await diagnosticSharing.beginSharing(
-                                        with: host.link
-                                    )
-                                } catch {
-                                    sharingError = MobileL10n.string(
-                                        "The Mac could not accept diagnostics."
-                                    )
-                                }
-                                isChangingSharing = false
-                            }
-                        } label: {
-                            if isChangingSharing {
-                                HStack {
-                                    ProgressView().controlSize(.small)
-                                    Text("Starting diagnostics sharing…")
-                                }
-                            } else {
-                                Label(
-                                    "Share diagnostics for 30 minutes",
-                                    systemImage: "wave.3.right.circle"
-                                )
-                            }
-                        }
-                        .disabled(isChangingSharing)
-                    }
-                } header: {
-                    Text("Mac diagnostics")
-                } footer: {
-                    Text(
-                        "Sends only the connection events listed in this report to your "
-                            + "paired Mac. Messages, prompts, terminal output, paths and "
-                            + "credentials are never sent."
-                    )
-                }
-            }
-
-            ThemedSettingsSection {
-                Button {
+                MobileSettingsDivider()
+                MobileSettingsActionRow(
+                    symbol: "stethoscope",
+                    title: isRunningChecks ? "Checking…" : "Run connection checks",
+                    isWorking: isRunningChecks
+                ) {
                     isRunningChecks = true
                     Task {
                         await notifications.refreshAuthorization()
@@ -761,19 +687,33 @@ struct RemoteDiagnosticsView: View {
                         await notifications.sync(hosts: model.hosts)
                         isRunningChecks = false
                     }
-                } label: {
-                    if isRunningChecks {
-                        HStack {
-                            ProgressView().controlSize(.small)
-                            Text("Checking…")
-                        }
-                    } else {
-                        Label("Run connection checks", systemImage: "stethoscope")
-                    }
                 }
-                .disabled(isRunningChecks)
+            }
 
-                Button {
+            MobileSettingsSection("Notifications") {
+                MobileSettingsRow(title: "Permission") {
+                    MobileStatusBadge(text: authorizationStatus.text, tone: authorizationStatus.tone)
+                }
+                MobileSettingsDivider()
+                MobileSettingsValueRow(
+                    title: "APNs device token",
+                    value: notifications.deviceToken == nil ? "Waiting" : "Registered"
+                )
+                MobileSettingsDivider()
+                MobileSettingsValueRow(title: "Delivery", value: .verbatim(deliveryStatus))
+            }
+
+            if let host = model.activeHost, host.isOwnerDevice {
+                macDiagnosticsSection(host)
+            }
+
+            MobileSettingsSection(
+                "Reports",
+                help: MobileSettingsHelp(
+                    "Reports contain build, protocol and connection events. They exclude messages, prompts, file paths, notification text and credentials."
+                )
+            ) {
+                MobileSettingsActionRow(symbol: "exclamationmark.bubble", title: "Report a problem") {
                     MobileDiagnostics.record(.issueReportOpened, fields: [
                         .reason: "diagnostics"
                     ])
@@ -782,11 +722,9 @@ struct RemoteDiagnosticsView: View {
                         screenshot: nil,
                         screenshotWasRequested: false
                     )
-                } label: {
-                    Label("Report a problem", systemImage: "exclamationmark.bubble")
                 }
-
-                Button {
+                MobileSettingsDivider()
+                MobileSettingsActionRow(symbol: "square.and.arrow.up", title: "Share diagnostics only") {
                     Task { @MainActor in
                         do {
                             MobileDiagnostics.record(.issueReportExported, fields: [
@@ -800,19 +738,9 @@ struct RemoteDiagnosticsView: View {
                             )
                         }
                     }
-                } label: {
-                    Label("Share diagnostics only", systemImage: "square.and.arrow.up")
                 }
-            } footer: {
-                Text(
-                    "Reports contain build, protocol and connection events. They exclude "
-                        + "messages, prompts, file paths, notification text and credentials."
-                )
             }
         }
-        .themedSettingsPage(theme)
-        .navigationTitle("Diagnostics")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $sharePayload) { payload in
             MobileSystemShareSheet(items: payload.items)
         }
@@ -840,33 +768,73 @@ struct RemoteDiagnosticsView: View {
         )
     }
 
-    private func diagnosticRow(_ title: String, value: String) -> some View {
-        HStack {
-            Text(MobileL10n.string(title))
-            Spacer()
-            Text(value)
-                .foregroundStyle(theme.secondaryLabel)
-                .multilineTextAlignment(.trailing)
+    /// Sharing this phone's connection events with the Mac it pairs with, for half an hour.
+    private func macDiagnosticsSection(_ host: PairedRemoteHost) -> some View {
+        MobileSettingsSection(
+            "Mac diagnostics",
+            help: MobileSettingsHelp(
+                "Sends only the connection events listed in this report to your paired Mac. Messages, prompts, terminal output, paths and credentials are never sent."
+            )
+        ) {
+            if diagnosticSharing.isSharing(with: host.link),
+               let until = diagnosticSharing.sharingUntil {
+                MobileSettingsRow(
+                    title: "Sharing diagnostics",
+                    detail: .verbatim(MobileL10n.string(
+                        "Until %@",
+                        until.formatted(date: .omitted, time: .shortened)
+                    ))
+                ) {
+                    MobileSettingsButton("Stop") {
+                        isChangingSharing = true
+                        Task {
+                            await diagnosticSharing.endSharing()
+                            isChangingSharing = false
+                        }
+                    }
+                    .disabled(isChangingSharing)
+                }
+            } else {
+                MobileSettingsActionRow(
+                    symbol: "wave.3.right.circle",
+                    title: isChangingSharing
+                        ? "Starting diagnostics sharing…"
+                        : "Share diagnostics for 30 minutes",
+                    isWorking: isChangingSharing
+                ) {
+                    isChangingSharing = true
+                    Task {
+                        do {
+                            try await diagnosticSharing.beginSharing(with: host.link)
+                        } catch {
+                            sharingError = MobileL10n.string(
+                                "The Mac could not accept diagnostics."
+                            )
+                        }
+                        isChangingSharing = false
+                    }
+                }
+            }
         }
     }
 
-    private var connectionStatus: String {
+    private var connectionStatus: (text: String, tone: MobileStatusBadge.Tone) {
         switch model.phase {
-        case .idle: return MobileL10n.string("Idle")
-        case .connecting: return MobileL10n.string("Connecting")
-        case .online: return MobileL10n.string("Online")
-        case .offline: return MobileL10n.string("Offline")
+        case .idle: return (MobileL10n.string("Idle"), .neutral)
+        case .connecting: return (MobileL10n.string("Connecting"), .caution)
+        case .online: return (MobileL10n.string("Online"), .positive)
+        case .offline: return (MobileL10n.string("Offline"), .negative)
         }
     }
 
-    private var authorizationStatus: String {
+    private var authorizationStatus: (text: String, tone: MobileStatusBadge.Tone) {
         switch notifications.authorizationStatus {
-        case .notDetermined: return MobileL10n.string("Not requested")
-        case .denied: return MobileL10n.string("Denied")
-        case .authorized: return MobileL10n.string("Allowed")
-        case .provisional: return MobileL10n.string("Provisional")
-        case .ephemeral: return MobileL10n.string("Temporary")
-        @unknown default: return MobileL10n.string("Unknown")
+        case .notDetermined: return (MobileL10n.string("Not requested"), .neutral)
+        case .denied: return (MobileL10n.string("Denied"), .caution)
+        case .authorized: return (MobileL10n.string("Allowed"), .positive)
+        case .provisional: return (MobileL10n.string("Provisional"), .positive)
+        case .ephemeral: return (MobileL10n.string("Temporary"), .positive)
+        @unknown default: return (MobileL10n.string("Unknown"), .neutral)
         }
     }
 

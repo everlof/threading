@@ -156,6 +156,7 @@
 		A71400010000000000000001 /* RemoteNotificationPresentationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71400010000000000000002 /* RemoteNotificationPresentationPolicyTests.swift */; };
 		A71500010000000000000001 /* MobileIdentityPickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71500010000000000000002 /* MobileIdentityPickerTests.swift */; };
 		A72100010000000000000001 /* MobileSessionSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72100010000000000000002 /* MobileSessionSettingsTests.swift */; };
+		A79100010000000000000001 /* MobileSettingsKitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79100010000000000000002 /* MobileSettingsKitTests.swift */; };
 		A72600010000000000000001 /* MobileProjectDefaultAccountsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72600010000000000000002 /* MobileProjectDefaultAccountsTests.swift */; };
 		A71600010000000000000001 /* MobileRefreshPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71600010000000000000002 /* MobileRefreshPolicyTests.swift */; };
 		A72200010000000000000001 /* MobileLiveRoutePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72200010000000000000002 /* MobileLiveRoutePolicyTests.swift */; };
@@ -511,6 +512,7 @@
 		A71400010000000000000002 /* RemoteNotificationPresentationPolicyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RemoteNotificationPresentationPolicyTests.swift; sourceTree = "<group>"; };
 		A71500010000000000000002 /* MobileIdentityPickerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileIdentityPickerTests.swift; sourceTree = "<group>"; };
 		A72100010000000000000002 /* MobileSessionSettingsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileSessionSettingsTests.swift; sourceTree = "<group>"; };
+		A79100010000000000000002 /* MobileSettingsKitTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileSettingsKitTests.swift; sourceTree = "<group>"; };
 		A72600010000000000000002 /* MobileProjectDefaultAccountsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileProjectDefaultAccountsTests.swift; sourceTree = "<group>"; };
 		A71600010000000000000002 /* MobileRefreshPolicyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileRefreshPolicyTests.swift; sourceTree = "<group>"; };
 		A72200010000000000000002 /* MobileLiveRoutePolicyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileLiveRoutePolicyTests.swift; sourceTree = "<group>"; };
@@ -604,6 +606,7 @@
 				ThreadingMobile/MobileSessionOpenSpan.swift,
 				ThreadingMobile/MobileSessionSettingsView.swift,
 				ThreadingMobile/MobileSettingsChrome.swift,
+				ThreadingMobile/MobileSettingsKit.swift,
 				ThreadingMobile/MobileSettingsView.swift,
 				ThreadingMobile/MobileSecretApprovals.swift,
 				ThreadingMobile/MobileSocketRecoveryBackoff.swift,
@@ -1017,6 +1020,7 @@
 				A71400010000000000000002 /* RemoteNotificationPresentationPolicyTests.swift */,
 				A71500010000000000000002 /* MobileIdentityPickerTests.swift */,
 				A72100010000000000000002 /* MobileSessionSettingsTests.swift */,
+				A79100010000000000000002 /* MobileSettingsKitTests.swift */,
 				A72600010000000000000002 /* MobileProjectDefaultAccountsTests.swift */,
 				A71600010000000000000002 /* MobileRefreshPolicyTests.swift */,
 				A72200010000000000000002 /* MobileLiveRoutePolicyTests.swift */,
@@ -2039,6 +2043,7 @@
 				A71400010000000000000001 /* RemoteNotificationPresentationPolicyTests.swift in Sources */,
 				A71500010000000000000001 /* MobileIdentityPickerTests.swift in Sources */,
 				A72100010000000000000001 /* MobileSessionSettingsTests.swift in Sources */,
+				A79100010000000000000001 /* MobileSettingsKitTests.swift in Sources */,
 				A72600010000000000000001 /* MobileProjectDefaultAccountsTests.swift in Sources */,
 				A71600010000000000000001 /* MobileRefreshPolicyTests.swift in Sources */,
 				A72200010000000000000001 /* MobileLiveRoutePolicyTests.swift in Sources */,

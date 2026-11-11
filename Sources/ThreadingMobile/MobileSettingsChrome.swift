@@ -78,6 +78,18 @@ struct ThemedSettingsSection<Content: View, Header: View, Footer: View>: View {
     }
 }
 
+extension ThemedSettingsSection where Header == MobileSettingsCaption, Footer == EmptyView {
+    /// A list section captioned the way a settings page's sections are, with the section's "?"
+    /// where a paragraph used to stand under the card.
+    init(
+        _ title: MobileSettingsText,
+        help: MobileSettingsHelp? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(content: content, header: { MobileSettingsCaption(title: title, help: help) })
+    }
+}
+
 /// Rows on one plate: the phone's inset-grouped card, for a screen assembled from a plain
 /// `ScrollView` rather than a `List`.
 ///
@@ -108,8 +120,8 @@ struct ThemedRowGroup<Content: View>: View {
 ///
 /// A grouped table's separator is inset to where the row's text begins, so the line reads as
 /// belonging to the words rather than to the card; a row that leads with a tile passes that
-/// tile's column as `leadingInset` and lets the line run to the card's trailing edge. The
-/// settings rows keep the symmetric inset they were drawn with.
+/// tile's column as `leadingInset` and lets the line run to the card's trailing edge. Settings
+/// pages say that through `MobileSettingsDivider`.
 struct ThemedRowDivider: View {
     @Environment(\.remoteTheme) private var theme
     var leadingInset: CGFloat = MobileDesign.Spacing.inset

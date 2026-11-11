@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct AdvancedConnectionSettingsView: View {
-    @Environment(\.remoteTheme) private var theme
     @ObservedObject private var pool: MobileSessionConnectionPool
     @ObservedObject private var diagnostics = MobileDiagnosticsStatus.shared
     @State private var confirmsReset = false
@@ -12,239 +11,141 @@ struct AdvancedConnectionSettingsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: MobileDesign.Spacing.pane) {
-                settingsSection(
-                    "Device checkups",
-                    footer: MobileL10n.string(
-                        "Local diagnostics is off by default and also has to be enabled on the "
-                            + "paired Mac. Turning it off stops new requests immediately."
-                    )
+        MobileSettingsPage("Advanced") {
+            MobileSettingsSection {
+                MobileSettingsNavigationRow(
+                    title: "Local diagnostics",
+                    detail: diagnostics.isEnabled ? "On" : "Off"
                 ) {
-                    NavigationLink {
-                        MobileDiagnosticsView()
-                    } label: {
-                        HStack(spacing: MobileDesign.Spacing.small) {
-                            Image(systemName: "iphone.and.arrow.forward")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(theme.accent)
-                                .frame(
-                                    width: MobileDesign.Size.minimumTapTarget,
-                                    height: MobileDesign.Size.minimumTapTarget
-                                )
-                                .background(
-                                    theme.accentMuted,
-                                    in: RoundedRectangle(cornerRadius: theme.controlRadius)
-                                )
-                            VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
-                                Text("Local diagnostics")
-                                    .foregroundStyle(theme.label)
-                                Text(
-                                    diagnostics.isEnabled
-                                        ? MobileL10n.string("On")
-                                        : MobileL10n.string("Off")
-                                )
-                                    .font(.caption)
-                                    .foregroundStyle(theme.secondaryLabel)
-                            }
-                            Spacer(minLength: MobileDesign.Spacing.small)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(theme.tertiaryLabel)
-                        }
-                        .padding(.horizontal, MobileDesign.Spacing.inset)
-                        .padding(.vertical, MobileDesign.Spacing.small)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    MobileDiagnosticsView()
                 }
+            }
 
-                settingsSection(
-                    "Connection reuse",
-                    footer: MobileL10n.string(
-                        "Threading keeps only the authenticated connection warm. Parked chats "
-                            + "receive no terminal output, hold no viewport, and do not appear "
-                            + "as viewers on the Mac. Set the pool size to zero to turn reuse off."
-                    )
-                ) {
-                    PoolStepperRow(
-                        title: "Hold connections",
-                        value: retentionBinding,
-                        range: MobileSessionConnectionPool.minimumRetentionSeconds...MobileSessionConnectionPool.maximumRetentionSeconds,
-                        step: 5,
-                        detail: MobileL10n.string("%d seconds", pool.retentionSeconds)
-                    )
-                    ThemedRowDivider()
-                    PoolStepperRow(
-                        title: "Pool size",
-                        value: capacityBinding,
-                        range: 0...MobileSessionConnectionPool.maximumCapacity,
-                        step: 1,
-                        detail: pool.capacity == 0
-                            ? MobileL10n.string("Off")
-                            : MobileL10n.string("Up to %d connections", pool.capacity)
+            MobileSettingsSection(
+                "Connection reuse",
+                help: MobileSettingsHelp(
+                    "Threading keeps only the authenticated connection warm. Parked chats receive no terminal output, hold no viewport, and do not appear as viewers on the Mac. Set the pool size to zero to turn reuse off."
+                )
+            ) {
+                MobileSettingsStepperRow(
+                    title: "Hold connections",
+                    detail: .verbatim(MobileL10n.string("%d seconds", pool.retentionSeconds)),
+                    value: retentionBinding,
+                    in: MobileSessionConnectionPool.minimumRetentionSeconds...MobileSessionConnectionPool.maximumRetentionSeconds,
+                    step: 5
+                )
+                MobileSettingsDivider()
+                MobileSettingsStepperRow(
+                    title: "Pool size",
+                    detail: pool.capacity == 0
+                        ? "Off"
+                        : .verbatim(MobileL10n.string("Up to %d connections", pool.capacity)),
+                    value: capacityBinding,
+                    in: 0...MobileSessionConnectionPool.maximumCapacity
+                )
+            }
+
+            MobileSettingsSection("Live now") {
+                MobileSettingsValueRow(
+                    title: "Held connections",
+                    value: .verbatim(MobileL10n.string("%d of %d", pool.occupancy, pool.capacity))
+                )
+                MobileSettingsDivider()
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    MobileSettingsValueRow(
+                        title: "Oldest hold",
+                        value: pool.oldestHeldDuration.map { MobileSettingsText.verbatim(formatDuration($0)) }
+                            ?? "None"
                     )
                 }
+            }
 
-                settingsSection("Live now") {
-                    MetricRow(
-                        "Held connections",
-                        value: MobileL10n.string("%d of %d", pool.occupancy, pool.capacity)
-                    )
-                    ThemedRowDivider()
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        MetricRow(
-                            "Oldest hold",
-                            value: pool.oldestHeldDuration.map(formatDuration)
-                                ?? MobileL10n.string("None")
-                        )
-                    }
-                }
+            MobileSettingsSection(
+                "Since metrics reset",
+                help: MobileSettingsHelp(
+                    "Stored only on this iPhone. Metrics contain counts and timings, never Mac names, chat names, prompts, or a connection history."
+                )
+            ) {
+                countRow("Reuse hit rate", formatPercent(pool.metrics.hitRate))
+                MobileSettingsDivider()
+                countRow("Reused", formatCount(pool.metrics.reused))
+                MobileSettingsDivider()
+                countRow("Pool misses", formatCount(pool.metrics.misses))
+                MobileSettingsDivider()
+                countRow("Connections parked", formatCount(pool.metrics.parked))
+                MobileSettingsDivider()
+                countRow("Held without reuse", formatCount(pool.metrics.heldWithoutReuse))
+                MobileSettingsDivider()
+                countRow("Peak pool size", formatCount(pool.metrics.peakOccupancy))
+            }
 
-                settingsSection(
-                    "Since metrics reset",
-                    footer: MobileL10n.string(
-                        "Stored only on this iPhone. Metrics contain counts and timings, never "
-                            + "Mac names, chat names, prompts, or a connection history."
-                    )
-                ) {
-                    MetricRow("Reuse hit rate", value: formatPercent(pool.metrics.hitRate))
-                    ThemedRowDivider()
-                    MetricRow("Reused", value: formatCount(pool.metrics.reused))
-                    ThemedRowDivider()
-                    MetricRow("Pool misses", value: formatCount(pool.metrics.misses))
-                    ThemedRowDivider()
-                    MetricRow("Connections parked", value: formatCount(pool.metrics.parked))
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Held without reuse",
-                        value: formatCount(pool.metrics.heldWithoutReuse)
-                    )
-                    ThemedRowDivider()
-                    MetricRow("Peak pool size", value: formatCount(pool.metrics.peakOccupancy))
-                }
+            MobileSettingsSection("Hold timing") {
+                countRow("Average before reuse", formatDuration(pool.metrics.averageReusedHold))
+                MobileSettingsDivider()
+                countRow("Average without reuse", formatDuration(pool.metrics.averageUnusedHold))
+                MobileSettingsDivider()
+                countRow(
+                    "Longest hold",
+                    formatDuration(Double(pool.metrics.longestHoldMilliseconds) / 1_000)
+                )
+            }
 
-                settingsSection("Hold timing") {
-                    MetricRow(
-                        "Average before reuse",
-                        value: formatDuration(pool.metrics.averageReusedHold)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Average without reuse",
-                        value: formatDuration(pool.metrics.averageUnusedHold)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Longest hold",
-                        value: formatDuration(
-                            Double(pool.metrics.longestHoldMilliseconds) / 1_000
-                        )
-                    )
-                }
+            MobileSettingsSection(
+                "Pool outcomes",
+                help: MobileSettingsHelp(
+                    "Unsupported is the number of opens against older Macs that cannot park a session transport safely. They always disconnect normally."
+                )
+            ) {
+                countRow("Expired", formatCount(pool.metrics.expiredWithoutReuse))
+                MobileSettingsDivider()
+                countRow("Pool was full", formatCount(pool.metrics.capacityEvictions))
+                MobileSettingsDivider()
+                countRow("Settings changed", formatCount(pool.metrics.configurationEvictions))
+                MobileSettingsDivider()
+                countRow("App backgrounded", formatCount(pool.metrics.backgroundEvictions))
+                MobileSettingsDivider()
+                countRow("Memory pressure", formatCount(pool.metrics.memoryPressureEvictions))
+                MobileSettingsDivider()
+                countRow("Switched Macs", formatCount(pool.metrics.hostChangeEvictions))
+                MobileSettingsDivider()
+                countRow("Connection lost while held", formatCount(pool.metrics.invalidatedWhileHeld))
+                MobileSettingsDivider()
+                countRow("Could not enter pool", formatCount(pool.metrics.failedToPark))
+                MobileSettingsDivider()
+                countRow("Mac does not support reuse", formatCount(pool.metrics.unsupported))
+            }
 
-                settingsSection(
-                    "Pool outcomes",
-                    footer: MobileL10n.string(
-                        "Unsupported is the number of opens against older Macs that cannot park a "
-                            + "session transport safely. They always disconnect normally."
-                    )
-                ) {
-                    MetricRow(
-                        "Expired",
-                        value: formatCount(pool.metrics.expiredWithoutReuse)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Pool was full",
-                        value: formatCount(pool.metrics.capacityEvictions)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Settings changed",
-                        value: formatCount(pool.metrics.configurationEvictions)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "App backgrounded",
-                        value: formatCount(pool.metrics.backgroundEvictions)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Memory pressure",
-                        value: formatCount(pool.metrics.memoryPressureEvictions)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Switched Macs",
-                        value: formatCount(pool.metrics.hostChangeEvictions)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Connection lost while held",
-                        value: formatCount(pool.metrics.invalidatedWhileHeld)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Could not enter pool",
-                        value: formatCount(pool.metrics.failedToPark)
-                    )
-                    ThemedRowDivider()
-                    MetricRow(
-                        "Mac does not support reuse",
-                        value: formatCount(pool.metrics.unsupported)
-                    )
-                }
+            MobileSettingsSection(
+                "Reuse by hold time",
+                help: MobileSettingsHelp(
+                    "Each row is reused / not reused. These fixed buckets show whether a shorter or longer hold would change the result without keeping a log."
+                )
+            ) {
+                ageRow("Under 5 seconds", reused: \.under5Seconds)
+                MobileSettingsDivider()
+                ageRow("5–15 seconds", reused: \.under15Seconds)
+                MobileSettingsDivider()
+                ageRow("15–30 seconds", reused: \.under30Seconds)
+                MobileSettingsDivider()
+                ageRow("30–60 seconds", reused: \.under60Seconds)
+                MobileSettingsDivider()
+                ageRow("1–2 minutes", reused: \.under120Seconds)
+                MobileSettingsDivider()
+                ageRow("2 minutes or more", reused: \.atLeast120Seconds)
+            }
 
-                settingsSection(
-                    "Reuse by hold time",
-                    footer: MobileL10n.string(
-                        "Each row is reused / not reused. These fixed buckets show whether a "
-                            + "shorter or longer hold would change the result without keeping a log."
-                    )
-                ) {
-                    ageRow("Under 5 seconds", reused: \.under5Seconds)
-                    ThemedRowDivider()
-                    ageRow("5–15 seconds", reused: \.under15Seconds)
-                    ThemedRowDivider()
-                    ageRow("15–30 seconds", reused: \.under30Seconds)
-                    ThemedRowDivider()
-                    ageRow("30–60 seconds", reused: \.under60Seconds)
-                    ThemedRowDivider()
-                    ageRow("1–2 minutes", reused: \.under120Seconds)
-                    ThemedRowDivider()
-                    ageRow("2 minutes or more", reused: \.atLeast120Seconds)
-                }
-
-                Button {
-                    confirmsReset = true
-                } label: {
-                    Text("Reset connection metrics")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, MobileDesign.Spacing.small)
-                }
-                .buttonStyle(.bordered)
-                .tint(theme.accent)
-
-                Text(
-                    MobileL10n.string(
+            MobileSettingsSection {
+                MobileSettingsRow(
+                    title: "Connection metrics",
+                    detail: .verbatim(MobileL10n.string(
                         "Metrics reset %@",
                         pool.metrics.resetAt.formatted(date: .abbreviated, time: .shortened)
-                    )
-                )
-                .font(.footnote)
-                .foregroundStyle(theme.tertiaryLabel)
-                .frame(maxWidth: .infinity)
+                    ))
+                ) {
+                    MobileSettingsButton("Reset…") { confirmsReset = true }
+                }
             }
-            .padding(.horizontal, MobileDesign.Spacing.inset)
-            .padding(.top, MobileDesign.Spacing.medium)
-            .padding(.bottom, MobileDesign.Spacing.pane)
         }
-        .background(theme.ground)
-        .navigationTitle("Advanced")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(theme.surface, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .themedConfirmationDialog(
             "Reset connection metrics?",
             message: "Connection reuse settings stay unchanged.",
@@ -273,12 +174,12 @@ struct AdvancedConnectionSettingsView: View {
     }
 
     private func ageRow(
-        _ title: LocalizedStringKey,
+        _ title: MobileSettingsText,
         reused keyPath: KeyPath<MobileConnectionPoolAgeBuckets, Int>
     ) -> some View {
-        MetricRow(
+        countRow(
             title,
-            value: MobileL10n.string(
+            MobileL10n.string(
                 "%d / %d",
                 pool.metrics.reusedByAge[keyPath: keyPath],
                 pool.metrics.unusedByAge[keyPath: keyPath]
@@ -286,24 +187,8 @@ struct AdvancedConnectionSettingsView: View {
         )
     }
 
-    private func settingsSection<Content: View>(
-        _ title: LocalizedStringKey,
-        footer: String? = nil,
-        @ViewBuilder content: @escaping () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(theme.label)
-                .padding(.horizontal, MobileDesign.Spacing.inset)
-            ThemedRowGroup(content: content)
-            if let footer {
-                Text(footer)
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(.horizontal, MobileDesign.Spacing.inset)
-            }
-        }
+    private func countRow(_ title: MobileSettingsText, _ value: String) -> some View {
+        MobileSettingsValueRow(title: title, value: .verbatim(value))
     }
 
     private func formatDuration(_ duration: TimeInterval) -> String {
@@ -324,52 +209,5 @@ struct AdvancedConnectionSettingsView: View {
 
     private func formatCount(_ value: Int) -> String {
         value.formatted()
-    }
-}
-
-private struct PoolStepperRow: View {
-    @Environment(\.remoteTheme) private var theme
-    let title: LocalizedStringKey
-    @Binding var value: Int
-    let range: ClosedRange<Int>
-    let step: Int
-    let detail: String
-
-    var body: some View {
-        Stepper(value: $value, in: range, step: step) {
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
-                Text(title)
-                    .foregroundStyle(theme.label)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(theme.secondaryLabel)
-            }
-        }
-        .padding(.horizontal, MobileDesign.Spacing.inset)
-        .padding(.vertical, MobileDesign.Spacing.small)
-    }
-}
-
-private struct MetricRow: View {
-    @Environment(\.remoteTheme) private var theme
-    let title: LocalizedStringKey
-    let value: String
-
-    init(_ title: LocalizedStringKey, value: String) {
-        self.title = title
-        self.value = value
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: MobileDesign.Spacing.medium) {
-            Text(title)
-                .foregroundStyle(theme.label)
-            Spacer(minLength: MobileDesign.Spacing.small)
-            Text(value)
-                .foregroundStyle(theme.secondaryLabel)
-                .multilineTextAlignment(.trailing)
-        }
-        .padding(.horizontal, MobileDesign.Spacing.inset)
-        .padding(.vertical, MobileDesign.Spacing.small)
     }
 }

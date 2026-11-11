@@ -673,10 +673,31 @@ MOBILE_LOCALIZING_CALLS: dict[str, tuple[str | int, ...]] = {
     "ThemedDialogTextField": (0,),
     "themedAlert": (0, "message"),
     "themedConfirmationDialog": (0, "message"),
-    "diagnosticRow": (0,),
     "loadingView": (0,),
     "RemoteExpandableMessageView": ("title",),
     "unavailable": (0,),
+    # The settings kit (`MobileSettingsKit.swift`): a string literal handed to one of these is a
+    # source key, localized by `MobileSettingsText` when the row is drawn.
+    "MobileSettingsPage": (0,),
+    "MobileSettingsSection": (0,),
+    "MobileSettingsCaption": ("title",),
+    "ThemedSettingsSection": (0,),
+    "MobileSettingsRow": ("title", "detail"),
+    "MobileSettingsNavigationRow": ("title", "detail"),
+    "MobileSettingsToggleRow": ("title", "detail"),
+    "MobileSettingsValueRow": ("title", "value"),
+    "MobileSettingsStepperRow": ("title", "detail"),
+    "MobileSettingsSliderRow": ("title", "valueText"),
+    "MobileSettingsActionRow": ("title", "detail"),
+    "MobileSettingsButton": (0,),
+    "MobileSettingsValue": (0,),
+    "MobileSettingsNotice": (0,),
+    "MobileSettingsHelp": tuple(range(8)),
+    # Page-local shorthands for those rows.
+    "countRow": (0,),
+    "ageRow": (0,),
+    "soundRow": (0,),
+    "menuRow": ("title", "detail"),
 }
 
 MOBILE_SWIFTUI_CALLS: dict[str, tuple[str | int, ...]] = {
@@ -711,9 +732,9 @@ MOBILE_MACHINE_LITERALS = {
 
 MOBILE_DYNAMIC_LOCALIZATION_BOUNDARIES: dict[str, set[str]] = {
     "Sources/ThreadingMobile/MobileRowSwipe.swift": {"title"},
+    "Sources/ThreadingMobile/MobileSettingsKit.swift": {"key"},
     "Sources/ThreadingMobile/RemoteAttachmentsView.swift": {"message"},
     "Sources/ThreadingMobile/RemoteConversationTimelineViewController.swift": {"title"},
-    "Sources/ThreadingMobile/RemoteDiagnostics.swift": {"title"},
     "Sources/ThreadingMobile/RemoteGitReviewView.swift": {"label", "localization.key"},
     "Sources/ThreadingMobile/RemoteNotifications.swift": {"localization.key"},
     "Sources/ThreadingMobile/ThemedDialog.swift": {"title", "$0"},

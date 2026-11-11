@@ -28,7 +28,7 @@ deliberately omits. Capacity's numeric revision is routed before decoding the ca
 envelope, whose revision is a different type; decoding it through that envelope disconnected the
 socket precisely when a usage update arrived.
 
-On the phone, **Settings → Widgets → Use this Mac for widgets** pins one pairing identity.
+On the phone, **Settings → This Mac → Use this Mac for widgets** pins one pairing identity.
 The publisher belongs to the application delegate, rather than the Usage screen or unit-test
 model initializer. It uses the authenticated active route only when that route belongs to the
 pinned Mac. Switching Macs or suspending cancels acquisition and retains the dated snapshot;

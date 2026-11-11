@@ -31,58 +31,47 @@ struct TerminalKeyboardEditorView: View {
 /// live session of that kind.
 struct TerminalKeyboardAgentList: View {
     @EnvironmentObject private var keyboards: MobileTerminalKeyboardStore
-    @Environment(\.remoteTheme) private var theme
     @AppStorage(MobileTerminalInputPreference.preferenceKey)
     private var inputPreference = MobileTerminalInputPreference.direct
 
     private let agentKinds = ["claude", "codex", "grok", "opencode"]
 
     var body: some View {
-        List {
-            ThemedSettingsSection {
-                Toggle(
-                    "Compose terminal input",
+        MobileSettingsPage("Terminal Keys") {
+            MobileSettingsSection {
+                MobileSettingsToggleRow(
+                    title: "Compose terminal input",
+                    detail: "Write a whole line, then send it",
+                    help: MobileSettingsHelp(
+                        """
+                        Direct sends each key to the TUI. Compose writes in an iOS text area and \
+                        sends the finished line at once. This choice is shared by all terminals on this device.
+                        """
+                    ),
                     isOn: Binding(
                         get: { inputPreference == .compose },
                         set: { inputPreference = $0 ? .compose : .direct }
                     )
                 )
-            } header: {
-                Text(MobileL10n.string("Input"))
-            } footer: {
-                Text(MobileL10n.string(
-                    """
-                    Direct sends each key to the TUI. Compose writes in an iOS text area and \
-                    sends the finished line at once. This choice is shared by all terminals on this device.
-                    """
-                ))
             }
 
-            ThemedSettingsSection {
-                ForEach(agentKinds, id: \.self) { kind in
-                    NavigationLink {
+            MobileSettingsSection(
+                "Key bars",
+                help: MobileSettingsHelp(
+                    "The key bar under a remote terminal. Keyboards are stored on this device only."
+                )
+            ) {
+                ForEach(Array(agentKinds.enumerated()), id: \.element) { index, kind in
+                    if index > 0 { MobileSettingsDivider() }
+                    MobileSettingsNavigationRow(
+                        title: .verbatim(terminalKeyboardAgentName(for: kind)),
+                        detail: keyboards.hasCustomLayout(forAgentKind: kind) ? "Customized" : "Standard keys"
+                    ) {
                         TerminalKeyboardEditorContent(agentKind: kind)
-                    } label: {
-                        HStack {
-                            Text(terminalKeyboardAgentName(for: kind))
-                            Spacer()
-                            if keyboards.hasCustomLayout(forAgentKind: kind) {
-                                Text(MobileL10n.string("Customized"))
-                                    .font(.caption)
-                                    .foregroundStyle(theme.secondaryLabel)
-                            }
-                        }
                     }
                 }
-            } footer: {
-                Text(MobileL10n.string(
-                    "The key bar under a remote terminal. Keyboards are stored on this device only."
-                ))
             }
         }
-        .themedSettingsPage(theme)
-        .navigationTitle(MobileL10n.string("Terminal Keys"))
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -98,7 +87,13 @@ struct TerminalKeyboardEditorContent: View {
 
     var body: some View {
         List {
-                ThemedSettingsSection {
+                ThemedSettingsSection(
+                    "Keys",
+                    help: MobileSettingsHelp(.verbatim(MobileL10n.string(
+                        "Drag to reorder with Edit. These keys apply to %@ sessions on this device.",
+                        terminalKeyboardAgentName(for: agentKind)
+                    )))
+                ) {
                     ForEach(keys) { key in
                         NavigationLink {
                             TerminalKeyEditForm(key: key) { updated in
@@ -116,13 +111,6 @@ struct TerminalKeyboardEditorContent: View {
                         keys.remove(atOffsets: offsets)
                         save()
                     }
-                } header: {
-                    Text(MobileL10n.string("Keys"))
-                } footer: {
-                    Text(MobileL10n.string(
-                        "Drag to reorder with Edit. These keys apply to %@ sessions on this device.",
-                        terminalKeyboardAgentName(for: agentKind)
-                    ))
                 }
 
                 ThemedSettingsSection {
@@ -228,11 +216,11 @@ private struct TerminalKeyRow: View {
                 )
             VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
                 Text(terminalKeyDescription(for: key.action))
-                    .font(.subheadline)
+                    .font(theme.chromeSwiftUIFont(.subheadline))
                     .foregroundStyle(theme.secondaryLabel)
                     .lineLimit(1)
                 Text(terminalKeyRowName(key.row))
-                    .font(.caption)
+                    .font(theme.chromeSwiftUIFont(.caption))
                     .foregroundStyle(theme.tertiaryLabel)
                     .lineLimit(1)
             }
@@ -349,19 +337,16 @@ private struct TerminalKeyCatalogView: View {
         List {
             TerminalKeyRowPicker(row: $row)
 
-            ThemedSettingsSection {
+            ThemedSettingsSection(
+                "Combine with",
+                help: MobileSettingsHelp("The key is added as one chord — ⇧ Tab becomes a single ⇧tab key.")
+            ) {
                 Toggle(MobileL10n.string("Control"), isOn: $includesControl)
                 Toggle(MobileL10n.string("Option"), isOn: $includesAlt)
                 Toggle(MobileL10n.string("Shift"), isOn: $includesShift)
-            } header: {
-                Text(MobileL10n.string("Combine with"))
-            } footer: {
-                Text(MobileL10n.string(
-                    "The key is added as one chord — ⇧ Tab becomes a single ⇧tab key."
-                ))
             }
 
-            ThemedSettingsSection {
+            ThemedSettingsSection("Keys") {
                 ForEach(RemoteTerminalNamedKey.allCases, id: \.rawValue) { key in
                     Button {
                         onAdd(RemoteTerminalKeyDefinition(
@@ -379,11 +364,12 @@ private struct TerminalKeyCatalogView: View {
                     }
                     .buttonStyle(.plain)
                 }
-            } header: {
-                Text(MobileL10n.string("Keys"))
             }
 
-            ThemedSettingsSection {
+            ThemedSettingsSection(
+                "Latching modifiers",
+                help: MobileSettingsHelp("Tap once to apply to the next key, twice to lock, again to release.")
+            ) {
                 ForEach(RemoteTerminalLatchingModifier.allCases, id: \.rawValue) { modifier in
                     Button {
                         onAdd(RemoteTerminalKeyDefinition(
@@ -402,12 +388,6 @@ private struct TerminalKeyCatalogView: View {
                     .buttonStyle(.plain)
                     .disabled(existing.contains { $0.action == .latch(modifier) })
                 }
-            } header: {
-                Text(MobileL10n.string("Latching modifiers"))
-            } footer: {
-                Text(MobileL10n.string(
-                    "Tap once to apply to the next key, twice to lock, again to release."
-                ))
             }
         }
         .themedSettingsPage(theme)
@@ -436,24 +416,19 @@ private struct TerminalSnippetForm: View {
 
     var body: some View {
         List {
-            ThemedSettingsSection {
+            ThemedSettingsSection("Label") {
                 TextField(MobileL10n.string("Optional — the text leads otherwise"), text: $label)
-            } header: {
-                Text(MobileL10n.string("Label"))
             }
-            ThemedSettingsSection {
+            ThemedSettingsSection(
+                "Snippet",
+                help: MobileSettingsHelp("A long-press on a submitting snippet key inserts its text without running it.")
+            ) {
                 TextField(MobileL10n.string("Text to type"), text: $text, axis: .vertical)
                     .lineLimit(1...6)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.system(.subheadline, design: .monospaced))
                 Toggle(MobileL10n.string("Submit with Return"), isOn: $submits)
-            } header: {
-                Text(MobileL10n.string("Snippet"))
-            } footer: {
-                Text(MobileL10n.string(
-                    "A long-press on a submitting snippet key inserts its text without running it."
-                ))
             }
 
             TerminalKeyRowPicker(row: $row)
@@ -519,17 +494,15 @@ private struct TerminalKeyEditForm: View {
         List {
             TerminalKeyRowPicker(row: $row)
 
-            ThemedSettingsSection {
+            ThemedSettingsSection("Label") {
                 TextField(
                     MobileL10n.string("Optional — the key names itself otherwise"),
                     text: $label
                 )
-            } header: {
-                Text(MobileL10n.string("Label"))
             }
 
             if case .snippet = key.action {
-                ThemedSettingsSection {
+                ThemedSettingsSection("Snippet") {
                     TextField(
                         MobileL10n.string("Text to type"),
                         text: $snippetText,
@@ -540,27 +513,25 @@ private struct TerminalKeyEditForm: View {
                     .autocorrectionDisabled()
                     .font(.system(.subheadline, design: .monospaced))
                     Toggle(MobileL10n.string("Submit with Return"), isOn: $snippetSubmits)
-                } header: {
-                    Text(MobileL10n.string("Snippet"))
                 }
             }
 
             if case .named(let namedKey, _) = key.action {
-                ThemedSettingsSection {
+                ThemedSettingsSection(
+                    "Combine with",
+                    help: MobileSettingsHelp(.verbatim(MobileL10n.string(
+                        "These are sent together with %@ as one chord.",
+                        terminalNamedKeyDisplayName(namedKey)
+                    )))
+                ) {
                     Toggle(MobileL10n.string("Control"), isOn: $includesControl)
                     Toggle(MobileL10n.string("Option"), isOn: $includesAlt)
                     Toggle(MobileL10n.string("Shift"), isOn: $includesShift)
-                } header: {
-                    Text(MobileL10n.string("Combine with"))
-                } footer: {
-                    Text(terminalNamedKeyDisplayName(namedKey))
                 }
             }
 
-            ThemedSettingsSection {
+            ThemedSettingsSection("Preview") {
                 TerminalKeyRow(key: edited)
-            } header: {
-                Text(MobileL10n.string("Preview"))
             }
         }
         .themedSettingsPage(theme)

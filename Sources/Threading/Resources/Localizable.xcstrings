@@ -14582,19 +14582,19 @@
         }
       }
     },
-    "Choose Enroll iPhone, then on the iPhone open Threading › Settings › Security › Face ID Approvals and type the code shown here." : {
+    "Choose Enroll iPhone, then on the iPhone open Threading › Settings › This Mac › Face ID Approvals and type the code shown here." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose Enroll iPhone, then on the iPhone open Threading › Settings › Security › Face ID Approvals and type the code shown here."
+            "value" : "Choose Enroll iPhone, then on the iPhone open Threading › Settings › This Mac › Face ID Approvals and type the code shown here."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Välj Registrera iPhone. Öppna sedan Threading › Inställningar › Säkerhet › Face ID-godkännanden på iPhonen och skriv koden som visas här."
+            "value" : "Välj Registrera iPhone. Öppna sedan Threading › Inställningar › Den här Mac-datorn › Face ID-godkännanden på iPhonen och skriv koden som visas här."
           }
         }
       }
@@ -40756,19 +40756,19 @@
         }
       }
     },
-    "On the iPhone: Threading › Settings › Security › Face ID Approvals. The code works for %@ more." : {
+    "On the iPhone: Threading › Settings › This Mac › Face ID Approvals. The code works for %@ more." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On the iPhone: Threading › Settings › Security › Face ID Approvals. The code works for %@ more."
+            "value" : "On the iPhone: Threading › Settings › This Mac › Face ID Approvals. The code works for %@ more."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "På iPhonen: Threading › Inställningar › Säkerhet › Face ID-godkännanden. Koden fungerar i %@ till."
+            "value" : "På iPhonen: Threading › Inställningar › Den här Mac-datorn › Face ID-godkännanden. Koden fungerar i %@ till."
           }
         }
       }

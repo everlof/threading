@@ -361,81 +361,84 @@ private extension UIImage {
 }
 
 struct MobileDiagnosticsView: View {
-    @Environment(\.remoteTheme) private var theme
     @ObservedObject private var status = MobileDiagnosticsStatus.shared
+    /// The ring is read when the page draws; a cleared ring re-reads it.
+    @State private var screenshotRevision = 0
 
     var body: some View {
-        List {
-            ThemedSettingsSection {
-                Toggle("Local diagnostics", isOn: $status.isEnabled)
-                Toggle(
-                    "Automatic error screenshots",
+        let _ = screenshotRevision
+        let savedScreenshots = MobileDiagnosticsIncidentRecorder.shared.retainedIncidentCount
+        MobileSettingsPage("Local diagnostics") {
+            MobileSettingsSection(
+                "Device checkups",
+                help: MobileSettingsHelp(
+                    "When enabled on this iPhone and its paired Mac, Threading can send bounded connection evidence over the local network. Turning it off stops new requests immediately."
+                )
+            ) {
+                MobileSettingsToggleRow(
+                    title: "Local diagnostics",
+                    detail: "To the paired Mac over the local network",
+                    isOn: $status.isEnabled
+                )
+                MobileSettingsDivider()
+                MobileSettingsToggleRow(
+                    title: "Automatic error screenshots",
+                    detail: "The last three, of this app only",
+                    help: MobileSettingsHelp(
+                        "Error screenshots require their own switch, capture only the foreground Threading window, and stay in a three-image ring. A current screenshot is taken only when you explicitly ask the agent for one."
+                    ),
                     isOn: $status.capturesErrorScreenshots
                 )
                 .disabled(!status.isEnabled)
-                diagnosticsRow(
-                    "Route",
-                    value: MobileL10n.string("Paired Mac · local network")
-                )
-            } header: {
-                Text("Device checkups")
-            } footer: {
-                Text(
-                    "When enabled on this iPhone and its paired Mac, Threading can send bounded "
-                        + "connection evidence over the local network. Turning it off stops new "
-                        + "requests immediately."
-                )
             }
 
-            ThemedSettingsSection {
-                diagnosticsRow(
-                    "Last upload",
-                    value: status.lastUploadAt?.formatted() ?? MobileL10n.string("Not yet")
+            MobileSettingsSection(
+                "Evidence",
+                help: MobileSettingsHelp(
+                    "Prompts, terminal output, paths, credentials and notification text are not logged."
                 )
-                diagnosticsRow(
-                    "Saved error screenshots",
-                    value: String(MobileDiagnosticsIncidentRecorder.shared.retainedIncidentCount)
+            ) {
+                MobileSettingsValueRow(
+                    title: "Last upload",
+                    value: status.lastUploadAt.map { MobileSettingsText.verbatim($0.formatted()) } ?? "Not yet"
                 )
                 if let lastFailureCode = status.lastFailureCode {
-                    diagnosticsRow("Last failure", value: lastFailureCode)
+                    MobileSettingsDivider()
+                    MobileSettingsValueRow(title: "Last failure", value: .verbatim(lastFailureCode))
                 }
-                Button("Clear error screenshots") {
-                    MobileDiagnosticsIncidentRecorder.shared.clearIncidents()
+                MobileSettingsDivider()
+                MobileSettingsRow(
+                    title: "Saved error screenshots",
+                    detail: .verbatim(savedScreenshots.formatted())
+                ) {
+                    MobileSettingsButton("Clear") {
+                        MobileDiagnosticsIncidentRecorder.shared.clearIncidents()
+                        screenshotRevision += 1
+                    }
+                    .disabled(savedScreenshots == 0)
                 }
-                .disabled(MobileDiagnosticsIncidentRecorder.shared.retainedIncidentCount == 0)
-            } header: {
-                Text("Evidence")
-            } footer: {
-                Text(
-                    "Error screenshots require their own switch, capture only the foreground "
-                        + "Threading window, and stay in a three-image ring. A current screenshot "
-                        + "is taken only when you explicitly ask the agent for one. Prompts, "
-                        + "terminal output, paths, credentials and notification text are not logged."
-                )
             }
 
-            ThemedSettingsSection {
-                Text("Check up on my iOS app usage.")
-                    .font(.body.monospaced())
-                    .textSelection(.enabled)
-            } header: {
-                Text("Agent prompt")
-            } footer: {
-                Text("The agent will say whether it used fresh or cached phone evidence.")
+            MobileSettingsSection(
+                "Agent prompt",
+                help: MobileSettingsHelp("The agent will say whether it used fresh or cached phone evidence.")
+            ) {
+                MobileSettingsRow(
+                    title: "Ask an agent on your Mac",
+                    detail: .verbatim(MobileDiagnosticsDefaults.agentPrompt),
+                    detailStyle: .code
+                ) {
+                    MobileSettingsButton("Copy") {
+                        UIPasteboard.general.string = MobileDiagnosticsDefaults.agentPrompt
+                    }
+                }
+                .textSelection(.enabled)
             }
         }
-        .themedSettingsPage(theme)
-        .navigationTitle("Local diagnostics")
-        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    private func diagnosticsRow(_ title: LocalizedStringKey, value: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(verbatim: value)
-                .foregroundStyle(theme.secondaryLabel)
-                .multilineTextAlignment(.trailing)
-        }
-    }
+enum MobileDiagnosticsDefaults {
+    /// What to ask an agent on the Mac, in the reader's language.
+    static var agentPrompt: String { MobileL10n.string("Check up on my iOS app usage.") }
 }

@@ -4478,6 +4478,24 @@ below the cards. Rendered beside General they read as different apps. The rules 
 `THREADING_RENDER_OUT`; pages that build their rows on appearance are woken in the fixture, so a
 header over nothing is a picture of the page rather than of the fixture.
 
+## 2026-11-11 — The phone's settings speak the same vocabulary
+
+The iPhone's Settings had the problems the Mac's had, each page in its own way: a private
+`settingsSection` and accent-tile row per file, footers of two and three sentences under cards of
+one switch, explanations floating between sections, a "●" beside "Ready", "Paired Mac · local
+network" and "David · 5h 18% · 7d 63%", and system fonts on some captions under a theme with a
+typeface of its own. The rules above now hold on the phone, through one kit
+(`MobileSettingsKit.swift`, documented in [`IOS_THEMED_DIALOGS.md`](../IOS_THEMED_DIALOGS.md#the-settings-kit)):
+one line per row with the rest behind a "?" popover that VoiceOver speaks in full, a status badge
+for a state, a caption only over more than one row, and dividers that start where the words do.
+
+The root page follows the order an iPhone's own Settings does — the account alone at the top —
+and the per-Mac switches that had a caption each (widgets, Mirror, Face ID approvals) are one
+**This Mac** card. Presence and typing are Collaboration's alone; Notifications had a second copy
+of both switches although they never notify. Chat Settings is one card, and its Continue with…
+menu lists an agent's logins under the agent's name, the way the Mac's menu does, instead of
+"Codex · Work".
+
 ## Portable decorative gradient motion
 
 A backdrop gradient may state bounded `drift` through the theme model. `ThemeGradientAnimator`

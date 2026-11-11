@@ -18,6 +18,15 @@ struct MobileSessionLimitRecoveryChoice: Equatable, Identifiable {
     }
 }
 
+/// One runtime in the Continue with… menu and the logins it can continue on.
+struct MobileSessionContinuationGroup: Equatable, Identifiable {
+    let agentID: String
+    let agentName: String
+    var destinations: [RemoteContinuationDestinationDTO]
+
+    var id: String { agentID }
+}
+
 enum MobileSessionSettingsPresentation {
     static func account(
         for session: RemoteSessionSummaryDTO,
@@ -63,7 +72,8 @@ enum MobileSessionSettingsPresentation {
         ).text
     }
 
-    /// How one continuation destination is named.
+    /// How one continuation destination is named where it stands alone — the confirmation's
+    /// question: "Codex as Work".
     ///
     /// The agent alone where it contributes a single login, matching the Mac, whose menu names
     /// a login only when there is a choice between them. The list itself decides that: a runtime
@@ -72,14 +82,44 @@ enum MobileSessionSettingsPresentation {
         for destination: RemoteContinuationDestinationDTO,
         in destinations: [RemoteContinuationDestinationDTO]
     ) -> String {
-        let siblings = destinations.filter { $0.agentID == destination.agentID }
-        guard siblings.count > 1, let accountName = destination.accountName else {
+        guard let login = continuationLogin(for: destination, in: destinations) else {
             return destination.agentName
         }
-        guard let emoji = destination.emoji else {
-            return "\(destination.agentName) · \(accountName)"
+        return MobileL10n.string("%1$@ as %2$@", destination.agentName, login)
+    }
+
+    /// The destinations as the menu lists them: each runtime once, in the order the Mac sent
+    /// them, holding its logins — so a runtime with a choice of logins is a section headed with
+    /// its name, the way the Mac's own Continue with… menu is, rather than a name repeated
+    /// down a column.
+    static func continuationGroups(
+        _ destinations: [RemoteContinuationDestinationDTO]
+    ) -> [MobileSessionContinuationGroup] {
+        var groups: [MobileSessionContinuationGroup] = []
+        for destination in destinations {
+            if let index = groups.firstIndex(where: { $0.agentID == destination.agentID }) {
+                groups[index].destinations.append(destination)
+            } else {
+                groups.append(MobileSessionContinuationGroup(
+                    agentID: destination.agentID,
+                    agentName: destination.agentName,
+                    destinations: [destination]
+                ))
+            }
         }
-        return "\(destination.agentName) · \(emoji)  \(accountName)"
+        return groups
+    }
+
+    /// What a destination is called inside its runtime's section: the login, with its emoji;
+    /// nil where the runtime has no choice of logins, which the agent's name then stands for.
+    static func continuationLogin(
+        for destination: RemoteContinuationDestinationDTO,
+        in destinations: [RemoteContinuationDestinationDTO]
+    ) -> String? {
+        let siblings = destinations.filter { $0.agentID == destination.agentID }
+        guard siblings.count > 1, let accountName = destination.accountName else { return nil }
+        guard let emoji = destination.emoji else { return accountName }
+        return "\(emoji)  \(accountName)"
     }
 
     static func limitRecoveryChoices(
@@ -191,70 +231,25 @@ struct MobileSessionSettingsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: MobileDesign.Spacing.pane) {
-                    if let session {
-                        if session.accountID != nil || !continuationDestinations.isEmpty {
-                            settingsSection(
-                                "Chat",
-                                footer: continuationDestinations.isEmpty
-                                    ? nil
-                                    : MobileL10n.string(
-                                        "Continuing starts a new chat on another agent from a "
-                                            + "summary of this one. This chat stays where it is."
-                                    )
-                            ) {
-                                if session.accountID != nil {
-                                    accountRow(session)
-                                }
-                                if !continuationDestinations.isEmpty {
-                                    continuationRow()
-                                }
-                            }
-                        }
-
-                        if session.limitRecovery != nil {
-                            settingsSection(
-                                "Limits",
-                                footer: MobileL10n.string(
-                                    "This controls how this chat responds when an account limit "
-                                        + "is reached."
-                                )
-                            ) {
-                                limitRecoveryRow(session)
-                            }
-                        }
-
-                        if model.canReadUsage, model.activeHost != nil {
-                            settingsSection("Usage") {
-                                settingsActionRow(
-                                    symbol: "chart.bar.xaxis",
-                                    title: MobileL10n.string("Usage"),
-                                    detail: currentAccount?.usageSummary
-                                        ?? MobileL10n.string(
-                                            "Cost, tokens, limits, and reset history"
-                                        )
-                                ) {
-                                    showsUsage = true
-                                }
-                            }
-                        }
-                    } else {
-                        ContentUnavailableView(
-                            "Chat unavailable",
-                            systemImage: "bubble.left.and.exclamationmark.bubble.right"
-                        )
+            MobileSettingsPage("Chat Settings") {
+                if let session, hasRows(session) {
+                    MobileSettingsSection(
+                        "Chat",
+                        help: continuationDestinations.isEmpty
+                            ? nil
+                            : MobileSettingsHelp(
+                                "Continuing starts a new chat on another agent from a summary of this one. This chat stays where it is."
+                            )
+                    ) {
+                        chatRows(session)
                     }
+                } else if session == nil {
+                    ContentUnavailableView(
+                        "Chat unavailable",
+                        systemImage: "bubble.left.and.exclamationmark.bubble.right"
+                    )
                 }
-                .padding(.horizontal, MobileDesign.Spacing.inset)
-                .padding(.top, MobileDesign.Spacing.medium)
-                .padding(.bottom, MobileDesign.Spacing.pane)
             }
-            .background(theme.ground)
-            .navigationTitle("Chat Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(theme.surface, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -319,6 +314,42 @@ struct MobileSessionSettingsView: View {
         )
     }
 
+    /// The chat's settings as one card: who it runs as, where it could continue, what happens
+    /// at a limit, and what it has used — each row present only where the Mac offers it.
+    @ViewBuilder
+    private func chatRows(_ session: RemoteSessionSummaryDTO) -> some View {
+        let showsAccount = session.accountID != nil
+        let showsContinuation = !continuationDestinations.isEmpty
+        let showsLimit = session.limitRecovery != nil
+        if showsAccount {
+            accountRow(session)
+        }
+        if showsContinuation {
+            if showsAccount { MobileSettingsDivider(afterTile: true) }
+            continuationRow()
+        }
+        if showsLimit {
+            if showsAccount || showsContinuation { MobileSettingsDivider(afterTile: true) }
+            limitRecoveryRow(session)
+        }
+        if offersUsage {
+            if showsAccount || showsContinuation || showsLimit { MobileSettingsDivider(afterTile: true) }
+            Button {
+                showsUsage = true
+            } label: {
+                MobileSettingsRow(
+                    symbol: "chart.bar.xaxis",
+                    title: "Usage",
+                    detail: currentAccount?.usageSummary.map { MobileSettingsText.verbatim($0) }
+                        ?? "Cost, tokens, limits, and reset history"
+                ) {
+                    MobileSettingsChevron()
+                }
+            }
+            .buttonStyle(MobileSettingsRowButtonStyle())
+        }
+    }
+
     private func accountRow(_ session: RemoteSessionSummaryDTO) -> some View {
         Menu {
             let destinations = MobileSessionSettingsPresentation.moveDestinations(
@@ -341,17 +372,16 @@ struct MobileSessionSettingsView: View {
                 }
             }
         } label: {
-            settingsRow(
+            menuRow(
                 symbol: "person.crop.circle",
-                title: MobileL10n.string("Account"),
-                detail: accountDetail(session),
-                showsChevron: true
+                title: "Account",
+                detail: .verbatim(accountName(session))
             )
         }
         .buttonStyle(.plain)
         .disabled(isMutating)
         .accessibilityLabel(MobileL10n.string("Account"))
-        .accessibilityValue(accountDetail(session))
+        .accessibilityValue(accountName(session))
     }
 
     private func continuationRow() -> some View {
@@ -360,32 +390,48 @@ struct MobileSessionSettingsView: View {
             in: (model.me?.newSessionCatalog?.agents ?? []).map(model.agentWithCurrentUsage)
         )
         return Menu {
-            ForEach(continuationDestinations) { destination in
-                Button {
-                    pendingContinuation = destination
-                    isConfirmingContinuation = true
-                } label: {
-                    Text(MobileSessionSettingsPresentation.continuationTitle(
-                        for: destination,
-                        in: continuationDestinations
-                    ))
-                    if let account = accounts[destination.id] {
-                        Text(MobileSessionSettingsPresentation.accountUsage(account, model: nil))
+            ForEach(MobileSessionSettingsPresentation.continuationGroups(continuationDestinations)) { group in
+                if group.destinations.count > 1 {
+                    Section(group.agentName) {
+                        ForEach(group.destinations) { destination in
+                            continuationButton(destination, accounts: accounts)
+                        }
+                    }
+                } else {
+                    ForEach(group.destinations) { destination in
+                        continuationButton(destination, accounts: accounts)
                     }
                 }
             }
         } label: {
-            settingsRow(
+            menuRow(
                 symbol: "arrow.triangle.branch",
-                title: MobileL10n.string("Continue with…"),
-                detail: MobileL10n.string("Carry this conversation to another agent"),
-                showsChevron: true
+                title: "Continue with…",
+                detail: "Carry this conversation to another agent"
             )
         }
         .buttonStyle(.plain)
         .disabled(isMutating)
         .accessibilityLabel(MobileL10n.string("Continue with…"))
         .accessibilityHint(MobileL10n.string("Carry this conversation to another agent"))
+    }
+
+    private func continuationButton(
+        _ destination: RemoteContinuationDestinationDTO,
+        accounts: [String: RemoteAccountChoiceDTO]
+    ) -> some View {
+        Button {
+            pendingContinuation = destination
+            isConfirmingContinuation = true
+        } label: {
+            Text(MobileSessionSettingsPresentation.continuationLogin(
+                for: destination,
+                in: continuationDestinations
+            ) ?? destination.agentName)
+            if let account = accounts[destination.id] {
+                Text(MobileSessionSettingsPresentation.accountUsage(account, model: nil))
+            }
+        }
     }
 
     private func limitRecoveryRow(_ session: RemoteSessionSummaryDTO) -> some View {
@@ -405,14 +451,13 @@ struct MobileSessionSettingsView: View {
                 }
             }
         } label: {
-            settingsRow(
+            menuRow(
                 symbol: "clock.arrow.circlepath",
-                title: MobileL10n.string("When the Limit Is Reached"),
+                title: "When the Limit Is Reached",
                 detail: MobileSessionSettingsPresentation.limitRecoveryTitle(
                     for: session,
                     in: agent
-                ),
-                showsChevron: true
+                ).map { MobileSettingsText.verbatim($0) }
             )
         }
         .buttonStyle(.plain)
@@ -423,10 +468,33 @@ struct MobileSessionSettingsView: View {
         )
     }
 
-    private func accountDetail(_ session: RemoteSessionSummaryDTO) -> String {
-        let name = currentAccount?.name ?? session.accountID ?? MobileL10n.string("Unknown")
-        guard let usage = currentAccount?.usageSummary else { return name }
-        return "\(name) · \(usage)"
+    private var offersUsage: Bool {
+        model.canReadUsage && model.activeHost != nil
+    }
+
+    private func hasRows(_ session: RemoteSessionSummaryDTO) -> Bool {
+        session.accountID != nil || !continuationDestinations.isEmpty
+            || session.limitRecovery != nil || offersUsage
+    }
+
+    /// A row whose choices open over it, and the spinner while one of them is being made.
+    private func menuRow(
+        symbol: String,
+        title: MobileSettingsText,
+        detail: MobileSettingsText?
+    ) -> some View {
+        MobileSettingsRow(symbol: symbol, title: title, detail: detail) {
+            if isMutating {
+                ProgressView().controlSize(.small)
+            } else {
+                MobileSettingsMenuIndicator()
+            }
+        }
+    }
+
+    /// The login the chat runs as. Its usage is the Usage row's line, so it is not said twice.
+    private func accountName(_ session: RemoteSessionSummaryDTO) -> String {
+        currentAccount?.name ?? session.accountID ?? MobileL10n.string("Unknown")
     }
 
     private func moveToPendingAccount() {
@@ -499,86 +567,6 @@ struct MobileSessionSettingsView: View {
                 errorMessage = error.localizedDescription
             }
         }
-    }
-
-    private func settingsSection<Content: View>(
-        _ title: LocalizedStringKey,
-        footer: String? = nil,
-        @ViewBuilder content: @escaping () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(theme.label)
-                .padding(.horizontal, MobileDesign.Spacing.inset)
-            ThemedRowGroup(content: content)
-            if let footer {
-                Text(footer)
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(.horizontal, MobileDesign.Spacing.inset)
-            }
-        }
-    }
-
-    private func settingsActionRow(
-        symbol: String,
-        title: String,
-        detail: String?,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            settingsRow(
-                symbol: symbol,
-                title: title,
-                detail: detail,
-                showsChevron: true
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func settingsRow(
-        symbol: String,
-        title: String,
-        detail: String?,
-        showsChevron: Bool
-    ) -> some View {
-        HStack(spacing: MobileDesign.Spacing.medium) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(theme.accent)
-                .frame(
-                    width: MobileDesign.Size.minimumTapTarget,
-                    height: MobileDesign.Size.minimumTapTarget
-                )
-                .background(
-                    theme.accentMuted,
-                    in: RoundedRectangle(cornerRadius: theme.controlRadius)
-                )
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
-                Text(title)
-                    .foregroundStyle(theme.label)
-                if let detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(theme.secondaryLabel)
-                        .lineLimit(2)
-                }
-            }
-            Spacer(minLength: MobileDesign.Spacing.small)
-            if isMutating {
-                ProgressView().controlSize(.small)
-            } else if showsChevron {
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(theme.tertiaryLabel)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, MobileDesign.Spacing.inset)
-        .padding(.vertical, MobileDesign.Spacing.small)
-        .contentShape(Rectangle())
     }
 }
 #endif

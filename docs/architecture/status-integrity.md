@@ -129,6 +129,12 @@ source file. The ceiling is a ratchet, not approval of every existing site: coun
 editing policy; a new site or increase requires an explicit policy change and review against the
 six questions above.
 
+The settings kit's `MobileSettingsActionRow` holds one site for every settings action that runs a
+bounded task — Run connection checks and Share diagnostics for 30 minutes took their two spinners
+there from `RemoteDiagnostics.swift`. Its `isWorking` contract is the six answers: the caller's own
+in-flight task owns the phase and its bound, the caller clears it on every outcome, and a refusal
+is the caller's alert rather than a spinner left standing.
+
 ## Required change review
 
 For any nearby change, answer these before implementation:

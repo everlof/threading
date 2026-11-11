@@ -162,7 +162,7 @@ actor MobileSecretApprovalKeys {
 
 // MARK: - Screen
 
-/// Settings → Security → Face ID Approvals. Enroll this phone with the code the Mac shows, then
+/// Settings → This Mac → Face ID Approvals. Enroll this phone with the code the Mac shows, then
 /// approve or deny what keyvault asks.
 ///
 /// Nothing here should need guessing: every state says what it is and what to do next, the one
@@ -216,25 +216,17 @@ struct MobileSecretApprovals: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.pane) {
-                intro
-                if let pending {
-                    requestCard(pending)
-                } else if enrolled {
-                    readyCard
-                } else {
-                    enrollCard
-                }
-                if let outcome { outcomeRow(outcome) }
-                if enrolled { keyCard }
+        MobileSettingsPage("Face ID Approvals") {
+            if let pending {
+                requestCard(pending)
+            } else if enrolled {
+                readyCard
+            } else {
+                enrollCard
             }
-            .foregroundStyle(theme.label)
-            .padding(MobileDesign.Spacing.inset)
+            if let outcome { outcomeNotice(outcome) }
+            if enrolled { keyCard }
         }
-        .background(theme.ground)
-        .navigationTitle("Face ID Approvals")
-        .navigationBarTitleDisplayMode(.inline)
         .task(id: model.activeHostID) { await refreshEnrollment() }
         .task(id: listening) { await listen() }
         .onChange(of: scenePhase) { _, phase in
@@ -257,26 +249,23 @@ struct MobileSecretApprovals: View {
         model.activeHost?.name ?? MobileL10n.string("your Mac")
     }
 
-    private var intro: some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            Label {
-                Text("Face ID for keyvault").font(.title3.weight(.semibold))
-            } icon: {
-                Image(systemName: "faceid").foregroundStyle(theme.accent)
-            }
-            Text(MobileL10n.string(
+    /// What this screen is for, behind the first caption's "?".
+    private var about: MobileSettingsHelp {
+        MobileSettingsHelp(
+            .verbatim(MobileL10n.string(
                 "keyvault on %@ can ask this iPhone to open one of its keys. You see what is asked and who asks, and Face ID approves it once.",
-                macName))
-                .font(.subheadline)
-                .foregroundStyle(theme.secondaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+                macName
+            )),
+            .verbatim(MobileL10n.string(
+                "Waiting for keyvault on %@. A request appears here by itself, and as a notification when this app is closed.",
+                macName
+            ))
+        )
     }
 
     private var enrollCard: some View {
-        ThemedRowGroup {
+        MobileSettingsSection("Enroll this iPhone", help: about) {
             VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
-                Text("Enroll this iPhone").font(.headline)
                 step(1, MobileL10n.string("On your Mac, open Settings › Remote Access › Face ID Approvals, turn it on and choose Enroll iPhone."))
                 step(2, MobileL10n.string("Type the eight-digit code your Mac shows:"))
                 // localization-ignore: example digits in the code field's prompt, not copy
@@ -306,50 +295,45 @@ struct MobileSecretApprovals: View {
                     .disabled(working || Self.digits(code).count != RemoteSecretApproval.enrollmentCodeDigits)
                     .accessibilityIdentifier("secret-approvals.enroll")
                 Text("Face ID protects the two keys this creates. They never leave this iPhone.")
-                    .font(.footnote)
+                    .font(theme.chromeSwiftUIFont(.footnote))
                     .foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(MobileDesign.Spacing.inset)
+            .padding(MobileSettingsMetrics.rowInset)
         }
     }
 
+    /// Enrolled and listening: whether the Mac can be reached, and a way to look now.
     private var readyCard: some View {
-        ThemedRowGroup {
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
-                HStack(spacing: MobileDesign.Spacing.small) {
-                    Circle()
-                        .fill(listenFailure == nil ? theme.positive : theme.warning)
-                        .frame(width: 10, height: 10)
-                    Text(verbatim: listenFailure == nil ? MobileL10n.string("Ready") : MobileL10n.string("Can’t reach your Mac"))
-                        .font(.headline)
-                }
-                .accessibilityElement(children: .combine)
+        MobileSettingsSection("Requests", help: about) {
+            MobileSettingsRow(
+                title: .verbatim(MobileL10n.string("keyvault on %@", macName)),
+                detail: listenFailure.map { MobileSettingsText.verbatim($0) } ?? "Waiting for a request",
+                detailStyle: listenFailure == nil ? .plain : .caution
+            ) {
+                MobileStatusBadge(
+                    text: listenFailure == nil ? MobileL10n.string("Ready") : MobileL10n.string("Can’t reach your Mac"),
+                    tone: listenFailure == nil ? .positive : .caution
+                )
                 .accessibilityIdentifier("secret-approvals.state")
-                Text(listenFailure ?? MobileL10n.string(
-                    "Waiting for keyvault on %@. A request appears here by itself, and as a notification when this app is closed.",
-                    macName))
-                    .font(.subheadline)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button { Task { await poll() } } label: { Text("Check now") }
-                    .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme, width: .intrinsic))
-                    .disabled(working)
-                    .accessibilityIdentifier("secret-approvals.check")
             }
-            .padding(MobileDesign.Spacing.inset)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            MobileSettingsDivider()
+            MobileSettingsActionRow(symbol: "arrow.clockwise", title: "Check now") {
+                Task { await poll() }
+            }
+            .disabled(working)
+            .accessibilityIdentifier("secret-approvals.check")
         }
     }
 
     private func requestCard(_ request: RemoteSecretApproval.Pending) -> some View {
-        ThemedRowGroup {
+        MobileSettingsSection {
             VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
                 Label("keyvault asks to open a key", systemImage: "key.fill")
-                    .font(.subheadline.weight(.semibold))
+                    .font(theme.chromeSwiftUIFont(.subheadline, weight: .semibold))
                     .foregroundStyle(theme.accent)
                 Text(verbatim: request.title)
-                    .font(.title3.weight(.semibold))
+                    .font(theme.chromeSwiftUIFont(.title3, weight: .semibold))
                     .accessibilityIdentifier("secret-approvals.title")
                 if !request.lines.isEmpty {
                     VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
@@ -379,41 +363,35 @@ struct MobileSecretApprovals: View {
                     .disabled(working)
                     .accessibilityIdentifier("secret-approvals.deny")
             }
-            .padding(MobileDesign.Spacing.inset)
+            .padding(MobileSettingsMetrics.rowInset)
         }
     }
 
-    private func outcomeRow(_ outcome: Outcome) -> some View {
-        let (symbol, color, text) = describe(outcome)
-        return HStack(alignment: .firstTextBaseline, spacing: MobileDesign.Spacing.small) {
-            Image(systemName: symbol).foregroundStyle(color)
-            Text(verbatim: text)
-                .font(.subheadline)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(MobileDesign.Spacing.medium)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("secret-approvals.result")
+    private func outcomeNotice(_ outcome: Outcome) -> some View {
+        let (tone, text) = describe(outcome)
+        return MobileSettingsNotice(.verbatim(text), tone: tone)
+            .accessibilityIdentifier("secret-approvals.result")
     }
 
+    /// The key this iPhone holds, to compare with the Mac's, and the way to give it up.
+    @ViewBuilder
     private var keyCard: some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
+        MobileSettingsSection(
+            "This iPhone’s key",
+            help: MobileSettingsHelp(
+                "Your Mac shows the same key under Settings › Remote Access › Face ID Approvals."
+            )
+        ) {
             if let fingerprint {
-                Text("This iPhone’s key").font(.footnote.weight(.semibold)).foregroundStyle(theme.secondaryLabel)
-                Text(verbatim: fingerprint).font(.body.monospaced())
+                MobileSettingsRow(title: "Fingerprint", detail: .verbatim(fingerprint), detailStyle: .code)
                     .accessibilityIdentifier("secret-approvals.fingerprint")
-                Text("Your Mac shows the same key under Settings › Remote Access › Face ID Approvals.")
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
+                MobileSettingsDivider()
             }
-            Button(role: .destructive) { confirmsForget = true } label: { Text("Forget this iPhone") }
-                .buttonStyle(MobileThemedActionButtonStyle(kind: .secondary, theme: theme, width: .intrinsic))
-                .disabled(working)
-                .padding(.top, MobileDesign.Spacing.small)
-                .accessibilityIdentifier("secret-approvals.forget")
+            MobileSettingsActionRow(title: "Forget this iPhone…", role: .destructive) {
+                confirmsForget = true
+            }
+            .disabled(working)
+            .accessibilityIdentifier("secret-approvals.forget")
         }
     }
 
@@ -424,7 +402,7 @@ struct MobileSecretApprovals: View {
                 .frame(width: 22, height: 22)
                 .background(theme.accentMuted, in: Circle())
             Text(verbatim: text)
-                .font(.subheadline)
+                .font(theme.chromeSwiftUIFont(.subheadline))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -441,21 +419,18 @@ struct MobileSecretApprovals: View {
         }
     }
 
-    private func describe(_ outcome: Outcome) -> (String, Color, String) {
+    private func describe(_ outcome: Outcome) -> (MobileStatusBadge.Tone, String) {
         switch outcome {
         case .enrolled:
-            return ("checkmark.circle.fill", theme.positive,
-                    MobileL10n.string("This iPhone is enrolled. Check that your Mac shows the same key, then run keyvault device add iphone on the Mac."))
+            return (.positive, MobileL10n.string("This iPhone is enrolled. Check that your Mac shows the same key, then run keyvault device add iphone on the Mac."))
         case .approved:
-            return ("checkmark.circle.fill", theme.positive,
-                    MobileL10n.string("Approved. Your Mac has what it asked for; nothing was kept on this iPhone."))
+            return (.positive, MobileL10n.string("Approved. Your Mac has what it asked for; nothing was kept on this iPhone."))
         case .denied:
-            return ("xmark.circle", theme.secondaryLabel, MobileL10n.string("Denied. Nothing was opened."))
+            return (.neutral, MobileL10n.string("Denied. Nothing was opened."))
         case .forgotten:
-            return ("minus.circle", theme.secondaryLabel,
-                    MobileL10n.string("Forgotten on this iPhone. Forget it on your Mac too."))
+            return (.neutral, MobileL10n.string("Forgotten on this iPhone. Forget it on your Mac too."))
         case .failed(let message):
-            return ("exclamationmark.triangle.fill", theme.negative, message)
+            return (.negative, message)
         }
     }
 

@@ -176,7 +176,49 @@ final class MobileSessionSettingsTests: XCTestCase {
             destinations.map {
                 MobileSessionSettingsPresentation.continuationTitle(for: $0, in: destinations)
             },
-            ["Claude Code", "Codex · 🧑‍💻  David", "Codex · Work"]
+            ["Claude Code", "Codex as 🧑‍💻  David", "Codex as Work"]
+        )
+    }
+
+    /// The menu lists each runtime once, in the Mac's order: a runtime with a choice of logins
+    /// is a section of its logins under its own name, as on the Mac, and a runtime without one
+    /// is a single item named for the runtime. No row repeats the runtime's name beside a login.
+    func testTheContinuationMenuGroupsLoginsUnderTheirRuntime() {
+        let destinations = [
+            RemoteContinuationDestinationDTO(agentID: "opencode", agentName: "OpenCode"),
+            RemoteContinuationDestinationDTO(
+                agentID: "codex",
+                agentName: "Codex",
+                accountID: "personal",
+                accountName: "David",
+                emoji: "🧑‍💻"
+            ),
+            RemoteContinuationDestinationDTO(
+                agentID: "claude",
+                agentName: "Claude Code",
+                accountID: "default",
+                accountName: "David"
+            ),
+            RemoteContinuationDestinationDTO(
+                agentID: "codex",
+                agentName: "Codex",
+                accountID: "work",
+                accountName: "Work"
+            ),
+        ]
+
+        let groups = MobileSessionSettingsPresentation.continuationGroups(destinations)
+        XCTAssertEqual(groups.map(\.agentName), ["OpenCode", "Codex", "Claude Code"])
+        XCTAssertEqual(groups.map { $0.destinations.map(\.id) }, [
+            ["opencode"],
+            ["codex/personal", "codex/work"],
+            ["claude/default"],
+        ])
+        XCTAssertEqual(
+            destinations.map {
+                MobileSessionSettingsPresentation.continuationLogin(for: $0, in: destinations)
+            },
+            [nil, "🧑‍💻  David", nil, "Work"]
         )
     }
 

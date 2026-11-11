@@ -54,7 +54,7 @@ struct MobileProjectDefaultAccountsView: View {
                 ThemedSettingsSection {
                     if editor.entries.isEmpty {
                         Text(MobileL10n.string("No logins yet. New chats here start on the usual login."))
-                            .font(.subheadline)
+                            .font(theme.chromeSwiftUIFont(.subheadline))
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     ForEach(Array(editor.entries.enumerated()), id: \.element) { index, reference in
@@ -68,7 +68,12 @@ struct MobileProjectDefaultAccountsView: View {
                     }
                 } header: {
                     HStack {
-                        Text(MobileL10n.string("In Order"))
+                        MobileSettingsCaption(
+                            title: "In Order",
+                            help: MobileSettingsHelp(
+                                "A new chat in this project starts on the first login that is not out of usage."
+                            )
+                        )
                         Spacer(minLength: MobileDesign.Spacing.small)
                         // In the section it edits rather than the bar: Cancel and Save already
                         // stand there, and a third item cut the title down to "Default Acco…".
@@ -77,23 +82,18 @@ struct MobileProjectDefaultAccountsView: View {
                             .foregroundStyle(theme.accent)
                             .disabled(editor.entries.isEmpty || isSaving)
                     }
-                } footer: {
-                    Text(MobileL10n.string(
-                        "A new chat in this project starts on the first login that is not out of usage."
-                    ))
                 }
 
                 if !available.isEmpty {
-                    ThemedSettingsSection {
+                    ThemedSettingsSection(
+                        "Not Used Automatically",
+                        help: MobileSettingsHelp(
+                            "You can still start any chat on these by choosing the login yourself."
+                        )
+                    ) {
                         ForEach(available, id: \.self) { reference in
                             availableRow(reference, agents: agents, now: now)
                         }
-                    } header: {
-                        Text(MobileL10n.string("Not Used Automatically"))
-                    } footer: {
-                        Text(MobileL10n.string(
-                            "You can still start any chat on these by choosing the login yourself."
-                        ))
                     }
                 }
             }
@@ -167,7 +167,7 @@ struct MobileProjectDefaultAccountsView: View {
         .accessibilityLabel(MobileL10n.string(
             "%lld. %@",
             Int64(rank),
-            MobileL10n.string("%@ · %@", resolved.name, resolved.runtimeName)
+            MobileL10n.string("%@, %@", resolved.name, resolved.runtimeName)
         ))
         .accessibilityValue(detail)
     }
@@ -201,7 +201,7 @@ struct MobileProjectDefaultAccountsView: View {
         .disabled(!editor.canAdd || isSaving)
         .accessibilityLabel(MobileL10n.string(
             "Add %@",
-            MobileL10n.string("%@ · %@", resolved.name, resolved.runtimeName)
+            MobileL10n.string("%@, %@", resolved.name, resolved.runtimeName)
         ))
         .accessibilityValue(words)
     }
@@ -224,11 +224,11 @@ struct MobileProjectDefaultAccountsView: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
                 Text(resolved.name)
-                    .font(.subheadline.weight(.medium))
+                    .font(theme.chromeSwiftUIFont(.subheadline, weight: .medium))
                     .foregroundStyle(resolved.account == nil ? theme.secondaryLabel : theme.label)
                     .lineLimit(1)
                 Text(detail)
-                    .font(.caption)
+                    .font(theme.chromeSwiftUIFont(.caption))
                     .foregroundStyle(isWarning ? theme.warning : theme.secondaryLabel)
                     .lineLimit(1)
             }

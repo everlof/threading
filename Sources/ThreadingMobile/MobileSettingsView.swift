@@ -5,7 +5,6 @@ import UIKit
 struct MobileSettingsView: View {
     @EnvironmentObject private var model: RemoteAppModel
     @EnvironmentObject private var notifications: RemoteNotificationManager
-    @Environment(\.remoteTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @AppStorage(MobileSessionAccountBadgePreference.key)
     private var showsAccountBadge = MobileSessionAccountBadgePreference.defaultValue
@@ -19,259 +18,32 @@ struct MobileSettingsView: View {
     @State private var mirrorSettingsRevision = 0
     /// The paired record a person asked to forget or leave, while the confirmation is up.
     @State private var forgetting: PairedRemoteHost?
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: MobileDesign.Spacing.pane) {
-                    let macs = PairedMacPresentation.rows(
-                        hosts: model.hosts,
-                        activeHostID: model.activeHostID
-                    )
-                    if !macs.isEmpty {
-                        settingsSection(
-                            "Macs",
-                            footer: MobileL10n.string(
-                                "The code under a Mac is the identity this iPhone pins. It is "
-                                    + "the same code that Mac prints under This Mac’s Identity, "
-                                    + "so the two can be compared by eye."
-                            )
-                        ) {
-                            ForEach(Array(macs.enumerated()), id: \.element.id) { index, mac in
-                                if index > 0 { ThemedRowDivider() }
-                                PairedMacRow(
-                                    mac: mac,
-                                    isForgetting: model.forgettingHostIDs.contains(mac.id),
-                                    open: {
-                                        model.selectHost(mac.id)
-                                        dismiss()
-                                    },
-                                    forget: { forgetting = model.hosts.first { $0.id == mac.id } }
-                                )
-                            }
-                        }
-                    }
-
-                    settingsSection("Account") {
-                        SettingsNavigationRow(
-                            symbol: "person.crop.circle",
-                            title: "Threading Account",
-                            detail: account.phase == .signedOut ? "Not signed in" : "Signed in with Apple"
-                        ) {
-                            MobileAccountView()
-                        }
-                    }
-
-                    settingsSection("Appearance") {
-                        SettingsNavigationRow(
-                            symbol: "app.dashed",
-                            title: "App icon",
-                            detail: LocalizedStringKey(MobileAppIconChoice.current.displayName)
-                        ) {
-                            MobileAppIconSettingsView()
-                        }
-
-                        if model.canManageThemes {
-                            ThemedRowDivider()
-                            SettingsNavigationRow(
-                                symbol: "paintpalette",
-                                title: "Mac appearance",
-                                detail: model.appTheme.map { LocalizedStringKey($0.name) }
-                            ) {
-                                MacAppearanceSettingsView()
-                            }
-                        }
-
-                        ThemedRowDivider()
-                        SettingsToggleRow(symbol: "sparkles", title: "Theme motion", detail: nil, isOn: $themeMotion)
-                        ThemedRowDivider()
-                        SettingsToggleRow(symbol: "waveform", title: "Workload reactions", detail: nil, isOn: $themeReactions)
-                        ThemedRowDivider()
-                        VStack(alignment: .leading) {
-                            Text("Reaction strength")
-                            Slider(value: $reactionStrength, in: 0...200, step: 10)
-                                .accessibilityLabel(Text("Reaction strength"))
-                            Text(reactionStrength / 100, format: .percent.precision(.fractionLength(0)))
-                                .foregroundStyle(theme.secondaryLabel)
-                        }
-                        .padding(MobileDesign.Spacing.inset)
-                        .disabled(!themeReactions)
-
-                        ThemedRowDivider()
-                        SettingsToggleRow(
-                            symbol: "cube.transparent",
-                            title: "Extension backdrops",
-                            detail: "Show the Mac’s extension backdrop on this iPhone",
-                            isOn: $extensionBackdrops
-                        )
-
-                        ThemedRowDivider()
-                        SettingsToggleRow(
-                            symbol: "person.text.rectangle",
-                            title: "Account badge",
-                            detail: "Show on session usage controls",
-                            isOn: $showsAccountBadge
-                        )
-                    }
-
-                    settingsSection("On this iPhone") {
-                        SettingsNavigationRow(
-                            symbol: "person.2",
-                            title: "Collaboration",
-                            detail: "Presence and typing"
-                        ) {
-                            CollaborationSettingsView()
-                        }
-
-                        ThemedRowDivider()
-                        SettingsNavigationRow(
-                            symbol: "keyboard",
-                            title: "Terminal keys",
-                            detail: "The key bar under a remote terminal"
-                        ) {
-                            TerminalKeyboardAgentList()
-                        }
-
-                        ThemedRowDivider()
-                        SettingsNavigationRow(
-                            symbol: "bell",
-                            title: "Notifications",
-                            detail: notificationStatus
-                        ) {
-                            NotificationSettingsView()
-                        }
-
-                        ThemedRowDivider()
-                        SettingsNavigationRow(
-                            symbol: "speedometer",
-                            title: "Advanced",
-                            detail: "Connection reuse, metrics and checkups"
-                        ) {
-                            AdvancedConnectionSettingsView()
-                        }
-                    }
-
-                    settingsSection("Widgets", footer: widgetFooter) {
-                        SettingsToggleRow(
-                            symbol: "chart.pie",
-                            title: "Use this Mac for widgets",
-                            detail: model.activeHost.map { LocalizedStringKey($0.name) },
-                            isOn: Binding(
-                                get: { model.widgetHostID != nil && model.widgetHostID == model.activeHostID },
-                                set: { model.setWidgetsEnabled($0) }
-                            )
-                        )
-                        .disabled(model.isDemo || model.activeHost == nil
-                            || (model.widgetHostID != model.activeHostID && !model.canReadUsage))
-                    }
-
-                    if let host = model.activeHost, host.isOwnerDevice,
-                       model.me?.features?.contains(RemoteRESTFeature.mirror.rawValue) == true {
-                        settingsSection("Mirror", footer: MobileL10n.string(
-                            "Mirror shows the page you are working on at the Mac full screen on this "
-                                + "iPhone. It never takes the screen while you are typing or touching it."
-                        )) {
-                            let _ = mirrorSettingsRevision
-                            SettingsToggleRow(
-                                symbol: "iphone.radiowaves.left.and.right",
-                                title: "Allow Mirror from this Mac",
-                                detail: LocalizedStringKey(host.name),
-                                isOn: Binding(
-                                    get: {
-                                        _ = mirrorSettingsRevision
-                                        return MobileMirrorPreferences.shared.isEnabled(
-                                            hostID: MobileMirrorController.macID(host)
-                                        )
-                                    },
-                                    set: { enabled in
-                                        MobileMirrorPreferences.shared.setEnabled(
-                                            enabled, hostID: MobileMirrorController.macID(host)
-                                        )
-                                        mirrorSettingsRevision += 1
-                                        model.mirror.eventsConnected(pairingID: host.id)
-                                        Task { await notifications.sync(hosts: model.hosts) }
-                                    }
-                                )
-                            )
-                            ThemedRowDivider()
-                            Button {
-                                MobileMirrorGuideStore.shared.resetGuide()
-                                mirrorSettingsRevision += 1
-                            } label: {
-                                SettingsRow(
-                                    symbol: "hand.raised.fingers.spread",
-                                    title: "Show the Controls Guide Again",
-                                    detail: "On the next mirror"
-                                )
-                                .padding(.horizontal, MobileDesign.Spacing.inset)
-                                .padding(.vertical, MobileDesign.Spacing.small)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!MobileMirrorGuideStore.shared.hasCompletedGuide)
-                        }
-                    }
-
-                    settingsSection("Security") {
-                        SettingsNavigationRow(
-                            symbol: "faceid",
-                            title: "Face ID Approvals",
-                            detail: "keyvault on your Mac"
-                        ) {
-                            MobileSecretApprovals()
-                        }
-                    }
-
-                    settingsSection("Support") {
-                        SettingsNavigationRow(
-                            symbol: "stethoscope",
-                            title: "Diagnostics",
-                            detail: model.activeHost.map { LocalizedStringKey($0.name) }
-                        ) {
-                            RemoteDiagnosticsView()
-                        }
-
-                        ThemedRowDivider()
-                        SettingsNavigationRow(
-                            symbol: "waveform.path.ecg",
-                            title: "App diagnostics",
-                            detail: sentryDiagnostics.isEnabled ? "On" : "Off"
-                        ) {
-                            SentryDiagnosticsSettingsView()
-                        }
-                    }
-
+            MobileSettingsPage("Settings") {
+                accountSection
+                macsSection
+                thisMacSection
+                appearanceSection
+                iPhoneSection
+                supportSection
 #if DEBUG
-                    // Keep ordinary DEBUG labs discoverable without putting developer chrome
-                    // into the canonical shipping-Settings evidence.
-                    if ProcessInfo.processInfo.environment[
-                        "THREADING_MOBILE_UI_EVIDENCE_ID"
-                    ] == nil {
-                        settingsSection("Developer") {
-                            SettingsNavigationRow(
-                                symbol: "square.grid.2x2",
-                                title: "Connection progress",
-                                detail: "Body and navigation loading states"
-                            ) {
-                                MobileConnectionProgressLab()
-                            }
+                // Keep ordinary DEBUG labs discoverable without putting developer chrome
+                // into the canonical shipping-Settings evidence.
+                if ProcessInfo.processInfo.environment["THREADING_MOBILE_UI_EVIDENCE_ID"] == nil {
+                    MobileSettingsSection("Developer") {
+                        MobileSettingsNavigationRow(
+                            symbol: "square.grid.2x2",
+                            title: "Connection progress",
+                            detail: "Body and navigation loading states"
+                        ) {
+                            MobileConnectionProgressLab()
                         }
                     }
-#endif
-
-                    Text("These iPhone preferences are available before you connect a Mac.")
-                        .font(theme.chromeSwiftUIFont(.footnote))
-                        .foregroundStyle(theme.secondaryLabel)
-                        .padding(.horizontal, MobileDesign.Spacing.tight)
                 }
-                .padding(.horizontal, MobileDesign.Spacing.inset)
-                .padding(.top, MobileDesign.Spacing.medium)
-                .padding(.bottom, MobileDesign.Spacing.pane)
+#endif
             }
-            .mobileThemeBackdrop(theme)
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(theme.surface, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -282,41 +54,259 @@ struct MobileSettingsView: View {
         .presentationDetents([.large])
     }
 
-    private var widgetFooter: String {
-        if let issue = model.widgetIssue { return issue.message }
-        return MobileL10n.string(
-            "Add a Threading widget from the Home Screen or Lock Screen, then edit it to choose an account. "
-                + "Usage updates while this Mac is open on your iPhone. Older readings are marked as cached."
-        )
-    }
+    // MARK: - Sections
 
-    /// A titled group of rows, with an optional line under it saying what they are.
-    ///
-    /// The footer is a `String` rather than a `LocalizedStringKey` because it is a sentence
-    /// rather than a label: it is too long for one source line, and a key assembled from two
-    /// literals is a key no catalogue has. It arrives already localized through `MobileL10n`,
-    /// which is also what makes the localization lint check that the sentence exists.
-    private func settingsSection<Content: View>(
-        _ title: LocalizedStringKey,
-        footer: String? = nil,
-        @ViewBuilder content: @escaping () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            Text(title)
-                .font(theme.chromeSwiftUIFont(.headline))
-                .foregroundStyle(theme.label)
-                .padding(.horizontal, MobileDesign.Spacing.inset)
-            ThemedRowGroup(content: content)
-            if let footer {
-                Text(footer)
-                    .font(theme.chromeSwiftUIFont(.footnote))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(.horizontal, MobileDesign.Spacing.inset)
+    /// The account stands first and alone, the way an iPhone's own Settings opens on the Apple
+    /// Account: one row, so no caption.
+    private var accountSection: some View {
+        MobileSettingsSection {
+            MobileSettingsNavigationRow(
+                symbol: "person.crop.circle",
+                title: "Threading Account",
+                detail: account.phase == .signedOut ? "Not signed in" : "Signed in with Apple"
+            ) {
+                MobileAccountView()
             }
         }
     }
 
-    private var notificationStatus: LocalizedStringKey {
+    @ViewBuilder
+    private var macsSection: some View {
+        let macs = PairedMacPresentation.rows(
+            hosts: model.hosts,
+            activeHostID: model.activeHostID
+        )
+        if !macs.isEmpty {
+            MobileSettingsSection(
+                "Macs",
+                help: MobileSettingsHelp(
+                    "The code under a Mac is the identity this iPhone pins. It is the same code that Mac prints under This Mac’s Identity, so the two can be compared by eye."
+                )
+            ) {
+                ForEach(Array(macs.enumerated()), id: \.element.id) { index, mac in
+                    if index > 0 { MobileSettingsDivider(afterTile: true) }
+                    PairedMacRow(
+                        mac: mac,
+                        isForgetting: model.forgettingHostIDs.contains(mac.id),
+                        open: {
+                            model.selectHost(mac.id)
+                            dismiss()
+                        },
+                        forget: { forgetting = model.hosts.first { $0.id == mac.id } }
+                    )
+                }
+            }
+        }
+    }
+
+    /// What this iPhone does with the Mac it has open: its usage on widgets, its pages on
+    /// Mirror, and its keyvault's Face ID approvals.
+    private var thisMacSection: some View {
+        MobileSettingsSection("This Mac") {
+            MobileSettingsToggleRow(
+                symbol: "chart.pie",
+                title: "Use this Mac for widgets",
+                // A line only when there is something to do; how widgets work is the "?".
+                detail: model.widgetIssue.map { MobileSettingsText.verbatim($0.message) },
+                detailStyle: .caution,
+                help: MobileSettingsHelp(
+                    "Add a Threading widget from the Home Screen or Lock Screen, then edit it to choose an account. Usage updates while this Mac is open on your iPhone. Older readings are marked as cached."
+                ),
+                isOn: Binding(
+                    get: { model.widgetHostID != nil && model.widgetHostID == model.activeHostID },
+                    set: { model.setWidgetsEnabled($0) }
+                )
+            )
+            .disabled(model.isDemo || model.activeHost == nil
+                || (model.widgetHostID != model.activeHostID && !model.canReadUsage))
+
+            if let host = model.activeHost, host.isOwnerDevice,
+               model.me?.features?.contains(RemoteRESTFeature.mirror.rawValue) == true {
+                MobileSettingsDivider(afterTile: true)
+                mirrorRows(host)
+            }
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsNavigationRow(
+                symbol: "faceid",
+                title: "Face ID Approvals",
+                detail: "keyvault on your Mac"
+            ) {
+                MobileSecretApprovals()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func mirrorRows(_ host: PairedRemoteHost) -> some View {
+        let _ = mirrorSettingsRevision
+        MobileSettingsToggleRow(
+            symbol: "iphone.radiowaves.left.and.right",
+            title: "Allow Mirror from this Mac",
+            detail: "Its page full screen on this iPhone",
+            help: MobileSettingsHelp(
+                "Mirror shows the page you are working on at the Mac full screen on this iPhone. It never takes the screen while you are typing or touching it."
+            ),
+            isOn: Binding(
+                get: {
+                    _ = mirrorSettingsRevision
+                    return MobileMirrorPreferences.shared.isEnabled(
+                        hostID: MobileMirrorController.macID(host)
+                    )
+                },
+                set: { enabled in
+                    MobileMirrorPreferences.shared.setEnabled(
+                        enabled, hostID: MobileMirrorController.macID(host)
+                    )
+                    mirrorSettingsRevision += 1
+                    model.mirror.eventsConnected(pairingID: host.id)
+                    Task { await notifications.sync(hosts: model.hosts) }
+                }
+            )
+        )
+        MobileSettingsDivider(afterTile: true)
+        MobileSettingsActionRow(
+            symbol: "hand.raised.fingers.spread",
+            showsTile: true,
+            title: "Show the Controls Guide Again",
+            detail: "On the next mirror"
+        ) {
+            MobileMirrorGuideStore.shared.resetGuide()
+            mirrorSettingsRevision += 1
+        }
+        .disabled(!MobileMirrorGuideStore.shared.hasCompletedGuide)
+    }
+
+    private var appearanceSection: some View {
+        MobileSettingsSection("Appearance") {
+            MobileSettingsNavigationRow(
+                symbol: "app.dashed",
+                title: "App icon",
+                detail: .verbatim(MobileAppIconChoice.current.displayName)
+            ) {
+                MobileAppIconSettingsView()
+            }
+
+            if model.canManageThemes {
+                MobileSettingsDivider(afterTile: true)
+                MobileSettingsNavigationRow(
+                    symbol: "paintpalette",
+                    title: "Mac appearance",
+                    detail: model.appTheme.map { .verbatim($0.name) }
+                ) {
+                    MacAppearanceSettingsView()
+                }
+            }
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsToggleRow(
+                symbol: "sparkles",
+                title: "Theme motion",
+                detail: "Animates the theme’s backdrop",
+                isOn: $themeMotion
+            )
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsToggleRow(
+                symbol: "waveform",
+                title: "Workload reactions",
+                detail: "Faster while agents work",
+                isOn: $themeReactions
+            )
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsSliderRow(
+                symbol: "slider.horizontal.3",
+                title: "Reaction strength",
+                valueText: .verbatim(
+                    (reactionStrength / 100).formatted(.percent.precision(.fractionLength(0)))
+                ),
+                value: $reactionStrength,
+                in: 0...200,
+                step: 10
+            )
+            .disabled(!themeReactions)
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsToggleRow(
+                symbol: "cube.transparent",
+                title: "Extension backdrops",
+                detail: "Show the Mac’s extension backdrop",
+                isOn: $extensionBackdrops
+            )
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsToggleRow(
+                symbol: "person.text.rectangle",
+                title: "Account badge",
+                detail: "Show on session usage controls",
+                isOn: $showsAccountBadge
+            )
+        }
+    }
+
+    private var iPhoneSection: some View {
+        MobileSettingsSection(
+            "On this iPhone",
+            help: MobileSettingsHelp("These iPhone preferences are available before you connect a Mac.")
+        ) {
+            MobileSettingsNavigationRow(
+                symbol: "person.2",
+                title: "Collaboration",
+                detail: "Presence and typing"
+            ) {
+                CollaborationSettingsView()
+            }
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsNavigationRow(
+                symbol: "keyboard",
+                title: "Terminal keys",
+                detail: "The key bar under a remote terminal"
+            ) {
+                TerminalKeyboardAgentList()
+            }
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsNavigationRow(
+                symbol: "bell",
+                title: "Notifications",
+                detail: notificationStatus
+            ) {
+                NotificationSettingsView()
+            }
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsNavigationRow(
+                symbol: "speedometer",
+                title: "Advanced",
+                detail: "Connection reuse, metrics and checkups"
+            ) {
+                AdvancedConnectionSettingsView()
+            }
+        }
+    }
+
+    private var supportSection: some View {
+        MobileSettingsSection("Support") {
+            MobileSettingsNavigationRow(
+                symbol: "stethoscope",
+                title: "Diagnostics",
+                detail: model.activeHost.map { .verbatim($0.name) }
+            ) {
+                RemoteDiagnosticsView()
+            }
+
+            MobileSettingsDivider(afterTile: true)
+            MobileSettingsNavigationRow(
+                symbol: "waveform.path.ecg",
+                title: "App diagnostics",
+                detail: sentryDiagnostics.isEnabled ? "On" : "Off"
+            ) {
+                SentryDiagnosticsSettingsView()
+            }
+        }
+    }
+
+    private var notificationStatus: MobileSettingsText {
         switch notifications.authorizationStatus {
         case .authorized, .provisional, .ephemeral:
             return "On"
@@ -510,42 +500,16 @@ private struct PairedMacRow: View {
     let forget: () -> Void
 
     var body: some View {
-        HStack(spacing: MobileDesign.Spacing.medium) {
-            Image(systemName: mac.symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(theme.accent)
-                .frame(
-                    width: MobileDesign.Size.minimumTapTarget,
-                    height: MobileDesign.Size.minimumTapTarget
-                )
-                .background(
-                    theme.accentMuted,
-                    in: RoundedRectangle(cornerRadius: theme.controlRadius)
-                )
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
-                Text(mac.title)
-                    .foregroundStyle(theme.label)
-                if isForgetting {
-                    // Its Mac is being told, within `RemoteHostForgetting.budget`; the row goes
-                    // when the record does.
-                    Text(MobileL10n.string("Removing…"))
-                        .font(.caption)
-                        .foregroundStyle(theme.secondaryLabel)
-                } else if let role = mac.role {
-                    Text(role)
-                        .font(.caption)
-                        .foregroundStyle(theme.secondaryLabel)
-                } else if let code = mac.identityCode {
-                    Text(code)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(theme.tertiaryLabel)
-                        .accessibilityLabel(MobileL10n.string("Identity code %@", code))
-                }
-            }
-            Spacer(minLength: MobileDesign.Spacing.small)
+        MobileSettingsRow(
+            symbol: mac.symbol,
+            title: .verbatim(mac.title),
+            detail: detail.map { .verbatim($0) },
+            detailStyle: showsCode ? .code : .plain,
+            spokenDetail: showsCode ? mac.identityCode.map { MobileL10n.string("Identity code %@", $0) } : nil
+        ) {
             if mac.isActive {
                 Image(systemName: "checkmark")
-                    .font(theme.chromeSwiftUIFont(.caption, weight: .semibold))
+                    .font(theme.chromeSwiftUIFont(.footnote, weight: .semibold))
                     .foregroundStyle(theme.accent)
                     .accessibilityLabel(MobileL10n.string("Connected"))
             }
@@ -557,15 +521,32 @@ private struct PairedMacRow: View {
                         .frame(width: MobileDesign.Size.minimumTapTarget, height: MobileDesign.Size.minimumTapTarget)
                         .contentShape(Rectangle())
                 }
+                // The target is a whole 44 points; its glyph ends where the card's other
+                // trailing marks do.
+                .padding(.trailing, -menuSlack)
                 .accessibilityLabel(MobileL10n.string("Actions for %@", mac.title))
             }
         }
-        .padding(.leading, MobileDesign.Spacing.inset)
-        .padding(.trailing, MobileDesign.Spacing.small)
-        .padding(.vertical, MobileDesign.Spacing.small)
         .opacity(isForgetting ? MobileSettingsRowDefaults.departingOpacity : 1)
-        .contentShape(Rectangle())
         .contextMenu { if !isForgetting { actions } }
+    }
+
+    /// Its Mac is being told while it is removed, within `RemoteHostForgetting.budget`; the row
+    /// goes when the record does. Otherwise what this phone holds there, or the identity code.
+    private var detail: String? {
+        if isForgetting { return MobileL10n.string("Removing…") }
+        return mac.role ?? mac.identityCode
+    }
+
+    private var showsCode: Bool {
+        !isForgetting && mac.role == nil && mac.identityCode != nil
+    }
+
+    private var menuSlack: CGFloat {
+        MobileDesign.Size.opticalInset(
+            target: MobileDesign.Size.minimumTapTarget,
+            mark: MobileDesign.Size.glyph(.body)
+        )
     }
 
     @ViewBuilder
@@ -589,121 +570,33 @@ private struct PairedMacRow: View {
     }
 }
 
-private struct SettingsRow: View {
-    @Environment(\.remoteTheme) private var theme
-    let symbol: String
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey?
-
-    init(symbol: String, title: LocalizedStringKey, detail: LocalizedStringKey? = nil) {
-        self.symbol = symbol
-        self.title = title
-        self.detail = detail
-    }
-
-    var body: some View {
-        HStack(spacing: MobileDesign.Spacing.medium) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(theme.accent)
-                .frame(
-                    width: MobileDesign.Size.minimumTapTarget,
-                    height: MobileDesign.Size.minimumTapTarget
-                )
-                .background(
-                    theme.accentMuted,
-                    in: RoundedRectangle(cornerRadius: theme.controlRadius)
-                )
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.hairline) {
-                Text(title)
-                    .foregroundStyle(theme.label)
-                if let detail {
-                    Text(detail)
-                        .font(theme.chromeSwiftUIFont(.caption))
-                        .foregroundStyle(theme.secondaryLabel)
-                        .lineLimit(1)
-                }
-            }
-        }
-        .contentShape(Rectangle())
-    }
-}
-
-private struct SettingsNavigationRow<Destination: View>: View {
-    @Environment(\.remoteTheme) private var theme
-    let symbol: String
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey?
-    @ViewBuilder let destination: () -> Destination
-
-    var body: some View {
-        NavigationLink {
-            destination()
-        } label: {
-            HStack(spacing: MobileDesign.Spacing.small) {
-                SettingsRow(symbol: symbol, title: title, detail: detail)
-                Spacer(minLength: MobileDesign.Spacing.small)
-                Image(systemName: "chevron.right")
-                    .font(theme.chromeSwiftUIFont(.caption, weight: .semibold))
-                    .foregroundStyle(theme.tertiaryLabel)
-            }
-            .padding(.horizontal, MobileDesign.Spacing.inset)
-            .padding(.vertical, MobileDesign.Spacing.small)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct SettingsToggleRow: View {
-    @Environment(\.remoteTheme) private var theme
-    let symbol: String
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey?
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Toggle(isOn: $isOn) {
-            SettingsRow(symbol: symbol, title: title, detail: detail)
-        }
-        .tint(theme.accent)
-        .padding(.horizontal, MobileDesign.Spacing.inset)
-        .padding(.vertical, MobileDesign.Spacing.small)
-    }
-}
-
 struct CollaborationSettingsView: View {
     @EnvironmentObject private var notifications: RemoteNotificationManager
-    @Environment(\.remoteTheme) private var theme
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-                ThemedRowGroup {
-                    Toggle("People in open sessions", isOn: $notifications.peoplePresenceEnabled)
-                        .padding(.horizontal, MobileDesign.Spacing.inset)
-                        .padding(.vertical, MobileDesign.Spacing.small)
-                    ThemedRowDivider()
-                    Toggle("Typing indicators", isOn: $notifications.typingIndicatorsEnabled)
-                        .padding(.horizontal, MobileDesign.Spacing.inset)
-                        .padding(.vertical, MobileDesign.Spacing.small)
-                }
-
-                Text(MobileL10n.string(
+        MobileSettingsPage("Collaboration") {
+            MobileSettingsSection(
+                "Presence",
+                help: MobileSettingsHelp(
                     """
                     Presence stays inside the live session. A shared terminal uses its device \
                     composer so two people cannot mix keystrokes in one TUI line.
                     """
-                ))
-                .font(theme.chromeSwiftUIFont(.footnote))
-                .foregroundStyle(theme.secondaryLabel)
-                .padding(.horizontal, MobileDesign.Spacing.inset)
+                )
+            ) {
+                MobileSettingsToggleRow(
+                    title: "People in open sessions",
+                    detail: "Show who else has a chat open",
+                    isOn: $notifications.peoplePresenceEnabled
+                )
+                MobileSettingsDivider()
+                MobileSettingsToggleRow(
+                    title: "Typing indicators",
+                    detail: "Show when someone is typing",
+                    isOn: $notifications.typingIndicatorsEnabled
+                )
             }
-            .padding(MobileDesign.Spacing.inset)
         }
-        .mobileThemeBackdrop(theme)
-        .navigationTitle("Collaboration")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -789,22 +682,24 @@ struct MobileAppIconSettingsView: View {
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.pane) {
-                if let recommendation {
-                    Label(
-                        MobileL10n.string("Your Mac uses %@", recommendation.displayName),
-                        systemImage: "laptopcomputer"
-                    )
-                    .font(theme.chromeSwiftUIFont(.subheadline))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(MobileDesign.Spacing.medium)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        theme.panel,
-                        in: RoundedRectangle(cornerRadius: theme.controlRadius)
+        MobileSettingsPage("App icon") {
+            if let recommendation {
+                MobileSettingsSection {
+                    MobileSettingsRow(
+                        symbol: "laptopcomputer",
+                        title: .verbatim(MobileL10n.string("Your Mac uses %@", recommendation.displayName))
                     )
                 }
+            }
+
+            VStack(alignment: .leading, spacing: MobileSettingsMetrics.captionSpacing) {
+                MobileSettingsCaption(
+                    title: "Icons",
+                    help: MobileSettingsHelp(
+                        "iOS asks for confirmation when you change an app icon. Threading never changes it automatically."
+                    )
+                )
+                .padding(.horizontal, MobileSettingsMetrics.rowInset)
 
                 LazyVGrid(columns: columns, spacing: MobileDesign.Spacing.large) {
                     ForEach(MobileAppIconChoice.all) { choice in
@@ -852,23 +747,12 @@ struct MobileAppIconSettingsView: View {
                         )
                     }
                 }
-
-                if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle")
-                        .font(theme.chromeSwiftUIFont(.footnote))
-                        .foregroundStyle(theme.negative)
-                }
-
-                Text("iOS asks for confirmation when you change an app icon. Threading never changes it automatically.")
-                    .font(theme.chromeSwiftUIFont(.footnote))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(MobileDesign.Spacing.large)
+
+            if let errorMessage {
+                MobileSettingsNotice(.verbatim(errorMessage), tone: .negative)
+            }
         }
-        .mobileThemeBackdrop(theme)
-        .navigationTitle("App icon")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { selectedIconName = UIApplication.shared.alternateIconName }
     }
 

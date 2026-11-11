@@ -23,6 +23,17 @@
         }
       }
     },
+    "%1$@ as %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ som %2$@"
+          }
+        }
+      }
+    },
     "%@   Loading usage…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -393,23 +404,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ startar i %@ på %@."
-          }
-        }
-      }
-    },
-    "%@ · %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$@"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · %2$@"
           }
         }
       }
@@ -977,17 +971,6 @@
         }
       }
     },
-    "%lld · accepts %lld+" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld · accepterar %2$lld+"
-          }
-        }
-      }
-    },
     "%lld · this app %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -995,6 +978,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld · den här appen %lld"
+          }
+        }
+      }
+    },
+    "%lld, accepts %lld and later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld, accepterar %lld och senare"
           }
         }
       }
@@ -1574,6 +1568,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "APNs-enhetstoken"
+          }
+        }
+      }
+    },
+    "APNs test token" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APNs-testtoken"
+          }
+        }
+      }
+    },
+    "About %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om %@"
           }
         }
       }
@@ -2163,17 +2179,6 @@
         }
       }
     },
-    "Allow in iOS Settings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tillåt i iOS-inställningar"
-          }
-        }
-      }
-    },
     "Allow one use of the disposable test credential?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2230,6 +2235,17 @@
         }
       }
     },
+    "An excerpt shows on the lock screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett utdrag visas på låsskärmen"
+          }
+        }
+      }
+    },
     "An invitation to answer questions shows only the questions asked of you, never anything else on the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2237,6 +2253,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En inbjudan att svara på frågor visar bara frågorna som ställs till dig, aldrig något annat på Macen."
+          }
+        }
+      }
+    },
+    "Animates the theme’s backdrop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animerar temats bakgrund"
           }
         }
       }
@@ -2588,6 +2615,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Be en person om synpunkter"
+          }
+        }
+      }
+    },
+    "Ask an agent on your Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fråga en agent på din Mac"
           }
         }
       }
@@ -3636,13 +3674,13 @@
         }
       }
     },
-    "Clear error screenshots" : {
+    "Clear" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rensa skärmbilder från fel"
+            "value" : "Rensa"
           }
         }
       }
@@ -4276,6 +4314,17 @@
         }
       }
     },
+    "Connection metrics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anslutningsmätvärden"
+          }
+        }
+      }
+    },
     "Connection progress" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4536,17 +4585,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kopiera"
-          }
-        }
-      }
-    },
-    "Copy APNs test token" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kopiera APNs-testtoken"
           }
         }
       }
@@ -5965,13 +6003,13 @@
         }
       }
     },
-    "Error screenshots require their own switch, capture only the foreground Threading window, and stay in a three-image ring. A current screenshot is taken only when you explicitly ask the agent for one. Prompts, terminal output, paths, credentials and notification text are not logged." : {
+    "Error screenshots require their own switch, capture only the foreground Threading window, and stay in a three-image ring. A current screenshot is taken only when you explicitly ask the agent for one." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skärmbilder vid fel kräver en egen strömbrytare, fångar endast Threading-fönstret i förgrunden och sparas i en ring med tre bilder. En aktuell skärmbild tas bara när du uttryckligen ber agenten om en. Prompter, terminalutdata, sökvägar, inloggningsuppgifter och aviseringstext loggas inte."
+            "value" : "Skärmbilder vid fel kräver en egen strömbrytare, fångar endast Threading-fönstret i förgrunden och sparas i en ring med tre bilder. En aktuell skärmbild tas bara när du uttryckligen ber agenten om en."
           }
         }
       }
@@ -6305,23 +6343,6 @@
         }
       }
     },
-    "Face ID for keyvault" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Face ID for keyvault"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Face ID för keyvault"
-          }
-        }
-      }
-    },
     "Face ID is required every time. The request expires after two minutes." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6436,6 +6457,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snabb"
+          }
+        }
+      }
+    },
+    "Faster while agents work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snabbare medan agenter arbetar"
           }
         }
       }
@@ -6557,6 +6589,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Söker efter bilagor…"
+          }
+        }
+      }
+    },
+    "Fingerprint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fingeravtryck"
           }
         }
       }
@@ -6799,23 +6842,6 @@
         }
       }
     },
-    "Forget this iPhone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Forget this iPhone"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Glöm den här iPhonen"
-          }
-        }
-      }
-    },
     "Forget this iPhone?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6829,6 +6855,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glömma den här iPhonen?"
+          }
+        }
+      }
+    },
+    "Forget this iPhone…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glöm den här iPhonen…"
           }
         }
       }
@@ -7171,6 +7208,17 @@
         }
       }
     },
+    "Icons" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikoner"
+          }
+        }
+      }
+    },
     "Identity" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7303,17 +7351,6 @@
         }
       }
     },
-    "In-app collaboration" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Samarbete i appen"
-          }
-        }
-      }
-    },
     "Include response previews" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7376,17 +7413,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ärv (%@)"
-          }
-        }
-      }
-    },
-    "Input" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inmatning"
           }
         }
       }
@@ -7490,6 +7516,17 @@
         }
       }
     },
+    "Its page full screen on this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dess sida i helskärm på den här iPhonen"
+          }
+        }
+      }
+    },
     "Its private link will be removed from this iPhone. You can pair it again from the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7541,6 +7578,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoppa till senaste meddelandet"
+          }
+        }
+      }
+    },
+    "Key bars" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tangentrader"
           }
         }
       }
@@ -7853,17 +7901,6 @@
         }
       }
     },
-    "Limits" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gränser"
-          }
-        }
-      }
-    },
     "Link" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8124,17 +8161,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lokal diagnostik är avstängd på Macen."
-          }
-        }
-      }
-    },
-    "Local diagnostics is off by default and also has to be enabled on the paired Mac. Turning it off stops new requests immediately." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lokal diagnostik är avstängd som standard och måste också aktiveras på den parkopplade Mac-datorn. Om du stänger av den stoppas nya förfrågningar omedelbart."
           }
         }
       }
@@ -8812,6 +8838,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nätverk"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aldrig"
           }
         }
       }
@@ -9560,17 +9597,6 @@
         }
       }
     },
-    "Notification status unavailable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notisstatus är inte tillgänglig"
-          }
-        }
-      }
-    },
     "Notifications" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9589,17 +9615,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notiserna är avstängda"
-          }
-        }
-      }
-    },
-    "Notifications are on" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notiser är aktiverade"
           }
         }
       }
@@ -9810,6 +9825,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Endast de första %lld filerna visas."
+          }
+        }
+      }
+    },
+    "Only while connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara medan den är ansluten"
           }
         }
       }
@@ -10334,17 +10360,6 @@
         }
       }
     },
-    "Paired Mac · local network" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Parkopplad Mac · lokalt nätverk"
-          }
-        }
-      }
-    },
     "Pairing on your own network or over Tailscale never needs an account." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10769,6 +10784,17 @@
         }
       }
     },
+    "Presence" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Närvaro"
+          }
+        }
+      }
+    },
     "Presence and typing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10776,17 +10802,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Närvaro och skrivindikatorer"
-          }
-        }
-      }
-    },
-    "Presence stays inside the live session and never creates push notifications. A shared terminal uses its device composer so two people cannot mix keystrokes in one TUI line." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Närvaro stannar i den aktiva sessionen och skapar aldrig pushnotiser. En delad terminal använder enhetens skrivfält så att två personer inte blandar tangenttryckningar på samma TUI-rad."
           }
         }
       }
@@ -11072,6 +11087,17 @@
         }
       }
     },
+    "Prompts, terminal output, paths, credentials and notification text are not logged." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompter, terminalutdata, sökvägar, inloggningsuppgifter och aviseringstext loggas inte."
+          }
+        }
+      }
+    },
     "Protocol" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11079,6 +11105,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Protokoll"
+          }
+        }
+      }
+    },
+    "Provider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leverantör"
           }
         }
       }
@@ -11123,6 +11160,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Provisorisk"
+          }
+        }
+      }
+    },
+    "Push delivery is not set up on this Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push-leverans är inte konfigurerad på den här Macen"
           }
         }
       }
@@ -11849,6 +11897,17 @@
         }
       }
     },
+    "Reports" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapporter"
+          }
+        }
+      }
+    },
     "Reports contain build, protocol and connection events. They exclude messages, prompts, file paths, notification text and credentials." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11961,6 +12020,17 @@
         }
       }
     },
+    "Requests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Förfrågningar"
+          }
+        }
+      }
+    },
     "Requests for my input" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12001,17 +12071,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nollställ mätvärden"
-          }
-        }
-      }
-    },
-    "Reset connection metrics" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nollställ anslutningsmätvärden"
           }
         }
       }
@@ -12089,6 +12148,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Återställs %@ · %@"
+          }
+        }
+      }
+    },
+    "Reset…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nollställ…"
           }
         }
       }
@@ -12282,17 +12352,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Roll"
-          }
-        }
-      }
-    },
-    "Route" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Väg"
           }
         }
       }
@@ -12513,6 +12572,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skärmbild som kommer att delas"
+          }
+        }
+      }
+    },
+    "Screenshots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skärmbilder"
           }
         }
       }
@@ -12866,6 +12936,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skickar endast anslutningshändelserna i denna rapport till din parkopplade Mac. Meddelanden, prompter, terminalutdata, sökvägar och inloggningsuppgifter skickas aldrig."
+          }
+        }
+      }
+    },
+    "Sent to Sentry. Off by default." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickas till Sentry. Av som standard."
           }
         }
       }
@@ -13261,6 +13342,17 @@
         }
       }
     },
+    "Sharing diagnostics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delar diagnostik"
+          }
+        }
+      }
+    },
     "Shift" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13472,13 +13564,13 @@
         }
       }
     },
-    "Show the Mac’s extension backdrop on this iPhone" : {
+    "Show the Mac’s extension backdrop" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Visa Macens tilläggsbakgrund på den här iPhonen"
+            "value" : "Visa Macens tilläggsbakgrund"
           }
         }
       }
@@ -13490,6 +13582,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visa introduktionen till kontrollerna"
+          }
+        }
+      }
+    },
+    "Show when someone is typing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa när någon skriver"
+          }
+        }
+      }
+    },
+    "Show who else has a chat open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa vilka andra som har en chatt öppen"
           }
         }
       }
@@ -13797,6 +13911,17 @@
         }
       }
     },
+    "Standard keys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardtangenter"
+          }
+        }
+      }
+    },
     "Start a Claude Code or Codex session on your Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13979,6 +14104,17 @@
         }
       }
     },
+    "Stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppa"
+          }
+        }
+      }
+    },
     "Stop and Wait for Me" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14025,17 +14161,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sluta dela"
-          }
-        }
-      }
-    },
-    "Stop sharing diagnostics" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sluta dela diagnostik"
           }
         }
       }
@@ -14328,6 +14453,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminalåtgärder"
+          }
+        }
+      }
+    },
+    "Terminal content" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminalinnehåll"
           }
         }
       }
@@ -15491,6 +15627,17 @@
         }
       }
     },
+    "The last three, of this app only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De tre senaste, bara från den här appen"
+          }
+        }
+      }
+    },
     "The link can watch this terminal’s output while its shell is running." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15769,6 +15916,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det finns inget i urklipp att klistra in."
+          }
+        }
+      }
+    },
+    "These are sent together with %@ as one chord." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickas tillsammans med %@ som ett ackord."
           }
         }
       }
@@ -16133,17 +16291,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här anslutningen saknar ett sparat certifikat för Macen. Parkoppla igen med QR-koden för Macens LAN- eller Tailscale-anslutning."
-          }
-        }
-      }
-    },
-    "This controls how this chat responds when an account limit is reached." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detta styr hur den här chatten reagerar när en kontogräns nås."
           }
         }
       }
@@ -16896,6 +17043,17 @@
         }
       }
     },
+    "To the paired Mac over the local network" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Till den parkopplade Macen via det lokala nätverket"
+          }
+        }
+      }
+    },
     "Tokens" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17072,13 +17230,13 @@
         }
       }
     },
-    "Turn completion" : {
+    "Turn On" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slutförd tur"
+            "value" : "Slå på"
           }
         }
       }
@@ -17829,6 +17987,17 @@
         }
       }
     },
+    "Waiting for a request" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väntar på en förfrågan"
+          }
+        }
+      }
+    },
     "Waiting for keyvault on %@. A request appears here by itself, and as a notification when this app is closed." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18258,6 +18427,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skriv en kommentar"
+          }
+        }
+      }
+    },
+    "Write a whole line, then send it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv en hel rad och skicka den sedan"
           }
         }
       }
@@ -18797,6 +18977,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "keyvault kan inte fråga den här iPhonen förrän du registrerar den igen. Glöm den på din Mac också."
+          }
+        }
+      }
+    },
+    "keyvault on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keyvault på %@"
           }
         }
       }

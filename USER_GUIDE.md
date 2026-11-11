@@ -1473,12 +1473,12 @@ terminal-only OpenCode, shows the retained path in its sidebar hover card. Click
 source endpoint to return to the previous chat. If an older row was deleted, its frozen provider
 and model label remains but it is no longer navigable.
 
-On iPhone, open the chat and choose **… ▸ Chat Settings ▸ Continue with…**. The phone asks the
-Mac where this chat could continue rather than guessing, so the row is absent when there is
-nowhere to go — a chat with nothing recorded yet, or a Mac with only one agent configured. A
-login is named beside its agent only where that agent has more than one. Confirming leaves this
-chat where it is and opens the new one on top of it, so Back returns to the conversation it was
-continued from.
+On iPhone, open the chat and choose **… ▸ Chat Settings ▸ Continue with…**. The phone asks the Mac
+where this chat could continue rather than guessing, so the row is absent when there is nowhere to
+go — a chat with nothing recorded yet, or a Mac with only one agent configured. An agent with more
+than one login lists them under its own name, as the Mac's menu does. Confirming leaves this chat
+where it is and opens the new one on top of it, so Back returns to the conversation it was continued
+from.
 
 Claude/Codex Terminal and native Chat use Threading's private paginated history tool. OpenCode
 receives the snapshot with its `--file` launch option. Grok Terminal receives a bounded inline
@@ -1990,10 +1990,10 @@ to Account** submenu lists the others. Choosing one moves the whole conversation
 resumes on the new account with its full history, exactly where it left off. Useful when one
 account hits its usage limit and you want to carry on under another.
 
-On iPhone, open the chat and choose **… ▸ Chat Settings ▸ Account**. The current login includes
-its latest usage reading, as do the available destinations. The phone asks before moving because
-the running agent is stopped; after the Mac copies the transcript and changes its route, the same
-chat reopens under the selected login.
+On iPhone, open the chat and choose **… ▸ Chat Settings ▸ Account**. The row names the current login
+and the **Usage** row under it carries its latest reading; each destination in the menu carries its
+own. The phone asks before moving because the running agent is stopped; after the Mac copies the
+transcript and changes its route, the same chat reopens under the selected login.
 
 It works because a conversation is just a transcript on disk that the agent replays each turn,
 so moving it is copying that file into the other account and pointing the session at it —
@@ -3600,8 +3600,8 @@ the attachment strip for your next message, just like **paperclip → From Clipb
 When another reply-capable participant joins, the terminal temporarily uses **Compose**. The
 entire line and Return are submitted together, in separate PTY writes, so another person cannot mix
 their keystrokes into yours. The key bar's controls remain immediate, and the terminal returns to
-its saved input choice when it becomes solo again. In iPhone notification settings, **In-app
-collaboration** only controls people presence and typing indicators; these indicators never create
+its saved input choice when it becomes solo again. On iPhone, **Settings → On this iPhone →
+Collaboration** controls people presence and typing indicators; these indicators never create
 a push notification. They show other collaborators by name, count each person once across their
 devices, and stay hidden when you are alone. Your own phone, tablet, and other connections never
 appear as another participant.
@@ -3768,7 +3768,7 @@ Mac follows without a blank frame. Hold two fingers on the phone's screen for th
 (Reload, Interactive or View Only, Lock Rotation, the guide again, End Mirror); the first mirror
 teaches this. A chip beside the address on the Mac shows which phone and what it is doing, and
 its menu reloads, switches phone, changes the mode or stops. Turn it off per Mac in the phone's
-**Settings → Mirror**.
+**Settings → This Mac**.
 
 If the agent
 opens a shared web page, tap the menu beside its address to **Open in Browser**, **Share Link**,
@@ -3876,7 +3876,7 @@ unmatched samples report no visible-character latency. Typed characters are neve
 
 For ongoing agent-assisted checkups, **Local diagnostics** is a separate opt-in. Turn on **Allow
 paired-iPhone checkups** under **Settings > Advanced > Local Diagnostics** on the Mac, then turn
-on **Local diagnostics** under **Settings > Advanced > Device checkups** on the iPhone. Both are
+on **Local diagnostics** under **Settings > Advanced > Local diagnostics** on the iPhone. Both are
 off by default and either switch stops new requests immediately. The iPhone's **Automatic error
 screenshots** is a third, narrower switch: it keeps at most three foreground Threading-window
 images and is not needed for ordinary connection evidence. The Mac keeps at most 40 bounded
@@ -3907,7 +3907,7 @@ and beta limitations.
 
 ### Your Threading account on iPhone
 
-**Settings → Account → Threading Account** signs in with Apple. No name or email is asked for. While
+**Settings → Threading Account** signs in with Apple. No name or email is asked for. While
 connected to a Mac you own over Hosted Direct, **Link … to Your Account** adds that Mac to the
 account: the Mac hands your iPhone a one-time code over your own connection, so it never signs in
 itself and its private installation key never leaves it. A linked Mac may have 64 devices instead
@@ -7613,7 +7613,7 @@ until you turn it on.
 1. On the Mac: **Settings → Remote Access → Face ID Approvals**, turn on **Approve with Face ID
    on iPhone**, and choose **Enroll iPhone**. An eight-digit code appears in large digits; it
    works for five minutes.
-2. On the iPhone: **Settings → Security → Face ID Approvals**, type the code and choose **Enroll
+2. On the iPhone: **Settings → This Mac → Face ID Approvals**, type the code and choose **Enroll
    with Face ID**. Check that the key the phone shows matches the one on the Mac.
 3. In Terminal, once: `keyvault device add iphone`. The Mac's page shows this command with a
    **Copy** button.
@@ -7621,7 +7621,7 @@ until you turn it on.
 When keyvault asks, the iPhone gets a **Face ID approval waiting** notification; open it, or
 open Face ID Approvals, which finds the request by itself. It shows what is asked and which
 process on the Mac asked: **Approve with Face ID** or **Deny**. A request expires after two
-minutes. **Forget iPhone** on the Mac, or **Forget this iPhone** on the phone, ends it. The alert
+minutes. **Forget iPhone** on the Mac, or **Forget this iPhone…** on the phone, ends it. The alert
 can be turned off under the iPhone's notification settings. See
 [Remote access](docs/REMOTE_ACCESS.md#face-id-approvals).
 

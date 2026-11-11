@@ -2422,106 +2422,17 @@ struct NotificationOnboardingCard: View {
 struct NotificationSettingsView: View {
     @EnvironmentObject private var notifications: RemoteNotificationManager
     @EnvironmentObject private var model: RemoteAppModel
-    @Environment(\.remoteTheme) private var theme
     @State private var isRequesting = false
 
     var body: some View {
-        List {
-            ThemedSettingsSection {
-                statusRow
-            }
-
+        MobileSettingsPage("Notifications") {
+            statusSection
             kindsSection
-
-            ThemedSettingsSection {
-                Toggle(
-                    "Include response previews",
-                    isOn: $notifications.includesResponsePreviews
-                )
-                .disabled(
-                    !notifications.turnCompletionsEnabled
-                        || notifications.authorizationStatus == .denied
-                )
-            } header: {
-                Text("Turn completion")
-            } footer: {
-                Text(
-                    "When enabled, a short excerpt leaves your Mac through the selected "
-                        + "hosted service and Apple Push Notification service. It may appear "
-                        + "on your lock screen according to iOS settings. Obsolete completion "
-                        + "alerts are removed when possible, but iOS may delay removal, "
-                        + "especially after a force quit."
-                )
-            }
-            .disabled(notifications.authorizationStatus == .denied)
-
             soundsSection
-
-            ThemedSettingsSection {
-                Toggle(
-                    "People in open sessions",
-                    isOn: $notifications.peoplePresenceEnabled
-                )
-                Toggle(
-                    "Typing indicators",
-                    isOn: $notifications.typingIndicatorsEnabled
-                )
-            } header: {
-                Text("In-app collaboration")
-            } footer: {
-                Text(
-                    "Presence stays inside the live session and never creates push "
-                        + "notifications. A shared terminal uses its device composer so "
-                        + "two people cannot mix keystrokes in one TUI line."
-                )
-            }
-
-            if notifications.hasLiveOnlyConnections {
-                ThemedSettingsSection {
-                    Label(
-                        "This Mac can currently deliver while the live connection is open, "
-                            + "but APNs provider delivery is not configured.",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
-                }
-            }
-
             #if DEBUG
-            if let deviceToken = notifications.deviceToken {
-                ThemedSettingsSection {
-                    Button {
-                        UIPasteboard.general.string = deviceToken
-                    } label: {
-                        HStack {
-                            Label("Copy APNs test token", systemImage: "doc.on.doc")
-                            Spacer()
-                            Text(String(deviceToken.suffix(8)))
-                                .font(.caption.monospaced())
-                                .foregroundStyle(theme.secondaryLabel)
-                        }
-                    }
-                } header: {
-                    Text("Development")
-                } footer: {
-                    Text(
-                        "Available only in debug builds. Use this sandbox token with the "
-                            + "opt-in notification end-to-end tests."
-                    )
-                }
-            }
+            developmentSection
             #endif
-
-            ThemedSettingsSection {
-                Text("Permission notifications open the exact chat for review. They never put Allow or Deny on the lock screen.")
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
-            }
         }
-        .themedSettingsPage(theme)
-        .navigationTitle("Notifications")
-        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: notifications.sharedChatsEnabled) { _, _ in sync() }
         .onChange(of: notifications.permissionsEnabled) { _, _ in sync() }
         .onChange(of: notifications.agentQuestionsEnabled) { _, _ in sync() }
@@ -2546,99 +2457,168 @@ struct NotificationSettingsView: View {
         .onChange(of: notifications.secretApprovalSoundsEnabled) { _, _ in sync() }
     }
 
-    /// Split out of `body` so the list type-checks in reasonable time.
+    /// Split out of `body` so the page type-checks in reasonable time.
     private var hasWorkroomMembership: Bool {
         model.hosts.contains(where: \.isWorkroomParticipant)
     }
 
-    @ViewBuilder
-    private var kindsSection: some View {
-        ThemedSettingsSection {
-            Toggle("Chats shared with me", isOn: $notifications.sharedChatsEnabled)
-            Toggle("Permission requests", isOn: $notifications.permissionsEnabled)
-            Toggle("Agent needs my response", isOn: $notifications.agentQuestionsEnabled)
-            Toggle("Agent finishes a turn", isOn: $notifications.turnCompletionsEnabled)
-            Toggle("Requests for my input", isOn: $notifications.attentionRequestsEnabled)
-            Toggle("Agent updates I request", isOn: $notifications.agentUpdatesEnabled)
-            Toggle("Face ID approvals for keyvault", isOn: $notifications.secretApprovalsEnabled)
-            if hasWorkroomMembership {
-                Toggle("Questions for me", isOn: $notifications.workroomQuestionsEnabled)
+    private var isDenied: Bool {
+        notifications.authorizationStatus == .denied
+    }
+
+    /// Whether iOS lets this app notify, in a badge, beside the one thing that changes it.
+    private var statusSection: some View {
+        MobileSettingsSection {
+            MobileSettingsRow(title: "Notifications") {
+                switch notifications.authorizationStatus {
+                case .notDetermined:
+                    MobileStatusBadge(text: MobileL10n.string("Off"), tone: .neutral)
+                    MobileSettingsButton(isRequesting ? "Turning on…" : "Turn On") {
+                        isRequesting = true
+                        Task {
+                            await notifications.requestAuthorization()
+                            await notifications.sync(hosts: model.hosts)
+                            isRequesting = false
+                        }
+                    }
+                    .disabled(isRequesting)
+                case .denied:
+                    MobileStatusBadge(text: MobileL10n.string("Off"), tone: .caution)
+                    MobileSettingsButton("Open Settings") {
+                        notifications.openSystemSettings()
+                    }
+                case .authorized, .provisional, .ephemeral:
+                    MobileStatusBadge(text: MobileL10n.string("On"), tone: .positive)
+                @unknown default:
+                    MobileStatusBadge(text: MobileL10n.string("Unavailable"), tone: .neutral)
+                }
             }
-        } header: {
-            Text("Notify me about")
+            if notifications.hasLiveOnlyConnections {
+                MobileSettingsDivider()
+                MobileSettingsRow(
+                    title: "Only while connected",
+                    detail: "Push delivery is not set up on this Mac",
+                    detailStyle: .caution,
+                    help: MobileSettingsHelp(
+                        "This Mac can currently deliver while the live connection is open, but APNs provider delivery is not configured."
+                    )
+                )
+            }
         }
-        .disabled(notifications.authorizationStatus == .denied)
+    }
+
+    private var kindsSection: some View {
+        MobileSettingsSection(
+            "Notify me about",
+            help: MobileSettingsHelp(
+                "Permission notifications open the exact chat for review. They never put Allow or Deny on the lock screen."
+            )
+        ) {
+            MobileSettingsToggleRow(title: "Chats shared with me", isOn: $notifications.sharedChatsEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Permission requests", isOn: $notifications.permissionsEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Agent needs my response", isOn: $notifications.agentQuestionsEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Agent finishes a turn", isOn: $notifications.turnCompletionsEnabled)
+            MobileSettingsDivider()
+            // Under the switch it qualifies, the way iOS puts Show Previews under its alerts.
+            MobileSettingsToggleRow(
+                title: "Include response previews",
+                detail: "An excerpt shows on the lock screen",
+                help: MobileSettingsHelp(
+                    "When enabled, a short excerpt leaves your Mac through the selected hosted service and Apple Push Notification service. It may appear on your lock screen according to iOS settings. Obsolete completion alerts are removed when possible, but iOS may delay removal, especially after a force quit."
+                ),
+                isOn: $notifications.includesResponsePreviews
+            )
+            .disabled(!notifications.turnCompletionsEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Requests for my input", isOn: $notifications.attentionRequestsEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Agent updates I request", isOn: $notifications.agentUpdatesEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(
+                title: "Face ID approvals for keyvault",
+                isOn: $notifications.secretApprovalsEnabled
+            )
+            if hasWorkroomMembership {
+                MobileSettingsDivider()
+                MobileSettingsToggleRow(title: "Questions for me", isOn: $notifications.workroomQuestionsEnabled)
+            }
+        }
+        .disabled(isDenied)
         // Here rather than on `body`, whose chain of observers is already at the type
         // checker's limit.
         .onChange(of: notifications.workroomQuestionsEnabled) { _, _ in sync() }
         .onChange(of: notifications.workroomSoundsEnabled) { _, _ in sync() }
     }
 
-    @ViewBuilder
     private var soundsSection: some View {
-        ThemedSettingsSection {
-            Toggle("Play notification sounds", isOn: $notifications.notificationSoundsEnabled)
+        MobileSettingsSection(
+            "Sounds",
+            help: MobileSettingsHelp(
+                "Blocking questions and requests from people sound by default; routine updates stay quiet."
+            )
+        ) {
+            MobileSettingsToggleRow(
+                title: "Play notification sounds",
+                isOn: $notifications.notificationSoundsEnabled
+            )
             if notifications.notificationSoundsEnabled {
-                Toggle("Permission requests", isOn: $notifications.permissionSoundsEnabled)
-                    .disabled(!notifications.permissionsEnabled)
-                Toggle("Agent needs my response", isOn: $notifications.questionSoundsEnabled)
-                    .disabled(!notifications.agentQuestionsEnabled)
-                Toggle("Completed turns", isOn: $notifications.turnCompletionSoundsEnabled)
-                    .disabled(!notifications.turnCompletionsEnabled)
-                Toggle("Requests from people", isOn: $notifications.attentionSoundsEnabled)
-                    .disabled(!notifications.attentionRequestsEnabled)
-                Toggle("Requested agent updates", isOn: $notifications.updateSoundsEnabled)
-                    .disabled(!notifications.agentUpdatesEnabled)
-                Toggle("Newly shared chats", isOn: $notifications.sharedChatSoundsEnabled)
-                    .disabled(!notifications.sharedChatsEnabled)
-                Toggle("Face ID approvals", isOn: $notifications.secretApprovalSoundsEnabled)
-                    .disabled(!notifications.secretApprovalsEnabled)
+                soundRow("Permission requests", isOn: $notifications.permissionSoundsEnabled,
+                         enabled: notifications.permissionsEnabled)
+                soundRow("Agent needs my response", isOn: $notifications.questionSoundsEnabled,
+                         enabled: notifications.agentQuestionsEnabled)
+                soundRow("Completed turns", isOn: $notifications.turnCompletionSoundsEnabled,
+                         enabled: notifications.turnCompletionsEnabled)
+                soundRow("Requests from people", isOn: $notifications.attentionSoundsEnabled,
+                         enabled: notifications.attentionRequestsEnabled)
+                soundRow("Requested agent updates", isOn: $notifications.updateSoundsEnabled,
+                         enabled: notifications.agentUpdatesEnabled)
+                soundRow("Newly shared chats", isOn: $notifications.sharedChatSoundsEnabled,
+                         enabled: notifications.sharedChatsEnabled)
+                soundRow("Face ID approvals", isOn: $notifications.secretApprovalSoundsEnabled,
+                         enabled: notifications.secretApprovalsEnabled)
                 if hasWorkroomMembership {
-                    Toggle("Questions for me", isOn: $notifications.workroomSoundsEnabled)
-                        .disabled(!notifications.workroomQuestionsEnabled)
+                    soundRow("Questions for me", isOn: $notifications.workroomSoundsEnabled,
+                             enabled: notifications.workroomQuestionsEnabled)
                 }
             }
-        } header: {
-            Text("Sounds")
-        } footer: {
-            Text("Blocking questions and requests from people sound by default; routine updates stay quiet.")
         }
-        .disabled(notifications.authorizationStatus == .denied)
+        .disabled(isDenied)
     }
 
+    /// One kind's sound, under the switch that plays any: off while that kind is not notified.
     @ViewBuilder
-    private var statusRow: some View {
-        switch notifications.authorizationStatus {
-        case .notDetermined:
-            Button {
-                isRequesting = true
-                Task {
-                    await notifications.requestAuthorization()
-                    await notifications.sync(hosts: model.hosts)
-                    isRequesting = false
-                }
-            } label: {
-                Label(
-                    MobileL10n.string(
-                        isRequesting ? "Turning on…" : "Turn on notifications"
-                    ),
-                    systemImage: "bell.badge"
+    private func soundRow(_ title: MobileSettingsText, isOn: Binding<Bool>, enabled: Bool) -> some View {
+        MobileSettingsDivider()
+        MobileSettingsToggleRow(title: title, isOn: isOn)
+            .disabled(!enabled)
+    }
+
+    #if DEBUG
+    @ViewBuilder
+    private var developmentSection: some View {
+        if let deviceToken = notifications.deviceToken {
+            MobileSettingsSection(
+                "Development",
+                help: MobileSettingsHelp(
+                    "Available only in debug builds. Use this sandbox token with the opt-in notification end-to-end tests."
                 )
+            ) {
+                MobileSettingsRow(
+                    title: "APNs test token",
+                    detail: .verbatim(String(deviceToken.suffix(8))),
+                    detailStyle: .code
+                ) {
+                    MobileSettingsButton("Copy") {
+                        UIPasteboard.general.string = deviceToken
+                    }
+                }
             }
-            .disabled(isRequesting)
-        case .denied:
-            Button {
-                notifications.openSystemSettings()
-            } label: {
-                Label("Allow in iOS Settings", systemImage: "gear")
-            }
-        case .authorized, .provisional, .ephemeral:
-            Label("Notifications are on", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(theme.positive)
-        @unknown default:
-            Text("Notification status unavailable")
         }
     }
+    #endif
 
     private func sync() {
         notifications.settingsChanged(hosts: model.hosts)

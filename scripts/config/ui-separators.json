@@ -1,7 +1,7 @@
 {
   "catalogs": {
     "Sources/Threading/Resources/Localizable.xcstrings": 166,
-    "Sources/ThreadingMobile/Localizable.xcstrings": 40
+    "Sources/ThreadingMobile/Localizable.xcstrings": 37
   },
   "files": {
     "Sources/Threading/Application/Sessions/SupervisionCommandService.swift": 1,
@@ -141,12 +141,9 @@
     "Sources/ThreadingMobile/MobileAgentIdentity.swift": 2,
     "Sources/ThreadingMobile/MobileBrowserView.swift": 1,
     "Sources/ThreadingMobile/MobileConnectionStatusPanel.swift": 4,
-    "Sources/ThreadingMobile/MobileDiagnosticsBridge.swift": 1,
     "Sources/ThreadingMobile/MobileMirrorStageOverlay.swift": 4,
     "Sources/ThreadingMobile/MobileModelEffortPicker.swift": 1,
     "Sources/ThreadingMobile/MobileProjectChatPreview.swift": 2,
-    "Sources/ThreadingMobile/MobileProjectDefaultAccountsView.swift": 2,
-    "Sources/ThreadingMobile/MobileSessionSettingsView.swift": 3,
     "Sources/ThreadingMobile/MobileUniversalSearchView.swift": 2,
     "Sources/ThreadingMobile/RemoteAppModel.swift": 5,
     "Sources/ThreadingMobile/RemoteAttachmentGallery.swift": 1,
@@ -156,7 +153,6 @@
     "Sources/ThreadingMobile/RemoteConversationTimelineViewController.swift": 1,
     "Sources/ThreadingMobile/RemoteConversationToolGroups.swift": 2,
     "Sources/ThreadingMobile/RemoteConversationViewController.swift": 5,
-    "Sources/ThreadingMobile/RemoteDiagnostics.swift": 1,
     "Sources/ThreadingMobile/RemoteSessionConnection.swift": 11,
     "Sources/ThreadingMobile/RemoteUsageDashboardView.swift": 15,
     "Sources/ThreadingMobile/SessionDashboard.swift": 8,

@@ -17,7 +17,7 @@ a three-image device-local ring for the next offload.
 This is shipping code, but it is inert until two independent switches are on:
 
 - **Mac:** Settings > Advanced > Local Diagnostics > **Allow paired-iPhone checkups**.
-- **iPhone:** Settings > Advanced > Device checkups > Local diagnostics.
+- **iPhone:** Settings > Advanced > Local diagnostics, then its **Local diagnostics** switch.
 
 Both default off on a fresh install. Turning either switch off immediately stops new requests;
 turning it back on takes effect on an already-authenticated socket without an app restart. The

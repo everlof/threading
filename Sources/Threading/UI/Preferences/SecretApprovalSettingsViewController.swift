@@ -157,7 +157,7 @@ final class SecretApprovalSettingsViewController: NSViewController {
             deviceButton.emphasis = .primary
             rows.append(SettingsUI.row(
                 title: "No iPhone enrolled yet",
-                subtitle: "Choose Enroll iPhone, then on the iPhone open Threading › Settings › Security › Face ID Approvals and type the code shown here.",
+                subtitle: "Choose Enroll iPhone, then on the iPhone open Threading › Settings › This Mac › Face ID Approvals and type the code shown here.",
                 control: deviceButton, subtitleField: &deviceSubtitle))
         case .code:
             deviceButton.title = L10n.string("Cancel")
@@ -211,7 +211,7 @@ final class SecretApprovalSettingsViewController: NSViewController {
         if let code = status.enrollmentCode {
             codeLabel.stringValue = Self.grouped(code)
             codeSubtitle?.stringValue = L10n.format(
-                "On the iPhone: Threading › Settings › Security › Face ID Approvals. The code works for %@ more.",
+                "On the iPhone: Threading › Settings › This Mac › Face ID Approvals. The code works for %@ more.",
                 Self.remaining(until: status.enrollmentExpiresAt, now: current))
         }
         if let enrollment = status.enrollment {

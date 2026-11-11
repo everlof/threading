@@ -307,7 +307,6 @@ enum SentryDiagnostics {
 }
 
 struct SentryDiagnosticsSettingsView: View {
-    @Environment(\.remoteTheme) private var theme
     @ObservedObject private var status: MobileSentryDiagnosticsStatus
 
     init(status: MobileSentryDiagnosticsStatus = .shared) {
@@ -315,41 +314,33 @@ struct SentryDiagnosticsSettingsView: View {
     }
 
     var body: some View {
-        List {
-            ThemedSettingsSection {
-                Toggle("Share crash & performance reports", isOn: $status.isEnabled)
-            } header: {
-                Text("App diagnostics")
-            } footer: {
-                Text(
-                    "When enabled, Threading sends crashes, system-attributed hangs, and sampled "
-                        + "traces and profiles to Sentry. Prompts, terminal output, paths, "
-                        + "screenshots, view hierarchy, network URLs and identifiers are excluded."
+        MobileSettingsPage("App diagnostics") {
+            MobileSettingsSection {
+                MobileSettingsToggleRow(
+                    title: "Share crash & performance reports",
+                    detail: "Sent to Sentry. Off by default.",
+                    help: MobileSettingsHelp(
+                        "When enabled, Threading sends crashes, system-attributed hangs, and sampled traces and profiles to Sentry. Prompts, terminal output, paths, screenshots, view hierarchy, network URLs and identifiers are excluded.",
+                        "Turning the switch off stops new reports immediately."
+                    ),
+                    isOn: $status.isEnabled
                 )
             }
 
-            ThemedSettingsSection {
-                diagnosticsRow("Provider", value: "Sentry")
-                diagnosticsRow("Default", value: "Off")
-                diagnosticsRow("Screenshots", value: "Never")
-                diagnosticsRow("Terminal content", value: "Never")
-            } header: {
-                Text("Privacy boundary")
-            } footer: {
-                Text("Turning the switch off stops new reports immediately.")
+            MobileSettingsSection("Privacy boundary") {
+                MobileSettingsValueRow(title: "Provider", value: .verbatim(MobileSentryDiagnosticsDefaults.provider))
+                MobileSettingsDivider()
+                MobileSettingsValueRow(title: "Default", value: "Off")
+                MobileSettingsDivider()
+                MobileSettingsValueRow(title: "Screenshots", value: "Never")
+                MobileSettingsDivider()
+                MobileSettingsValueRow(title: "Terminal content", value: "Never")
             }
         }
-        .themedSettingsPage(theme)
-        .navigationTitle("App diagnostics")
-        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    private func diagnosticsRow(_ title: LocalizedStringKey, value: LocalizedStringKey) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value)
-                .foregroundStyle(theme.secondaryLabel)
-        }
-    }
+private enum MobileSentryDiagnosticsDefaults {
+    /// A company's name, not copy.
+    static let provider = "Sentry"
 }

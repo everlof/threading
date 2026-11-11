@@ -1159,16 +1159,22 @@ struct MobileThemedToggleStyle: ToggleStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let theme: RemoteThemePalette
+    /// False for a switch whose words stand beside it rather than in it — a settings row, whose
+    /// "?" must not be inside the press that flips the setting. The track is then the whole
+    /// control, with no empty label and spacer reserving width the row's words need.
+    var showsLabel = true
 
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()
         } label: {
             HStack(spacing: MobileDesign.Spacing.medium) {
-                configuration.label
-                    .foregroundStyle(theme.label)
+                if showsLabel {
+                    configuration.label
+                        .foregroundStyle(theme.label)
 
-                Spacer(minLength: MobileDesign.Spacing.medium)
+                    Spacer(minLength: MobileDesign.Spacing.medium)
+                }
 
                 track(isOn: configuration.isOn)
             }

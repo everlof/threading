@@ -11,6 +11,18 @@ private enum MobileThemedPopoverMetrics {
     static let windowMargin: CGFloat = 24
 }
 
+private extension Edge {
+    /// The other side of the anchor, for a popover allowed to hang from either.
+    var opposite: Edge {
+        switch self {
+        case .top: .bottom
+        case .bottom: .top
+        case .leading: .trailing
+        case .trailing: .leading
+        }
+    }
+}
+
 /// The anchor a popover hangs from: a view that draws nothing and takes no touch, standing in
 /// the frame of whatever it decorates.
 ///
@@ -54,6 +66,7 @@ private struct MobileThemedPopoverPresenter<PopoverContent: View>: UIViewReprese
     @Binding var isPresented: Bool
     let theme: RemoteThemePalette
     let arrowEdge: Edge
+    let allowsOppositeEdge: Bool
     let makeRoom: (() -> Void)?
     let content: PopoverContent
 
@@ -80,6 +93,7 @@ private struct MobileThemedPopoverPresenter<PopoverContent: View>: UIViewReprese
             root: root,
             style: style,
             arrowEdge: arrowEdge,
+            allowsOppositeEdge: allowsOppositeEdge,
             makeRoom: makeRoom
         )
     }
@@ -102,6 +116,7 @@ private struct MobileThemedPopoverPresenter<PopoverContent: View>: UIViewReprese
             root: AnyView,
             style: MobileThemedPopoverBackgroundView.Style,
             arrowEdge: Edge,
+            allowsOppositeEdge: Bool,
             makeRoom: (() -> Void)?
         ) {
             self.anchor = anchor
@@ -133,7 +148,8 @@ private struct MobileThemedPopoverPresenter<PopoverContent: View>: UIViewReprese
                     from: presenter,
                     anchoredTo: anchor,
                     style: style,
-                    arrowEdge: arrowEdge
+                    arrowEdge: arrowEdge,
+                    allowsOppositeEdge: allowsOppositeEdge
                 )
             }
         }
@@ -143,7 +159,8 @@ private struct MobileThemedPopoverPresenter<PopoverContent: View>: UIViewReprese
             from presenter: UIViewController,
             anchoredTo anchor: MobileThemedPopoverAnchorView,
             style: MobileThemedPopoverBackgroundView.Style,
-            arrowEdge: Edge
+            arrowEdge: Edge,
+            allowsOppositeEdge: Bool
         ) {
             let hosting = UIHostingController(rootView: root)
             hosting.view.backgroundColor = .clear
@@ -163,6 +180,9 @@ private struct MobileThemedPopoverPresenter<PopoverContent: View>: UIViewReprese
             popover.sourceView = anchor
             popover.sourceRect = anchor.bounds
             popover.permittedArrowDirections = permittedDirection(for: arrowEdge)
+            if allowsOppositeEdge {
+                popover.permittedArrowDirections.formUnion(permittedDirection(for: arrowEdge.opposite))
+            }
             popover.delegate = self
             popover.backgroundColor = style.fill
             popover.popoverBackgroundViewClass = MobileThemedPopoverBackgroundView.self
@@ -256,6 +276,7 @@ private struct MobileThemedPopoverModifier<PopoverContent: View>: ViewModifier {
     @Binding var isPresented: Bool
     let theme: RemoteThemePalette
     let arrowEdge: Edge
+    let allowsOppositeEdge: Bool
     let makeRoom: (() -> Void)?
     let popoverContent: PopoverContent
 
@@ -265,6 +286,7 @@ private struct MobileThemedPopoverModifier<PopoverContent: View>: ViewModifier {
                 isPresented: $isPresented,
                 theme: theme,
                 arrowEdge: arrowEdge,
+                allowsOppositeEdge: allowsOppositeEdge,
                 makeRoom: makeRoom,
                 content: popoverContent
             )
@@ -333,10 +355,14 @@ extension View {
     ///   content would not fit on its arrow's side of the anchor — so the host can clear what
     ///   stands under the anchor (a keyboard) and the popover lays itself out again as that
     ///   room arrives. Omitted, the popover is presented into whatever room there is.
+    /// - Parameter allowsOppositeEdge: Lets UIKit hang the popover from the other side of the
+    ///   anchor when that side has more room — for content anchored anywhere down a scrolling
+    ///   page, such as a settings "?", rather than to a bar at one end of the screen.
     func mobileThemedPopover<PopoverContent: View>(
         isPresented: Binding<Bool>,
         theme: RemoteThemePalette,
         arrowEdge: Edge,
+        allowsOppositeEdge: Bool = false,
         makeRoom: (() -> Void)? = nil,
         @ViewBuilder content: () -> PopoverContent
     ) -> some View {
@@ -345,6 +371,7 @@ extension View {
                 isPresented: isPresented,
                 theme: theme,
                 arrowEdge: arrowEdge,
+                allowsOppositeEdge: allowsOppositeEdge,
                 makeRoom: makeRoom,
                 popoverContent: content()
             )
