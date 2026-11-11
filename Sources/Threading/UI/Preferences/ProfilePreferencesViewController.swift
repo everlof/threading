@@ -64,7 +64,9 @@ final class ProfilePreferencesViewController: NSViewController {
     )
 
     private lazy var scrollbackField: NSTextField = {
-        let field = SettingsUI.textField(target: self, action: #selector(scrollbackChanged))
+        let field = SettingsUI.textField(
+            target: self, action: #selector(scrollbackChanged), width: SettingsUIDefaults.numberFieldWidth
+        )
         field.placeholderString = "10000"
         field.formatter = NumberFormatter()
         return field

@@ -593,7 +593,7 @@ final class AppSettingDefinitionTests: XCTestCase {
             "Reopen the last session at launch", "Bring back at launch",
             "Stop idle agents after", "Keep idle agents running", "Hidden extension messages",
             "Updates you receive", "Check for updates automatically",
-            "Agent tools", "Keep this Mac awake while agents work"
+            "Check for Agent Updates", "Keep this Mac awake while agents work"
         ])
         // The four pages General was split into, each in the order it draws.
         XCTAssertEqual(actual["sidebar"], [
@@ -621,7 +621,7 @@ final class AppSettingDefinitionTests: XCTestCase {
             "Report Codex turn boundaries", "Skip Codex hook review"
         ])
         XCTAssertEqual(actual["keyboard"], [
-            "When writing a prompt, press Return to", "Reset Shortcuts"
+            "When writing a prompt, press Return to", "Reset All Shortcuts…"
         ])
         XCTAssertEqual(actual["themes"], [
             "App theme", "Classic skins", "Motion", "Theme sounds", "Text size",
@@ -632,11 +632,11 @@ final class AppSettingDefinitionTests: XCTestCase {
             "Agents use the theme's colours", "Lines kept", "Copy selected text to the clipboard",
             "Convert dropped images agents can't open"
         ])
-        XCTAssertEqual(actual["motion"], ["Theme animations", "Music-reactive themes", "Audio source",
-                                         "React to agent activity", "Reaction strength",
-                                         "Working indicator", "Chat name transition"])
+        XCTAssertEqual(actual["motion"], ["Theme animations", "Working indicator", "Chat name transition",
+                                         "Music-reactive themes", "Audio source",
+                                         "React to agent activity", "Reaction strength"])
         XCTAssertEqual(actual["tools"], [
-            "Agents may move chats between checkouts", "Mail chain message limit", "Proxy Client Access", "Capture request headers",
+            "Agents may move chats between checkouts", "Mail chain message limit", "Proxy client access", "Capture request headers",
             "Capture response headers", "Capture request bodies", "Capture response bodies"
         ])
         XCTAssertEqual(actual["usage-windows"], [

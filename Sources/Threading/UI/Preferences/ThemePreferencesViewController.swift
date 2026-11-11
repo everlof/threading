@@ -154,6 +154,8 @@ final class ThemePreferencesViewController: NSViewController {
 
     private lazy var duplicateButton = SettingsUI.button("Duplicate", target: self, action: #selector(duplicateTheme))
 
+    /// The note and its way out as one card row, like every other row on the page, rather than
+    /// a sentence and a button standing loose above the palette.
     private lazy var builtInBanner: NSView = {
         let stack = NSStackView(views: [builtInNote, duplicateButton])
         stack.orientation = .horizontal
@@ -161,7 +163,7 @@ final class ThemePreferencesViewController: NSViewController {
         stack.spacing = Design.Spacing.medium
         builtInNote.setContentHuggingPriority(.defaultLow, for: .horizontal)
         duplicateButton.setContentHuggingPriority(.required, for: .horizontal)
-        return stack
+        return SettingsCard(rows: [SettingsUI.fullRow(stack)])
     }()
 
     // MARK: - Initialization
@@ -216,7 +218,11 @@ final class ThemePreferencesViewController: NSViewController {
         let page = SettingsUI.page(title: "Themes", sections: [
             SettingsUI.section("App", appThemeSection()),
             SettingsUI.section("Fonts", fontSection()),
-            SettingsUI.section("Terminal", themeListSection()),
+            SettingsUI.section(
+                "Terminal Themes",
+                themeListSection(),
+                help: HelpTopic(title: L10n.string("Terminal Themes"), paragraphs: [Strings.defaultNote])
+            ),
             SettingsUI.section("Preview", previewView),
             SettingsUI.section("Colors", colorsSection())
         ], hostPage: .themes)
@@ -361,7 +367,10 @@ final class ThemePreferencesViewController: NSViewController {
         let card = SettingsCard(rows: [
             SettingsUI.row(
                 title: "Text size",
-                subtitle: "Resizes app text and host-rendered extensions. Terminal size stays in Profiles.",
+                subtitle: "Resizes app text and host-rendered extensions.",
+                help: SettingsUI.help(
+                    "Text size", "The terminal keeps its own size, set on the Terminal page."
+                ),
                 control: textSize
             ),
             SettingsUI.row(
@@ -371,7 +380,10 @@ final class ThemePreferencesViewController: NSViewController {
             ),
             SettingsUI.row(
                 title: "Conversation font",
-                subtitle: "The thread only. The terminal keeps its own font in Profile.",
+                subtitle: "The conversation thread only.",
+                help: SettingsUI.help(
+                    "Conversation font", "The terminal keeps its own font, set on the Terminal page."
+                ),
                 control: conversation
             )
         ])
@@ -712,15 +724,13 @@ final class ThemePreferencesViewController: NSViewController {
         buttonRow.alignment = .centerY
         buttonRow.spacing = Design.Spacing.small
 
-        let note = SettingsUI.note(Strings.defaultNote)
-
-        let stack = NSStackView(views: [card, buttonRow, note])
+        // Which terminals the default reaches is the section's "?", not a paragraph under it.
+        let stack = NSStackView(views: [card, buttonRow])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = Design.Spacing.medium
-        stack.setCustomSpacing(Design.Spacing.small, after: card)
+        stack.spacing = Design.Spacing.small
 
-        for row in [card, buttonRow, note] as [NSView] {
+        for row in [card, buttonRow] as [NSView] {
             row.leadingAnchor.constraint(equalTo: stack.leadingAnchor).isActive = true
             row.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
         }

@@ -14,7 +14,7 @@ import AppKit
 final class RemoteHostsPreferencesViewController: NSViewController {
 
     private enum PresentationRow {
-        case note
+        case caption
         case empty
         case host(Int)
     }
@@ -63,23 +63,6 @@ final class RemoteHostsPreferencesViewController: NSViewController {
         return button
     }()
 
-    private lazy var listBody: NSView = {
-        let body = NSView()
-        addButton.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        body.addSubview(addButton)
-        body.addSubview(scrollView)
-        NSLayoutConstraint.activate([
-            addButton.topAnchor.constraint(equalTo: body.topAnchor, constant: Design.Spacing.large),
-            addButton.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: Design.Size.glowGutter),
-            scrollView.topAnchor.constraint(equalTo: addButton.bottomAnchor, constant: Design.Spacing.medium),
-            scrollView.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: body.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: body.bottomAnchor)
-        ])
-        return body
-    }()
-
     init(store: RemoteHostStore? = nil, coordinator: RemoteExecutionHosts = .shared) {
         self.store = store ?? .shared
         self.hostsCoordinator = coordinator
@@ -93,10 +76,13 @@ final class RemoteHostsPreferencesViewController: NSViewController {
 
     override func loadView() {
         view = NSView()
+        // Add Host… is the page's one action, so it takes the header's seat beside the count
+        // rather than standing alone over the list.
         let page = SettingsUI.listPage(
             title: "Remote Hosts",
             summary: RemoteHostsSettingsStrings.summary(0),
-            body: listBody
+            actions: [addButton],
+            body: scrollView
         )
         page.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(page)
@@ -152,22 +138,39 @@ final class RemoteHostsPreferencesViewController: NSViewController {
         rowsByDestination = rows.enumerated().reduce(into: [:]) { index, row in
             index[row.element.sshDestination, default: IndexSet()].insert(row.offset + 1)
         }
-        presentationRows = [.note] + (rows.isEmpty ? [.empty] : rows.indices.map(PresentationRow.host))
+        presentationRows = [.caption] + (rows.isEmpty ? [.empty] : rows.indices.map(PresentationRow.host))
         pageView?.updateSummary(RemoteHostsSettingsStrings.summary(rows.count))
         updateCardDecorations()
         tableView.reloadData()
     }
 
+    /// Everything under the caption is one card — the machines, or the row saying there are
+    /// none yet — inset by exactly its outer rows' insets, as every table-backed page's cards are.
     private func updateCardDecorations() {
-        let hostRows = presentationRows.indices.filter {
-            if case .host = presentationRows[$0] { return true }
-            return false
-        }
-        guard let first = hostRows.first, let last = hostRows.last else {
+        guard presentationRows.count > 1 else {
             tableView.cardDecorations = []
             return
         }
-        tableView.cardDecorations = [ThemedTableCardDecoration(rows: first...last)]
+        let last = presentationRows.count - 1
+        tableView.cardDecorations = [ThemedTableCardDecoration(
+            rows: 1...last,
+            topInset: topInset(forRowAt: 1),
+            bottomInset: bottomInset(forRowAt: last)
+        )]
+    }
+
+    /// The caption carries the page's opening air, the card sits `small` under it, and the rows
+    /// of the card touch.
+    private func topInset(forRowAt row: Int) -> CGFloat {
+        switch row {
+        case 0: Design.Spacing.large
+        case 1: Design.Spacing.small
+        default: 0
+        }
+    }
+
+    private func bottomInset(forRowAt row: Int) -> CGFloat {
+        row == presentationRows.count - 1 ? Design.Spacing.large : 0
     }
 
     /// One machine: its name over what `ssh` connects to and what runs on it, the state word for
@@ -380,22 +383,33 @@ extension RemoteHostsPreferencesViewController: NSTableViewDataSource, NSTableVi
 
         let content: NSView
         switch presentationRows[row] {
-        case .note:
-            content = SettingsUI.note(RemoteHostPresentation.componentNote(), localizes: false)
+        case .caption:
+            // What a host is, and where this build's Linux components come from when that is
+            // not the ordinary answer, are the caption's "?" rather than lines over the list.
+            let component = RemoteHostPresentation.componentNote()
+            content = SettingsUI.caption(
+                RemoteHostsSettingsStrings.caption,
+                help: HelpTopic(
+                    title: RemoteHostsSettingsStrings.caption,
+                    paragraphs: [RemoteHostsSettingsStrings.note]
+                        + (component == RemoteHostsSettingsStrings.note ? [] : [component])
+                )
+            )
         case .empty:
-            content = SettingsUI.note(RemoteHostsSettingsStrings.empty, localizes: false)
+            content = SettingsUI.row(
+                title: RemoteHostsSettingsStrings.emptyTitle,
+                subtitle: RemoteHostsSettingsStrings.emptyDetail,
+                localizes: false
+            )
         case .host(let index):
             content = rows.indices.contains(index) ? makeRow(rows[index], index: index) : NSView()
         }
-        // The note stands off the card below it; the rows themselves are the card's own run.
-        let isNote: Bool
-        if case .note = presentationRows[row] { isNote = true } else { isNote = false }
         host.install(
             content,
             columnWidth: tableColumn?.width ?? tableView.bounds.width,
             horizontalInset: Design.Size.glowGutter,
-            topInset: 0,
-            bottomInset: isNote ? Design.Spacing.medium : 0
+            topInset: topInset(forRowAt: row),
+            bottomInset: bottomInset(forRowAt: row)
         )
         return host
     }
@@ -579,8 +593,10 @@ enum RemoteHostsSettingsStrings {
         L10n.string("Machines your projects can run Claude Code terminal sessions on, over ssh. A project picks one and names its folder there.")
     }
 
-    static var empty: String {
-        L10n.string("No hosts yet. Add a Linux machine you can reach with ssh, then choose it on a project.")
+    static var caption: String { L10n.string("Hosts") }
+    static var emptyTitle: String { L10n.string("No hosts yet") }
+    static var emptyDetail: String {
+        L10n.string("Add a Linux machine you can reach with ssh, then choose it on a project.")
     }
 
     static var developerComponents: String {
@@ -642,7 +658,7 @@ enum RemoteHostsSettingsStrings {
         case 1: use = L10n.string("1 project")
         default: use = L10n.format("%lld projects", projects)
         }
-        return [machine, use].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [machine, use].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     static func removeTitle(_ record: RemoteHostRecord) -> String {

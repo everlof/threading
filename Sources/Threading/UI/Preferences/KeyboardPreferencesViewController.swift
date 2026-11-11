@@ -7,9 +7,13 @@ import AppKit
 /// let you change could not answer that, and would make a conflict with ⌘Q look like a free slot.
 final class KeyboardPreferencesViewController: NSViewController {
 
+    /// The page as virtual rows. A card is the table's to paint (`updateCardDecorations`), never
+    /// a card view inside one cell, so every card on the page has the same edges and the same
+    /// gap under its caption.
     private enum PresentationRow {
-        case note
+        case composerCaption
         case composer
+        case shortcutsCaption
         case group(Int)
         case command(group: Int, command: Int)
         case reset
@@ -130,7 +134,7 @@ final class KeyboardPreferencesViewController: NSViewController {
     /// conflict subtitle anywhere in the inventory, so reloading the value projection is still
     /// correct; the fixed scroll owner and viewport survive it.
     private func reloadPresentationRows() {
-        var rows: [PresentationRow] = [.note, .composer]
+        var rows: [PresentationRow] = [.composerCaption, .composer, .shortcutsCaption]
         for (groupIndex, entry) in groups.enumerated() {
             rows.append(.group(groupIndex))
             guard expandedGroups.contains(entry.group.rawValue) else { continue }
@@ -190,10 +194,9 @@ final class KeyboardPreferencesViewController: NSViewController {
         )
 
         var detail: NSTextField?
-        // Both halves carry meaning: the sentence explains Return's context-sensitive default,
-        // and the chooser names it. At the constrained settings width they do not belong in two
-        // squeezed columns merely because both technically fit inside the card.
-        let row = SettingsUI.stackedControlRow(
+        // An ordinary row: the chooser sits beside the sentence while both fit and moves under it
+        // in a pane too narrow for both, as every other row's control does.
+        let row = SettingsUI.row(
             title: Strings.returnKeyTitle,
             subtitle: AppSettings.promptReturnKey.settingsDetail,
             control: returnKeyPopUp,
@@ -281,14 +284,26 @@ final class KeyboardPreferencesViewController: NSViewController {
                 _ = tableView.view(atColumn: 0, row: index, makeIfNecessary: true)
                 tableView.layoutSubtreeIfNeeded()
                 if SettingsRowAnchor.find(title: title, in: tableView) != nil { return true }
-            case .note, .group, .command:
+            case .composerCaption, .shortcutsCaption, .group, .command:
                 continue
             }
         }
         return false
     }
 
+    /// Every shortcut somebody recorded goes, and the way back is recording each one again —
+    /// so it asks first, and says so in its title.
     @objc private func resetAllClicked() {
+        let request = ConfirmationRequest(
+            prompt: .resetAllShortcuts,
+            title: L10n.string("Reset every shortcut?"),
+            message: L10n.string(
+                "Every shortcut you changed goes back to its default. Shortcuts you recorded "
+                    + "have to be recorded again."
+            ),
+            confirmTitle: Strings.resetButton
+        )
+        guard ConfirmationAlert.ask(request) else { return }
         store.resetAll()
         reloadPresentationRows()
     }
@@ -322,19 +337,22 @@ extension KeyboardPreferencesViewController: NSTableViewDataSource, NSTableViewD
             columnWidth: tableView.tableColumns.first?.width ?? tableView.bounds.width,
             horizontalInset: Design.Size.glowGutter,
             topInset: topInset(forRowAt: tableRow),
-            bottomInset: tableRow == presentationRows.count - 1 ? Design.Spacing.large : 0
+            bottomInset: bottomInset(forRowAt: tableRow)
         )
         return host
     }
 
     private func content(for row: PresentationRow) -> NSView {
         switch row {
-        case .note:
-            return SettingsUI.note(Strings.note)
+        case .composerCaption:
+            return SettingsUI.caption(Strings.composerSection)
         case .composer:
-            return SettingsUI.section(
-                Strings.composerSection,
-                SettingsCard(rows: [makeReturnKeyRow()])
+            return makeReturnKeyRow()
+        case .shortcutsCaption:
+            // How to record one, behind the caption's "?" rather than floating over the page.
+            return SettingsUI.caption(
+                Strings.shortcutsSection,
+                help: SettingsUI.help("Shortcuts", Strings.recordingHelp)
             )
         case .group(let groupIndex):
             guard groups.indices.contains(groupIndex) else { return NSView() }
@@ -355,26 +373,35 @@ extension KeyboardPreferencesViewController: NSTableViewDataSource, NSTableViewD
             }
             return makeRow(groups[groupIndex].commands[commandIndex])
         case .reset:
-            return SettingsCard(rows: [SettingsUI.row(
-                title: Strings.resetTitle,
-                subtitle: Strings.resetSubtitle,
-                control: SettingsUI.button(
-                    Strings.resetButton,
-                    target: self,
-                    action: #selector(resetAllClicked)
-                )
-            )])
+            return SettingsUI.actionRow(
+                Strings.resetTitle,
+                tone: .destructive,
+                target: self,
+                action: #selector(resetAllClicked),
+                localizes: false
+            )
         }
     }
 
+    /// A section's breathing room above its caption, the caption's own gap above its card, and
+    /// nothing between the rows of one card — the spacing a retained settings page has.
     private func topInset(forRowAt index: Int) -> CGFloat {
         guard presentationRows.indices.contains(index) else { return 0 }
         switch presentationRows[index] {
-        case .note, .composer, .group, .reset:
+        case .composerCaption, .shortcutsCaption, .reset:
             return Design.Spacing.large
+        case .composer:
+            return Design.Spacing.small
+        case .group(let groupIndex):
+            return groupIndex == 0 ? Design.Spacing.small : 0
         case .command:
             return 0
         }
+    }
+
+    /// The last row closes the page with the air the first caption opens it with.
+    private func bottomInset(forRowAt index: Int) -> CGFloat {
+        index == presentationRows.count - 1 ? Design.Spacing.large : 0
     }
 
     private func setGroup(_ key: String, expanded: Bool) {
@@ -386,30 +413,42 @@ extension KeyboardPreferencesViewController: NSTableViewDataSource, NSTableViewD
         reloadPresentationRows()
     }
 
+    /// The card a row is painted in; `nil` for a caption, which stands above its card.
+    private enum Card: Equatable {
+        case composer, shortcuts, reset
+    }
+
+    private func card(for row: PresentationRow) -> Card? {
+        switch row {
+        case .composerCaption, .shortcutsCaption: nil
+        case .composer: .composer
+        case .group, .command: .shortcuts
+        case .reset: .reset
+        }
+    }
+
+    /// One card per run of rows that share one, inset by exactly the run's outer row insets so
+    /// the surface starts where its first row's content does — the rule Tools follows. The
+    /// groups are one card: four cards of one row each read as four sections.
     private func updateCardDecorations() {
-        var boundsByGroup: [Int: (first: Int, last: Int)] = [:]
-        for (index, row) in presentationRows.enumerated() {
-            let groupIndex: Int?
-            switch row {
-            case .group(let index), .command(let index, _):
-                groupIndex = index
-            case .note, .composer, .reset:
-                groupIndex = nil
-            }
-            guard let groupIndex else { continue }
-            if var bounds = boundsByGroup[groupIndex] {
-                bounds.last = index
-                boundsByGroup[groupIndex] = bounds
-            } else {
-                boundsByGroup[groupIndex] = (index, index)
-            }
+        var decorations: [ThemedTableCardDecoration] = []
+        var runStart: Int?
+        for index in presentationRows.indices {
+            guard let current = card(for: presentationRows[index]) else { continue }
+            let first = runStart ?? index
+            runStart = first
+            let next = presentationRows.indices.contains(index + 1)
+                ? card(for: presentationRows[index + 1])
+                : nil
+            guard next != current else { continue }
+            decorations.append(ThemedTableCardDecoration(
+                rows: first...index,
+                topInset: topInset(forRowAt: first),
+                bottomInset: bottomInset(forRowAt: index)
+            ))
+            runStart = nil
         }
-        tableView.cardDecorations = boundsByGroup.sorted { $0.key < $1.key }.map {
-            ThemedTableCardDecoration(
-                rows: $0.value.first...$0.value.last,
-                topInset: Design.Spacing.large
-            )
-        }
+        tableView.cardDecorations = decorations
     }
 
     var virtualRowCountForTesting: Int { presentationRows.count }
@@ -453,15 +492,11 @@ private final class KeyboardSettingsRootView: NSView, SettingsRowRevealing {
 
 private enum Strings {
     static var heading: String { L10n.string("Keyboard") }
-    static var note: String {
-        L10n.string(
-            "Click a shortcut and press the keys you want. "
-                + "Escape cancels, Delete removes the shortcut."
-        )
-    }
-
-    /// A source key, localised by `SettingsUI.section` like every other section caption.
+    /// Source keys, localised by `SettingsUI.caption` like every other section caption.
     static let composerSection = "Composer"
+    static let shortcutsSection = "Shortcuts"
+    static let recordingHelp = "Click a shortcut and press the keys you want. "
+        + "Escape cancels, Delete removes the shortcut."
 
     /// Localised here instead, because the row it titles is built with `localizes: false` —
     /// its subtitle arrives from `PromptReturnKey` already translated.
@@ -476,9 +511,6 @@ private enum Strings {
     static let conflictBody = "That combination belongs to “%@”. "
         + "Choose a different one, or clear that shortcut first."
 
-    static var resetTitle: String { L10n.string("Reset Shortcuts") }
-    static var resetSubtitle: String {
-        L10n.string("Puts every shortcut back to its default.")
-    }
+    static var resetTitle: String { L10n.string("Reset All Shortcuts…") }
     static var resetButton: String { L10n.string("Reset All") }
 }

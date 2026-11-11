@@ -55,6 +55,7 @@ final class ConfirmationPromptTests: XCTestCase {
             "deleteArchivedSession",
             "deleteAppTheme",
             "deleteTerminalTheme",
+            "resetAllShortcuts",
             "deleteAutomation",
             "removeBrowserBaseline",
             "removeReclaimableDirectories",

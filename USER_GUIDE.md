@@ -5427,7 +5427,7 @@ Choose **Allow Once** for connections already waiting, **This Capture** until ca
 **Always Allow This IP** to remember that IP with this Mac's proxy address and the selected HTTPS
 hosts, or **Deny** to block retries until capture stops. Unanswered requests expire after 90 seconds.
 An IP address is not a verified device identity and can later belong to another device. Use
-**Settings → Tools → Proxy Client Access → Forget Saved IPs** to revoke saved grants; this also
+**Settings → Tools → Mail & Proxy → Proxy client access → Forget Saved IPs** to revoke saved grants; this also
 stops captures using connection approval.
 
 The agent returns the Mac server address, port and a public certificate profile. On the phone,
@@ -5545,8 +5545,9 @@ right now. `mail_inbox` reads what is waiting, `mail_ack` marks what the agent a
 `mail_directory` lists the session's own address and who it can write to.
 
 To keep unattended exchanges from looping forever, each mail chain has a message limit shared
-by its participating agents on a host. Change this Mac's limit in **Settings ▸ Tools ▸ Mail chain
-message limit**, then press **Save**; the default is 50 and changes apply to the next send.
+by its participating agents on a host. Change this Mac's limit in **Settings ▸ Tools ▸ Mail &
+Proxy ▸ Mail chain message limit**, then press **Save**; the default is 50 and changes apply to the
+next send.
 Remote hosts have their own setting, changed by their owner with `mail-policy-set`.
 When a send is blocked, the tool tells the agent to explain in the chat that the message was
 not sent and how to continue. **A new prompt from you lets that chat start a fresh chain.**
@@ -6521,11 +6522,14 @@ VoiceOver reads the full explanation from the **?** button without opening it.
 Every page keeps its title, a one-line summary and its page-wide actions in a **fixed header**
 above the scroll, so where you are — and, on Storage, how much is reclaimable — stays on screen
 however far the page scrolls. Pages that list things rather than settings fold those lists into
-**collapsible cards**: each MCP tool group on **Tools**, each installed package on
+**collapsible rows**: each MCP tool group on **Tools**, each installed package on
 **Extensions**, each checkout on **Storage**, and each command group on **Keyboard** shows one
 header row — its name, its size ("31 tools", "12.4 GB"), and its one control (the group's
 switch, the checkout's **Remove All…**) — and clicking the header (or pressing Space/Return on
-it) unfolds the detail. The fold is remembered for the session, not saved. **Archived** shows
+it) unfolds the detail. On Tools, Storage and Keyboard the groups are rows of one card, so a long
+list reads as one section. The fold is remembered for the session, not saved. A state — a grant
+on **Privacy**, the connection on **GitHub**, the automation profile on **Tools** — is a small
+coloured badge beside the button that changes it. **Archived** shows
 the ten most recently archived conversations and folds the rest behind an "older conversations"
 row. Its search field finds archived conversations by title or project and includes matches behind
 that fold. Archive order is the time you pressed Archive, newest first, rather than when the chat

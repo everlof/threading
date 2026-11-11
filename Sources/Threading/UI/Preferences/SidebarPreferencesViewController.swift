@@ -60,7 +60,7 @@ final class SidebarPreferencesViewController: NSViewController {
         autoHideDaysField.action = #selector(autoHideDaysChanged)
         autoHideDaysField.delegate = self
         autoHideDaysField.setAccessibilityIdentifier("settings.sidebar.auto-hide-days")
-        SettingsUI.preferControlWidth(autoHideDaysField)
+        SettingsUI.preferControlWidth(autoHideDaysField, width: SettingsUIDefaults.numberFieldWidth)
         refreshAutoHideControls()
         appEvents.observe(AppSettingsDidChange.self) { [weak self] change in
             if change.affects(AppSettingIdentity.unhidesProjectsOnWriting.rawValue) {

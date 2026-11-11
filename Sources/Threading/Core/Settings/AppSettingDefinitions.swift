@@ -912,7 +912,7 @@ enum AppSettingDefinitions {
         identity: .playsThemeMotion,
         persistenceKey: "playsThemeMotion",
         absence: .registered(true),
-        presentations: [row("motion", 0, "Theme animations", "Theme animations",
+        presentations: [row("motion", 0, "Animations", "Theme animations",
                             ["animation", "motion", "particles", "bubbles", "transition"])]
     )
     static let playsThemeSounds = AppSettingDescriptor<Bool>(
@@ -1576,14 +1576,14 @@ enum AppSettingDefinitions {
         persistenceKey: "workingOrbStyle",
         absence: .registered(MotionPreferencesDefaults.workingOrbStyle.rawValue),
         validation: .allowedStrings(Set(WorkingOrbStyle.allCases.map(\.rawValue))),
-        presentations: [row("motion", 5, "Working", "Working indicator",
+        presentations: [row("motion", 1, "Animations", "Working indicator",
                             ["orb", "animation", "spinner"])]
     )
     static let sharesThemeAudio = AppSettingDescriptor<Bool>(
         identity: .sharesThemeAudio,
         persistenceKey: "sharesThemeAudio",
         absence: .registered(false),
-        presentations: [row("motion", 1, "Music", "Music-reactive themes",
+        presentations: [row("motion", 3, "Music", "Music-reactive themes",
                             ["music", "audio", "spectrum", "equalizer", "visualizer"])]
     )
     static let themeAudioSource = AppSettingDescriptor<String>(
@@ -1591,7 +1591,7 @@ enum AppSettingDefinitions {
         persistenceKey: "themeAudioSource",
         absence: .registered(AudioSpectrumSource.systemID),
         validation: .maximumBytes(1_024),
-        presentations: [row("motion", 2, "Music", "Audio source",
+        presentations: [row("motion", 4, "Music", "Audio source",
                             ["music", "audio", "source", "player", "Spotify"])]
     )
     /// Whether decoration answers agent activity at all — streams, rain, pulses, comets. The
@@ -1600,7 +1600,7 @@ enum AppSettingDefinitions {
         identity: .themeReactsToActivity,
         persistenceKey: "themeReactsToActivity",
         absence: .registered(true),
-        presentations: [row("motion", 3, "Reactions", "React to agent activity",
+        presentations: [row("motion", 5, "Reactions", "React to agent activity",
                             ["reaction", "activity", "agents", "working", "particles",
                              "decoration", "motion"])]
     )
@@ -1612,7 +1612,7 @@ enum AppSettingDefinitions {
         absence: .registered(ThemeReactionDefaults.strengthPercent),
         // 0% is a decision — reactions held at rest — not "unset", so the floor is honoured.
         validation: .clampingRange(ThemeReactionDefaults.strengthPercentRange),
-        presentations: [row("motion", 4, "Reactions", "Reaction strength",
+        presentations: [row("motion", 6, "Reactions", "Reaction strength",
                             ["reaction", "strength", "intensity", "music", "activity",
                              "agents", "scale", "equalizer", "particles"])]
     )
@@ -1621,7 +1621,7 @@ enum AppSettingDefinitions {
         persistenceKey: "chatNameMorphStyle",
         absence: .registered(MotionPreferencesDefaults.chatNameMorphStyle.rawValue),
         validation: .allowedStrings(Set(ChatNameMorphStyle.allCases.map(\.rawValue))),
-        presentations: [row("motion", 6, "Chat names", "Chat name transition",
+        presentations: [row("motion", 2, "Animations", "Chat name transition",
                             ["transition", "animation", "morph"])]
     )
     static let chromeFontFamily = AppSettingDescriptor<String>(
@@ -1722,10 +1722,10 @@ enum AppSettingDefinitions {
     ]
 
     private static let surfaceDefinitions: [AppSettingDefinition] = [
-        surfaced("tools.mail.chainMessageLimit", pageID: "tools", order: 1, section: nil,
+        surfaced("tools.mail.chainMessageLimit", pageID: "tools", order: 1, section: "Mail & Proxy",
                   title: "Mail chain message limit", "mail", "chain", "message", "limit", "prompt", "reset"),
-        surfaced("tools.proxyClientAccess", pageID: "tools", order: 2, section: nil,
-                  title: "Proxy Client Access", "proxy", "IP", "approve", "revoke", "forget", "device"),
+        surfaced("tools.proxyClientAccess", pageID: "tools", order: 2, section: "Mail & Proxy",
+                  title: "Proxy client access", "proxy", "IP", "approve", "revoke", "forget", "device"),
         surfaced("tools.network.requestHeaders", pageID: "tools", order: 3,
                   section: "Browser Network Capture", title: "Capture request headers",
                   "browser", "network", "headers", "bodies", "capture", "development"),
@@ -1739,10 +1739,11 @@ enum AppSettingDefinitions {
                   section: "Browser Network Capture", title: "Capture response bodies",
                   "browser", "network", "headers", "bodies", "capture", "development"),
         surfaced("general.agentTools", pageID: "general", order: 7,
-                  section: "Software Updates", title: "Agent tools",
-                  "install", "update", "CLI", "TUI", "Claude", "Codex", "model", "version"),
+                  section: "Agent Tools", title: "Check for Agent Updates",
+                  "install", "update", "CLI", "TUI", "Claude", "Codex", "model", "version",
+                  "agent tools"),
         surfaced("keyboard.resetShortcuts", pageID: "keyboard", order: 1, section: nil,
-                  title: "Reset Shortcuts", "reset", "defaults"),
+                  title: "Reset All Shortcuts…", "reset", "defaults", "Reset Shortcuts"),
         surfaced("themes.appTheme", pageID: "themes", order: 0, section: "App",
                   title: "App theme", "appearance", "chrome", "custom", "duplicate", "edit",
                   "delete"),

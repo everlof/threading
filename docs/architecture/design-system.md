@@ -4444,6 +4444,40 @@ macOS keeps the control's display link.
 New Chats, Opening Message and Scratchpad use shared row builders too.
 
 
+## 2026-11-10 — A table-backed settings page keeps a retained page's rhythm
+
+Keyboard, Tools, Storage, Archived and Remote Hosts are virtual tables, and each had drifted into
+its own spacing: a caption 8pt under the header on one, a card per tool group 20pt apart on
+another, a caption's "?" a page width from its words, and paragraphs standing loose above and
+below the cards. Rendered beside General they read as different apps. The rules now:
+
+- **A table paints every card** (`ThemedGroupedTableView.cardDecorations`), one decoration per
+  run of rows that share a card, inset by exactly that run's outer row insets — the
+  `ThemedTableCardDecoration` contract. A page states which card each row is in (`card(for:)`)
+  and derives the decorations from it; hand-kept bounds per section are what drifted.
+- **The rhythm is the retained page's**: a caption row carries `large` above it, the first row
+  under a caption sits `small` below it, rows of one card touch, and the last row closes the
+  page with `large` — the 20/6 that `SettingsPageStructure` gives a section stack.
+- **Groups of one kind are rows of one card.** The tool groups, the shortcut groups and Storage's
+  checkouts unfold inside a single card; a card each read as a section each, with no caption to
+  say what any of them was.
+- **A virtual caption keeps its "?" beside the words.** A virtual cell pins its content to both
+  edges, and a `.fill` title line stretched that way hands the slack to the words, so
+  `SettingsUI.caption(_:help:)` holds the line in a `.gravityAreas` stack, which a section's
+  `.leading` stack does implicitly.
+- **Introductions are the caption's "?", empty states are a row of the card.** No `note` above or
+  below a list; "No hosts yet", "Nothing to reclaim" and "No archived conversations" are card rows
+  with one line under them.
+- **A state is a `ThemedStatusBadge`**, beside the control that changes it: GitHub's connection
+  and both fallbacks, each Privacy grant and the Chrome automation profile no longer pair a "●"
+  with a word.
+- **A page's one action sits in the fixed header** (Remote Hosts' Add Host…), not alone above the
+  list.
+
+`SettingsPagesRenderTests` draws every built-in page light and dark with
+`THREADING_RENDER_OUT`; pages that build their rows on appearance are woken in the fixture, so a
+header over nothing is a picture of the page rather than of the fixture.
+
 ## Portable decorative gradient motion
 
 A backdrop gradient may state bounded `drift` through the theme model. `ThemeGradientAnimator`

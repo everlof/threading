@@ -342,17 +342,6 @@
         }
       }
     },
-    "%1$@ · %2$@ · by %3$@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · %2$@ · av %3$@"
-          }
-        }
-      }
-    },
     "%1$@, %2$@, brief: %3$@, last event: %4$@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -360,6 +349,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@, %2$@, brief: %3$@, senaste händelse: %4$@"
+          }
+        }
+      }
+    },
+    "%1$@, archived %2$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, arkiverad %2$@"
+          }
+        }
+      }
+    },
+    "%1$@, archived %2$@ by %3$@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, arkiverad %2$@ av %3$@"
           }
         }
       }
@@ -4598,17 +4609,6 @@
         }
       }
     },
-    "A box with a send control in it sends; a note attached to a report takes a line break." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En ruta med en skicka-kontroll skickar; en anteckning i en rapport får en radbrytning."
-          }
-        }
-      }
-    },
     "A capped mark means more than one agent touched it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5541,6 +5541,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En vald panelåtgärd, ifylld medan dess panel visas."
+          }
+        }
+      }
+    },
+    "A separate Chrome profile for sites you sign in to." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En egen Chrome-profil för webbplatser du loggar in på."
           }
         }
       }
@@ -6774,6 +6785,17 @@
         }
       }
     },
+    "Add a Linux machine you can reach with ssh, then choose it on a project." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till en Linux-maskin du kan nå med ssh och välj den sedan på ett projekt."
+          }
+        }
+      }
+    },
     "Add a Remote Host" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7391,6 +7413,17 @@
         }
       }
     },
+    "Agent Tools" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agentverktyg"
+          }
+        }
+      }
+    },
     "Agent Updates" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7677,6 +7710,39 @@
         }
       }
     },
+    "Agents fill the 1Password items listed below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenter fyller i 1Password-objekten som listas nedan."
+          }
+        }
+      }
+    },
+    "Agents fill the test accounts stored below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenter fyller i testkontona som sparats nedan."
+          }
+        }
+      }
+    },
+    "Agents have to ask for each site again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenter måste be om varje webbplats igen."
+          }
+        }
+      }
+    },
     "Agents have to ask for each site again. Nothing you own is lost." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7776,13 +7842,13 @@
         }
       }
     },
-    "Agents may use this profile only for websites you allow, one run at a time, and it opens visibly so you can see what it does. Sign in to another site by opening it again." : {
+    "Agents may use this profile only for websites you allow, one run at a time, and it opens visibly so you can see what it does." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenter får bara använda profilen för webbplatser du tillåter, en körning i taget, och den öppnas synligt så att du kan se vad den gör. Logga in på en annan webbplats genom att öppna den igen."
+            "value" : "Agenter får bara använda profilen för webbplatser du tillåter, en körning i taget, och den öppnas synligt så att du kan se vad den gör."
           }
         }
       }
@@ -7809,6 +7875,17 @@
         }
       }
     },
+    "Agents read and edit the files in your projects." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenter läser och redigerar filerna i dina projekt."
+          }
+        }
+      }
+    },
     "Agents read and edit the files in your projects. macOS asks separately for the Desktop, Documents and Downloads folders, and for external and network volumes — a project anywhere else needs no grant at all." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7816,6 +7893,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agenter läser och redigerar filerna i dina projekt. macOS frågar separat för mapparna Skrivbord, Dokument och Hämtade filer, och för externa volymer och nätverksvolymer – ett projekt någon annanstans kräver ingen behörighet alls."
+          }
+        }
+      }
+    },
+    "Agents use it only for websites you allow." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenter använder den bara för webbplatser du tillåter."
           }
         }
       }
@@ -8509,6 +8597,17 @@
         }
       }
     },
+    "Also removes every project, session and conversation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tar dessutom bort alla projekt, sessioner och konversationer."
+          }
+        }
+      }
+    },
     "Always" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8935,6 +9034,17 @@
         }
       }
     },
+    "Animation timing is tuned by %@ and follows Reduce Motion." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animeringens tempo är inställt av %@ och följer Minska rörelse."
+          }
+        }
+      }
+    },
     "Animation, determinate progress, and theme-weighted rules." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8942,6 +9052,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Animation, bestämd framsteg och temaviktade regler."
+          }
+        }
+      }
+    },
+    "Animations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animationer"
           }
         }
       }
@@ -10016,6 +10137,17 @@
         }
       }
     },
+    "Archiving a chat takes it off the sidebar and keeps it here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När du arkiverar en chatt försvinner den från sidofältet och sparas här."
+          }
+        }
+      }
+    },
     "Archiving ends the agent and moves the session into Settings ▸ Archived, where it can be restored." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10950,6 +11082,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisering behöver åtgärdas"
+          }
+        }
+      }
+    },
+    "Automation profile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatiseringsprofil"
           }
         }
       }
@@ -12032,13 +12175,24 @@
         }
       }
     },
-    "Brokered reads use this connection first. Manage or revoke it on GitHub under Settings ▸ Applications." : {
+    "Brokered reads use the app connection before either fallback below. Manage or revoke it on GitHub under Settings ▸ Applications." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Förmedlade läsningar använder den här anslutningen först. Hantera eller återkalla den på GitHub under Settings ▸ Applications."
+            "value" : "Förmedlade läsningar använder appanslutningen före båda reservvägarna nedan. Hantera eller återkalla den på GitHub under Settings ▸ Applications."
+          }
+        }
+      }
+    },
+    "Brokered reads use this connection first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Förmedlade läsningar använder den här anslutningen först."
           }
         }
       }
@@ -12563,6 +12717,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bygg 481"
+          }
+        }
+      }
+    },
+    "Build Output" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Byggresultat"
           }
         }
       }
@@ -13958,6 +14123,17 @@
         }
       }
     },
+    "Check for Agent Updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sök efter agentuppdateringar"
+          }
+        }
+      }
+    },
     "Check for Updates…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15163,6 +15339,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chrome-automatiseringsprofil"
+          }
+        }
+      }
+    },
+    "Chrome not installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome saknas"
           }
         }
       }
@@ -17807,17 +17994,6 @@
         }
       }
     },
-    "Connected as %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ansluten som %@"
-          }
-        }
-      }
-    },
     "Connected, but no log lines yet." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19810,6 +19986,17 @@
         }
       }
     },
+    "Couldn’t check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunde inte kontrollera"
+          }
+        }
+      }
+    },
     "Couldn’t check agent installations. Agents are checked again when you start a chat." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19966,6 +20153,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kunde inte återställa ”%@”"
+          }
+        }
+      }
+    },
+    "Couldn’t run" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunde inte köras"
           }
         }
       }
@@ -22308,6 +22506,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enheter"
+          }
+        }
+      }
+    },
+    "Devices you approved connect without asking." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enheter du har godkänt ansluter utan att fråga."
           }
         }
       }
@@ -24694,6 +24903,17 @@
         }
       }
     },
+    "Every shortcut you changed goes back to its default. Shortcuts you recorded have to be recorded again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla kortkommandon du ändrat återgår till sina standardvärden. Kortkommandon du spelat in måste spelas in igen."
+          }
+        }
+      }
+    },
     "Every sidebar row starts at the same edge. Projects separate with spacing and a rule instead of indentation." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25967,13 +26187,13 @@
         }
       }
     },
-    "Failed at %@ · %@" : {
+    "Failed for %@ at %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Misslyckades %@ · %@"
+            "value" : "Misslyckades för %@, %@"
           }
         }
       }
@@ -28388,17 +28608,6 @@
         }
       }
     },
-    "Google Chrome is not installed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Google Chrome är inte installerat"
-          }
-        }
-      }
-    },
     "Gradient cycle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28786,6 +28995,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stärk testerna"
+          }
+        }
+      }
+    },
+    "Has a credential" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Har en inloggning"
           }
         }
       }
@@ -29243,17 +29463,6 @@
         }
       }
     },
-    "Holds a github.com credential — the quiet fallback." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Har en inloggningsuppgift för github.com — den tysta reserven."
-          }
-        }
-      }
-    },
     "Holds alerts and the bell without changing what either is set to." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -29420,6 +29629,17 @@
         }
       }
     },
+    "Hosts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Värdar"
+          }
+        }
+      }
+    },
     "Hover an element" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -29559,6 +29779,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hur mycket en konversation får göra innan den stannar och frågar. Att följa lämnar det till agentens egen konfiguration. En enskild konversation kan fortfarande ställas in från dess ⋯-meny, och läget gäller från den konversationens nästa start."
+          }
+        }
+      }
+    },
+    "How strongly themes and extensions answer activity and music." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hur starkt teman och tillägg svarar på aktivitet och musik."
           }
         }
       }
@@ -34418,6 +34649,17 @@
         }
       }
     },
+    "Mail & Proxy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mail och proxy"
+          }
+        }
+      }
+    },
     "Mail access was not changed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34673,6 +34915,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hanteras av %@"
+          }
+        }
+      }
+    },
+    "Managed by Threading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanteras av Threading"
           }
         }
       }
@@ -35629,6 +35882,17 @@
         }
       }
     },
+    "Missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saknas"
+          }
+        }
+      }
+    },
     "Mobile" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36308,6 +36572,17 @@
         }
       }
     },
+    "Moving backgrounds, logo effects and theme transitions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rörliga bakgrunder, logotypeffekter och temaövergångar."
+          }
+        }
+      }
+    },
     "Moving “%@” to %@ after this turn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36348,6 +36623,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Musikreaktiva teman analyserar uppspelat ljud lokalt och får bara spektrumnivåer. Aktivera ljuddelning i inställningarna för Rörelse för att använda funktionen."
+          }
+        }
+      }
+    },
+    "Music-reactive themes analyze playing audio locally." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musikreaktiva teman analyserar uppspelat ljud lokalt."
           }
         }
       }
@@ -36776,6 +37062,17 @@
         }
       }
     },
+    "Needs Google Chrome." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräver Google Chrome."
+          }
+        }
+      }
+    },
     "Needs approval" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36827,6 +37124,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Behöver lagas"
+          }
+        }
+      }
+    },
+    "Needs the 1Password command line." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräver 1Passwords kommandorad."
           }
         }
       }
@@ -37813,6 +38121,17 @@
         }
       }
     },
+    "No archived conversations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga arkiverade konversationer"
+          }
+        }
+      }
+    },
     "No archived conversations match your search." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -37820,17 +38139,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga arkiverade konversationer matchar din sökning."
-          }
-        }
-      }
-    },
-    "No archived conversations." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inga arkiverade konversationer."
           }
         }
       }
@@ -37980,6 +38288,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga konversationer med tillförlitliga slutsignaler arbetar."
+          }
+        }
+      }
+    },
+    "No credential" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen inloggning"
           }
         }
       }
@@ -38182,24 +38501,13 @@
         }
       }
     },
-    "No github.com credential configured." : {
+    "No hosts yet" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ingen inloggningsuppgift för github.com konfigurerad."
-          }
-        }
-      }
-    },
-    "No hosts yet. Add a Linux machine you can reach with ssh, then choose it on a project." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inga värdar än. Lägg till en Linux-maskin du kan nå med ssh och välj den sedan på ett projekt."
+            "value" : "Inga värdar än"
           }
         }
       }
@@ -39621,17 +39929,6 @@
         }
       }
     },
-    "Not signed in, or gh is not installed." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inte inloggad, eller så är gh inte installerat."
-          }
-        }
-      }
-    },
     "Not usable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39874,13 +40171,13 @@
         }
       }
     },
-    "Nothing to reclaim." : {
+    "Nothing to reclaim" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inget att återfå."
+            "value" : "Inget att återfå"
           }
         }
       }
@@ -41027,6 +41324,17 @@
         }
       }
     },
+    "Only for an extension companion that captures the screen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endast för en tilläggsföljeslagare som spelar in skärmen."
+          }
+        }
+      }
+    },
     "Only for an extension companion that captures the screen. The built-in interface inspector draws from Threading's own view tree and needs nothing." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41034,6 +41342,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Endast för en tilläggsföljeslagare som spelar in skärmen. Den inbyggda gränssnittsinspektören ritar från Threadings eget vyträd och behöver ingenting."
+          }
+        }
+      }
+    },
+    "Only for an extension companion that controls the pointer or keyboard." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endast för en tilläggsföljeslagare som styr pekaren eller tangentbordet."
           }
         }
       }
@@ -42286,13 +42605,13 @@
         }
       }
     },
-    "Opened a window at %@ · %@" : {
+    "Opened a window for %@ at %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öppnade ett fönster %@ · %@"
+            "value" : "Öppnade ett fönster för %@, %@"
           }
         }
       }
@@ -42352,13 +42671,13 @@
         }
       }
     },
-    "Opens a separate Chrome on a profile of Threading's own. Sign in to the sites you want agents to reach and install your password manager's extension there. Threading never reads a password, a cookie, or a Keychain item." : {
+    "Opens a separate Chrome on a profile of Threading's own. Sign in to the sites you want agents to reach and install your password manager's extension there." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öppnar ett separat Chrome med en profil som tillhör Threading. Logga in på webbplatserna som agenter ska kunna nå och installera lösenordshanterarens tillägg där. Threading läser aldrig ett lösenord, en cookie eller ett objekt i Nyckelhanteraren."
+            "value" : "Öppnar ett separat Chrome med en profil som tillhör Threading. Logga in på webbplatserna som agenter ska kunna nå och installera lösenordshanterarens tillägg där."
           }
         }
       }
@@ -42877,19 +43196,13 @@
         }
       }
     },
-    "Page-visible fetch/XHR headers; sensitive values are redacted." : {
+    "Page-visible fetch/XHR headers, with sensitive values redacted." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Page-visible fetch/XHR headers; sensitive values are redacted."
-          }
-        },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fetch/XHR-huvuden som sidan kan läsa. Känsliga värden maskeras."
+            "value" : "Fetch/XHR-huvuden som sidan kan läsa, med känsliga värden maskerade."
           }
         }
       }
@@ -43946,6 +44259,17 @@
         }
       }
     },
+    "Point at a transition in the list to watch it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peka på en övergång i listan för att se den."
+          }
+        }
+      }
+    },
     "Poke now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44063,6 +44387,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ström"
+          }
+        }
+      }
+    },
+    "Preferences return to their defaults. Projects and chats are kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inställningarna återgår till standard. Projekt och chattar behålls."
           }
         }
       }
@@ -44223,6 +44558,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Förbereder din parningskod"
+          }
+        }
+      }
+    },
+    "Preparing…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Förbereder…"
           }
         }
       }
@@ -45661,15 +46007,9 @@
         }
       }
     },
-    "Proxy Client Access" : {
+    "Proxy client access" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Proxy Client Access"
-          }
-        },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46362,6 +46702,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avsluta med en tur som pågår?"
+          }
+        }
+      }
+    },
+    "Quitting ends every running agent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Att avsluta stoppar alla agenter som körs."
           }
         }
       }
@@ -48622,6 +48973,17 @@
         }
       }
     },
+    "Removes every manager grant and releases the chats they supervise." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tar bort alla managerbehörigheter och släpper chattarna de övervakar."
+          }
+        }
+      }
+    },
     "Remove…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49414,6 +49776,17 @@
         }
       }
     },
+    "Reset All Shortcuts…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återställ alla kortkommandon…"
+          }
+        }
+      }
+    },
     "Reset All Test Conditions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49531,6 +49904,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Återställa alla inställningar?"
+          }
+        }
+      }
+    },
+    "Reset every shortcut?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återställa alla kortkommandon?"
           }
         }
       }
@@ -49718,6 +50102,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ändra storlek på viewport"
+          }
+        }
+      }
+    },
+    "Resizes app text and host-rendered extensions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändrar storleken på apptext och tillägg som appen ritar."
           }
         }
       }
@@ -54207,6 +54602,17 @@
         }
       }
     },
+    "Sends where there is a send button, otherwise starts a new line." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickar där det finns en skicka-knapp, annars blir det en ny rad."
+          }
+        }
+      }
+    },
     "Sends while Threading is running." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -55220,6 +55626,17 @@
         }
       }
     },
+    "Shares audio levels with themes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delar ljudnivåer med teman."
+          }
+        }
+      }
+    },
     "Share…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -55354,6 +55771,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ShortcutRecorderView inspelade %@."
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kortkommandon"
           }
         }
       }
@@ -56458,6 +56886,17 @@
         }
       }
     },
+    "Shown beside a chat while its agent works." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visas bredvid en chatt medan dess agent arbetar."
+          }
+        }
+      }
+    },
     "Shown only with its own themes; a duplicated copy doesn’t carry them" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56733,6 +57172,17 @@
         }
       }
     },
+    "Sign in to another site by opening it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in på en annan webbplats genom att öppna den igen."
+          }
+        }
+      }
+    },
     "Sign in to enable zero-setup access" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56843,13 +57293,13 @@
         }
       }
     },
-    "Signed in — used when no app connection answers." : {
+    "Signed in to GitHub as %@." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inloggad — används när ingen appanslutning svarar."
+            "value" : "Inloggad på GitHub som %@."
           }
         }
       }
@@ -59406,13 +59856,13 @@
         }
       }
     },
-    "Stopping keeps the conversation on screen; Resume Session brings it back." : {
+    "Stopping keeps the conversation on screen. Resume Session brings it back." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Att stoppa behåller samtalet på skärmen; Fortsätt konversation hämtar tillbaka det."
+            "value" : "Att stoppa behåller samtalet på skärmen. Fortsätt konversation hämtar tillbaka det."
           }
         }
       }
@@ -60441,6 +60891,17 @@
         }
       }
     },
+    "Tells you when a session finishes a turn or stops on an approval." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talar om när en konversation avslutar en tur eller stannar för ett godkännande."
+          }
+        }
+      }
+    },
     "Tells you when a session finishes a turn or stops on an approval. Turn the feature off in General settings and this grant is never used." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -60503,6 +60964,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminalrullning"
+          }
+        }
+      }
+    },
+    "Terminal Themes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminalteman"
           }
         }
       }
@@ -60716,6 +61188,17 @@
         }
       }
     },
+    "Tested release" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testad version"
+          }
+        }
+      }
+    },
     "Tested release: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -60799,19 +61282,13 @@
         }
       }
     },
-    "Text payloads up to 8 KiB; captured site data becomes readable to agents." : {
+    "Text payloads up to 8 KiB, readable to agents once captured." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text payloads up to 8 KiB; captured site data becomes readable to agents."
-          }
-        },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Textinnehåll upp till 8 KiB. Insamlade webbplatsdata blir läsbara för agenter."
+            "value" : "Textinnehåll upp till 8 KiB, läsbart för agenter när det har samlats in."
           }
         }
       }
@@ -61501,6 +61978,17 @@
         }
       }
     },
+    "The Threading service Hosted Direct uses." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Threading-tjänst som Direktanslutning använder."
+          }
+        }
+      }
+    },
     "The Threading that owns the session state has not answered for %lld seconds. You can end it and start this one instead. Anything it was in the middle of is lost." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -61788,6 +62276,17 @@
         }
       }
     },
+    "The agent restarts on the other surface." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenten startar om i det andra gränssnittet."
+          }
+        }
+      }
+    },
     "The agent restarts under the other account and resumes the conversation. Anything it is working on right now is interrupted." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -61795,6 +62294,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agenten startas på nytt med det andra kontot och fortsätter konversationen. Det agenten arbetar med just nu avbryts."
+          }
+        }
+      }
+    },
+    "The agent restarts under the other account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenten startar om under det andra kontot."
           }
         }
       }
@@ -62988,6 +63498,17 @@
         }
       }
     },
+    "The conversation thread only." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara konversationstråden."
+          }
+        }
+      }
+    },
     "The copy holding it is at %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -63028,6 +63549,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inloggningsuppgifterna Threading läser GitHub med, den bästa först."
+          }
+        }
+      }
+    },
+    "The current agent stops and a new session takes over." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den nuvarande agenten stoppas och en ny session tar över."
           }
         }
       }
@@ -64587,6 +65119,17 @@
         }
       }
     },
+    "The next launch opens with the walkthrough." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nästa start öppnar med genomgången."
+          }
+        }
+      }
+    },
     "The next reset date for an affected window may move." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65291,6 +65834,17 @@
         }
       }
     },
+    "The quiet fallback before reading anonymously." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den tysta reserven innan läsningen sker anonymt."
+          }
+        }
+      }
+    },
     "The quiet week between the years." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65326,17 +65880,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den uppdaterade modellistan kunde inte sparas. Försök igen."
-          }
-        }
-      }
-    },
-    "The refusal is read and the session is marked as stopped; nothing is typed and nothing is scheduled." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avslaget läses och sessionen markeras som stoppad; inget skrivs och inget schemaläggs."
           }
         }
       }
@@ -65966,6 +66509,17 @@
         }
       }
     },
+    "The session is marked as stopped. Nothing is typed and nothing is scheduled." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessionen markeras som stoppad. Inget skrivs och inget schemaläggs."
+          }
+        }
+      }
+    },
     "The session is not showing the limit prompt." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -66472,6 +67026,28 @@
         }
       }
     },
+    "The terminal keeps its own font, set on the Terminal page." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminalen behåller sitt eget typsnitt, som ställs in på sidan Terminal."
+          }
+        }
+      }
+    },
+    "The terminal keeps its own size, set on the Terminal page." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminalen behåller sin egen storlek, som ställs in på sidan Terminal."
+          }
+        }
+      }
+    },
     "The terminal theme could not be saved for that selection." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -66782,6 +67358,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det visuella underträdet ersätts; den omgivande värdskalen förblir egen."
+          }
+        }
+      }
+    },
+    "The walkthrough a fresh install opens with." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genomgången som en ny installation öppnar med."
           }
         }
       }
@@ -67772,6 +68359,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Teman"
+          }
+        }
+      }
+    },
+    "Themes and extensions move with what agents are doing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teman och tillägg rör sig med det agenterna gör."
           }
         }
       }
@@ -70761,6 +71359,28 @@
         }
       }
     },
+    "Threading never reads a password, a cookie, or a Keychain item." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading läser aldrig ett lösenord, en cookie eller ett objekt i Nyckelhanteraren."
+          }
+        }
+      }
+    },
+    "Threading never sees a password." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading ser aldrig ett lösenord."
+          }
+        }
+      }
+    },
     "Threading never sees a password. When an agent reaches a sign-in field the browser is revealed with that field focused, and you complete it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -71758,6 +72378,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verktyg"
+          }
+        }
+      }
+    },
+    "Tool Groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verktygsgrupper"
+          }
+        }
+      }
+    },
+    "Tool groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verktygsgrupper"
           }
         }
       }
@@ -73173,6 +73815,17 @@
         }
       }
     },
+    "Up to date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdaterad"
+          }
+        }
+      }
+    },
     "Upcoming turn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -73257,6 +73910,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uppdatera appens tema"
+          }
+        }
+      }
+    },
+    "Update available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdatering finns"
           }
         }
       }
@@ -74173,6 +74837,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Används av Ny konversation (⌘N). Andra agenter är fortfarande tillgängliga från Projekt-menyn."
+          }
+        }
+      }
+    },
+    "Used when no app connection answers." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Används när ingen appanslutning svarar."
+          }
+        }
+      }
+    },
+    "Used when the active chat is renamed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Används när den aktiva chatten byter namn."
           }
         }
       }
@@ -77329,6 +78015,17 @@
         }
       }
     },
+    "Your installation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din installation"
+          }
+        }
+      }
+    },
     "Your installation · %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77678,6 +78375,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "agent"
+          }
+        }
+      }
+    },
+    "agent tools" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "agentverktyg"
           }
         }
       }

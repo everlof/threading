@@ -20,7 +20,7 @@ public enum PromptReturnKey: String, CaseIterable {
     var settingsDetail: String {
         switch self {
         case .matchesComposer:
-            L10n.string("A box with a send control in it sends; a note attached to a report takes a line break.")
+            L10n.string("Sends where there is a send button, otherwise starts a new line.")
         case .sends:
             L10n.string("Shift-Return starts a new line.")
         case .startsNewLine:

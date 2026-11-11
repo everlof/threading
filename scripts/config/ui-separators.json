@@ -1,6 +1,6 @@
 {
   "catalogs": {
-    "Sources/Threading/Resources/Localizable.xcstrings": 169,
+    "Sources/Threading/Resources/Localizable.xcstrings": 166,
     "Sources/ThreadingMobile/Localizable.xcstrings": 40
   },
   "files": {
@@ -16,8 +16,6 @@
     "Sources/Threading/Core/Agent/TranscriptUsageService.swift": 1,
     "Sources/Threading/Core/Agent/UsageDashboardProjection.swift": 2,
     "Sources/Threading/Core/Agent/WorkingWords.swift": 4,
-    "Sources/Threading/Core/Disk/ReclaimableFindings.swift": 3,
-    "Sources/Threading/Core/Disk/StorageCleanupOutline.swift": 1,
     "Sources/Threading/Core/Export/CompareExportPage.swift": 1,
     "Sources/Threading/Core/Extensions/ExtensionInstallProposal.swift": 2,
     "Sources/Threading/Core/Extensions/ExtensionInstallProvenance.swift": 3,
@@ -68,16 +66,11 @@
     "Sources/Threading/UI/Inspector/InspectorHint.swift": 1,
     "Sources/Threading/UI/Inspector/InspectorReportViewController.swift": 1,
     "Sources/Threading/UI/Preferences/AccountsPreferencesViewController.swift": 1,
-    "Sources/Threading/UI/Preferences/AgentCLISettingsViewController.swift": 8,
-    "Sources/Threading/UI/Preferences/ArchivedPreferencesViewController.swift": 2,
     "Sources/Threading/UI/Preferences/BackgroundSessionsListView.swift": 1,
     "Sources/Threading/UI/Preferences/ExtensionsPreferencesViewController.swift": 15,
     "Sources/Threading/UI/Preferences/NotificationsPreferencesViewController.swift": 1,
-    "Sources/Threading/UI/Preferences/RemoteHostsPreferencesViewController.swift": 1,
     "Sources/Threading/UI/Preferences/SoundOverrideAudit.swift": 1,
-    "Sources/Threading/UI/Preferences/StoragePreferencesViewController.swift": 2,
     "Sources/Threading/UI/Preferences/ThemePreviewView.swift": 1,
-    "Sources/Threading/UI/Preferences/UsageWindowPreferencesViewController.swift": 2,
     "Sources/Threading/UI/Triggers/AutomationDetail.swift": 2,
     "Sources/Threading/UI/Triggers/AutomationReview.swift": 1,
     "Sources/Threading/UI/Triggers/RemoteAutomationHistoryViewController.swift": 1,

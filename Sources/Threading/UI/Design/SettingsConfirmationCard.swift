@@ -8,6 +8,8 @@ enum SettingsConfirmationCard {
         let title: String
         let subtitle: String
         let control: NSView
+        /// The "?" beside the title, when the prompt has more to say than its one line.
+        var helpButton: NSView? = nil
     }
 
     static func make(choices: [Choice], trailingRows: [NSView] = [])
@@ -15,7 +17,8 @@ enum SettingsConfirmationCard {
         let choiceRows = choices.map { choice in
             SettingsRowStructure.make(title: choice.title,
                                       subtitle: choice.subtitle,
-                                      control: choice.control)
+                                      control: choice.control,
+                                      helpButton: choice.helpButton)
         }
         return (SettingsCard(rows: choiceRows + trailingRows), choiceRows)
     }

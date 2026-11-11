@@ -55,13 +55,13 @@ final class RemoteHostsSettingsTests: HostedStoreTestCase {
         controller.viewDidLoad()
         controller.viewWillAppear()
         XCTAssertEqual(controller.hostCountForTesting, 0)
-        XCTAssertEqual(controller.rowCountForTesting, 2, "a note and the empty line")
+        XCTAssertEqual(controller.rowCountForTesting, 2, "the caption and the empty row")
 
         XCTAssertEqual(store.add(RemoteHostRecord.typed(label: "Pi", destination: "pi", sshConfigFile: "")), .applied)
         XCTAssertEqual(store.add(RemoteHostRecord.typed(label: "Box", destination: "box", sshConfigFile: "")), .applied)
         controller.viewWillAppear()
         XCTAssertEqual(controller.hostCountForTesting, 2)
-        XCTAssertEqual(controller.rowCountForTesting, 3, "the note and one row per machine")
+        XCTAssertEqual(controller.rowCountForTesting, 3, "the caption and one row per machine")
 
         controller.view.frame = NSRect(origin: .zero, size: Render.size)
         controller.view.layoutSubtreeIfNeeded()

@@ -29,8 +29,7 @@ final class PrivacyPreferencesViewController: NSViewController {
     // MARK: - Row Views
 
     private struct PermissionRow {
-        let statusGlyph: NSTextField
-        let statusLabel: NSTextField
+        let badge: ThemedStatusBadge
         let container: NSView
     }
 
@@ -232,49 +231,54 @@ final class PrivacyPreferencesViewController: NSViewController {
         let title = NSTextField(labelWithString: permission.title)
         title.applyFont(.body)
         title.textColor = Design.Text.label
+        // What the grant is for in one line; the rest of it, and how it is given, are the row's
+        // "?", so the row is two lines like every other settings row.
+        let titleLine = SettingsRowStructure.titleLine(
+            title,
+            helpButton: HelpPopoverButton(topic: HelpTopic(
+                title: permission.title,
+                paragraphs: [permission.purpose, permission.howItIsGranted]
+            ))
+        )
 
-        let statusGlyph = NSTextField(labelWithString: "●")
-        statusGlyph.applyFont(.caption)
-        statusGlyph.setContentHuggingPriority(.required, for: .horizontal)
-
-        let statusLabel = NSTextField(labelWithString: "")
-        statusLabel.applyFont(.caption)
-        statusLabel.textColor = Design.Text.secondary
-        statusLabel.setContentHuggingPriority(.required, for: .horizontal)
-
-        let titleLine = NSStackView(views: [title, statusGlyph, statusLabel])
-        titleLine.orientation = .horizontal
-        titleLine.alignment = .firstBaseline
-        titleLine.spacing = Design.Spacing.small
-        titleLine.setHuggingPriority(.defaultLow, for: .horizontal)
-
-        let purpose = NSTextField(wrappingLabelWithString: permission.purpose)
+        let purpose = NSTextField(wrappingLabelWithString: permission.summary)
         purpose.applyFont(.subheading)
         purpose.textColor = Design.Text.secondary
 
-        let granting = NSTextField(wrappingLabelWithString: permission.howItIsGranted)
-        granting.applyFont(.subheading)
-        granting.textColor = Design.Text.tertiary
-
-        let labels = NSStackView(views: [titleLine, purpose, granting])
+        let labels = NSStackView(views: [titleLine, purpose])
         labels.orientation = .vertical
         labels.alignment = .leading
         labels.spacing = Design.Spacing.hairline
         labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        // The purpose spans the column, the title line keeps its own width so the "?" stays
+        // beside the name — the same column every `SettingsUI.row` has.
+        SettingsRowStructure.fill(labels)
 
-        let row = NSStackView(views: [icon, labels, settingsButton(for: permission)])
+        // The grant's state is a badge beside the button that changes it, as every state is on
+        // these pages; a dot and a word in the title line said the same thing in a vocabulary
+        // of its own.
+        let badge = ThemedStatusBadge("", tone: .neutral)
+        badge.setAccessibilityIdentifier("settings.privacy.\(permission.rawValue).status")
+        let controls = SettingsUI.controlGroup([badge, settingsButton(for: permission)])
+
+        // The symbol stands on the title's line, as the symbols of the rows in the cards below
+        // do; the controls are centred on the row, as every row's control is.
+        let lead = NSStackView(views: [icon, labels])
+        lead.orientation = .horizontal
+        lead.alignment = .top
+        lead.distribution = .fill
+        lead.spacing = Design.Spacing.medium
+        lead.setHuggingPriority(.defaultLow, for: .horizontal)
+
+        let row = NSStackView(views: [lead, controls])
         row.orientation = .horizontal
-        row.alignment = .top
+        row.alignment = .centerY
         row.distribution = .fill
         row.spacing = Design.Spacing.medium
 
         NSLayoutConstraint.activate([
             icon.widthAnchor.constraint(equalToConstant: Design.Symbol.control + 2),
-            icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
-            // The wrapping labels have no intrinsic width to argue with, so the column is told
-            // to take the row's slack rather than letting the trailing button take it — the
-            // same trap `SettingsUI.row` documents.
-            titleLine.widthAnchor.constraint(equalTo: labels.widthAnchor)
+            icon.heightAnchor.constraint(equalTo: icon.widthAnchor)
         ])
 
         let container = SettingsUI.fullRow(row)
@@ -282,11 +286,7 @@ final class PrivacyPreferencesViewController: NSViewController {
         // Hand-built rather than `SettingsUI.row`, so the search anchor is stated here.
         SettingsRowAnchor.tag(container, title: permission.title)
 
-        rows[permission] = PermissionRow(
-            statusGlyph: statusGlyph,
-            statusLabel: statusLabel,
-            container: container
-        )
+        rows[permission] = PermissionRow(badge: badge, container: container)
         return container
     }
 
@@ -663,23 +663,23 @@ final class PrivacyPreferencesViewController: NSViewController {
         guard let row = rows[permission], shown[permission] != status else { return }
         shown[permission] = status
 
-        row.statusLabel.stringValue = status.label
-        row.statusGlyph.textColor = Self.color(for: status)
+        row.badge.text = status.label
+        row.badge.tone = Self.tone(for: status)
 
         // Colour is decoration here. The word carries the state, and the row states both to
-        // VoiceOver so the grant can be audited without seeing the dot.
+        // VoiceOver so the grant can be audited without seeing the badge.
         row.container.setAccessibilityLabel(
             L10n.format("%@ permission: %@", permission.title, status.label)
         )
     }
 
     /// Green marks a live grant. Nothing marks the absence of one, because two of these are
-    /// meant to be absent — a red dot beside Screen Recording on a machine that has never
+    /// meant to be absent — a red badge beside Screen Recording on a machine that has never
     /// installed a capturing companion would be reporting a problem that does not exist.
-    private static func color(for status: SystemPrivacyStatus) -> NSColor {
+    private static func tone(for status: SystemPrivacyStatus) -> ThemedStatusBadge.Tone {
         switch status {
-        case .allowed: return Design.Status.positive
-        case .notAllowed, .askedWhenNeeded: return Design.Text.tertiary
+        case .allowed: return .positive
+        case .notAllowed, .askedWhenNeeded: return .neutral
         }
     }
 

@@ -218,7 +218,7 @@ struct StorageCleanupOutline: Equatable {
             ))
         }
 
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     // MARK: - Reading

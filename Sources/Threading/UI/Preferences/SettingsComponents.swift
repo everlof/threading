@@ -319,8 +319,17 @@ enum SettingsUI {
 
     /// A caption with the card's "?" beside it, for a virtualized page whose caption is a row of
     /// its own rather than the head of a `section`.
+    ///
+    /// A virtual row pins its content to both edges, which a section's `.leading` stack never
+    /// does, and a title line stretched that way hands the slack to its words — the "?" ended up
+    /// on the far edge of the card, a page width from the caption it explains. A stack left on
+    /// `.gravityAreas` keeps the line at its own width, so the "?" stays beside the words,
+    /// exactly where a section puts it.
     static func caption(_ text: String, help: HelpTopic) -> NSView {
-        titleLine(caption(text), help: help)
+        let row = NSStackView(views: [titleLine(caption(text), help: help)])
+        row.orientation = .horizontal
+        row.distribution = .gravityAreas
+        return row
     }
 
     static func caption(_ text: String, localizes: Bool = true) -> NSTextField {
@@ -719,8 +728,8 @@ enum SettingsUI {
         onToggle: @escaping (Bool) -> Void
     ) -> NSView {
         let header = featureHeader(
-            symbol: symbol, title: title, subtitle: subtitle, help: help, badge: badge,
-            control: control, isExpanded: isExpanded, isCollapsible: isCollapsible,
+            tile: ThemedIconTile(symbol: symbol), title: title, subtitle: subtitle, help: help,
+            badge: badge, control: control, isExpanded: isExpanded, isCollapsible: isCollapsible,
             localizes: localizes, accessibilityIdentifier: accessibilityIdentifier
         )
         header.disclosure.onToggle = onToggle
@@ -742,8 +751,43 @@ enum SettingsUI {
         localizes: Bool = true,
         accessibilityIdentifier: String? = nil
     ) -> SettingsFeatureView {
+        feature(tile: ThemedIconTile(symbol: symbol), title: title, subtitle: subtitle, help: help,
+                badge: badge, control: control, detail: detail, isExpanded: isExpanded,
+                localizes: localizes, accessibilityIdentifier: accessibilityIdentifier)
+    }
+
+    /// The same feature led by artwork rather than a symbol — an agent's own mark.
+    static func feature(
+        image: NSImage?,
+        title: String,
+        subtitle: String? = nil,
+        help: HelpTopic? = nil,
+        badge: ThemedStatusBadge? = nil,
+        control: NSView? = nil,
+        detail: [NSView],
+        isExpanded: Bool = false,
+        localizes: Bool = true,
+        accessibilityIdentifier: String? = nil
+    ) -> SettingsFeatureView {
+        feature(tile: ThemedIconTile(image: image), title: title, subtitle: subtitle, help: help,
+                badge: badge, control: control, detail: detail, isExpanded: isExpanded,
+                localizes: localizes, accessibilityIdentifier: accessibilityIdentifier)
+    }
+
+    private static func feature(
+        tile: ThemedIconTile,
+        title: String,
+        subtitle: String?,
+        help: HelpTopic?,
+        badge: ThemedStatusBadge?,
+        control: NSView?,
+        detail: [NSView],
+        isExpanded: Bool,
+        localizes: Bool,
+        accessibilityIdentifier: String?
+    ) -> SettingsFeatureView {
         let header = featureHeader(
-            symbol: symbol, title: title, subtitle: subtitle, help: help, badge: badge,
+            tile: tile, title: title, subtitle: subtitle, help: help, badge: badge,
             control: control, isExpanded: isExpanded, isCollapsible: !detail.isEmpty,
             localizes: localizes, accessibilityIdentifier: accessibilityIdentifier
         )
@@ -755,7 +799,7 @@ enum SettingsUI {
     }
 
     private static func featureHeader(
-        symbol: String,
+        tile: ThemedIconTile,
         title: String,
         subtitle: String?,
         help: HelpTopic?,
@@ -783,8 +827,7 @@ enum SettingsUI {
         labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
         fill(labels)
 
-        let content = SettingsFeatureSummary(tile: ThemedIconTile(symbol: symbol), words: labels,
-                                             badge: badge)
+        let content = SettingsFeatureSummary(tile: tile, words: labels, badge: badge)
         let disclosure = ThemedDisclosureRow(content: content, isExpanded: isExpanded,
                                              isCollapsible: isCollapsible)
         disclosure.setAccessibilityLabel(displayTitle)
@@ -966,6 +1009,8 @@ enum SettingsUI {
 enum SettingsUIDefaults {
     static let rowHeight: CGFloat = 44
     static let controlWidth: CGFloat = 220
+    /// A field that holds a count — days, lines — sized for its digits rather than for a sentence.
+    static let numberFieldWidth: CGFloat = 96
     static let wideSegmentedControlWidth: CGFloat = 380
     /// Three one- or two-word choices, such as Remote Access's Off / Plugged in / Always.
     static let compactSegmentedControlWidth: CGFloat = 260

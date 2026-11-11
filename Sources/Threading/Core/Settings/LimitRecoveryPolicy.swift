@@ -170,7 +170,7 @@ enum LimitRecoveryPolicy: RawRepresentable, Codable, Hashable, Sendable {
         switch self {
         case .flagOnly:
             return L10n.string(
-                "The refusal is read and the session is marked as stopped; nothing is typed and nothing is scheduled."
+                "The session is marked as stopped. Nothing is typed and nothing is scheduled."
             )
         case .waitForReset:
             return L10n.string(

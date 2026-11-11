@@ -47,20 +47,28 @@ final class ThemeReactionPreferences: NSObject {
         let card = SettingsCard(rows: [
             SettingsUI.row(
                 title: "React to agent activity",
-                subtitle: "Let themes and extensions move with what agents are doing — streams, "
-                    + "rain, pulses. Music reactions follow Music-reactive themes above.",
+                subtitle: "Themes and extensions move with what agents are doing.",
+                help: SettingsUI.help(
+                    "React to agent activity",
+                    "Let themes and extensions move with what agents are doing — streams, rain, "
+                        + "pulses. Music reactions follow Music-reactive themes above."
+                ),
                 control: activityToggle
             ),
             SettingsUI.row(
                 title: "Reaction strength",
-                subtitle: "How strongly themes and extensions answer agent activity and music. "
-                    + "Each theme chooses its own response; 0% holds it still and 200% doubles it.",
+                subtitle: "How strongly themes and extensions answer activity and music.",
+                help: SettingsUI.help(
+                    "Reaction strength",
+                    "How strongly themes and extensions answer agent activity and music. Each "
+                        + "theme chooses its own response; 0% holds it still and 200% doubles it."
+                ),
                 control: SettingsUI.controlGroup([scrubber, reading])
             )
         ])
         refresh()
         return SettingsUI.section("Reactions", card, help: SettingsUI.help(
-            "Reaction strength",
+            "Reactions",
             "Some themes and extensions move with what the app is doing: particles that stream "
                 + "faster while agents work, rain that thickens, spectra that follow the music.",
             "This scales all of them at once. It changes only decoration — working counts, "

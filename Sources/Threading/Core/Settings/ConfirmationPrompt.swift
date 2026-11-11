@@ -84,6 +84,8 @@ enum ConfirmationPrompt: String, CaseIterable {
     case deleteArchivedSession
     case deleteAppTheme
     case deleteTerminalTheme
+    /// Every recorded shortcut goes back to its default; the way back is recording each again.
+    case resetAllShortcuts
     case deleteAutomation
     case removeBrowserBaseline
     case removeReclaimableDirectories
@@ -159,7 +161,10 @@ enum ConfirmationPrompt: String, CaseIterable {
         /// a suppressible prompt with no row is a switch the user cannot find.
         struct Suppression {
             let settingsTitle: String
+            /// One line, what the prompt protects against. Settings rows keep one line under
+            /// their title; the rest of what there is to say is `settingsHelp`, behind a "?".
             let settingsSubtitle: String
+            var settingsHelp: String?
         }
 
         enum Reason {
@@ -205,7 +210,8 @@ enum ConfirmationPrompt: String, CaseIterable {
         case .moveRunningSessionToAccount:
             return .suppressible(Policy.Suppression(
                 settingsTitle: L10n.string("Ask before moving a running chat to another account"),
-                settingsSubtitle: L10n.string(
+                settingsSubtitle: L10n.string("The agent restarts under the other account."),
+                settingsHelp: L10n.string(
                     "The agent restarts under the other account and resumes the conversation. "
                         + "Anything it is working on right now is interrupted."
                 )
@@ -216,7 +222,8 @@ enum ConfirmationPrompt: String, CaseIterable {
                 settingsTitle: L10n.string(
                     "Ask before continuing a running chat with another provider"
                 ),
-                settingsSubtitle: L10n.string(
+                settingsSubtitle: L10n.string("The current agent stops and a new session takes over."),
+                settingsHelp: L10n.string(
                     "The current agent stops. A new session receives a read-only snapshot, "
                         + "while the original conversation stays resumable."
                 )
@@ -225,7 +232,8 @@ enum ConfirmationPrompt: String, CaseIterable {
         case .switchRunningSessionSurface:
             return .suppressible(Policy.Suppression(
                 settingsTitle: L10n.string("Ask before switching a running chat's interface"),
-                settingsSubtitle: L10n.string(
+                settingsSubtitle: L10n.string("The agent restarts on the other surface."),
+                settingsHelp: L10n.string(
                     "The agent restarts on the other surface and resumes the conversation. "
                         + "Anything it is working on right now is interrupted."
                 )
@@ -234,7 +242,8 @@ enum ConfirmationPrompt: String, CaseIterable {
         case .quitWithRunningAgents:
             return .suppressible(Policy.Suppression(
                 settingsTitle: L10n.string("Ask before quitting with agents running"),
-                settingsSubtitle: L10n.string(
+                settingsSubtitle: L10n.string("Quitting ends every running agent."),
+                settingsHelp: L10n.string(
                     "Quitting ends every running agent. The conversations are kept and resume "
                         + "on the next launch; only the turn in flight is lost."
                 )
@@ -252,7 +261,8 @@ enum ConfirmationPrompt: String, CaseIterable {
         case .revokeAllWebsiteAccess:
             return .suppressible(Policy.Suppression(
                 settingsTitle: L10n.string("Ask before revoking all website access"),
-                settingsSubtitle: L10n.string(
+                settingsSubtitle: L10n.string("Agents have to ask for each site again."),
+                settingsHelp: L10n.string(
                     "Agents have to ask for each site again. Nothing you own is lost."
                 )
             ))
@@ -282,6 +292,7 @@ enum ConfirmationPrompt: String, CaseIterable {
              .deleteArchivedSession,
              .deleteAppTheme,
              .deleteTerminalTheme,
+             .resetAllShortcuts,
              // History stays, but a deleted automation cannot be restored or its identity reused;
              // bringing it back means configuring and approving a new one.
              .deleteAutomation,

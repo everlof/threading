@@ -44,13 +44,27 @@ final class AgentCLISettingsTests: HostedStoreTestCase {
         await fulfillment(of: [checked], timeout: 2)
         XCTAssertEqual(calls.withLock { $0 }, 1)
 
-        let labels = descendants(controller.view, NSTextField.self).map(\.stringValue)
-        XCTAssertTrue(labels.contains("Installed 2.1.220 · Latest 2.1.284"))
-        XCTAssertTrue(labels.contains("Installed 0.148.0 · Couldn’t check for updates"))
-        XCTAssertTrue(labels.contains("Installed 1.2.0 · Up to date"))
-        XCTAssertEqual(labels.filter { $0 == "Not found on your login shell’s PATH" }.count, 2)
+        // Each agent's state is its badge; a failed check is told apart from a missing tool.
+        let badges = descendants(controller.view, ThemedStatusBadge.self).map(\.text)
+        XCTAssertEqual(badges.filter { $0 == "Update available" }.count, 1)
+        XCTAssertEqual(badges.filter { $0 == "Couldn’t check" }.count, 1)
+        XCTAssertEqual(badges.filter { $0 == "Up to date" }.count, 1)
+        XCTAssertEqual(badges.filter { $0 == "Not found" }.count, 2)
+        XCTAssertFalse(
+            descendants(controller.view, NSTextField.self).contains { $0.stringValue.contains("·") },
+            "a row joins two facts with a dot again"
+        )
         XCTAssertNil(control("codex.update", in: controller.view))
         XCTAssertNotNil(control("claude.update", in: controller.view))
+
+        // The versions are the row's facts, one press away.
+        let claude = try XCTUnwrap(descendants(controller.view, ThemedDisclosureRow.self).first {
+            $0.accessibilityIdentifier() == "settings.general.agent-tools.claude"
+        })
+        XCTAssertTrue(claude.accessibilityPerformPress())
+        let facts = descendants(controller.view, NSTextField.self).map(\.stringValue)
+        XCTAssertTrue(facts.contains("2.1.220"), "the installed version is not a fact of the row")
+        XCTAssertTrue(facts.contains("2.1.284"), "the latest version is not a fact of the row")
     }
 
     func testInstallationGuideAndUpdateActionsUseTheSelectedToolAndReportLaunchFailure() async throws {

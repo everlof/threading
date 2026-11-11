@@ -70,8 +70,8 @@ final class ProxyClientApprovalJourneyUITests: XCTestCase {
         let search = app.textFields["settings.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.click()
-        search.typeText("Proxy Client Access")
-        let destination = app.buttons["Proxy Client Access"].firstMatch
+        search.typeText("Proxy client access")
+        let destination = app.buttons["Proxy client access"].firstMatch
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
         destination.click()
         let forget = app.buttons["Forget Saved IPs"].firstMatch

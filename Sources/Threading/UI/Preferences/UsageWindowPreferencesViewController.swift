@@ -1303,11 +1303,11 @@ private enum UsageWindowStrings {
     }
 
     static func recordOpened(_ when: String, _ account: String) -> String {
-        L10n.format("Opened a window at %@ · %@", when, account)
+        L10n.format("Opened a window for %@ at %@", account, when)
     }
 
     static func recordFailed(_ when: String, _ account: String) -> String {
-        L10n.format("Failed at %@ · %@", when, account)
+        L10n.format("Failed for %@ at %@", account, when)
     }
 }
 
@@ -1365,7 +1365,7 @@ private enum CurfewSettingsStrings {
     }
 
     static var giveUpSubtitle: String {
-        L10n.string("Stopping keeps the conversation on screen; Resume Session brings it back.")
+        L10n.string("Stopping keeps the conversation on screen. Resume Session brings it back.")
     }
 
     static var giveUpChoices: [String] {

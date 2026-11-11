@@ -41,7 +41,7 @@ final class ArchivedPreferencesViewController: NSViewController {
     typealias Entry = (project: Project, session: AgentSession)
 
     private enum PresentationRow {
-        case note
+        case caption
         case empty
         case session(Int)
         case olderDisclosure(Int)
@@ -131,10 +131,9 @@ final class ArchivedPreferencesViewController: NSViewController {
                 equalTo: body.trailingAnchor,
                 constant: -Design.Size.glowGutter
             ),
-            scrollView.topAnchor.constraint(
-                equalTo: searchField.bottomAnchor,
-                constant: Design.Spacing.medium
-            ),
+            // Flush: the caption's own `large` is the gap under the field, the gap every caption
+            // keeps from what stands above it.
+            scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: body.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: body.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: body.bottomAnchor),
@@ -258,7 +257,7 @@ final class ArchivedPreferencesViewController: NSViewController {
     }
 
     private func makePresentationRows() -> [PresentationRow] {
-        var result: [PresentationRow] = [.note]
+        var result: [PresentationRow] = [.caption]
         if rows.isEmpty {
             result.append(.empty)
         } else {
@@ -280,7 +279,7 @@ final class ArchivedPreferencesViewController: NSViewController {
         return result
     }
 
-    /// One archived conversation: a title over a "<project> · <archived when>" caption, with
+    /// One archived conversation: a title over a "<project>, archived <when>" caption, with
     /// trailing Restore and Delete actions. The buttons carry the row's index in their tag, so
     /// an action maps straight back to its session in `rows`.
     private func makeRow(entry: (project: Project, session: AgentSession), index: Int) -> NSView {
@@ -298,8 +297,8 @@ final class ArchivedPreferencesViewController: NSViewController {
             .last(where: { $0.state == .archived })
             .flatMap { ProjectStore.shared.session(withID: $0.managerID)?.displayTitle }
         let caption = manager.map {
-            L10n.format("%1$@ · %2$@ · by %3$@", entry.project.name, when, $0)
-        } ?? "\(entry.project.name) · \(when)"
+            L10n.format("%1$@, archived %2$@ by %3$@", entry.project.name, when, $0)
+        } ?? L10n.format("%1$@, archived %2$@", entry.project.name, when)
         let captionLabel = NSTextField(labelWithString: caption)
         captionLabel.applyFont(.subheading)
         captionLabel.textColor = Design.Text.secondary
@@ -487,12 +486,27 @@ extension ArchivedPreferencesViewController: NSTableViewDataSource, NSTableViewD
 
     private func content(for row: PresentationRow) -> NSView {
         switch row {
-        case .note:
-            return SettingsUI.note(ArchivedPreferencesStrings.explanation)
-        case .empty:
-            return SettingsUI.note(
-                isFiltering ? ArchivedPreferencesStrings.noMatches : ArchivedPreferencesStrings.empty
+        case .caption:
+            // What archiving does is the caption's "?", not a paragraph over the list.
+            return SettingsUI.caption(
+                ArchivedPreferencesStrings.caption,
+                help: HelpTopic(
+                    title: ArchivedPreferencesStrings.caption,
+                    paragraphs: [ArchivedPreferencesStrings.explanation]
+                )
             )
+        case .empty:
+            return isFiltering
+                ? SettingsUI.row(
+                    title: ArchivedPreferencesStrings.noMatchesTitle,
+                    subtitle: ArchivedPreferencesStrings.noMatches,
+                    localizes: false
+                )
+                : SettingsUI.row(
+                    title: ArchivedPreferencesStrings.empty,
+                    subtitle: ArchivedPreferencesStrings.emptyDetail,
+                    localizes: false
+                )
         case let .session(index):
             guard rows.indices.contains(index) else { return NSView() }
             return makeRow(entry: rows[index], index: index)
@@ -558,80 +572,70 @@ extension ArchivedPreferencesViewController: NSTableViewDataSource, NSTableViewD
         )
     }
 
-    private func updateCardDecorations() {
-        var archiveBounds: (first: Int, last: Int)?
-        var extensionBounds: [Int: (first: Int, last: Int)] = [:]
-        for (index, row) in presentationRows.enumerated() {
-            switch row {
-            case .session, .olderDisclosure:
-                if var bounds = archiveBounds {
-                    bounds.last = index
-                    archiveBounds = bounds
-                } else {
-                    archiveBounds = (index, index)
-                }
-            case let .extensionField(sectionIndex, _):
-                if var bounds = extensionBounds[sectionIndex] {
-                    bounds.last = index
-                    extensionBounds[sectionIndex] = bounds
-                } else {
-                    extensionBounds[sectionIndex] = (index, index)
-                }
-            case .note, .empty, .extensionCaption:
-                break
-            }
-        }
+    /// The card a row is painted in; `nil` for a caption, which stands above its card.
+    private enum Card: Equatable {
+        case archive
+        case extensionSection(Int)
+    }
 
-        var decorations: [ThemedTableCardDecoration] = []
-        if let archiveBounds {
-            decorations.append(ThemedTableCardDecoration(
-                rows: archiveBounds.first ... archiveBounds.last,
-                topInset: Design.Spacing.large,
-                bottomInset: archiveBounds.last == presentationRows.count - 1
-                    ? Design.Spacing.large
-                    : 0
-            ))
+    private func card(for row: PresentationRow) -> Card? {
+        switch row {
+        case .caption, .extensionCaption:
+            return nil
+        case .empty, .session, .olderDisclosure:
+            return .archive
+        case let .extensionField(sectionIndex, _):
+            return .extensionSection(sectionIndex)
         }
-        decorations.append(contentsOf: extensionBounds.sorted { $0.key < $1.key }.map {
-            let section = extensionSections[$0.key]
-            return ThemedTableCardDecoration(
-                rows: $0.value.first ... $0.value.last,
-                topInset: section.visibleTitle == nil ? Design.Spacing.large : 0,
-                bottomInset: $0.value.last == presentationRows.count - 1
-                    ? Design.Spacing.large
-                    : 0
-            )
-        })
+    }
+
+    /// One card per run of rows that share one, inset by exactly the run's outer row insets so
+    /// the surface starts where its first row's content does — the rule every table-backed
+    /// settings page follows. The empty state is a row of the card, not a note beside it.
+    private func updateCardDecorations() {
+        var decorations: [ThemedTableCardDecoration] = []
+        var runStart: Int?
+        for index in presentationRows.indices {
+            guard let current = card(for: presentationRows[index]) else { continue }
+            let first = runStart ?? index
+            runStart = first
+            let next = presentationRows.indices.contains(index + 1)
+                ? card(for: presentationRows[index + 1])
+                : nil
+            guard next != current else { continue }
+            decorations.append(ThemedTableCardDecoration(
+                rows: first ... index,
+                topInset: topInset(forRowAt: first),
+                bottomInset: bottomInset(forRowAt: index)
+            ))
+            runStart = nil
+        }
         tableView.cardDecorations = decorations
     }
 
+    /// A caption carries its section's breathing room, the first row under it sits `small`
+    /// below it, and the rows of one card touch.
     private func topInset(forRowAt index: Int) -> CGFloat {
         guard presentationRows.indices.contains(index) else { return 0 }
         switch presentationRows[index] {
-        case let .session(sourceIndex):
-            return sourceIndex == 0 ? Design.Spacing.large : 0
-        case .olderDisclosure:
-            return rows.isEmpty ? Design.Spacing.large : 0
-        case let .extensionField(sectionIndex, fieldIndex):
-            guard fieldIndex == 0, extensionSections.indices.contains(sectionIndex) else {
-                return 0
-            }
-            return extensionSections[sectionIndex].visibleTitle == nil
-                ? Design.Spacing.large
-                : 0
-        case .note:
-            return Design.Spacing.medium
-        case .empty, .extensionCaption:
+        case .caption, .extensionCaption:
             return Design.Spacing.large
+        case let .extensionField(sectionIndex, fieldIndex):
+            if fieldIndex == 0, extensionSections.indices.contains(sectionIndex),
+               extensionSections[sectionIndex].visibleTitle == nil {
+                return Design.Spacing.large
+            }
+        case .empty, .session, .olderDisclosure:
+            break
         }
+        if index > 0, card(for: presentationRows[index - 1]) == nil {
+            return Design.Spacing.small
+        }
+        return 0
     }
 
     private func bottomInset(forRowAt index: Int) -> CGFloat {
-        guard presentationRows.indices.contains(index) else { return 0 }
-        if case .extensionCaption = presentationRows[index] {
-            return Design.Spacing.small
-        }
-        return index == presentationRows.count - 1 ? Design.Spacing.large : 0
+        index == presentationRows.count - 1 ? Design.Spacing.large : 0
     }
 }
 
@@ -646,9 +650,17 @@ private enum ArchivedPreferencesStrings {
         )
     }
 
+    static var caption: String { L10n.string("Conversations") }
+
     static var empty: String {
-        L10n.string("No archived conversations.")
+        L10n.string("No archived conversations")
     }
+
+    static var emptyDetail: String {
+        L10n.string("Archiving a chat takes it off the sidebar and keeps it here.")
+    }
+
+    static var noMatchesTitle: String { L10n.string("No matches") }
 
     static var noMatches: String {
         L10n.string("No archived conversations match your search.")

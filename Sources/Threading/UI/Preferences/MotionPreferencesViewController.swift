@@ -239,42 +239,47 @@ final class MotionPreferencesViewController: NSViewController {
         orbControl.alignment = .centerY
         orbControl.spacing = Design.Spacing.medium
 
-        let indicatorCard = SettingsCard(rows: [
+        // The three things that move on their own, in one card: a section for each was a caption
+        // repeating its only row's name. One line each; the rest is behind each "?".
+        let animationCard = SettingsCard(rows: [
+            SettingsUI.row(
+                title: "Theme animations",
+                subtitle: "Moving backgrounds, logo effects and theme transitions.",
+                help: SettingsUI.help(
+                    "Theme animations",
+                    "Moving backgrounds, logo effects and the transition a theme plays when you "
+                        + "switch to it. Off keeps a theme's look but holds it still; Reduce "
+                        + "Motion always turns them off."
+                ),
+                control: themeMotionToggle
+            ),
             SettingsUI.row(
                 title: "Working indicator",
-                subtitle: "Random chooses a new visual for each turn without repeating "
-                    + "the previous one. Choose a named orb to keep it fixed; the list "
-                    + "shows each one running.",
+                subtitle: "Shown beside a chat while its agent works.",
+                help: SettingsUI.help(
+                    "Working indicator",
+                    "Random chooses a new visual for each turn without repeating the previous "
+                        + "one. Choose a named orb to keep it fixed; the list shows each one "
+                        + "running."
+                ),
                 control: orbControl
-            )
-        ])
-
-        let transitionCard = SettingsCard(rows: [
+            ),
             SettingsUI.row(
                 title: "Chat name transition",
-                subtitle: "Used when the active chat is renamed. Point at a transition in "
-                    + "the list to watch it. Animation timing is tuned by "
-                    + "\(AppInfo.name) and follows Reduce Motion.",
+                subtitle: "Used when the active chat is renamed.",
+                help: HelpTopic(title: L10n.string("Chat name transition"), paragraphs: [
+                    L10n.string("Point at a transition in the list to watch it."),
+                    L10n.format("Animation timing is tuned by %@ and follows Reduce Motion.",
+                                AppInfo.name)
+                ]),
                 control: nameStylePopUp
             ),
             SettingsUI.fullRow(namePreviewRow())
         ])
-
-        let animationCard = SettingsCard(rows: [
-            SettingsUI.row(
-                title: "Theme animations",
-                subtitle: "Moving backgrounds, logo effects and the transition a theme plays "
-                    + "when you switch to it. Off keeps a theme's look but holds it still; "
-                    + "Reduce Motion always turns them off.",
-                control: themeMotionToggle
-            )
-        ])
         let page = SettingsUI.page(title: "Motion", sections: [
-            SettingsUI.section("Theme animations", animationCard),
+            SettingsUI.section("Animations", animationCard),
             audioPreferences.section(),
-            reactionPreferences.section(),
-            SettingsUI.section("Working", indicatorCard),
-            SettingsUI.section("Chat names", transitionCard)
+            reactionPreferences.section()
         ], hostPage: .motion)
 
         page.translatesAutoresizingMaskIntoConstraints = false
@@ -295,9 +300,12 @@ final class MotionPreferencesViewController: NSViewController {
         )
         namePreview.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
+        // `.fill`, so the name takes the slack and Preview stands on the trailing edge where
+        // every other row's control is; left on `.gravityAreas` it sat beside the words.
         let row = NSStackView(views: [namePreview, replay])
         row.orientation = .horizontal
         row.alignment = .centerY
+        row.distribution = .fill
         row.spacing = Design.Spacing.medium
         row.translatesAutoresizingMaskIntoConstraints = false
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true

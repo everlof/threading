@@ -20,6 +20,9 @@ final class AgentCLISettingsViewController: NSViewController {
     private var isPreparingUpdate = false
     private var actionFailure = false
     private var card: SettingsCard?
+    /// The agents whose facts are open. The card is rebuilt whenever a check or an install
+    /// lands, and a row somebody opened stays open across that.
+    private var expandedTools: Set<AgentKind> = []
 
     init(check: Check? = nil, runtimes: ManagedAgentRuntimeStore? = AgentLocalLaunch.store, prepare: @escaping Prepare = { updates, shell in
         await AgentCLIUpdateExecutionPlan.prepare(updates: updates, shell: shell)
@@ -66,23 +69,12 @@ final class AgentCLISettingsViewController: NSViewController {
         }
     }
 
+    /// One row per agent — its mark, its name, where its installation comes from, a badge with
+    /// its state and the buttons that act on it, with the version and executable folding out as
+    /// facts — and the check last, as the card's one action row. What the section is for is its
+    /// caption's "?" (`GeneralSettingsPageStructure`).
     private func render() {
-        let checkButton = SettingsUI.button(
-            isPreparingUpdate ? "Preparing…" : isWorking ? "Checking…" : "Check Now",
-            target: self, action: #selector(checkNow)
-        )
-        checkButton.isEnabled = !isWorking
-        checkButton.setAccessibilityIdentifier("settings.general.agent-tools.check")
-        var rows = [SettingsUI.row(
-            title: "Agent tools",
-            subtitle: "Managed installations, selected versions and updates.",
-            help: SettingsUI.help(
-                "Agent tools",
-                "Threading installs verified client releases in its own folder. Account logins and conversations stay in their existing locations.",
-                "Managed updates use the release tested with this app. Running agents keep their version. Choose Options to use your own executable or restore the previous installation."
-            ),
-            control: checkButton
-        )]
+        var rows: [NSView] = []
         if let runtimes {
             rows += AgentKind.allCases.map { managedToolRow($0, store: runtimes) }
         }
@@ -118,6 +110,17 @@ final class AgentCLISettingsViewController: NSViewController {
                 "Threading couldn’t open the update terminal. Use the Installation Guide to update."
             )))
         }
+        let checkButton = ThemedButton(
+            title: isPreparingUpdate ? L10n.string("Preparing…")
+                : isWorking ? L10n.string("Checking…") : L10n.string("Check for Agent Updates"),
+            target: self, action: #selector(checkNow)
+        )
+        checkButton.isEnabled = !isWorking
+        checkButton.setAccessibilityIdentifier("settings.general.agent-tools.check")
+        let check = SettingsUI.actionRow(button: checkButton)
+        // Found by the same name whatever the button says while a check runs.
+        SettingsRowAnchor.tag(check, title: L10n.string("Check for Agent Updates"))
+        rows.append(check)
         card?.removeFromSuperview()
         let replacement = SettingsCard(rows: rows)
         replacement.translatesAutoresizingMaskIntoConstraints = false
@@ -134,21 +137,45 @@ final class AgentCLISettingsViewController: NSViewController {
     private func managedToolRow(_ kind: AgentKind, store: ManagedAgentRuntimeStore) -> NSView {
         let selected = store.selection(for: kind)
         let release = ManagedAgentCatalog.release(for: kind)
-        var detail: String
-        if selected.managed {
-            detail = selected.version.map { L10n.format("Managed by Threading · %@", $0) }
-                ?? L10n.string("Managed by Threading · Not installed")
+        let failure = store.failure(for: kind)
+        let couldNotRun = report?.failures.contains {
+            $0.toolID == kind.rawValue && $0.stage == .installedVersion
+        } == true
+        let isMissing = !couldNotRun && report.map { report in
+            (selected.version != nil || !selected.managed)
+                && !report.installed.contains { $0.id == kind.rawValue }
+                && !report.failures.contains { $0.toolID == kind.rawValue }
+        } == true
+        let externalUpdate = !selected.managed
+            && report?.updates.contains(where: { $0.id == kind.rawValue }) == true
+
+        let badge: ThemedStatusBadge
+        if failure != nil {
+            badge = ThemedStatusBadge(L10n.string("Needs attention"), tone: .caution)
+        } else if couldNotRun {
+            badge = ThemedStatusBadge(L10n.string("Couldn’t run"), tone: .negative)
+        } else if isMissing {
+            badge = ThemedStatusBadge(L10n.string("Missing"), tone: .negative)
+        } else if selected.managed && selected.version == nil {
+            badge = ThemedStatusBadge(L10n.string("Not installed"), tone: .neutral)
+        } else if externalUpdate || (selected.managed && selected.version != release.version) {
+            badge = ThemedStatusBadge(L10n.string("Update available"), tone: .caution)
+        } else if selected.managed {
+            badge = ThemedStatusBadge(L10n.string("Up to date"), tone: .positive)
         } else {
-            detail = L10n.format("Your installation · %@", selected.executable)
+            badge = ThemedStatusBadge(L10n.string("Installed"), tone: .neutral)
         }
-        if let report, report.failures.contains(where: { $0.toolID == kind.rawValue && $0.stage == .installedVersion }) {
-            detail += " · " + L10n.string("Couldn’t run the selected client")
-        } else if let report, (selected.version != nil || !selected.managed),
-                  !report.installed.contains(where: { $0.id == kind.rawValue }),
-                  !report.failures.contains(where: { $0.toolID == kind.rawValue }) {
-            detail += " · " + L10n.string("Selected executable is missing")
+
+        var facts: [FactSheetView.Fact] = []
+        if let version = selected.version {
+            facts.append(.init(label: L10n.string("Version"), value: version))
         }
-        let externalUpdate = !selected.managed && report?.updates.contains(where: { $0.id == kind.rawValue }) == true
+        facts.append(.init(label: L10n.string("Executable"), value: selected.executable))
+        facts.append(.init(label: L10n.string("Tested release"), value: release.version))
+        if let failure {
+            facts.append(.init(label: L10n.string("Problem"), value: failure))
+        }
+
         let install = SettingsUI.button(externalUpdate ? "Update" : !selected.managed ? "Install Managed…"
             : selected.version == nil ? "Install…"
             : selected.managed && selected.version != release.version ? "Update" : "Reinstall…",
@@ -160,12 +187,38 @@ final class AgentCLISettingsViewController: NSViewController {
         options.identifier = install.identifier
         options.setAccessibilityIdentifier("settings.general.agent-tools.\(kind.rawValue).options")
         options.isEnabled = !isWorking
-        let help = HelpTopic(title: kind.displayName, paragraphs: [
-            L10n.format("Executable used for new sessions: %@", selected.executable),
-            L10n.format("Tested release: %@", release.version)
-        ])
-        return SettingsUI.row(title: kind.displayName, subtitle: store.failure(for: kind) ?? detail,
-                              help: help, control: SettingsUI.controlGroup([install, options]), localizes: false)
+        return toolFeature(
+            kind,
+            source: selected.managed ? L10n.string("Managed by Threading") : L10n.string("Your installation"),
+            badge: badge,
+            facts: facts,
+            controls: [install, options]
+        )
+    }
+
+    /// One agent as a feature row, keeping it open across the rebuilds a check causes.
+    private func toolFeature(
+        _ kind: AgentKind,
+        source: String,
+        badge: ThemedStatusBadge,
+        facts: [FactSheetView.Fact],
+        controls: [NSView]
+    ) -> NSView {
+        let feature = SettingsUI.feature(
+            image: kind.icon,
+            title: kind.displayName,
+            subtitle: source,
+            badge: badge,
+            control: SettingsUI.controlGroup(controls, spacing: Design.Spacing.small),
+            detail: [SettingsUI.facts(facts)],
+            isExpanded: expandedTools.contains(kind),
+            localizes: false,
+            accessibilityIdentifier: "settings.general.agent-tools.\(kind.rawValue)"
+        )
+        feature.onToggle = { [weak self] expanded in
+            if expanded { self?.expandedTools.insert(kind) } else { self?.expandedTools.remove(kind) }
+        }
+        return feature
     }
 
     @objc private func managedOptions(_ sender: ThemedButton) {
@@ -247,17 +300,33 @@ final class AgentCLISettingsViewController: NSViewController {
         let installed = report.installed.first { $0.id == kind.rawValue }
         let update = report.updates.first { $0.id == kind.rawValue }
         let failure = report.failures.first { $0.toolID == kind.rawValue }
-        let detail: String
+
+        let badge: ThemedStatusBadge
         if failure != nil {
-            detail = installed.map {
-                L10n.format("Installed %@ · Couldn’t check for updates", $0.version)
-            } ?? L10n.string("Couldn’t read the installed version")
-        } else if let update {
-            detail = L10n.format("Installed %@ · Latest %@", update.installedVersion, update.latestVersion)
-        } else if let installed {
-            detail = L10n.format("Installed %@ · Up to date", installed.version)
+            badge = ThemedStatusBadge(L10n.string("Couldn’t check"), tone: .caution)
+        } else if update != nil {
+            badge = ThemedStatusBadge(L10n.string("Update available"), tone: .caution)
+        } else if installed != nil {
+            badge = ThemedStatusBadge(L10n.string("Up to date"), tone: .positive)
         } else {
-            detail = L10n.string("Not found on your login shell’s PATH")
+            badge = ThemedStatusBadge(L10n.string("Not found"), tone: .neutral)
+        }
+
+        var facts: [FactSheetView.Fact] = []
+        if let installed {
+            facts.append(.init(label: L10n.string("Version"), value: installed.version))
+        }
+        if let update {
+            facts.append(.init(label: L10n.string("Latest"), value: update.latestVersion))
+        }
+        if let path = installed?.executablePath {
+            facts.append(.init(label: L10n.string("Executable"), value: path))
+        }
+        if installed == nil, failure == nil {
+            facts.append(.init(
+                label: L10n.string("Executable"),
+                value: L10n.string("Not found on your login shell’s PATH")
+            ))
         }
 
         let guide = SettingsUI.button("Installation Guide", target: self, action: #selector(openGuide(_:)))
@@ -280,14 +349,13 @@ final class AgentCLISettingsViewController: NSViewController {
             button.isEnabled = !isWorking
             controls.append(button)
         }
-        let help = installed?.executablePath.map { path in
-            HelpTopic(title: kind.displayName, paragraphs: [
-                L10n.format("Executable used for new sessions: %@", path),
-                L10n.string("Restart the agent in your chat after updating. Already running agents keep their old version.")
-            ])
-        }
-        return SettingsUI.row(title: kind.displayName, subtitle: detail, help: help,
-                              control: SettingsUI.controlGroup(controls), localizes: false)
+        return toolFeature(
+            kind,
+            source: L10n.string("Your installation"),
+            badge: badge,
+            facts: facts,
+            controls: controls
+        )
     }
 
     @objc private func openGuide(_ sender: ThemedButton) {

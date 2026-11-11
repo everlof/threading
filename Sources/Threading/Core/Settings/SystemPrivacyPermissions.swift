@@ -82,6 +82,22 @@ enum SystemPrivacyPermission: String, CaseIterable, Sendable {
     }
 
     /// Why Threading wants it, in the user's terms rather than the API's.
+    /// What the grant is for, in the one line a settings row has; `purpose` is the whole of it.
+    var summary: String {
+        switch self {
+        case .filesAndFolders:
+            return L10n.string("Agents read and edit the files in your projects.")
+        case .notifications:
+            return L10n.string("Tells you when a session finishes a turn or stops on an approval.")
+        case .accessibility:
+            return L10n.string("Only for an extension companion that controls the pointer or keyboard.")
+        case .screenRecording:
+            return L10n.string("Only for an extension companion that captures the screen.")
+        case .systemAudio:
+            return L10n.string("Music-reactive themes analyze playing audio locally.")
+        }
+    }
+
     var purpose: String {
         switch self {
         case .filesAndFolders:

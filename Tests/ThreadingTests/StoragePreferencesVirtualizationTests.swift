@@ -41,7 +41,9 @@ final class StoragePreferencesVirtualizationTests: XCTestCase {
         controller.scrollGroupToVisibleForTesting(groups[93].identity)
         host.layoutSubtreeIfNeeded()
 
-        XCTAssertEqual(controller.virtualRowCountForTesting, groups.count + 2)
+        // The caption, then one row per group; what used to stand above and below the card is
+        // the caption's "?".
+        XCTAssertEqual(controller.virtualRowCountForTesting, groups.count + 1)
         XCTAssertGreaterThan(controller.materializedRowCountForTesting, 0)
         XCTAssertLessThan(
             controller.materializedRowCountForTesting,
@@ -183,7 +185,7 @@ final class StoragePreferencesVirtualizationTests: XCTestCase {
                 let bytes = groups.reduce(Int64(0)) { $0 + $1.byteCount }
                 let count = groups.reduce(0) { $0 + $1.artifacts.count }
                 let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-                return "\(size) reclaimable in \(count) directories · measured 12 min ago · only 31 GB free"
+                return "\(size) reclaimable in \(count) directories, measured 12 min ago, only 31 GB free"
             }
         )
     }

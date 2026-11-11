@@ -20,12 +20,19 @@ final class ThemedIconTile: NSView, ThemedComponent {
 
     // MARK: - Initialization
 
-    init(symbol: String) {
+    convenience init(symbol: String) {
+        self.init(image: nil)
+        setSymbol(symbol)
+    }
+
+    /// A mark that is already artwork — an agent's own icon. A template image takes the accent
+    /// like a symbol does; a coloured one keeps its colours.
+    init(image: NSImage?) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         themeRedraw = ThemeRedraw(self)
         glyph.translatesAutoresizingMaskIntoConstraints = false
-        glyph.setSymbol(symbol, slot: Layout.glyphSlot, role: .toolbar, weight: .semibold)
+        glyph.image = image
         addSubview(glyph)
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Layout.side),

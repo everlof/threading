@@ -121,7 +121,13 @@ enum GeneralSettingsPageStructure {
         }
 
         if let agentTools = controls.agentTools {
-            result.append(section(nil, nil, agentTools))
+            result.append(section("Agent Tools", Help(title: "Agent tools", paragraphs: [
+                "Threading installs verified client releases in its own folder. Account logins "
+                    + "and conversations stay in their existing locations.",
+                "Managed updates use the release tested with this app. Running agents keep their "
+                    + "version. Choose Options to use your own executable or restore the previous "
+                    + "installation."
+            ]), agentTools))
         }
 
         if let machine = controls.machine {

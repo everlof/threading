@@ -132,33 +132,40 @@ final class AdvancedPreferencesViewController: NSViewController {
                 SettingsCard(rows: [
                     resetRow(
                         title: AdvancedStrings.tourTitle,
-                        detail: AdvancedStrings.tourDetail,
+                        detail: AdvancedStrings.tourSubtitle,
+                        help: AdvancedStrings.tourDetail,
                         button: AdvancedStrings.tourButton,
                         action: #selector(showWelcomeTour)
                     ),
                     resetRow(
                         title: AdvancedStrings.tourFlagTitle,
                         detail: OnboardingState.isRecorded
-                            ? AdvancedStrings.tourFlagRecordedDetail
+                            ? AdvancedStrings.tourFlagRecordedSubtitle
                             : AdvancedStrings.tourFlagClearedDetail,
+                        help: OnboardingState.isRecorded
+                            ? AdvancedStrings.tourFlagRecordedDetail
+                            : nil,
                         button: AdvancedStrings.tourFlagButton,
                         action: #selector(clearOnboardingFlag)
                     ),
                     resetRow(
                         title: AdvancedStrings.managerRolesTitle,
-                        detail: AdvancedStrings.managerRolesDetail,
+                        detail: AdvancedStrings.managerRolesSubtitle,
+                        help: AdvancedStrings.managerRolesDetail,
                         button: AdvancedStrings.revokeManagersButton,
                         action: #selector(revokeAllManagerRoles)
                     ),
                     resetRow(
                         title: AdvancedStrings.resetSettingsTitle,
-                        detail: AdvancedStrings.resetSettingsDetail,
+                        detail: AdvancedStrings.resetSettingsSubtitle,
+                        help: AdvancedStrings.resetSettingsDetail,
                         button: AdvancedStrings.resetSettingsButton,
                         action: #selector(resetSettings)
                     ),
                     resetRow(
                         title: AdvancedStrings.resetEverythingTitle,
-                        detail: AdvancedStrings.resetEverythingDetail,
+                        detail: AdvancedStrings.resetEverythingSubtitle,
+                        help: AdvancedStrings.resetEverythingDetail,
                         button: AdvancedStrings.resetEverythingButton,
                         action: #selector(resetEverything)
                     )
@@ -325,8 +332,13 @@ final class AdvancedPreferencesViewController: NSViewController {
 
         return [SettingsUI.row(
             title: AdvancedStrings.hostedServiceTitle,
-            subtitle: AdvancedStrings.hostedServiceDetail,
-            control: hostedEnvironmentPopUp
+            subtitle: AdvancedStrings.hostedServiceSubtitle,
+            help: HelpTopic(
+                title: AdvancedStrings.hostedServiceTitle,
+                paragraphs: [AdvancedStrings.hostedServiceDetail]
+            ),
+            control: hostedEnvironmentPopUp,
+            localizes: false
         )]
     }
 
@@ -531,15 +543,19 @@ final class AdvancedPreferencesViewController: NSViewController {
         )
     }
 
+    /// One line under the title says what the button does; `help` is the rest of it — what is
+    /// kept, what is not — behind the row's "?".
     private func resetRow(
         title: String,
         detail: String,
+        help: String?,
         button: String,
         action: Selector
     ) -> NSView {
         row(
             title: title,
             detail: detail,
+            help: help.map { HelpTopic(title: title, paragraphs: [$0]) },
             button: SettingsUI.button(button, target: self, action: action)
         )
     }
@@ -889,6 +905,9 @@ enum AdvancedStrings {
 
     static var developerSettingsSection: String { L10n.string("Developer Settings") }
     static var hostedServiceTitle: String { L10n.string("Hosted service") }
+    static var hostedServiceSubtitle: String {
+        L10n.string("The Threading service Hosted Direct uses.")
+    }
     static var hostedServiceDetail: String {
         L10n.string(
             "Chooses which Threading service Hosted Direct uses. Development keeps accounts "
@@ -1013,9 +1032,15 @@ enum AdvancedStrings {
                 + "same walkthrough a fresh install opens with."
         )
     }
+    static var tourSubtitle: String {
+        L10n.string("The walkthrough a fresh install opens with.")
+    }
     static var tourButton: String { L10n.string("Show Again…") }
 
     static var tourFlagTitle: String { L10n.string("Run at next launch") }
+    static var tourFlagRecordedSubtitle: String {
+        L10n.string("The next launch opens with the walkthrough.")
+    }
     static var tourFlagRecordedDetail: String {
         L10n.string(
             "Clears the completed flag, so the next launch opens with the walkthrough — the "
@@ -1028,6 +1053,9 @@ enum AdvancedStrings {
     static var tourFlagButton: String { L10n.string("Clear Flag") }
 
     static var managerRolesTitle: String { L10n.string("Manager roles") }
+    static var managerRolesSubtitle: String {
+        L10n.string("Removes every manager grant and releases the chats they supervise.")
+    }
     static var managerRolesDetail: String {
         L10n.string(
             "Immediately removes every manager grant and releases all chats they supervise. "
@@ -1046,6 +1074,9 @@ enum AdvancedStrings {
 
     static var resetSection: String { L10n.string("Start Over") }
     static var resetSettingsTitle: String { L10n.string("Reset settings") }
+    static var resetSettingsSubtitle: String {
+        L10n.string("Preferences return to their defaults. Projects and chats are kept.")
+    }
     static var resetSettingsDetail: String {
         L10n.string(
             "Puts themes, profiles and every preference back to their defaults. "
@@ -1055,6 +1086,9 @@ enum AdvancedStrings {
     static var resetSettingsButton: String { L10n.string("Reset Settings…") }
 
     static var resetEverythingTitle: String { L10n.string("Reset everything") }
+    static var resetEverythingSubtitle: String {
+        L10n.string("Also removes every project, session and conversation.")
+    }
     static var resetEverythingDetail: String {
         L10n.string(
             "The above, plus every project, session, conversation, cache and paired owner device. "

@@ -36,12 +36,11 @@ final class StoragePreferencesViewController: NSViewController {
     typealias RefreshAction = @MainActor () -> Void
 
     private enum PresentationRow {
-        case explanation
+        case caption
         case group(Int)
         case artifact(group: Int, artifact: Int)
         case tail(Int)
         case empty
-        case safety
         case extensionCaption(Int)
         case extensionField(section: Int, field: Int)
     }
@@ -237,7 +236,7 @@ final class StoragePreferencesViewController: NSViewController {
     /// Builds only row identities. A collapsed group is one value, while opening it adds cheap
     /// artifact coordinates; AppKit remains responsible for the controls inside the viewport.
     private func reloadPresentationRows() {
-        var rows: [PresentationRow] = [.explanation]
+        var rows: [PresentationRow] = [.caption]
 
         for (groupIndex, group) in groups.enumerated() {
             rows.append(.group(groupIndex))
@@ -263,8 +262,9 @@ final class StoragePreferencesViewController: NSViewController {
             }
         }
 
-        if !isScanning, groups.isEmpty { rows.append(.empty) }
-        rows.append(.safety)
+        // The card is never missing from under its caption: while a first scan runs it says so,
+        // and after one that found nothing it says that.
+        if groups.isEmpty { rows.append(.empty) }
 
         for (sectionIndex, section) in extensionSections.enumerated() {
             if section.visibleTitle != nil {
@@ -345,7 +345,7 @@ final class StoragePreferencesViewController: NSViewController {
             ))
         }
 
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     /// One group, folded to the row the page's numbers want to be read as: what it is, where it
@@ -511,13 +511,21 @@ final class StoragePreferencesViewController: NSViewController {
             )
         }
 
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     private func content(for presentationRow: PresentationRow) -> NSView {
         switch presentationRow {
-        case .explanation:
-            return SettingsUI.note(StorageStrings.explanation)
+        case .caption:
+            // What counts as build output, and what keeps a directory off the list, are the
+            // caption's "?" rather than paragraphs standing above and below the card.
+            return SettingsUI.caption(
+                StorageStrings.caption,
+                help: HelpTopic(
+                    title: StorageStrings.caption,
+                    paragraphs: [StorageStrings.explanation, StorageStrings.safety]
+                )
+            )
         case .group(let groupIndex):
             guard groups.indices.contains(groupIndex) else { return NSView() }
             return groupHeader(groups[groupIndex])
@@ -543,9 +551,10 @@ final class StoragePreferencesViewController: NSViewController {
                 expanded: expandedTails.contains(group.identity)
             )
         case .empty:
-            return SettingsUI.note(StorageStrings.empty)
-        case .safety:
-            return SettingsUI.note(StorageStrings.safety)
+            return SettingsUI.row(
+                title: isScanning ? StorageStrings.scanning : StorageStrings.empty,
+                localizes: false
+            )
         case .extensionCaption(let sectionIndex):
             guard extensionSections.indices.contains(sectionIndex),
                   let title = extensionSections[sectionIndex].visibleTitle else {
@@ -565,76 +574,70 @@ final class StoragePreferencesViewController: NSViewController {
         }
     }
 
+    /// A caption carries its section's breathing room, the first row under it sits `small`
+    /// below it, and the rows of one card touch — the rhythm every settings page keeps.
     private func topInset(forRowAt index: Int) -> CGFloat {
         guard presentationRows.indices.contains(index) else { return 0 }
         switch presentationRows[index] {
-        case .explanation, .group, .empty, .safety, .extensionCaption:
+        case .caption, .extensionCaption:
             return Design.Spacing.large
-        case .artifact, .tail:
-            return 0
         case .extensionField(let sectionIndex, let fieldIndex):
-            guard fieldIndex == 0, extensionSections.indices.contains(sectionIndex) else {
-                return 0
+            if fieldIndex == 0, extensionSections.indices.contains(sectionIndex),
+               extensionSections[sectionIndex].visibleTitle == nil {
+                return Design.Spacing.large
             }
-            return extensionSections[sectionIndex].visibleTitle == nil
-                ? Design.Spacing.large
-                : 0
+        case .group, .artifact, .tail, .empty:
+            break
         }
+        if index > 0, card(for: presentationRows[index - 1]) == nil {
+            return Design.Spacing.small
+        }
+        return 0
     }
 
     private func bottomInset(forRowAt index: Int) -> CGFloat {
-        guard presentationRows.indices.contains(index) else { return 0 }
-        if case .extensionCaption = presentationRows[index] {
-            return Design.Spacing.small
-        }
-        return index == presentationRows.count - 1 ? Design.Spacing.large : 0
+        index == presentationRows.count - 1 ? Design.Spacing.large : 0
     }
 
+    /// The card a row is painted in; `nil` for a caption, which stands above its card.
+    private enum Card: Equatable {
+        case findings
+        case extensionSection(Int)
+    }
+
+    private func card(for presentationRow: PresentationRow) -> Card? {
+        switch presentationRow {
+        case .caption, .extensionCaption:
+            return nil
+        case .group, .artifact, .tail, .empty:
+            return .findings
+        case .extensionField(let sectionIndex, _):
+            return .extensionSection(sectionIndex)
+        }
+    }
+
+    /// One card per run of rows that share one, inset by exactly the run's outer row insets so
+    /// the surface starts where its first row's content does. Every group is one card, as the
+    /// tool groups are on Tools: a card per group read as a section per group, each without a
+    /// caption to say what it was.
     private func updateCardDecorations() {
-        var groupBounds: [Int: (first: Int, last: Int)] = [:]
-        var extensionBounds: [Int: (first: Int, last: Int)] = [:]
-
-        for (index, presentationRow) in presentationRows.enumerated() {
-            switch presentationRow {
-            case .group(let groupIndex),
-                 .artifact(let groupIndex, _),
-                 .tail(let groupIndex):
-                if var bounds = groupBounds[groupIndex] {
-                    bounds.last = index
-                    groupBounds[groupIndex] = bounds
-                } else {
-                    groupBounds[groupIndex] = (index, index)
-                }
-            case .extensionField(let sectionIndex, _):
-                if var bounds = extensionBounds[sectionIndex] {
-                    bounds.last = index
-                    extensionBounds[sectionIndex] = bounds
-                } else {
-                    extensionBounds[sectionIndex] = (index, index)
-                }
-            case .explanation, .empty, .safety, .extensionCaption:
-                break
-            }
+        var decorations: [ThemedTableCardDecoration] = []
+        var runStart: Int?
+        for index in presentationRows.indices {
+            guard let current = card(for: presentationRows[index]) else { continue }
+            let first = runStart ?? index
+            runStart = first
+            let next = presentationRows.indices.contains(index + 1)
+                ? card(for: presentationRows[index + 1])
+                : nil
+            guard next != current else { continue }
+            decorations.append(ThemedTableCardDecoration(
+                rows: first...index,
+                topInset: topInset(forRowAt: first),
+                bottomInset: bottomInset(forRowAt: index)
+            ))
+            runStart = nil
         }
-
-        var decorations = groupBounds.sorted { $0.key < $1.key }.map {
-            ThemedTableCardDecoration(
-                rows: $0.value.first...$0.value.last,
-                topInset: Design.Spacing.large
-            )
-        }
-        decorations.append(contentsOf: extensionBounds.sorted { $0.key < $1.key }.map {
-            let section = extensionSections[$0.key]
-            return ThemedTableCardDecoration(
-                rows: $0.value.first...$0.value.last,
-                topInset: section.visibleTitle == nil
-                    ? Design.Spacing.large
-                    : 0,
-                bottomInset: $0.value.last == presentationRows.count - 1
-                    ? Design.Spacing.large
-                    : 0
-            )
-        })
         tableView.cardDecorations = decorations
     }
 
@@ -913,7 +916,8 @@ private enum StorageStrings {
             """)
     }
 
-    static var empty: String { L10n.string("Nothing to reclaim.") }
+    static var caption: String { L10n.string("Build Output") }
+    static var empty: String { L10n.string("Nothing to reclaim") }
     static var nothingFound: String { L10n.string("Nothing found to remove") }
     static var scanning: String { L10n.string("Scanning…") }
     static var rescan: String { L10n.string("Rescan") }

@@ -119,7 +119,7 @@ enum ReclaimableFindings {
                     ?? URL(fileURLWithPath: path).lastPathComponent
                 return Group(
                     attribution: .checkout(project),
-                    title: "\(project.name) · \(label)",
+                    title: "\(project.name) — \(label)",
                     subtitle: abbreviate(path),
                     identity: path,
                     artifacts: artifacts.sorted { $0.byteCount > $1.byteCount }
@@ -190,7 +190,7 @@ enum ReclaimableFindings {
             guard let project = byID[id] else { return nil }
             return Group(
                 attribution: .scratchProject(project),
-                title: "\(project.name) · \(Strings.externalBuildCaches)",
+                title: "\(project.name) — \(Strings.externalBuildCaches)",
                 subtitle: rootsLabel(of: artifacts),
                 identity: ScratchGroupKey.project(id),
                 artifacts: artifacts.sorted { $0.byteCount > $1.byteCount }
@@ -272,7 +272,7 @@ enum ReclaimableFindings {
         Set(artifacts.map(\.checkoutPath))
             .sorted()
             .map(abbreviate)
-            .joined(separator: " · ")
+            .joined(separator: ", ")
     }
 
     /// One spelling for one directory, so `/tmp` and `/private/tmp` cannot disagree about being

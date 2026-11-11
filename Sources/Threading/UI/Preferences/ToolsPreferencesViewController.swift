@@ -41,11 +41,12 @@ final class ToolsPreferencesViewController: NSViewController {
     /// viewport, so an expanded Browser group no longer leaves hundreds of views and constraints
     /// alive after it scrolls away.
     private enum PresentationRow {
-        case note
+        case groupsCaption
         case group(Int)
         case tool(group: Int, tool: Int)
         case groupFooter(Int)
         case browserSignInCaption
+        case policyCaption
         case proxyClientAccess
         case mailChainLimit
         case browserNetworkCaption
@@ -58,6 +59,7 @@ final class ToolsPreferencesViewController: NSViewController {
         case browserSignInVaultIdentity(Int)
         case browserSignInVaultAdd
         case browserSignInSubmissionExemption(Int)
+        case chromeAutomationCaption
         case chromeAutomation
         case websiteAccessCaption
         case websiteAccessEmpty
@@ -219,7 +221,7 @@ final class ToolsPreferencesViewController: NSViewController {
     }
 
     private func makePresentationRows() -> [PresentationRow] {
-        var rows: [PresentationRow] = [.note]
+        var rows: [PresentationRow] = [.groupsCaption]
         for (groupIndex, group) in displayedGroups.enumerated() {
             rows.append(.group(groupIndex))
             if expandedGroups.contains(group.id) {
@@ -231,8 +233,7 @@ final class ToolsPreferencesViewController: NSViewController {
                 }
             }
         }
-        rows.append(.mailChainLimit)
-        rows.append(.proxyClientAccess)
+        rows.append(contentsOf: [.policyCaption, .mailChainLimit, .proxyClientAccess])
         rows.append(.browserNetworkCaption)
         rows.append(contentsOf: BrowserNetworkCaptureField.allCases.map(PresentationRow.browserNetworkField))
         rows.append(contentsOf: [.browserSignInCaption, .browserSignInProvider])
@@ -263,7 +264,7 @@ final class ToolsPreferencesViewController: NSViewController {
         rows.append(contentsOf: exemptSubmissions.indices.map(
             PresentationRow.browserSignInSubmissionExemption
         ))
-        rows.append(contentsOf: [.chromeAutomation, .websiteAccessCaption])
+        rows.append(contentsOf: [.chromeAutomationCaption, .chromeAutomation, .websiteAccessCaption])
         if persistentOriginKeys.isEmpty && persistentSessionIDs.isEmpty {
             rows.append(.websiteAccessEmpty)
         } else {
@@ -286,82 +287,61 @@ final class ToolsPreferencesViewController: NSViewController {
         return rows
     }
 
+    /// The card a row is painted in; `nil` for a caption, which stands above its card.
+    private enum Card: Equatable {
+        case groups, policy, signIn, network, chrome, websites
+        case extensionSection(Int)
+    }
+
+    private func card(for row: PresentationRow) -> Card? {
+        switch row {
+        case .groupsCaption, .policyCaption, .browserSignInCaption, .browserNetworkCaption,
+             .chromeAutomationCaption, .websiteAccessCaption, .extensionCaption:
+            return nil
+        case .group, .tool, .groupFooter:
+            return .groups
+        case .mailChainLimit, .proxyClientAccess:
+            return .policy
+        case .browserSignInProvider, .browserSignInOnePasswordEmpty,
+             .browserSignInOnePasswordIdentity, .browserSignInOnePasswordAdd,
+             .browserSignInVaultEmpty, .browserSignInVaultIdentity,
+             .browserSignInVaultAdd, .browserSignInSubmissionExemption:
+            return .signIn
+        case .browserNetworkField:
+            return .network
+        case .chromeAutomation:
+            return .chrome
+        case .websiteAccessEmpty, .websiteAccessOrigin, .websiteAccessSession,
+             .websiteAccessRevokeAll:
+            return .websites
+        case .extensionField(let section, _):
+            return .extensionSection(section)
+        }
+    }
+
+    /// Every card on the page is the table's to paint: one per run of rows that share a card,
+    /// inset by exactly the run's outer row insets so the surface starts where its first row's
+    /// content does and ends where its last row's does. The tool groups are one card — twenty
+    /// cards of one row each read as twenty sections, and the gaps between them were half the
+    /// page.
     private func updateCardDecorations() {
-        var decorations: [ThemedTableCardDecoration] = presentationRows.indices.compactMap { index in
-            guard case .group(let groupIndex) = presentationRows[index],
-                  displayedGroups.indices.contains(groupIndex) else { return nil }
-            let group = displayedGroups[groupIndex]
-            let toolRows = expandedGroups.contains(group.id)
-                ? group.tools.count + (hasFooter(group) ? 1 : 0)
-                : 0
-            return ThemedTableCardDecoration(
-                rows: index...(index + toolRows),
-                topInset: Design.Spacing.large
-            )
-        }
-        var extensionBounds: [Int: (first: Int, last: Int)] = [:]
-        var browserSignInBounds: (first: Int, last: Int)?
-        var browserNetworkBounds: (first: Int, last: Int)?
-        var websiteBounds: (first: Int, last: Int)?
-        for (rowIndex, row) in presentationRows.enumerated() {
-            switch row {
-            case .browserNetworkField:
-                if var bounds = browserNetworkBounds {
-                    bounds.last = rowIndex
-                    browserNetworkBounds = bounds
-                } else {
-                    browserNetworkBounds = (rowIndex, rowIndex)
-                }
-            case .browserSignInProvider, .browserSignInOnePasswordEmpty,
-                 .browserSignInOnePasswordIdentity, .browserSignInOnePasswordAdd,
-                 .browserSignInVaultEmpty, .browserSignInVaultIdentity,
-                 .browserSignInVaultAdd, .browserSignInSubmissionExemption:
-                if var bounds = browserSignInBounds {
-                    bounds.last = rowIndex
-                    browserSignInBounds = bounds
-                } else {
-                    browserSignInBounds = (rowIndex, rowIndex)
-                }
-            case .websiteAccessEmpty, .websiteAccessOrigin, .websiteAccessSession,
-                 .websiteAccessRevokeAll:
-                if var bounds = websiteBounds {
-                    bounds.last = rowIndex
-                    websiteBounds = bounds
-                } else {
-                    websiteBounds = (rowIndex, rowIndex)
-                }
-            case .extensionField(let sectionIndex, _):
-                if var bounds = extensionBounds[sectionIndex] {
-                    bounds.last = rowIndex
-                    extensionBounds[sectionIndex] = bounds
-                } else {
-                    extensionBounds[sectionIndex] = (rowIndex, rowIndex)
-                }
-            case .note, .group, .tool, .groupFooter, .mailChainLimit, .proxyClientAccess, .browserSignInCaption, .browserNetworkCaption, .chromeAutomation,
-                 .websiteAccessCaption, .extensionCaption:
-                break
-            }
-        }
-        if let browserSignInBounds {
+        var decorations: [ThemedTableCardDecoration] = []
+        var runStart: Int?
+        for index in presentationRows.indices {
+            guard let current = card(for: presentationRows[index]) else { continue }
+            let first = runStart ?? index
+            runStart = first
+            let next = presentationRows.indices.contains(index + 1)
+                ? card(for: presentationRows[index + 1])
+                : nil
+            guard next != current else { continue }
             decorations.append(ThemedTableCardDecoration(
-                rows: browserSignInBounds.first...browserSignInBounds.last
+                rows: first...index,
+                topInset: topInset(forRowAt: first),
+                bottomInset: bottomInset(forRowAt: index)
             ))
+            runStart = nil
         }
-        if let browserNetworkBounds {
-            decorations.append(ThemedTableCardDecoration(rows: browserNetworkBounds.first...browserNetworkBounds.last))
-        }
-        if let websiteBounds {
-            decorations.append(ThemedTableCardDecoration(
-                rows: websiteBounds.first...websiteBounds.last
-            ))
-        }
-        decorations.append(contentsOf: extensionBounds.sorted { $0.key < $1.key }.map {
-            let section = extensionSections[$0.key]
-            return ThemedTableCardDecoration(
-                rows: $0.value.first...$0.value.last,
-                topInset: section.visibleTitle == nil ? Design.Spacing.large : 0
-            )
-        })
         tableView.cardDecorations = decorations
     }
 
@@ -538,7 +518,7 @@ final class ToolsPreferencesViewController: NSViewController {
             tableView.layoutSubtreeIfNeeded()
             return true
         }
-        if title == L10n.string("Proxy Client Access"), let row = presentationRows.firstIndex(where: {
+        if title == L10n.string("Proxy client access"), let row = presentationRows.firstIndex(where: {
             if case .proxyClientAccess = $0 { return true }
             return false
         }) {
@@ -584,50 +564,54 @@ final class ToolsPreferencesViewController: NSViewController {
     /// It sits on Tools rather than on Privacy: what it grants is not a permission Threading
     /// holds, it is a browser an agent can be pointed at — the same question the switches above
     /// and Website Access below answer.
-    private func chromeAutomationSection() -> NSView {
-        let profile = chromeAutomationProfile
-        let row: NSView
-        switch profile.state {
+    private func chromeAutomationRow() -> NSView {
+        let badge: ThemedStatusBadge
+        let subtitle: String
+        let help: HelpTopic
+        var button: NSView?
+        switch chromeAutomationProfile.state {
         case .chromeMissing:
-            row = SettingsUI.row(
-                title: "Google Chrome is not installed",
-                subtitle: """
-                    Agents can still use Threading's own browser and the isolated test browser. \
-                    A signed-in automation profile needs real Chrome.
-                    """
+            badge = ThemedStatusBadge(L10n.string("Chrome not installed"), tone: .neutral)
+            subtitle = "Needs Google Chrome."
+            help = SettingsUI.help(
+                "Automation profile",
+                "Agents can still use Threading's own browser and the isolated test browser. "
+                    + "A signed-in automation profile needs real Chrome."
             )
         case .notSetUp:
-            row = SettingsUI.row(
-                title: "Not set up",
-                subtitle: """
-                    Opens a separate Chrome on a profile of Threading's own. Sign in to the sites \
-                    you want agents to reach and install your password manager's extension there. \
-                    Threading never reads a password, a cookie, or a Keychain item.
-                    """,
-                control: SettingsUI.button(
-                    "Set Up Automation Profile",
-                    target: self,
-                    action: #selector(setUpChromeAutomationProfile)
-                )
+            badge = ThemedStatusBadge(L10n.string("Not set up"), tone: .neutral)
+            subtitle = "A separate Chrome profile for sites you sign in to."
+            help = SettingsUI.help(
+                "Automation profile",
+                "Opens a separate Chrome on a profile of Threading's own. Sign in to the sites "
+                    + "you want agents to reach and install your password manager's extension there.",
+                "Threading never reads a password, a cookie, or a Keychain item."
+            )
+            button = SettingsUI.button(
+                "Set Up Automation Profile",
+                target: self,
+                action: #selector(setUpChromeAutomationProfile)
             )
         case .ready:
-            row = SettingsUI.row(
-                title: "Ready",
-                subtitle: """
-                    Agents may use this profile only for websites you allow, one run at a time, \
-                    and it opens visibly so you can see what it does. Sign in to another site by \
-                    opening it again.
-                    """,
-                control: SettingsUI.button(
-                    "Open Automation Profile",
-                    target: self,
-                    action: #selector(setUpChromeAutomationProfile)
-                )
+            badge = ThemedStatusBadge(L10n.string("Ready"), tone: .positive)
+            subtitle = "Agents use it only for websites you allow."
+            help = SettingsUI.help(
+                "Automation profile",
+                "Agents may use this profile only for websites you allow, one run at a time, and "
+                    + "it opens visibly so you can see what it does.",
+                "Sign in to another site by opening it again."
+            )
+            button = SettingsUI.button(
+                "Open Automation Profile",
+                target: self,
+                action: #selector(setUpChromeAutomationProfile)
             )
         }
-        return SettingsUI.section(
-            "Signed-in Chrome",
-            SettingsCard(rows: [row])
+        return SettingsUI.row(
+            title: "Automation profile",
+            subtitle: subtitle,
+            help: help,
+            control: SettingsUI.controlGroup([badge] + [button].compactMap { $0 })
         )
     }
 
@@ -647,9 +631,14 @@ final class ToolsPreferencesViewController: NSViewController {
         ) ?? 0)
 
         return SettingsUI.row(
-            title: "Sign-in values come from",
-            subtitle: Self.providerExplanation(credentialProvider),
-            control: picker
+            title: L10n.string("Sign-in values come from"),
+            subtitle: Self.providerSummary(credentialProvider),
+            help: HelpTopic(
+                title: Self.providerTitle(credentialProvider),
+                paragraphs: [Self.providerExplanation(credentialProvider)]
+            ),
+            control: picker,
+            localizes: false
         )
     }
 
@@ -664,8 +653,8 @@ final class ToolsPreferencesViewController: NSViewController {
         return SettingsUI.row(
             title: field.title,
             subtitle: field == .requestBody || field == .responseBody
-                ? "Text payloads up to 8 KiB; captured site data becomes readable to agents."
-                : "Page-visible fetch/XHR headers; sensitive values are redacted.",
+                ? "Text payloads up to 8 KiB, readable to agents once captured."
+                : "Page-visible fetch/XHR headers, with sensitive values redacted.",
             control: toggle
         )
     }
@@ -794,6 +783,20 @@ final class ToolsPreferencesViewController: NSViewController {
         case .systemAutoFill: return L10n.string("macOS AutoFill and password managers")
         case .threadingVault: return L10n.string("Threading test credentials")
         case .onePassword: return L10n.string("1Password")
+        }
+    }
+
+    /// The chosen source in one line, for the row; `providerExplanation` is its "?".
+    private static func providerSummary(_ provider: BrowserCredentialProvider) -> String {
+        switch provider {
+        case .systemAutoFill:
+            return L10n.string("Threading never sees a password.")
+        case .threadingVault:
+            return L10n.string("Agents fill the test accounts stored below.")
+        case .onePassword:
+            return OnePasswordCLI.isInstalled
+                ? L10n.string("Agents fill the 1Password items listed below.")
+                : L10n.string("Needs the 1Password command line.")
         }
     }
 
@@ -1251,60 +1254,54 @@ extension ToolsPreferencesViewController: NSTableViewDataSource, NSTableViewDele
             content,
             columnWidth: tableView.tableColumns.first?.width ?? tableView.bounds.width,
             horizontalInset: Design.Size.glowGutter,
-            topInset: topInset(for: presentationRows[tableRow]),
+            topInset: topInset(forRowAt: tableRow),
             bottomInset: bottomInset(forRowAt: tableRow)
         )
         return host
     }
 
     private func bottomInset(forRowAt row: Int) -> CGFloat {
-        guard presentationRows.indices.contains(row) else { return 0 }
-        if case .extensionCaption = presentationRows[row] {
-            return Design.Spacing.small
-        }
-        if case .browserNetworkCaption = presentationRows[row] {
-            return Design.Spacing.small
-        }
-        if case .browserSignInCaption = presentationRows[row] {
-            return Design.Spacing.small
-        }
-        if case .websiteAccessCaption = presentationRows[row] {
-            return Design.Spacing.small
-        }
-        return row == presentationRows.count - 1 ? Design.Spacing.large : 0
+        row == presentationRows.count - 1 ? Design.Spacing.large : 0
     }
 
-    private func topInset(for row: PresentationRow) -> CGFloat {
-        switch row {
-        case .tool, .groupFooter:
-            return 0
-        case .browserNetworkField, .browserSignInProvider, .browserSignInOnePasswordEmpty,
-             .browserSignInOnePasswordIdentity, .browserSignInOnePasswordAdd,
-             .browserSignInVaultEmpty, .browserSignInVaultIdentity,
-             .browserSignInVaultAdd, .browserSignInSubmissionExemption:
-            return 0
-        case .websiteAccessEmpty, .websiteAccessOrigin, .websiteAccessSession,
-             .websiteAccessRevokeAll:
-            return 0
-        case .note, .group, .mailChainLimit, .proxyClientAccess, .browserSignInCaption, .browserNetworkCaption, .chromeAutomation,
-             .websiteAccessCaption, .extensionCaption:
+    /// A caption carries its section's breathing room; the first row under it sits `small`
+    /// below it, as a card does under its caption on a retained page; rows inside a card touch.
+    private func topInset(forRowAt index: Int) -> CGFloat {
+        guard presentationRows.indices.contains(index) else { return 0 }
+        let row = presentationRows[index]
+        if Self.isCaption(row) { return Design.Spacing.large }
+        if index > 0, Self.isCaption(presentationRows[index - 1]) { return Design.Spacing.small }
+        if case .extensionField(let sectionIndex, let fieldIndex) = row, fieldIndex == 0,
+           extensionSections.indices.contains(sectionIndex),
+           extensionSections[sectionIndex].visibleTitle == nil {
             return Design.Spacing.large
-        case .extensionField(let sectionIndex, let fieldIndex):
-            guard fieldIndex == 0, extensionSections.indices.contains(sectionIndex) else {
-                return 0
-            }
-            return extensionSections[sectionIndex].visibleTitle == nil ? Design.Spacing.large : 0
+        }
+        return 0
+    }
+
+    private static func isCaption(_ row: PresentationRow) -> Bool {
+        switch row {
+        case .groupsCaption, .policyCaption, .browserNetworkCaption, .browserSignInCaption,
+             .chromeAutomationCaption, .websiteAccessCaption, .extensionCaption:
+            return true
+        default:
+            return false
         }
     }
 
     private func content(for row: PresentationRow) -> NSView {
         switch row {
-        case .note:
-            return SettingsUI.note(
+        case .groupsCaption:
+            return SettingsUI.caption("Tool Groups", help: SettingsUI.help(
+                "Tool groups",
                 "Threading exposes these tools to the Claude and Codex sessions it launches, so an "
                     + "agent can reach the app it is running inside. Turn a group off to hide its "
                     + "tools from agents. Changes apply to sessions started afterwards."
-            )
+            ))
+        case .policyCaption:
+            return SettingsUI.caption("Mail & Proxy")
+        case .chromeAutomationCaption:
+            return SettingsUI.caption("Signed-in Chrome")
         case .group(let groupIndex):
             guard displayedGroups.indices.contains(groupIndex) else { return NSView() }
             return groupHeader(displayedGroups[groupIndex], index: groupIndex)
@@ -1330,10 +1327,14 @@ extension ToolsPreferencesViewController: NSTableViewDataSource, NSTableViewDele
             return mailPolicyController.makeRow()
         case .proxyClientAccess:
             return SettingsUI.row(
-                title: "Proxy Client Access",
+                title: "Proxy client access",
                 subtitle: proxyAccessForgotten
                     ? "Saved IPs forgotten. Device captures stopped."
-                    : "Forget saved IP addresses and stop captures that use connection approval. New device connections will ask again.",
+                    : "Devices you approved connect without asking.",
+                help: SettingsUI.help(
+                    "Proxy client access",
+                    "Forget saved IP addresses and stop captures that use connection approval. New device connections will ask again."
+                ),
                 control: SettingsUI.button("Forget Saved IPs", target: self, action: #selector(forgetProxyClientIPs(_:)))
             )
         case .browserNetworkCaption:
@@ -1361,7 +1362,7 @@ extension ToolsPreferencesViewController: NSTableViewDataSource, NSTableViewDele
         case .browserSignInSubmissionExemption(let index):
             return browserSignInSubmissionExemptionRow(at: index)
         case .chromeAutomation:
-            return chromeAutomationSection()
+            return chromeAutomationRow()
         case .websiteAccessCaption:
             return SettingsUI.caption("Website Access")
         case .websiteAccessEmpty:

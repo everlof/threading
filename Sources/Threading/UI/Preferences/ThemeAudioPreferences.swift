@@ -54,7 +54,11 @@ final class ThemeAudioPreferences: NSObject {
         ])
         let card = SettingsCard(rows: [
             SettingsUI.row(title: "Music-reactive themes",
-                           subtitle: "Share audio levels with themes; requires system audio permission.",
+                           subtitle: "Shares audio levels with themes.",
+                           help: SettingsUI.help(
+                               "Music-reactive themes",
+                               "Share audio levels with themes; requires system audio permission."
+                           ),
                            control: toggle),
             SettingsUI.row(title: "Audio source", subtitle: "All system audio includes calls and alerts.",
                            control: sourceControls, subtitleField: &sourceSubtitle),
@@ -64,7 +68,7 @@ final class ThemeAudioPreferences: NSObject {
         refresh()
         rebuildSources()
         return SettingsUI.section("Music", card, help: SettingsUI.help(
-            "Music-reactive themes",
+            "Music",
             "Threading analyzes the selected app’s output locally. Themes receive only loudness and eight frequency bands; audio is never saved or sent to extensions.",
             "Capture runs only while a visible theme or preview needs it. Reduce Motion, Theme animations, and Low Power Mode stop music-driven decoration.",
             "Requires macOS 14.2 or later. If permission is refused, allow Threading in System Settings → Privacy & Security → Screen & System Audio Recording, then press Retry.",

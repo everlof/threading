@@ -234,7 +234,10 @@ final class GeneralPreferencesViewController: NSViewController {
             return SettingsConfirmationCard.Choice(
                 title: suppression.settingsTitle,
                 subtitle: suppression.settingsSubtitle,
-                control: toggle
+                control: toggle,
+                helpButton: suppression.settingsHelp.map {
+                    HelpPopoverButton(topic: HelpTopic(title: suppression.settingsTitle, paragraphs: [$0]))
+                }
             )
         }
         let result = SettingsConfirmationCard.make(

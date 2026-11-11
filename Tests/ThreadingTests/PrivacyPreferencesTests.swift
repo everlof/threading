@@ -137,9 +137,11 @@ final class PrivacyPreferencesTests: XCTestCase {
         )
     }
 
+    /// The words a row shows: its text fields, and the state its badge draws.
     private func labels(in view: NSView) -> [String] {
-        ([view] + descendants(in: view))
-            .compactMap { ($0 as? NSTextField)?.stringValue }
+        ([view] + descendants(in: view)).compactMap {
+            ($0 as? NSTextField)?.stringValue ?? ($0 as? ThemedStatusBadge)?.text
+        }
     }
 
     private func helpText(in view: NSView) -> [String] {
@@ -323,19 +325,19 @@ final class PrivacyPreferencesTests: XCTestCase {
         defer { retireHosted(controller, from: window) }
         controller.viewDidAppear()
 
-        let label = try XCTUnwrap(
+        let badge = try XCTUnwrap(
             descendants(in: try row(.accessibility, in: controller))
-                .compactMap { $0 as? NSTextField }
-                .first { $0.stringValue == "Not allowed" }
+                .compactMap { $0 as? ThemedStatusBadge }
+                .first { $0.text == "Not allowed" }
         )
-        label.stringValue = "sentinel"
+        badge.text = "sentinel"
 
         NotificationCenter.default.post(
             name: NSApplication.didBecomeActiveNotification,
             object: NSApp
         )
 
-        XCTAssertEqual(label.stringValue, "sentinel", "an unchanged row was written again")
+        XCTAssertEqual(badge.text, "sentinel", "an unchanged row was written again")
         withExtendedLifetime(window) {}
     }
 
@@ -495,25 +497,39 @@ final class PrivacyPreferencesTests: XCTestCase {
         defer { AppThemePalette.set(previousPalette) }
         AppThemePalette.set(AppThemeStyles.cyberpunk)
         let controller = page(reader(accessibility: true))
+        controller.view.layoutSubtreeIfNeeded()
 
-        let glyph = try XCTUnwrap(
-            ([try row(.accessibility, in: controller)]
-                + descendants(in: try row(.accessibility, in: controller)))
-                .compactMap { $0 as? NSTextField }
-                .first { $0.stringValue == "●" },
+        let badge = try XCTUnwrap(
+            descendants(in: try row(.accessibility, in: controller))
+                .compactMap { $0 as? ThemedStatusBadge }
+                .first,
             "the row has no status indicator"
         )
-        let underCyberpunk = try XCTUnwrap(glyph.textColor?.usingColorSpace(.sRGB))
+        XCTAssertEqual(badge.text, "Allowed", "the badge draws nothing until it has a state")
+        let underCyberpunk = try dotColour(of: badge)
 
+        // The same badge, repainted rather than rebuilt: what a live switch does to a page that
+        // is already on screen.
         AppThemePalette.set(AppThemeStyles.swissMinimalist)
         AppThemeRefresh.repaint(controller.view)
-        let underSwiss = try XCTUnwrap(glyph.textColor?.usingColorSpace(.sRGB))
+        let underSwiss = try dotColour(of: badge)
 
         XCTAssertNotEqual(
             underCyberpunk,
             underSwiss,
             "the status indicator kept its old theme's colour through a live switch"
         )
+    }
+
+    /// The colour the badge draws its dot in now, read from a fresh drawing of it.
+    private func dotColour(of badge: ThemedStatusBadge) throws -> NSColor {
+        XCTAssertGreaterThan(badge.bounds.width, 0, "the badge was never laid out")
+        let rep = try XCTUnwrap(badge.bitmapImageRepForCachingDisplay(in: badge.bounds))
+        badge.cacheDisplay(in: badge.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / badge.bounds.width
+        let x = (ThemedStatusBadge.Layout.horizontalPadding + ThemedStatusBadge.Layout.dotDiameter / 2) * scale
+        let y = badge.bounds.midY * scale
+        return try XCTUnwrap(rep.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB))
     }
 
     // MARK: - Rendered State

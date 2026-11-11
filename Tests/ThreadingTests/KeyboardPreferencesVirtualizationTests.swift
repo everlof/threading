@@ -44,7 +44,7 @@ final class KeyboardPreferencesVirtualizationTests: XCTestCase {
         controller.scrollCommandToVisibleForTesting(group: .extensions, index: 1_500)
         host.layoutSubtreeIfNeeded()
 
-        XCTAssertEqual(controller.virtualRowCountForTesting, 2_004)
+        XCTAssertEqual(controller.virtualRowCountForTesting, 2_005)
         XCTAssertGreaterThan(controller.materializedRowCountForTesting, 0)
         XCTAssertLessThan(
             controller.materializedRowCountForTesting,
