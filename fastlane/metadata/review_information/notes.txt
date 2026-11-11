@@ -3,3 +3,9 @@ Threading Remote needs no account or sign-in. It is the iPhone companion to Thre
 To review without a Mac, tap Try the demo on the first screen. It opens an example Mac with sessions, a live terminal, a conversation waiting for approval, and changed files.
 
 To review with a Mac, install Threading for Mac from https://github.com/everlof/threading/releases, open Settings > Remote Access, turn it on, and scan the QR code it shows with the app.
+
+VPN clarification: Threading Remote does not provide VPN functionality. It connects an iPhone to the user's paired Mac to access coding-agent sessions. It does not create or manage VPN connections or route other applications' traffic.
+
+References to VPN and Tailscale in the app description describe optional, independently installed networking software users may already use to reach their own Mac. Threading Remote does not implement either service.
+
+The submitted app has no VPN or Network Extension entitlement, does not link NetworkExtension.framework, and includes no VPN tunnel extension. No user information is collected through VPN functionality because the app provides none.
