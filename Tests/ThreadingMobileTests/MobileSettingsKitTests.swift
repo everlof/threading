@@ -12,20 +12,6 @@ import XCTest
 /// dark, a light and a square theme, because spacing and alignment are reviewed in a picture.
 @MainActor
 final class MobileSettingsKitTests: XCTestCase {
-    private var defaults: UserDefaults!
-    private var suite = ""
-
-    override func setUp() {
-        super.setUp()
-        suite = "MobileSettingsKitTests.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        defaults = nil
-        super.tearDown()
-    }
 
     // MARK: - Words
 
@@ -71,7 +57,7 @@ final class MobileSettingsKitTests: XCTestCase {
         let restore = try MobileAccessibilityTestRuntime.enableAutomation()
         defer { restore() }
         let help = MobileSettingsHelp(.verbatim("The code under a Mac is the identity this iPhone pins."))
-        let window = mount(MobileSettingsSection(.verbatim("Macs"), help: help) {
+        let window = try mount(MobileSettingsSection(.verbatim("Macs"), help: help) {
             MobileSettingsRow(title: .verbatim("Studio"))
         })
         defer { window.isHidden = true }
@@ -89,7 +75,7 @@ final class MobileSettingsKitTests: XCTestCase {
     func testTheHelpOfADisabledRowCanStillBeOpened() throws {
         let restore = try MobileAccessibilityTestRuntime.enableAutomation()
         defer { restore() }
-        let window = mount(MobileSettingsSection {
+        let window = try mount(MobileSettingsSection {
             MobileSettingsToggleRow(
                 title: .verbatim("Use this Mac for widgets"),
                 help: MobileSettingsHelp(.verbatim("Add a Threading widget from the Home Screen.")),
@@ -116,7 +102,7 @@ final class MobileSettingsKitTests: XCTestCase {
     func testASwitchRowIsOneSwitchNamedByItsTitle() throws {
         let restore = try MobileAccessibilityTestRuntime.enableAutomation()
         defer { restore() }
-        let window = mount(MobileSettingsSection {
+        let window = try mount(MobileSettingsSection {
             MobileSettingsToggleRow(
                 title: .verbatim("Theme motion"),
                 detail: .verbatim("Animates the backdrop"),
@@ -134,7 +120,7 @@ final class MobileSettingsKitTests: XCTestCase {
     func testABadgeIsReadAsItsWord() throws {
         let restore = try MobileAccessibilityTestRuntime.enableAutomation()
         defer { restore() }
-        let window = mount(MobileSettingsSection {
+        let window = try mount(MobileSettingsSection {
             MobileSettingsRow(title: .verbatim("Status")) {
                 MobileStatusBadge(text: "Online", tone: .positive)
             }
@@ -149,12 +135,22 @@ final class MobileSettingsKitTests: XCTestCase {
     func testCollaborationSwitchesLiveOnCollaborationAlone() throws {
         let restore = try MobileAccessibilityTestRuntime.enableAutomation()
         defer { restore() }
-        let model = demoModel()
-        let notifications = mount(NavigationStack { NotificationSettingsView() }, model: model, height: 2_000)
+        let defaults = try scratchDefaults()
+        let model = demoModel(defaults: defaults)
+        let notifications = try mount(
+            NavigationStack { NotificationSettingsView() },
+            model: model,
+            defaults: defaults,
+            height: 2_000
+        )
         defer { notifications.isHidden = true }
         XCTAssertTrue(elements(labelled: MobileL10n.string("People in open sessions"), in: notifications).isEmpty)
 
-        let collaboration = mount(NavigationStack { CollaborationSettingsView() }, model: model)
+        let collaboration = try mount(
+            NavigationStack { CollaborationSettingsView() },
+            model: model,
+            defaults: defaults
+        )
         defer { collaboration.isHidden = true }
         XCTAssertEqual(elements(labelled: MobileL10n.string("People in open sessions"), in: collaboration).count, 1)
         XCTAssertEqual(elements(labelled: MobileL10n.string("Typing indicators"), in: collaboration).count, 1)
@@ -170,7 +166,8 @@ final class MobileSettingsKitTests: XCTestCase {
         }
         let directory = URL(fileURLWithPath: out, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let model = demoModel()
+        let defaults = try scratchDefaults()
+        let model = demoModel(defaults: defaults)
         let session = try XCTUnwrap(model.me?.sessions.first)
         let themes: [(String, RemoteThemePalette)] = [
             ("dark", RemoteThemePalette(model.appTheme)),
@@ -206,7 +203,7 @@ final class MobileSettingsKitTests: XCTestCase {
         ]
         for (themeName, theme) in themes {
             for (name, height, page) in pages {
-                let window = mount(page, model: model, theme: theme, height: height)
+                let window = try mount(page, model: model, defaults: defaults, theme: theme, height: height)
                 let host = try XCTUnwrap(window.rootViewController)
                 let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
                     host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
@@ -220,19 +217,31 @@ final class MobileSettingsKitTests: XCTestCase {
 
     // MARK: - Fixture
 
-    private func demoModel() -> RemoteAppModel {
+    /// A defaults suite of this test's own, erased when it ends, so nothing it stores reaches the
+    /// host app's preferences or the next test.
+    private func scratchDefaults() throws -> UserDefaults {
+        let suite = "MobileSettingsKitTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
+    private func demoModel(defaults: UserDefaults) -> RemoteAppModel {
         let model = RemoteAppModel(continuity: MobileSessionContinuityStore(defaults: defaults))
         model.startDemo()
         return model
     }
 
+    /// Mounts `page` in a window with the demo Mac — a scratch one unless `model` is given.
     private func mount<Page: View>(
         _ page: Page,
         model: RemoteAppModel? = nil,
+        defaults: UserDefaults? = nil,
         theme: RemoteThemePalette = RemoteThemePalette(nil),
         height: CGFloat = 844
-    ) -> UIWindow {
-        let model = model ?? demoModel()
+    ) throws -> UIWindow {
+        let defaults = try defaults ?? scratchDefaults()
+        let model = model ?? demoModel(defaults: defaults)
         let host = UIHostingController(rootView: page
             .environmentObject(model)
             .environmentObject(RemoteNotificationManager())
