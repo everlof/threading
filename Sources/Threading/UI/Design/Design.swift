@@ -1956,7 +1956,10 @@ public enum Design {
 
         /// The plate behind a status badge's word: the tone's own hue held far back, so the badge
         /// reads as a state rather than as a filled control. Stated once, with its Increase
-        /// Contrast step, instead of an alpha chosen at each call site.
+        /// Contrast step, instead of an alpha chosen at each call site. Main-actor isolated, as
+        /// `Surface`'s washes are, because the provider reads `Accessibility.increasesContrast`;
+        /// `Status` itself is not, and its colours are read off the main actor too.
+        @MainActor
         public static func badgeWash(_ ink: NSColor) -> NSColor {
             NSColor(name: NSColor.Name("threading.status.badgeWash")) { appearance in
                 var resolved = ink

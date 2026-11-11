@@ -9,7 +9,6 @@ import XCTest
 final class SettingsFeatureComponentsTests: XCTestCase {
 
     override func tearDown() {
-        Design.Accessibility.increaseContrastOverrideForTesting = nil
         AppThemePalette.set(.system)
         super.tearDown()
     }
@@ -49,6 +48,8 @@ final class SettingsFeatureComponentsTests: XCTestCase {
     }
 
     func testIncreaseContrastStrengthensTheBadgePlate() throws {
+        // Reset here, on the main actor, rather than in the nonisolated `tearDown`.
+        defer { Design.Accessibility.increaseContrastOverrideForTesting = nil }
         let ink = Design.Status.positive
         Design.Accessibility.increaseContrastOverrideForTesting = false
         let quiet = try XCTUnwrap(Design.Status.badgeWash(ink).usingColorSpace(.sRGB)).alphaComponent
