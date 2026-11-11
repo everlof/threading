@@ -295,13 +295,11 @@ final class WorkroomPaneFeed {
                 self?.refresh()
             }
         case .closeRoom(let id):
-            // As Settings ▸ Workrooms closes a room: at once. Its questions and answers stay, and
-            // an agent can ask to open it again.
+            // As Settings ▸ Workrooms closes a room: at once. Its open questions are withdrawn and
+            // the chats that asked them told; answers stay, and an agent can ask to open it again.
             guard let room = try? WorkroomID(id) else { return }
             Task { [weak self] in
-                _ = try? await MacMailbox.shared.controllerStore().closeWorkroom(room)
-                WorkroomHost.shared.refresh()
-                NotificationCenter.default.post(WorkroomStatusDidChange())
+                await WorkroomHost.shared.close(room)
                 self?.refresh()
             }
         case let .comment(id, text):

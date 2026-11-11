@@ -229,6 +229,40 @@ extension ControllerStore {
         }
     }
 
+    /// The owner closed `room`, so nobody can answer its open questions: each is withdrawn, and
+    /// its asker hears it as a reply on the question's mail. With `askedBefore`, only questions
+    /// asked before then — one asked in a closed room waits for it to open again. Bounded by the
+    /// room's open set. A person since removed, or a chat whose mailbox is gone, has no mail to
+    /// send or receive, so closing does not depend on it.
+    func withdrawOpenQuestions(in room: LinkedWorkroom, askedBefore: Date?) throws -> [WorkroomQuestion] {
+        let rows = try db.rows("""
+            SELECT question FROM workroom_ask INDEXED BY workroom_ask_room_state
+            WHERE room=? AND state='open' ORDER BY sequence LIMIT ?
+            """, [.text(room.id.description), .integer(Int64(WorkroomLimits.openQuestionsPerRoom))])
+        var withdrawn: [WorkroomQuestion] = []
+        for row in rows {
+            var question: WorkroomQuestion = try required("workroomAsk", row.text(0))
+            guard question.state == .open else { continue }
+            if let askedBefore, let asked = Self.date(question.askedAt), asked >= askedBefore { continue }
+            question.state = .withdrawn
+            try saveQuestion(question)
+            try settleQuestionMail(question)
+            try clearReply(question.id)
+            let person = try workroomPerson(question.person)
+            if person.state == .active, (try? localMailboxName(question.asker)) != nil {
+                try replyAsPerson(person, question: question, text: Self.clipped("""
+                    The owner of this Mac closed “\(Self.fenced(room.title))”, so “\(Self.fenced(question.draft.title))” \
+                    (question \(question.id)) was withdrawn before \(Self.fenced(person.name)) answered it. If you \
+                    still need the answer, ask again with workroom_ask, and use workroom_request_opening when the \
+                    user wants them to answer.
+                    """))
+            }
+            try event("workroom.withdrawn", question.id.description)
+            withdrawn.append(question)
+        }
+        return withdrawn
+    }
+
     /// The owner comments on a question from a paired device. The person sees it as a new
     /// message; the asking session hears it as a reply on the question's mail, written as from
     /// the owner, so an agent following the exchange knows the owner joined it. Only while the
@@ -304,11 +338,13 @@ extension ControllerStore {
         return count
     }
 
-    /// Questions still waiting for an answer, in every room: the count beside Linked Workroom on
-    /// the owner's phone. Reads at most `WorkroomLimits.ownerRoomPages` pages of rooms and, in
-    /// each, only its open questions through the room-and-state index, and stops at
-    /// `WorkroomLimits.ownerWaitingCap` — the phone shows that as "99+", so no more is examined.
-    public func ownerOpenQuestionCount() throws -> Int {
+    /// Questions someone can answer now — open questions in rooms open now: the count beside
+    /// Linked Workroom on the owner's phone. One in a room not opened yet, expired or closed
+    /// waits on nobody, so it is not counted. Reads at most `WorkroomLimits.ownerRoomPages` pages
+    /// of rooms and, in each open one, only its open questions through the room-and-state index,
+    /// and stops at `WorkroomLimits.ownerWaitingCap` — the phone shows that as "99+", so no more
+    /// is examined.
+    public func ownerOpenQuestionCount(now: Date = Date()) throws -> Int {
         var count = 0
         var after: Int64 = 0
         for _ in 0 ..< WorkroomLimits.ownerRoomPages {
@@ -316,6 +352,7 @@ extension ControllerStore {
             for room in page.items {
                 let remaining = WorkroomLimits.ownerWaitingCap - count
                 guard remaining > 0 else { return count }
+                guard try workroomPublication(room.id).isOpen(at: now) else { continue }
                 let rows = try db.rows("""
                     SELECT COUNT(*) FROM (
                         SELECT 1 FROM workroom_ask INDEXED BY workroom_ask_room_state

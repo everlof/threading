@@ -222,8 +222,7 @@ final class WorkroomPaneTests: HostedStoreTestCase {
             .joined(separator: WorkroomPaneFeedDefaults.separator))
         _ = try await fixture.store.closeWorkroom(fixture.room)
         let closed = WorkroomPaneFeed.roomStatus(try await fixture.store.workroomSummary(fixture.room))
-        XCTAssertEqual(closed, [L10n.string("Closed"), L10n.format("Open questions: %d", 1)]
-            .joined(separator: WorkroomPaneFeedDefaults.separator))
+        XCTAssertEqual(closed, L10n.string("Closed"), "closing withdrew the question nobody could answer any more")
     }
 
     func testTheConversationReadsAsTheOwnerSeesIt() async throws {

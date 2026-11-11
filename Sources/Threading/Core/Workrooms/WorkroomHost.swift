@@ -81,7 +81,11 @@ final class WorkroomHost {
         refreshing = Task { [weak self] in
             guard let self else { return }
             let enabled = AppSettings.shared.workroomsEnabled
-            if enabled { await WorkroomScopeMigration.run() }
+            if enabled {
+                await WorkroomScopeMigration.run()
+                // A room closed before closing withdrew its questions is settled the same way.
+                self.deliver((try? await MacMailbox.shared.controllerStore().settleClosedWorkrooms()) ?? [])
+            }
             let openRooms = enabled ? ((try? await MacMailbox.shared.controllerStore().openWorkroomCount()) ?? 0) : 0
             self.apply(enabled: enabled, openRooms: openRooms)
             self.refreshing = nil
@@ -89,14 +93,31 @@ final class WorkroomHost {
         }
     }
 
-    /// The owner's "Close All Workrooms": every room closed and the tunnel down, now.
+    /// The owner closes one room, from Settings ▸ Workrooms or a chat's Workroom tab: at once,
+    /// withdrawing its open questions.
+    func close(_ room: WorkroomID) async {
+        if let closing = try? await MacMailbox.shared.controllerStore().closeWorkroom(room) { deliver([closing]) }
+        refresh()
+    }
+
+    /// The owner's "Close All Workrooms": every room closed with its open questions withdrawn, and
+    /// the tunnel down, now.
     func closeEverything() async {
-        _ = try? await MacMailbox.shared.controllerStore().closeAllWorkrooms()
+        deliver((try? await MacMailbox.shared.controllerStore().closeAllWorkrooms()) ?? [])
         tearDown(to: AppSettings.shared.workroomsEnabled ? .idle : .off)
         refresh()
     }
 
     // MARK: - Private
+
+    /// Closing withdrew questions, and each asking chat has mail saying so: wake each chat once,
+    /// and have every Workroom surface read again.
+    private func deliver(_ closings: [WorkroomClosing]) {
+        guard !closings.isEmpty else { return }
+        let sessions = Set(closings.flatMap(\.withdrawn).map(\.asker).filter { $0.kind == .session }.map(\.id))
+        for id in sessions { MacMailDelivery.shared.arrived(for: SessionID(id), priority: .normal) }
+        NotificationCenter.default.post(WorkroomStatusDidChange())
+    }
 
     private func apply(enabled: Bool, openRooms: Int) {
         guard enabled else { return tearDown(to: .off) }

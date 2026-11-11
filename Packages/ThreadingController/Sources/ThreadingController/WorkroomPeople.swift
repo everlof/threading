@@ -48,6 +48,13 @@ public struct WorkroomPublication: Codable, Equatable, Sendable {
     }
 }
 
+/// What closing a room did: its publication, and the open questions it withdrew. Each of their
+/// askers has mail about it, which the host delivers.
+public struct WorkroomClosing: Equatable, Sendable {
+    public let publication: WorkroomPublication
+    public let withdrawn: [WorkroomQuestion]
+}
+
 public enum WorkroomAccessState: String, Codable, Sendable { case granted, revoked }
 
 /// One person's standing in one room.
@@ -228,33 +235,76 @@ extension ControllerStore {
         }
     }
 
-    public func closeWorkroom(_ roomID: WorkroomID) throws -> WorkroomPublication {
+    /// Closes a room at once and withdraws its open questions: nobody can answer them in a closed
+    /// room, so they would only wait on the owner's count. Each asking session hears it as a reply
+    /// on the question's mail and asks again if it still needs the answer; answers and
+    /// conversations stay. Closing a room that is already closed settles what it was closed with
+    /// (`settleClosedWorkrooms`) — a question asked since waits for the room to open again — and a
+    /// room never opened has nothing to close.
+    public func closeWorkroom(_ roomID: WorkroomID) throws -> WorkroomClosing {
         try db.transaction {
             var publication = try workroomPublication(roomID)
-            guard publication.state == .open else { return publication }
-            publication.state = .closed
-            publication.revision += 1
-            publication.closedAt = Self.now()
-            try update("workroomPublication", roomID.description, state: publication.state.rawValue, value: publication)
-            try event("workroom.closed", roomID.description)
-            return publication
+            let askedBefore: Date?
+            switch publication.state {
+            case .private:
+                return WorkroomClosing(publication: publication, withdrawn: [])
+            case .open:
+                publication.state = .closed
+                publication.revision += 1
+                publication.closedAt = Self.now()
+                try update("workroomPublication", roomID.description, state: publication.state.rawValue, value: publication)
+                try event("workroom.closed", roomID.description)
+                askedBefore = nil
+            case .closed:
+                guard let closedAt = publication.closedAt.flatMap(Self.date) else {
+                    return WorkroomClosing(publication: publication, withdrawn: [])
+                }
+                askedBefore = closedAt
+            }
+            let room: LinkedWorkroom = try required("workroom", roomID.description)
+            return WorkroomClosing(publication: publication,
+                                   withdrawn: try withdrawOpenQuestions(in: room, askedBefore: askedBefore))
         }
     }
 
-    /// Closes every open room, a page at a time. Returns how many it closed.
-    public func closeAllWorkrooms() throws -> Int {
-        var closed = 0
+    /// Closes every open room, a page at a time, withdrawing their open questions.
+    public func closeAllWorkrooms() throws -> [WorkroomClosing] {
+        var closings: [WorkroomClosing] = []
         while true {
             let rows = try db.rows("""
                 SELECT id FROM record INDEXED BY record_ready
                 WHERE kind='workroomPublication' AND parent IS NULL AND state='open' ORDER BY sequence LIMIT 100
                 """)
             for row in rows {
-                _ = try closeWorkroom(try WorkroomID(row.text(0)))
-                closed += 1
+                closings.append(try closeWorkroom(try WorkroomID(row.text(0))))
             }
-            guard rows.count == 100 else { return closed }
+            guard rows.count == 100 else { return closings }
         }
+    }
+
+    /// Rooms closed before closing withdrew their open questions still hold some, waiting on
+    /// nobody. Settles them as closing does now, withdrawing only what each room was closed with.
+    /// Idempotent and bounded by the owner count's pages of rooms, so the host runs it on every
+    /// refresh. Returns only the rooms it withdrew questions from.
+    public func settleClosedWorkrooms() throws -> [WorkroomClosing] {
+        var closings: [WorkroomClosing] = []
+        var after: Int64 = 0
+        for _ in 0 ..< WorkroomLimits.ownerRoomPages {
+            let rows = try db.rows("""
+                SELECT sequence,id FROM record INDEXED BY record_ready
+                WHERE kind='workroomPublication' AND parent IS NULL AND state='closed' AND sequence>?
+                ORDER BY sequence LIMIT ?
+                """, [.integer(after), .integer(Int64(WorkroomLimits.ownerRoomPageSize))])
+            for row in rows {
+                let room = try WorkroomID(row.text(1))
+                guard try openWorkroomQuestionCount(room) > 0 else { continue }
+                let closing = try closeWorkroom(room)
+                if !closing.withdrawn.isEmpty { closings.append(closing) }
+            }
+            guard rows.count == WorkroomLimits.ownerRoomPageSize, let last = rows.last else { break }
+            after = last.integers[0]
+        }
+        return closings
     }
 
     /// Rooms that are open now; the portal listens only while this is non-empty.

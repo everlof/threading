@@ -355,7 +355,7 @@ struct WorkroomQuestionTests {
             person: f.person.id, invitationID: original.id, expectedExpiry: original.expiresAt, now: now
         )
         #expect(extended.expiresAt == ControllerStore.timestamp(now.addingTimeInterval(WorkroomLimits.invitationLifetime)))
-        #expect(try await f.store.workroomSummary(f.room.id).publication == closed)
+        #expect(try await f.store.workroomSummary(f.room.id).publication == closed.publication)
         _ = try await f.store.redeemWorkroomInvitation(token, deviceLabel: "Renewed", now: now.addingTimeInterval(1))
     }
 
@@ -606,7 +606,7 @@ struct WorkroomQuestionTests {
         #expect(!rest.more)
     }
 
-    @Test func ownerCountsOpenQuestionsInEveryRoomUpToItsCap() async throws {
+    @Test func ownerCountsOpenQuestionsInRoomsOpenNowUpToItsCap() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.directory) }
         let (participant, _) = try await participantToken(f)
@@ -616,7 +616,12 @@ struct WorkroomQuestionTests {
                                           personHandle: "expert", draft: draft(title: "Elsewhere"), gitContext: nil)
         let first = try await ask(f, title: "First")
         _ = try await ask(f, title: "Second")
+        #expect(try await f.store.ownerOpenQuestionCount() == 2, "a room not opened yet waits on nobody")
+        let expiry = Date().addingTimeInterval(3_600)
+        _ = try await f.store.openWorkroom(other.id, people: [f.person.id], expiresAt: expiry)
         #expect(try await f.store.ownerOpenQuestionCount() == 3)
+        #expect(try await f.store.ownerOpenQuestionCount(now: expiry.addingTimeInterval(1)) == 2,
+                "nor does an expired one")
         _ = try await f.store.participantAnswer(person: participant.person.id, id: first.id,
                                                 answers: [WorkroomFieldAnswer(field: "rule", values: ["keep"]),
                                                           WorkroomFieldAnswer(field: "agree", values: ["agree"])], comment: "")
@@ -625,6 +630,61 @@ struct WorkroomQuestionTests {
             _ = try await ask(f, title: "Batch \(index)")
         }
         #expect(try await f.store.ownerOpenQuestionCount() == WorkroomLimits.ownerWaitingCap)
+    }
+
+    @Test func closingWithdrawsOpenQuestionsAndTellsTheirAskers() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let (participant, _) = try await participantToken(f)
+        let answered = try await ask(f, title: "Answered")
+        let open = try await ask(f, title: "Still open")
+        _ = try await f.store.participantAnswer(person: participant.person.id, id: answered.id,
+                                                answers: [WorkroomFieldAnswer(field: "rule", values: ["keep"]),
+                                                          WorkroomFieldAnswer(field: "agree", values: ["agree"])], comment: "")
+        let before = try await f.store.inbox(f.session).items.count
+
+        let closing = try await f.store.closeWorkroom(f.room.id)
+        #expect(closing.publication.state == .closed)
+        #expect(closing.withdrawn.map(\.id) == [open.id])
+        #expect(try await f.store.workroomQuestionDetail(open.id).question.state == .withdrawn)
+        #expect(try await f.store.workroomQuestionDetail(answered.id).question.state == .answered, "an answer stays")
+        #expect(try await f.store.openWorkroomQuestionCount(f.room.id) == 0)
+        let inbox = try await f.store.inbox(f.session).items
+        #expect(inbox.count == before + 1)
+        let told = try #require(inbox.first { $0.message.envelope.replyTo == open.mailID })
+        #expect(told.message.envelope.sender == f.person.mailAddress(host: f.host))
+        #expect(told.message.envelope.text.contains("Sweep review") && told.message.envelope.text.contains("workroom_ask"))
+
+        // Closing it again withdraws nothing more and tells nobody twice.
+        #expect(try await f.store.closeWorkroom(f.room.id).withdrawn.isEmpty)
+        #expect(try await f.store.inbox(f.session).items.count == before + 1)
+    }
+
+    @Test func settlingAClosedRoomWithdrawsWhatItWasClosedWithAndLeavesWhatWasAskedSince() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let leftover = try await ask(f, title: "Asked before it closed")
+        // Closed the way rooms were before closing withdrew their questions: this one stays open.
+        var publication = try await f.store.workroomPublication(f.room.id)
+        publication.state = .closed
+        publication.closedAt = ControllerStore.timestamp(Date().addingTimeInterval(1))
+        try await f.store.update("workroomPublication", f.room.id.description, state: "closed", value: publication)
+        #expect(try await f.store.openWorkroomQuestionCount(f.room.id) == 1)
+        #expect(try await f.store.ownerOpenQuestionCount() == 0, "a closed room waits on nobody")
+
+        let settled = try await f.store.settleClosedWorkrooms()
+        #expect(settled.flatMap(\.withdrawn).map(\.id) == [leftover.id])
+        #expect(try await f.store.inbox(f.session).items.contains { $0.message.envelope.replyTo == leftover.mailID })
+        #expect(try await f.store.settleClosedWorkrooms().isEmpty, "settling twice withdraws nothing more")
+
+        // A question asked in a closed room waits for the room to open again.
+        publication.closedAt = ControllerStore.timestamp(Date().addingTimeInterval(-60))
+        try await f.store.update("workroomPublication", f.room.id.description, state: "closed", value: publication)
+        let since = try await ask(f, title: "Asked since")
+        #expect(try await f.store.settleClosedWorkrooms().isEmpty)
+        #expect(try await f.store.workroomQuestionDetail(since.id).question.state == .open)
+        _ = try await f.store.openWorkroom(f.room.id, people: [f.person.id], expiresAt: nil)
+        #expect(try await f.store.ownerOpenQuestionCount() == 1)
     }
 
     @Test func waitingCountsOpenAndUnreadOnceInVisibleRooms() async throws {

@@ -301,9 +301,10 @@ from their own phone.
   (`MobileToolbarGlyph`): the two together drew circles inside the glass capsule.
 - **The owner's entry is a row with a count.** An owner device's dashboard opens Linked Workroom
   from a row at the top saying how many questions wait for an answer, instead of an unlabeled
-  toolbar glyph. The owner's `state.waiting` is `ownerOpenQuestionCount()`: open questions in every
-  room, read through the room-and-state index from at most four pages of rooms and stopped at 99,
-  which the phone prints as "99+".
+  toolbar glyph. The owner's `state.waiting` is `ownerOpenQuestionCount()`: open questions in rooms
+  open now, read through the room-and-state index from at most four pages of rooms and stopped at
+  99, which the phone prints as "99+". A question in a room not opened yet, expired or closed waits
+  on nobody; counting every room left the pilot owner with thirteen questions that no one could see.
 - **The inbox root reconnects on a Mac switch.** Switching Macs discards the previous connection;
   the participant's inbox, like the sessions dashboard, reconnects the newly chosen Mac when it
   appears, and a request refused while that connection is still being made is not reported as a
@@ -377,8 +378,13 @@ the chat's display panel does (`+` ▸ Workroom, View ▸ Panels, the command pa
 
 - **Rooms.** The chat's ties first, then its repository's newest rooms it has not tied; a closed
   room is listed only if this chat worked in it. Each says whether it is reachable and until when,
-  and how many questions wait. **Close** closes it at once, exactly as Settings does — the
-  questions and answers stay, and an agent can ask to open it again.
+  and how many questions wait. **Close** closes it at once, exactly as Settings does, and withdraws
+  its open questions (`closeWorkroom`): nobody can answer them in a closed room, so they would only
+  wait on the owner's count. Each chat that asked one hears it as mail on the question and asks
+  again if it still needs the answer (`WorkroomHost.close` wakes it). Answers and conversations
+  stay, and an agent can ask to open the room again. A room closed before closing withdrew its
+  questions is settled the same way on the host's refresh (`settleClosedWorkrooms`), withdrawing
+  only what was asked before it closed: a question asked in a closed room waits for it to open.
 - **People** stand under their room with where they will see a question: in the app (last seen),
   an app invitation still unused, a browser, or nothing yet. **Invite to App…** is
   `WorkroomAppInvitationAlert.invite`, the path Settings uses. The owner is marked as such and is
@@ -423,7 +429,7 @@ work stays on `ControllerStore`'s actor. Settings retains its existing bounded p
 | Record (`record.kind`) | Key | Notes |
 |---|---|---|
 | `workroomPerson` | person UUID; `key` = handle | owner-added, or added on an approved opening; `removed` revokes every device and invitation |
-| `workroomPublication` | room id | private (absent) → open (expiry) → closed |
+| `workroomPublication` | room id | private (absent) → open (expiry) → closed; closing withdraws the room's open questions |
 | `workroomAsk` | question id; `parent` room; `scope` asker | immutable draft and git context; state, answer revision and note count |
 | `workroomAnswer` | `<question>/<revision>` | immutable; validated against the form |
 | `workroomNote` | UUID; `parent` question | clarification (person), response (agent), comment (owner, with `name`), decline, withdrawal |

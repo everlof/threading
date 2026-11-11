@@ -4067,6 +4067,11 @@ switch it on in **Settings ▸ Workrooms**.
   terminates the connection and can read what passes through it. The tunnel runs only while a
   room is open and Threading is running on an awake Mac. **Close All Workrooms** closes every room
   and stops the tunnel at once.
+- **Closing a room.** **Close**, in **Settings ▸ Workrooms** or a chat's **Workroom** tab, takes a
+  room away from everyone at once and withdraws its unanswered questions, since nobody can answer
+  them there. Each chat that asked one is told, and asks again if it still needs the answer.
+  Answers stay. The count beside **Linked Workroom** on your iPhone counts only questions in rooms
+  that are open.
 
 ## Markdown Editor
 

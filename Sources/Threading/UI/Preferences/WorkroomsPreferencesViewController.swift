@@ -564,8 +564,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
     @objc private func closeRoom(_ sender: ThemedButton) {
         guard let room = roomButtons[ObjectIdentifier(sender)] else { return }
         Task { [weak self] in
-            _ = try? await MacMailbox.shared.controllerStore().closeWorkroom(room)
-            WorkroomHost.shared.refresh()
+            await WorkroomHost.shared.close(room)
             self?.load()
         }
     }
