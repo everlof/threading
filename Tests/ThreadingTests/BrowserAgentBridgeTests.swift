@@ -2662,6 +2662,56 @@ final class BrowserAgentBridgeTests: XCTestCase {
 @MainActor
 final class BrowserAgentBridgeIntegrationTests: XCTestCase {
 
+    func testSecurePageExposesMediaCaptureWithoutRequestingDeviceAccess() async throws {
+        let server = try BrowserLoopbackHTTPServer(pages: [
+            "/media": "<!doctype html><title>Media capability fixture</title><p>Video calls</p>"
+        ])
+        defer { server.stop() }
+        let browser = BrowserViewController(contextKind: .private)
+        let window = NSWindow(
+            contentRect: NSRect(x: -10_000, y: -10_000, width: 640, height: 480),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = browser
+        window.orderFront(nil)
+        defer { window.close() }
+        let loaded = await performNavigation(
+            browser, to: server.url(host: "localhost", path: "/media").absoluteString
+        )
+        XCTAssertTrue(loaded.0, loaded.1)
+
+        // WebKit hides mediaDevices when the host lacks its native capture declarations.
+        // Probe the real browser without opening a device or granting any site permission.
+        let result = try await browser.evaluate("""
+            ({
+              secureContext: window.isSecureContext,
+              getUserMedia: typeof navigator.mediaDevices?.getUserMedia,
+              enumerateDevices: typeof navigator.mediaDevices?.enumerateDevices,
+              peerConnection: typeof RTCPeerConnection
+            })
+            """)
+        let capabilities = try XCTUnwrap(result as? [String: Any])
+        XCTAssertEqual(capabilities["secureContext"] as? Bool, true)
+        XCTAssertEqual(capabilities["getUserMedia"] as? String, "function")
+        XCTAssertEqual(capabilities["enumerateDevices"] as? String, "function")
+        XCTAssertEqual(capabilities["peerConnection"] as? String, "function")
+
+        let defaultUserAgent = try await browser.evaluate("navigator.userAgent") as? String
+        XCTAssertTrue(defaultUserAgent?.contains("Threading/") == true)
+        XCTAssertTrue(defaultUserAgent?.contains("AppleWebKit/") == true)
+        XCTAssertTrue(defaultUserAgent?.contains("Version/") == true)
+        XCTAssertTrue(defaultUserAgent?.contains("Safari/") == true)
+        let overridden = await browser.agentSetEmulatedUserAgent(.custom("MediaFixture/1.0"))
+        XCTAssertTrue(overridden.ok, overridden.message)
+        let customUserAgent = try await browser.evaluate("navigator.userAgent") as? String
+        XCTAssertEqual(customUserAgent, "MediaFixture/1.0")
+        let restored = await browser.agentSetEmulatedUserAgent(.automatic)
+        XCTAssertTrue(restored.ok, restored.message)
+        let restoredUserAgent = try await browser.evaluate("navigator.userAgent") as? String
+        XCTAssertEqual(restoredUserAgent, defaultUserAgent)
+    }
+
     func testNetworkHeaderBodyCaptureIsOptInLiveAndDoesNotConsumePageResponses() async throws {
         let suite = "BrowserNetworkWebKit-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

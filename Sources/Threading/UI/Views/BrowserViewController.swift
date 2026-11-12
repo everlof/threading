@@ -1123,6 +1123,7 @@ final class BrowserViewController: NSViewController {
     }
 
     private func makeWebView(configuration: WKWebViewConfiguration) -> WKWebView {
+        configuration.applicationNameForUserAgent = BrowserDefaults.applicationNameForUserAgent
         // An agent can create and navigate a tab before its host receives any layout pass.
         // Start with a real viewport; ordinary host layout replaces it as soon as available.
         let candidate = WKWebView(
@@ -5203,6 +5204,22 @@ private final class BrowserAgentFileSelectionRequest {
 }
 
 enum BrowserDefaults {
+    /// The bare WKWebView identity is rejected by browser-gated sites such as Google Meet.
+    /// Keep WebKit's own platform/engine prefix and append Safari compatibility plus our identity.
+    /// Read the installed Safari version once rather than freezing a browser version in source.
+    @MainActor static let applicationNameForUserAgent: String = {
+        let applicationToken = "Threading/\(AppInfo.marketingVersion)"
+        guard let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari"),
+              let safari = Bundle(url: safariURL),
+              let version = safari.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              !version.isEmpty,
+              version.utf8.allSatisfy({ (48...57).contains($0) || $0 == 46 }) else {
+            return applicationToken
+        }
+        // Safari's public engine token is frozen; it is not the installed WebKit build number.
+        return "Version/\(version) Safari/605.1.15 \(applicationToken)"
+    }()
+
     static var addressPlaceholder: String { L10n.string("Search or enter address") }
     static let searchPrefix = "https://duckduckgo.com/?q="
     static let reloadShortcut = KeyboardShortcut(key: "r", modifiers: .command)

@@ -41,6 +41,10 @@
 	</array>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Let your themes react to playing audio. Threading analyzes sound locally and shares only spectrum levels with themes.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Allow websites you choose in Threading’s browser to use your camera for video calls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Allow websites you choose in Threading’s browser to use your microphone for calls.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

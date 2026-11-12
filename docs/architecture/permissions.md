@@ -17,7 +17,16 @@ accepts that combination, but taskgated kills it before `main`.
 |---|---|---|
 | `com.apple.security.cs.disable-library-validation` | Extension bundles are signed by other identities | both |
 | `com.apple.security.cs.allow-unsigned-executable-memory` | JIT for the in-process WASM extension runtime | both |
+| `com.apple.security.device.camera` | Camera capture requested by websites in the browser | both |
+| `com.apple.security.device.audio-input` | Microphone capture requested by websites in the browser | both |
 | `com.apple.security.get-task-allow` | Lets a debugger attach | **Debug only** |
+
+Browser media capture also requires `NSCameraUsageDescription` and
+`NSMicrophoneUsageDescription` in the app's explicit Info.plist. Without the host declarations,
+WebKit can hide `navigator.mediaDevices` even on a secure origin. The entitlements enable the
+capability; they do not grant a website access. The browser leaves media capture decisions to
+WebKit's default permission prompt, with macOS device authorization still required. An agent's
+website-access grant is independent of camera and microphone permission.
 
 The Markdown Quick Look extension is the one sandboxed bundle the app embeds under `PlugIns`. Its
 whole declaration is `com.apple.security.app-sandbox` plus

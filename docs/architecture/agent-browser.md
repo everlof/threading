@@ -31,6 +31,23 @@ settle that identity once. An unavailable remembered choice is refused by the ho
 hidden on the phone. Page leases and origin checks still run after approval. OS-owned prompts
 (such as Keychain or macOS privacy permissions) remain on the Mac.
 
+Camera and microphone use is separate from agent origin grants. The app declares the native
+capture purpose strings and hardened-runtime entitlements in both build configurations (see
+[`permissions.md`](permissions.md)). `BrowserViewController` leaves WebKit's media capture
+permission delegate unimplemented, so WebKit uses its default **prompt** decision; it does not
+automatically grant capture to an authorized agent or website. The secure-page media integration
+test checks API exposure without requesting a device. Passing it does not establish compatibility
+with a particular meeting service or verify an actual call.
+
+The default browser identity preserves WebKit's platform and engine prefix and appends
+`Version/<installed Safari version> Safari/605.1.15 Threading/<app version>` using
+`WKWebViewConfiguration.applicationNameForUserAgent`. Meet rejected the bare WKWebView identity
+but reached its pre-join screen with these Safari compatibility tokens on macOS 26.7.2.
+The Safari bundle version is read once per process; if unavailable, only the Threading token
+is appended. Explicit user-agent emulation still replaces the entire identity, and resetting
+it restores the compatible default. This applies to ordinary tabs and contained popups, not
+rendered documents. It does not imply that Safari-only APIs or screen sharing are supported.
+
 Pending grants invalidate Workspace immediately, before the tool finishes, and publish an
 owner-only permission notification without the requested URL or page details. The phone fetches
 the question behind owner authentication, even before the first tab exists. POST decisions
