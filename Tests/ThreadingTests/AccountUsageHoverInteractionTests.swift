@@ -209,6 +209,89 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
         }
     }
 
+    /// The reading that prompted the reset section's layout: three windows, one of them scoped to
+    /// a model, beside grants whose provider names run longer than the popover is wide — and a
+    /// second story holding every grant state the section has to say something about.
+    func testRendersProviderNamedResetGrantsInMainWindowPopover() throws {
+        let directory = try XCTUnwrap(ProcessInfo.processInfo.environment["THREADING_RENDER_OUT"])
+        let previousTheme = AppThemeLibrary.current
+        defer { AppThemeLibrary.apply(previousTheme) }
+        for (story, usage) in [("reported", reportedReading), ("states", grantStatesReading)] {
+            for (themeName, theme, appearance) in [
+                ("system-dark", AppTheme.system, NSAppearance.Name.darkAqua),
+                ("system-light", AppTheme.system, NSAppearance.Name.aqua),
+                ("win98", AppThemeStyles.win98, NSAppearance.Name.aqua)
+            ] {
+                AppThemeLibrary.apply(theme)
+                let fixture = try makeFixture(usage: usage, needsKeychainGrant: false)
+                fixture.window.appearance = NSAppearance(named: appearance)
+                AppThemeRefresh.repaint(try XCTUnwrap(fixture.window.contentView))
+                fixture.item.isHidden = false
+                let panel = try openByHover(fixture)
+                let popup = try XCTUnwrap(panel.contentView)
+                popup.layoutSubtreeIfNeeded()
+                XCTAssertEqual(ThemeBoundaryAudit.violations(in: popup), [])
+                try writeCapture(popup, rect: popup.bounds, to: directory,
+                                 name: "account-reset-grants-\(story)-\(themeName)")
+                fixture.item.configure(account: nil)
+            }
+        }
+    }
+
+    private static let fixtureNow = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private var reportedReading: AccountUsage {
+        let now = Self.fixtureNow
+        var usage = AccountUsage(
+            windows: [
+                AccountUsage.Window(id: "5h", label: "5-hour", fraction: 0.02,
+                                    resetsAt: now.addingTimeInterval(13_740), windowDuration: 18_000),
+                AccountUsage.Window(id: "7d", label: "Weekly", fraction: 0.13,
+                                    resetsAt: now.addingTimeInterval(504_000), windowDuration: 604_800)
+            ],
+            planLabel: "Max",
+            observedAt: now,
+            source: .api
+        )
+        usage.modelWindows = [
+            AccountUsage.Window(
+                id: "Fable",
+                label: "\(UsageDefaults.weeklyLabel)\(UsageDefaults.segmentSeparator)Fable",
+                fraction: 0, resetsAt: now.addingTimeInterval(504_060), windowDuration: 604_800,
+                scopeName: "Fable"
+            )
+        ]
+        usage.resetCredits = 2
+        usage.resetCreditDetails = [
+            .init(id: "full", title: "One full limit reset (November 2026)", grantedAt: nil,
+                  expiresAt: now.addingTimeInterval(2_455_200), status: "available",
+                  resetType: "claudeLimit", usableNow: true),
+            .init(id: "fable", title: "New model launch: one Fable reset for your weekly Fable limit",
+                  grantedAt: nil, expiresAt: now.addingTimeInterval(10_090_740), status: "available",
+                  resetType: "claudeFable", usableNow: true)
+        ]
+        return usage
+    }
+
+    private var grantStatesReading: AccountUsage {
+        var usage = reportedReading
+        usage.resetCredits = 6
+        usage.resetCreditDetails = [
+            .init(id: "soon", title: "Full reset", grantedAt: nil,
+                  expiresAt: Self.fixtureNow.addingTimeInterval(20_000), status: "available",
+                  resetType: "claudeLimit", usableNow: true),
+            .init(id: "several", title: "Fable reset", grantedAt: nil,
+                  expiresAt: Self.fixtureNow.addingTimeInterval(500_000), status: "available",
+                  resetType: "claudeFable", remainingCount: 3, usableNow: true),
+            .init(id: "paused", title: "One full limit reset (November 2026)", grantedAt: nil,
+                  expiresAt: Self.fixtureNow.addingTimeInterval(2_455_200), status: "available",
+                  resetType: "claudeLimit", usableNow: false),
+            .init(id: "open-ended", title: "Limit reset", grantedAt: nil, expiresAt: nil,
+                  status: "available", resetType: "claudeLimit")
+        ]
+        return usage
+    }
+
     private var resetGrants: [AccountUsage.ResetCredit] {
         [
             .init(id: "full", title: "Full reset", grantedAt: nil,
@@ -238,6 +321,7 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
         provider: AgentKind = .claude,
         resetCount: Int? = nil,
         resetDetails: [AccountUsage.ResetCredit] = [],
+        usage custom: AccountUsage? = nil,
         needsKeychainGrant: Bool = true,
         onRefresh: @escaping () -> Void = {}
     ) throws -> Fixture {
@@ -268,8 +352,8 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
         )
         usage.resetCredits = resetCount
         usage.resetCreditDetails = resetDetails
-        let reading = usage
-        AccountUsageService.shared.acceptAuthoritative(usage, for: account)
+        let reading = custom ?? usage
+        AccountUsageService.shared.acceptAuthoritative(reading, for: account)
         let access = ClaudeKeychainAccess(
             settings: settings,
             observedAvailability: { _ in needsKeychainGrant ? .needsGrant : .granted },

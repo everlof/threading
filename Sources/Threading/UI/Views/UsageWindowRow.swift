@@ -58,7 +58,9 @@ final class UsageWindowRow: NSView {
 
         bar.translatesAutoresizingMaskIntoConstraints = false
 
-        resetLabel.applyFont(.caption)
+        // Metadata under the reading, so it carries none of the caption's emphasis — at caption
+        // weight every line of the popover was as heavy as the windows' own names.
+        resetLabel.applyFont(.detail())
         resetLabel.textColor = Design.Text.tertiary
 
         let column = NSStackView(views: [titleRow, bar, resetLabel])
@@ -161,7 +163,7 @@ final class UsageWindowRow: NSView {
         // instant in the app and different ones in a fixture, and a row that took `now` for every
         // other line and the wall clock for this one printed "Resets in 1m" beside a window three
         // days from its reset.
-        return "Resets in \(UsageFormat.remaining(until: resetsAt, from: now)) · \(UsageFormat.absolute(resetsAt))"
+        return "Resets in \(UsageFormat.remaining(until: resetsAt, from: now)) · \(UsageFormat.absolute(resetsAt, from: now))"
     }
 }
 

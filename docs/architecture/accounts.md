@@ -624,10 +624,13 @@ Move to Account operation on eligible destinations; presentation never broadens 
 
 The pill also keeps a reset-arrow/count beside its window reading. A known zero stays visible;
 missing inventory is an em dash, never inferred zero. The same hover list virtualizes reset
-grants below the usage windows, with each grant’s remaining uses, local expiry date/time and
-current usability. Inventory and usability differ: a paused grant or one requiring an exhausted
-window is still held. Expired credits are subtracted as time passes, including between API reads.
-The existing refresh timer re-renders the cheap value projection; it does not add polling.
+grants below the usage windows: a ruled **Banked resets** heading carrying the total, then one
+row per grant with the provider's whole name (wrapped, never truncated), a use count only when
+it holds more than one, its expiry and its current usability. Inventory and usability differ: a
+paused grant or one requiring an exhausted window is still held. Expired credits are subtracted
+as time passes, including between API reads. The existing refresh timer re-renders the cheap
+value projection; it does not add polling. Row anatomy is in
+[`design-system.md`](design-system.md) under `UsageResetGrantRow`.
 
 Claude requests `/api/oauth/usage?cedar_ember=1&skip_spend=1` with the installed CLI's HTTP
 identity, `claude-cli/2.1.312 (external, cli)`. `claude-code/<version>` is its display identity
@@ -652,7 +655,10 @@ refresh perform no file, credential or network I/O. Tests cover mixed Fable/full
 unknown/zero, corrupt blocks, the parser ceiling, deep virtual scrolling and the real main-window
 header/popup under System, Cappuccino and Win98. The 128-grant Debug fixture materialized eight
 rows; one layout-and-deep-scroll sample took 65.3 ms (fixture/window setup included, not a
-shipping latency claim). Reproduce with `scripts/test.sh fast
+shipping latency claim). With the ruled, wrapping reset rows the same fixture materialized eight
+rows in 67.0 ms at that ceiling and eleven in 61.1 ms at the eight-row ceiling (one sample each):
+the viewport grew; the per-row cost stayed within sampling noise.
+Reproduce with `scripts/test.sh fast
 -only-testing:ThreadingTests/AccountUsagePopoverVirtualizationTests`. Reset display does not
 enable Claude redemption.
 
@@ -662,9 +668,16 @@ replace that measurement with AppKit row rectangles during initial layout: until
 materialized, those rectangles still give reset rows the taller usage-bar estimate. The popup
 would open too tall and retain blank space after the table corrects its estimates. Short lists
 have no scroll range or standing scrollbar; large model-window inventories keep their bounded,
-scrollable viewport. Fitting queries at most six rows; the document frame cannot provide that
-measure because it also fills any excess viewport height. Layout visits only available rows,
-never materializing the provider's complete inventory.
+scrollable viewport. The ceiling (`UsagePopoverDefaults.maximumWindowListHeight`, eight rows at
+the window estimate) is sized so a Claude account's three windows and a handful of grants open
+whole: the reset section's rule and wrapped names made the earlier six-row ceiling scroll a
+three-window, four-grant reading. Fitting measures rows only until their sum reaches that ceiling —
+every row costs at least the intercell spacing, so that is a bounded scan however long the
+inventory — rather than a fixed row count. Reset rows are no fixed height (a wrapped grant name,
+the section's rule) and most are shorter than a window bar, so the old cut-off of six rows opened
+a seven-row list of short grants at the full ceiling with blank space under its last row. The
+document frame cannot provide that measure because it also fills any excess viewport height.
+Layout visits only available rows, never materializing the provider's complete inventory.
 
 ### Claude reset contract maintenance
 

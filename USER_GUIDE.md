@@ -2499,9 +2499,12 @@ panel's own controls slide right and the pill stays over the conversation it des
 
 The reset arrow beside the percentages shows the account’s **banked reset count** for Claude
 and Codex. It shows **0** when none remain and **—** when the provider has not reported a count.
-Hover the pill to see each reset grant’s name, remaining uses and expiry date/time. Claude’s
-Fable and full resets stay separate in the details; a temporarily unusable reset is still counted
-as held and is labelled in the details. Expired resets drop out of the count. Reading this
+Hover the pill to see the resets under the usage windows, below a divider: the total, then each
+reset grant by the provider’s full name for it with its expiry beneath — a time or weekday when
+it lapses within the week, otherwise the date. A grant holding several uses shows how many (for
+example **3×**); an expiry less than a day away is highlighted. Claude’s Fable and full resets
+stay separate; a temporarily unusable reset is still counted as held, is dimmed and says
+**Not usable right now**. Expired resets drop out of the count. Reading this
 information does not spend a reset. Claude reset inventory uses the live-usage login described
 below, or a CLI snapshot that actually contains the reset data.
 

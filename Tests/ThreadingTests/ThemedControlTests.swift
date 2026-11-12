@@ -8296,7 +8296,11 @@ final class ThemedControlTests: HostedStoreTestCase {
             "conversation-working-turn": ["ConversationMessageActionPlate", "ConversationUserRowView"],
             "attachment-subagents": ["SessionAttachmentsContentView", "SessionAttachmentListView",
                                      "SessionAttachmentRowView", "SessionAttachmentHeaderRow",
-                                     "SessionAttachmentTurnHeaderView"]
+                                     "SessionAttachmentTurnHeaderView"],
+            // The toolbar pill's reset count and the popover's reset section, captured in the
+            // shipping main-window header and its hover popover.
+            "account-usage-window-popover": ["UsageResetCountView", "UsageResetListRow",
+                                             "UsageResetSummaryRow", "UsageResetGrantRow"]
         ]
         let coverageURL = root.appendingPathComponent("Tests/UIEvidence/coverage.json")
         let coverage = try XCTUnwrap(

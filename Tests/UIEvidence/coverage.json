@@ -2093,11 +2093,11 @@
       "priority": "important",
       "title": "Single-account usage popover",
       "description": "The shipping single-account usage controller scrolled into a provider-sized model-window inventory, plus its reachable native keychain grant, short lists without scrolling, and persistent Claude/Codex banked-reset counts with typed expiry details in the main-window toolbar popover.",
-      "states": ["Provider model windows", "Deep virtual scroll", "Fixed identity and freshness", "Clock over fill", "Clock over empty track", "Clock at fill edge", "Native keychain grant", "Two windows without scrolling", "Claude full and Fable reset grants", "Codex reset expiries", "Zero and unavailable inventory", "Persistent toolbar reset count"],
+      "states": ["Provider model windows", "Deep virtual scroll", "Fixed identity and freshness", "Clock over fill", "Clock over empty track", "Clock at fill edge", "Native keychain grant", "Two windows without scrolling", "Claude full and Fable reset grants", "Codex reset expiries", "Zero and unavailable inventory", "Persistent toolbar reset count", "Provider-named grants wrapped under a ruled heading", "Multi-use, paused, expiring and open-ended grants"],
       "matrix": {
         "themes": ["System", "Pure", "Cyberpunk", "Cappuccino", "Win98"],
         "appearances": ["Light", "Dark"],
-        "sizes": ["264×400-point popover", "Toolbar-anchored grant popup", "Toolbar reset count and expiry popup"]
+        "sizes": ["264-point popover at its fitting height", "Toolbar-anchored grant popup", "Toolbar reset count and expiry popup"]
       },
       "source": {
         "path": "Tests/ThreadingTests/AccountUsagePopoverVirtualizationTests.swift",
@@ -2105,11 +2105,12 @@
           "ThreadingTests/AccountUsagePopoverVirtualizationTests/testRendersVirtualAccountUsagePopoverToImages",
           "ThreadingTests/AccountUsageHoverInteractionTests/testRendersNativeGrantInMainWindowPopover",
           "ThreadingTests/AccountUsageHoverInteractionTests/testRendersBankedResetsInMainWindowHeaderAndHover",
+          "ThreadingTests/AccountUsageHoverInteractionTests/testRendersProviderNamedResetGrantsInMainWindowPopover",
           "ThreadingTests/AccountUsageHoverInteractionTests/testShortWindowListsFitWithoutScrollingInMainWindowPopover"
         ]
       },
       "capture": {
-        "globs": ["account-usage-window-popover-*.png", "account-usage-hover-grant-*.png", "account-reset-header-*.png", "account-reset-hover-*.png"]
+        "globs": ["account-usage-window-popover-*.png", "account-usage-hover-grant-*.png", "account-reset-header-*.png", "account-reset-hover-*.png", "account-reset-grants-*.png"]
       }
     },
     {

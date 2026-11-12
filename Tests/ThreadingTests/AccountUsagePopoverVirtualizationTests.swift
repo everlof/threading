@@ -24,7 +24,7 @@ final class AccountUsagePopoverVirtualizationTests: XCTestCase {
             nowProvider: { self.now }
         )
         let start = Date()
-        let host = laidOut(controller.view, width: UsagePopoverDefaults.width, height: 400)
+        let host = laidOut(controller.view, width: UsagePopoverDefaults.width)
         let window = NSWindow(contentRect: host.bounds, styleMask: .borderless,
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -34,7 +34,7 @@ final class AccountUsagePopoverVirtualizationTests: XCTestCase {
         let table = try XCTUnwrap(descendants(in: host).first { $0 is ThemedTableView } as? ThemedTableView)
         table.scrollRowToVisible(120)
         host.layoutSubtreeIfNeeded()
-        let visibleRows = descendants(in: host).filter { $0 is UsageResetDetailRow }.count
+        let visibleRows = descendants(in: host).filter { $0 is UsageResetGrantRow }.count
         XCTAssertEqual(table.numberOfRows, UsageResetDefaults.maximumGrants + 1)
         XCTAssertGreaterThan(visibleRows, 0)
         XCTAssertLessThan(visibleRows, 30)
@@ -80,7 +80,7 @@ final class AccountUsagePopoverVirtualizationTests: XCTestCase {
             readingProvider: { _ in reading },
             nowProvider: { self.now }
         )
-        let host = laidOut(controller.view, width: UsagePopoverDefaults.contentWidth, height: 360)
+        let host = laidOut(controller.view, width: UsagePopoverDefaults.contentWidth)
         let window = NSWindow(
             contentRect: host.bounds,
             styleMask: .borderless,
@@ -146,7 +146,7 @@ final class AccountUsagePopoverVirtualizationTests: XCTestCase {
                     ] },
                     nowProvider: { self.now }
                 )
-                let host = laidOut(controller.view, width: UsagePopoverDefaults.width, height: 400)
+                let host = laidOut(controller.view, width: UsagePopoverDefaults.width)
                 let window = NSWindow(
                     contentRect: host.bounds,
                     styleMask: .borderless,
@@ -201,7 +201,7 @@ final class AccountUsagePopoverVirtualizationTests: XCTestCase {
                         account: fixtureAccount, readingProvider: { _ in reading },
                         limitsProvider: { _ in [] }, nowProvider: { self.now }
                     )
-                    let host = laidOut(controller.view, width: UsagePopoverDefaults.width, height: 290)
+                    let host = laidOut(controller.view, width: UsagePopoverDefaults.width)
                     let window = NSWindow(contentRect: host.bounds, styleMask: .borderless,
                                           backing: .buffered, defer: false)
                     window.contentView = host
@@ -278,9 +278,11 @@ final class AccountUsagePopoverVirtualizationTests: XCTestCase {
         )
     }
 
-    private func laidOut(_ view: NSView, width: CGFloat, height: CGFloat) -> NSView {
+    /// Hosts the popover at the height it asks for, as the popover window does, so a fixture
+    /// cannot squeeze the list's viewport against constraints the shipping popover never meets.
+    private func laidOut(_ view: NSView, width: CGFloat) -> NSView {
         let host = ThemedSurfaceView()
-        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: view.fittingSize.height)
         host.applySurface(fill: Design.Surface.elevated, radius: .fixed(0))
         view.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(view)

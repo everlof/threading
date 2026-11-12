@@ -146,7 +146,7 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
         header.alignment = .centerY
         header.spacing = Design.Spacing.small
 
-        footerLabel.applyFont(.caption)
+        footerLabel.applyFont(.detail())
         footerLabel.textColor = Design.Text.tertiary
         footerLabel.lineBreakMode = .byWordWrapping
         footerLabel.maximumNumberOfLines = 0
@@ -231,7 +231,7 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
     }
 
     private func measuredRowHeight(at index: Int) -> CGFloat {
-        let row = makeRow(at: index)
+        let row = makeRow(at: index, width: UsagePopoverDefaults.contentWidth)
         row.appearance = view.effectiveAppearance
         row.translatesAutoresizingMaskIntoConstraints = false
         row.widthAnchor.constraint(equalToConstant: UsagePopoverDefaults.contentWidth).isActive = true
@@ -239,16 +239,19 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
     }
 
     /// A short mixed list must be measured before the popover chooses its window size.
-    /// Giving reset rows a window bar's estimate stretches the header by the difference.
-    /// Long inventories always use the fixed viewport; only six rows can reach this path.
+    /// Giving reset rows a window bar's estimate stretches the header by the difference, and a
+    /// wrapped grant name or the section's rule makes a reset row no fixed height either.
+    /// Measuring stops at the viewport's ceiling, and every row costs at least the intercell
+    /// spacing, so a long inventory is never measured past what one viewport can show.
     private func initialListHeight() -> CGFloat {
-        guard rowCount <= UsagePopoverDefaults.maximumFittedWindowCount else {
-            return UsagePopoverDefaults.maximumWindowListHeight
+        var height: CGFloat = 0
+        for index in 0..<rowCount {
+            height += measuredRowHeight(at: index) + tableView.intercellSpacing.height
+            if height >= UsagePopoverDefaults.maximumWindowListHeight {
+                return UsagePopoverDefaults.maximumWindowListHeight
+            }
         }
-        let height = (0..<rowCount).reduce(CGFloat.zero) { total, index in
-            total + measuredRowHeight(at: index) + tableView.intercellSpacing.height
-        }
-        return min(height, UsagePopoverDefaults.maximumWindowListHeight)
+        return height
     }
 
     private func usageDidChange(_ event: AccountUsageDidChange) {
@@ -306,14 +309,20 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
         let host = tableView.makeView(withIdentifier: identifier, owner: self)
             as? ThemedVirtualTableCell ?? ThemedVirtualTableCell()
         host.identifier = identifier
+        let columnWidth = tableView.tableColumns.first?.width ?? tableView.bounds.width
         host.install(
-            makeRow(at: row),
-            columnWidth: tableView.tableColumns.first?.width ?? tableView.bounds.width
+            makeRow(
+                at: row,
+                width: columnWidth > 0 ? columnWidth : UsagePopoverDefaults.contentWidth
+            ),
+            columnWidth: columnWidth
         )
         return host
     }
 
-    private func makeRow(at index: Int) -> NSView {
+    /// The windows, then the banked-resets heading, then one row per grant. `width` is the
+    /// column the row will occupy, which a wrapping grant name has to know before it is placed.
+    private func makeRow(at index: Int, width: CGFloat) -> NSView {
         if windows.indices.contains(index) {
             return UsageWindowRow(
                 window: windows[index],
@@ -321,35 +330,29 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
                 limits: limits
             )
         }
-        return UsageResetDetailRow(fact: resetFact(at: index - windows.count))
-    }
-
-    private func resetFact(at index: Int) -> FactSheetView.Fact {
-        if index == 0 {
-            return .init(
-                label: L10n.string("Banked resets"),
-                value: resetCount.map(String.init) ?? L10n.string("Unavailable"),
-                detail: resetCount == nil ? L10n.string("Reset-credit count was not reported")
-                    : (resetCount ?? 0) > 0 && resetDetails.isEmpty
-                        ? L10n.string("Reset expiry details were not reported") : nil,
-                identifier: "usage.bankedResets"
+        let resetIndex = index - windows.count
+        guard resetIndex > 0 else {
+            return UsageResetSummaryRow(
+                count: resetCount,
+                note: resetNote,
+                separated: !windows.isEmpty,
+                width: width
             )
         }
-        let credit = resetDetails[index - 1]
-        var detail = credit.expiresAt.map {
-            L10n.format("Expires %@", $0.formatted(
-                .dateTime.year().month(.abbreviated).day().hour().minute().timeZone(.specificName(.short))
-            ))
-        } ?? L10n.string("Expiry not reported")
-        if credit.usableNow == false {
-            detail += "\n" + L10n.string("Not usable right now")
-        }
-        return .init(
-            label: credit.title,
-            value: String(credit.remainingCount),
-            detail: detail,
-            identifier: "usage.reset.\(index)"
+        return UsageResetGrantRow(
+            credit: resetDetails[resetIndex - 1],
+            now: renderedAt,
+            identifier: "usage.reset.\(resetIndex)",
+            width: width
         )
+    }
+
+    /// Why the grants listed under the heading add up to less than its count, when they do.
+    private var resetNote: String? {
+        guard let resetCount else { return L10n.string("Reset-credit count was not reported") }
+        return resetCount > 0 && resetDetails.isEmpty
+            ? L10n.string("Reset expiry details were not reported")
+            : nil
     }
 
     /// The freshness line, with the source named when the reading is second-hand — a cached
@@ -405,6 +408,8 @@ enum UsagePopoverDefaults {
     static let contentWidth: CGFloat = 240
     static let width = contentWidth + 2 * Design.Spacing.inset
     static let estimatedWindowHeight: CGFloat = 52
-    static let maximumWindowListHeight: CGFloat = 312
-    static let maximumFittedWindowCount = Int(maximumWindowListHeight / estimatedWindowHeight)
+    /// Room for a Claude account's three windows and a handful of banked grants to open whole —
+    /// eight rows at the window estimate. Past that the list scrolls in a viewport this tall,
+    /// like any provider-sized inventory.
+    static let maximumWindowListHeight: CGFloat = 416
 }
