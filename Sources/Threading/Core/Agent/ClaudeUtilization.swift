@@ -22,6 +22,17 @@ struct ClaudeUtilization: Decodable {
     /// The provider's own flattened list of every limit that applies. Entries with no model in
     /// their scope restate `five_hour`/`seven_day` and are skipped rather than drawn twice.
     let limits: [Limit]?
+    let cedarEmber: ClaudeResetInventory?
+
+    private enum CodingKeys: String, CodingKey { case fiveHour, sevenDay, limits, cedarEmber }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        fiveHour = try container.decodeIfPresent(Window.self, forKey: .fiveHour)
+        sevenDay = try container.decodeIfPresent(Window.self, forKey: .sevenDay)
+        limits = try container.decodeIfPresent([Limit].self, forKey: .limits)
+        cedarEmber = try? container.decodeIfPresent(ClaudeResetInventory.self, forKey: .cedarEmber)
+    }
 
     struct Window: Decodable {
         /// Percent 0–100.

@@ -100,6 +100,7 @@ enum ClaudeUsageProfileCache {
             source: .profileSnapshot
         )
         usage.modelWindows = modelWindows
+        cached.utilization?.cedarEmber?.apply(to: &usage, at: observedAt)
         return usage
     }
 

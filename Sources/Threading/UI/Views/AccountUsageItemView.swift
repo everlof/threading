@@ -21,6 +21,7 @@ final class AccountUsageItemView: BackdropThemedControl {
 
     private let ringView = UsageRingView()
     private let summaryLabel = UsageReadingLabel(inkSource: .backdrop)
+    private let resetCountView = UsageResetCountView()
     private let appEvents = AppEventObservations()
 
     private var isPressed = false { didSet { updateBackground() } }
@@ -70,6 +71,7 @@ final class AccountUsageItemView: BackdropThemedControl {
     var ringTrackColorForTesting: NSColor { ringView.trackColor }
     var ringTintColorForTesting: NSColor { ringView.tint }
     var summaryForTesting: NSAttributedString { summaryLabel.attributedSummary }
+    var resetCountForTesting: String { resetCountView.text }
     var contentGroundsForTesting: [NSColor] { contentInk(from: ink).grounds }
 
     /// A loose toolbar measures the whole reading. The label may give up windows when the
@@ -80,7 +82,8 @@ final class AccountUsageItemView: BackdropThemedControl {
         let gap = readingWidth > 0 ? Design.Spacing.tight : 0
         return NSSize(
             width: 2 * AccountUsageItemDefaults.horizontalPadding
-                + AccountUsageItemDefaults.ringSize + gap + readingWidth,
+                + AccountUsageItemDefaults.ringSize + gap + readingWidth
+                + Design.Spacing.medium + resetCountView.intrinsicContentSize.width,
             height: AccountUsageItemDefaults.height
         )
     }
@@ -164,10 +167,11 @@ final class AccountUsageItemView: BackdropThemedControl {
         setContentCompressionResistancePriority(.init(1), for: .horizontal)
         summaryLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
 
-        let stack = NSStackView(views: [ringView, summaryLabel])
+        let stack = NSStackView(views: [ringView, summaryLabel, resetCountView])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = Design.Spacing.tight
+        stack.setCustomSpacing(Design.Spacing.medium, after: summaryLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         addSubview(stack)
@@ -200,6 +204,7 @@ final class AccountUsageItemView: BackdropThemedControl {
             Task { @MainActor [weak self] in
                 guard let self, let account = self.account, self.window != nil else { return }
                 AccountUsageService.shared.refresh(account)
+                self.render()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -324,8 +329,14 @@ final class AccountUsageItemView: BackdropThemedControl {
                 ]
             )
         )
+        let resetCount = usage?.bankedResetCount(at: now)
+        resetCountView.show(count: resetCount, ink: content.ink)
         invalidateIntrinsicContentSize()
-        setAccessibilityValue(summaryLabel.attributedSummary.string)
+        setAccessibilityValue([
+            summaryLabel.attributedSummary.string,
+            resetCount.map { L10n.format("Banked resets: %lld", $0) }
+                ?? L10n.string("Reset-credit count was not reported")
+        ].joined(separator: "\n"))
     }
 
     /// Foreground ink is measured against the faces the pill can actually be wearing, not only

@@ -20,6 +20,9 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
     private let nowProvider: () -> Date
     private var renderedAt = Date()
     private var windows: [AccountUsage.Window] = []
+    private var resetCount: Int?
+    private var resetDetails: [AccountUsage.ResetCredit] = []
+    private var rowCount: Int { windows.count + 1 + resetDetails.count }
     private var limits: [CustomLimit] = []
     private let contentStack = NSStackView()
     private let nameLabel = NSTextField(labelWithString: "")
@@ -129,6 +132,7 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
         contentStack.translatesAutoresizingMaskIntoConstraints = false
 
         nameLabel.applyFont(.control)
+        nameLabel.setAccessibilityIdentifier("usage.accountName")
         nameLabel.textColor = Design.Text.label
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -217,29 +221,34 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
                 (cell as? ThemedVirtualTableCell)?.setColumnWidth(width)
             }
         }
-        fitWindowListToDocument()
     }
 
     // MARK: - Private Methods
 
     private func measuredWindowHeight() -> CGFloat? {
-        guard let window = windows.first else { return nil }
-        let row = UsageWindowRow(window: window, now: renderedAt, limits: limits)
+        guard !windows.isEmpty else { return nil }
+        return measuredRowHeight(at: 0)
+    }
+
+    private func measuredRowHeight(at index: Int) -> CGFloat {
+        let row = makeRow(at: index)
         row.appearance = view.effectiveAppearance
         row.translatesAutoresizingMaskIntoConstraints = false
         row.widthAnchor.constraint(equalToConstant: UsagePopoverDefaults.contentWidth).isActive = true
         return row.fittingSize.height
     }
 
-    private func fitWindowListToDocument() {
-        guard !windows.isEmpty,
-              windows.count <= UsagePopoverDefaults.maximumFittedWindowCount else { return }
-        let rowExtent = tableView.rect(ofRow: windows.count - 1).maxY
-        let height = min(rowExtent, UsagePopoverDefaults.maximumWindowListHeight)
-        guard height > 0, windowListHeight.constant != height else { return }
-        // Row rectangles include intercell spacing. The document frame also fills its viewport,
-        // so using that frame would retain any excess height from the initial estimate.
-        windowListHeight.constant = height
+    /// A short mixed list must be measured before the popover chooses its window size.
+    /// Giving reset rows a window bar's estimate stretches the header by the difference.
+    /// Long inventories always use the fixed viewport; only six rows can reach this path.
+    private func initialListHeight() -> CGFloat {
+        guard rowCount <= UsagePopoverDefaults.maximumFittedWindowCount else {
+            return UsagePopoverDefaults.maximumWindowListHeight
+        }
+        let height = (0..<rowCount).reduce(CGFloat.zero) { total, index in
+            total + measuredRowHeight(at: index) + tableView.intercellSpacing.height
+        }
+        return min(height, UsagePopoverDefaults.maximumWindowListHeight)
     }
 
     private func usageDidChange(_ event: AccountUsageDidChange) {
@@ -265,6 +274,11 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
         // controls intersecting this bounded viewport. A fixed visible prefix would hide the
         // actual limit; a stack inside a scroll view would retain the same eager cost.
         windows = usage?.allWindows ?? []
+        resetCount = usage?.bankedResetCount(at: renderedAt)
+        let reportedDetails = usage?.resetCreditDetails ?? []
+        resetDetails = (reportedDetails.count <= UsageResetDefaults.maximumGrants ? reportedDetails : [])
+            .filter { $0.isAvailable(at: renderedAt) }
+            .sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
         limitLegend.isHidden = !CustomLimitBounds.hasDrawableLine(
             in: windows,
             rules: limits,
@@ -275,36 +289,67 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
         let rowHeight = measuredWindowHeight() ?? UsagePopoverDefaults.estimatedWindowHeight
         tableView.rowHeight = rowHeight
         tableView.reloadData()
-        scrollView.isHidden = windows.isEmpty
-        windowListHeight.constant = min(
-            CGFloat(windows.count) * (rowHeight + tableView.intercellSpacing.height),
-            UsagePopoverDefaults.maximumWindowListHeight
-        )
+        windowListHeight.constant = initialListHeight()
         scrollView.contentView.scroll(to: origin)
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { windows.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { rowCount }
 
     func tableView(
         _ tableView: NSTableView,
         viewFor tableColumn: NSTableColumn?,
         row: Int
     ) -> NSView? {
-        guard windows.indices.contains(row) else { return nil }
+        guard (0..<rowCount).contains(row) else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("AccountUsageVirtualWindow")
         let host = tableView.makeView(withIdentifier: identifier, owner: self)
             as? ThemedVirtualTableCell ?? ThemedVirtualTableCell()
         host.identifier = identifier
         host.install(
-            UsageWindowRow(
-                window: windows[row],
-                now: renderedAt,
-                limits: limits
-            ),
+            makeRow(at: row),
             columnWidth: tableView.tableColumns.first?.width ?? tableView.bounds.width
         )
         return host
+    }
+
+    private func makeRow(at index: Int) -> NSView {
+        if windows.indices.contains(index) {
+            return UsageWindowRow(
+                window: windows[index],
+                now: renderedAt,
+                limits: limits
+            )
+        }
+        return UsageResetDetailRow(fact: resetFact(at: index - windows.count))
+    }
+
+    private func resetFact(at index: Int) -> FactSheetView.Fact {
+        if index == 0 {
+            return .init(
+                label: L10n.string("Banked resets"),
+                value: resetCount.map(String.init) ?? L10n.string("Unavailable"),
+                detail: resetCount == nil ? L10n.string("Reset-credit count was not reported")
+                    : (resetCount ?? 0) > 0 && resetDetails.isEmpty
+                        ? L10n.string("Reset expiry details were not reported") : nil,
+                identifier: "usage.bankedResets"
+            )
+        }
+        let credit = resetDetails[index - 1]
+        var detail = credit.expiresAt.map {
+            L10n.format("Expires %@", $0.formatted(
+                .dateTime.year().month(.abbreviated).day().hour().minute().timeZone(.specificName(.short))
+            ))
+        } ?? L10n.string("Expiry not reported")
+        if credit.usableNow == false {
+            detail += "\n" + L10n.string("Not usable right now")
+        }
+        return .init(
+            label: credit.title,
+            value: String(credit.remainingCount),
+            detail: detail,
+            identifier: "usage.reset.\(index)"
+        )
     }
 
     /// The freshness line, with the source named when the reading is second-hand — a cached
@@ -328,6 +373,8 @@ final class AccountUsagePopoverViewController: NSViewController, NSTableViewData
     // MARK: - Testing
 
     var virtualWindowCountForTesting: Int { windows.count }
+    var resetCountForTesting: Int? { resetCount }
+    var resetDetailsForTesting: [AccountUsage.ResetCredit] { resetDetails }
 
     var materializedWindowCountForTesting: Int {
         var count = 0

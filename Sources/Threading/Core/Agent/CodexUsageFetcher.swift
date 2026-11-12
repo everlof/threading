@@ -57,12 +57,33 @@ private struct CodexResetCreditsResponse: Decodable {
     let credits: [Credit]?
     let availableCount: Int?
 
+    private enum CodingKeys: String, CodingKey { case credits, availableCount }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        availableCount = try container.decodeIfPresent(Int.self, forKey: .availableCount)
+        guard container.contains(.credits), try !container.decodeNil(forKey: .credits) else {
+            credits = nil
+            return
+        }
+        var rows = try container.nestedUnkeyedContainer(forKey: .credits)
+        var decoded: [Credit] = []
+        while !rows.isAtEnd {
+            guard decoded.count < UsageResetDefaults.maximumGrants else {
+                throw DecodingError.dataCorruptedError(in: rows, debugDescription: "Too many reset credits")
+            }
+            decoded.append(try rows.decode(Credit.self))
+        }
+        credits = decoded
+    }
+
     struct Credit: Decodable {
         let id: String?
         let title: String?
         let status: String?
         let grantedAt: String?
         let expiresAt: String?
+        let resetType: String?
     }
 }
 
@@ -136,10 +157,11 @@ enum CodexUsageFetcher {
                 guard let id = credit.id, !id.isEmpty else { return nil }
                 return AccountUsage.ResetCredit(
                     id: id,
-                    title: credit.title ?? "Limit reset",
+                    title: String((credit.title ?? "Limit reset").prefix(UsageResetDefaults.maximumTextLength)),
                     grantedAt: credit.grantedAt.flatMap(UsageHTTP.parseISO8601),
                     expiresAt: credit.expiresAt.flatMap(UsageHTTP.parseISO8601),
-                    status: credit.status ?? "unknown"
+                    status: credit.status ?? "unknown",
+                    resetType: credit.resetType ?? "codexRateLimits"
                 )
             }
             usage.resetCredits = details?.availableCount ?? usage.resetCredits

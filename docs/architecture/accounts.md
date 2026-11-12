@@ -622,14 +622,45 @@ platform's secondary-click convention. The fleet shows active windows only and, 
 conversation passes `SessionMigration`'s provider/transcript safety checks, offers the existing
 Move to Account operation on eligible destinations; presentation never broadens migration rules.
 
-The single-account popover measures one row before presentation and includes intercell spacing
-in its viewport height, so the popup opens at its final size rather than stretching its header
-after a later fitting pass. It also reconciles short lists against AppKit's laid-out row extent,
-up to the existing height
-ceiling. Short lists therefore have no scroll range or standing scrollbar; large model-window
-inventories keep their bounded, scrollable viewport. Fitting queries at most six rows; the document
-frame cannot provide that measure because it also fills any excess viewport height. Layout visits
-only available rows, never materializing the provider's complete inventory.
+The pill also keeps a reset-arrow/count beside its window reading. A known zero stays visible;
+missing inventory is an em dash, never inferred zero. The same hover list virtualizes reset
+grants below the usage windows, with each grant’s remaining uses, local expiry date/time and
+current usability. Inventory and usability differ: a paused grant or one requiring an exhausted
+window is still held. Expired credits are subtracted as time passes, including between API reads.
+The existing refresh timer re-renders the cheap value projection; it does not add polling.
+
+Claude requests `/api/oauth/usage?cedar_ember=1&skip_spend=1` with the observed Claude Code
+2.1.312 User-Agent. Its optional `cedar_ember.grants` block groups uses by grant: `resets_left`
+is a count, not one credit row. `ends_at` supplies expiry, `clears` distinguishes Fable’s
+`seven_day_overage_included` from the whole week, and `usable_now`/`paused` supply availability.
+This is the installed CLI’s internal contract, not a documented public API. The shared
+`ClaudeUtilization` decoder reads it for live and profile-cache sources; missing, malformed,
+duplicate or oversized inventory withholds the count without erasing valid usage. A fresher
+status-line feed does not inherit older reset inventory and present it as freshly verified.
+The existing credential opt-in, silent reads and request pacing remain the only access path.
+Codex continues to use its existing usage count and companion credit-detail endpoint.
+
+Scaling contract: normally 1–8 reset grants, stress 128, refreshed on the existing usage cadence.
+Both provider detail decoders refuse inventories beyond 128 before constructing grant models;
+Claude counts are bounded and display names are capped at 160 characters. The toolbar holds one
+count view; the popup holds only viewport rows, including at 128 grants. Hover, layout and theme
+refresh perform no file, credential or network I/O. Tests cover mixed Fable/full grants, expiry,
+unknown/zero, corrupt blocks, the parser ceiling, deep virtual scrolling and the real main-window
+header/popup under System, Cappuccino and Win98. The 128-grant Debug fixture materialized eight
+rows; one layout-and-deep-scroll sample took 65.3 ms (fixture/window setup included, not a
+shipping latency claim). Reproduce with `scripts/test.sh fast
+-only-testing:ThreadingTests/AccountUsagePopoverVirtualizationTests`. Reset display does not
+enable Claude redemption.
+
+The single-account popover measures every row of a short mixed list before presentation and
+includes intercell spacing in its viewport height, so the popup opens at its final size. Do not
+replace that measurement with AppKit row rectangles during initial layout: until cells have been
+materialized, those rectangles still give reset rows the taller usage-bar estimate. The popup
+would open too tall and retain blank space after the table corrects its estimates. Short lists
+have no scroll range or standing scrollbar; large model-window inventories keep their bounded,
+scrollable viewport. Fitting queries at most six rows; the document frame cannot provide that
+measure because it also fills any excess viewport height. Layout visits only available rows,
+never materializing the provider's complete inventory.
 
 `AccountUsageService` caches
 per account and keeps the last good reading through failed refreshes. The credential posture

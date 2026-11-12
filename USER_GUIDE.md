@@ -2482,6 +2482,14 @@ usage is comfortable; a value turns orange past 75% and red past 92% of its wind
 pill sits at the trailing edge of the **session pane** — when the display panel opens, the
 panel's own controls slide right and the pill stays over the conversation it describes.
 
+The reset arrow beside the percentages shows the account’s **banked reset count** for Claude
+and Codex. It shows **0** when none remain and **—** when the provider has not reported a count.
+Hover the pill to see each reset grant’s name, remaining uses and expiry date/time. Claude’s
+Fable and full resets stay separate in the details; a temporarily unusable reset is still counted
+as held and is labelled in the details. Expired resets drop out of the count. Reading this
+information does not spend a reset. Claude reset inventory uses the live-usage login described
+below, or a CLI snapshot that actually contains the reset data.
+
 Hover it for the full picture: every rate-limit window (the 5-hour session window and the
 weekly one), each with its own bar, percentage and reset countdown, plus how fresh the
 reading is. The detail opens immediately and stays open while you move into it and use its

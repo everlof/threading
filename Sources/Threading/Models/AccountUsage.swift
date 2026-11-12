@@ -16,6 +16,9 @@ public struct AccountUsage: Equatable, Sendable {
         public let expiresAt: Date?
         public let status: String
         public let resetType: String
+        /// Claude grants can hold several uses with one expiry; Codex credits hold one.
+        public let remainingCount: Int
+        public let usableNow: Bool?
 
         public init(
             id: String,
@@ -24,7 +27,9 @@ public struct AccountUsage: Equatable, Sendable {
             grantedAt: Date?,
             expiresAt: Date?,
             status: String,
-            resetType: String = "codexRateLimits"
+            resetType: String = "codexRateLimits",
+            remainingCount: Int = 1,
+            usableNow: Bool? = nil
         ) {
             self.id = id
             self.title = title
@@ -33,11 +38,18 @@ public struct AccountUsage: Equatable, Sendable {
             self.expiresAt = expiresAt
             self.status = status
             self.resetType = resetType
+            self.remainingCount = remainingCount
+            self.usableNow = usableNow
         }
 
         public var isAvailable: Bool {
             status.caseInsensitiveCompare("available") == .orderedSame
-                && resetType == "codexRateLimits"
+                && remainingCount > 0
+                && ["codexRateLimits", "claudeLimit", "claudeFable"].contains(resetType)
+        }
+
+        public func isAvailable(at now: Date) -> Bool {
+            isAvailable && (expiresAt.map { $0 > now } ?? true)
         }
     }
 
@@ -164,14 +176,26 @@ public struct AccountUsage: Equatable, Sendable {
     /// not even using.
     public var modelWindows: [Window] = []
 
-    /// Rate-limit resets the account has banked — Codex grants a few, each clearing a spent
-    /// window early. Worth surfacing precisely when a window is spent, which is the moment the
-    /// user is deciding whether to stop for the day.
+    /// Rate-limit reset uses the account has banked. Claude grants may carry several uses;
+    /// Codex credits carry one each. Missing inventory remains different from a reported zero.
     public var resetCredits: Int?
 
     /// Detailed reset-credit metadata, when the provider exposes the companion endpoint.
     /// History retains only the available count and soonest expiry—never provider IDs/titles.
     public var resetCreditDetails: [ResetCredit] = []
+
+    /// The snapshot's count, less credits that have expired since that observation. Missing
+    /// inventory stays unknown, even if a companion endpoint supplied only some detail rows.
+    public func bankedResetCount(at now: Date = Date()) -> Int? {
+        guard let resetCredits, resetCredits >= 0,
+              resetCreditDetails.count <= UsageResetDefaults.maximumGrants else { return nil }
+        let expired = resetCreditDetails.reduce(0) { count, credit in
+            guard credit.isAvailable, let expiry = credit.expiresAt,
+                  expiry > observedAt, expiry <= now else { return count }
+            return count + credit.remainingCount
+        }
+        return max(0, resetCredits - expired)
+    }
 
     public var nextExpiringResetCredit: ResetCredit? {
         resetCreditDetails
@@ -486,4 +510,11 @@ public enum UsageDefaults {
             return hours.isMultiple(of: 24) ? "\(hours / 24)d" : "\(hours)h"
         }
     }
+}
+
+enum UsageResetDefaults {
+    static let maximumGrants = 128
+    static let maximumTextLength = 160
+    static let maximumUsesPerGrant = 1_000_000
+    static let maximumClearedWindows = 16
 }

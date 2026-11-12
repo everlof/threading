@@ -202,6 +202,7 @@ enum ClaudeUsageFetcher {
             source: .api
         )
         usage.modelWindows = response.modelWindows()
+        response.cedarEmber?.apply(to: &usage, at: usage.observedAt)
         return usage
     }
 
@@ -242,12 +243,12 @@ enum ClaudeUsageFetcher {
 // MARK: - Claude Usage Defaults
 
 enum ClaudeUsageDefaults {
-    static let usageEndpoint = "https://api.anthropic.com/api/oauth/usage"
+    static let usageEndpoint = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1"
     static let credentialsFileName = ".credentials.json"
 
     /// The endpoint serves the Claude Code OAuth client, so the request identifies as one.
     static let oauthBeta = "oauth-2025-04-20"
-    static let userAgent = "claude-code/2.1.0"
+    static let userAgent = "claude-code/2.1.312"
 
     /// A token about to expire is treated as expired, so the call is not wasted.
     static let expirySkew: TimeInterval = 30

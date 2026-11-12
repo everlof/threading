@@ -11613,6 +11613,17 @@
         }
       }
     },
+    "Banked resets: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparade återställningar: %lld"
+          }
+        }
+      }
+    },
     "Banked usage reset" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25522,6 +25533,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Har gått ut"
+          }
+        }
+      }
+    },
+    "Expires %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Går ut %@"
+          }
+        }
+      }
+    },
+    "Expiry not reported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utgångsdatum saknas"
           }
         }
       }
@@ -40039,6 +40072,17 @@
         }
       }
     },
+    "Not usable right now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan inte användas just nu"
+          }
+        }
+      }
+    },
     "Note %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -50047,6 +50091,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Återställa allt?"
+          }
+        }
+      }
+    },
+    "Reset expiry details were not reported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utgångsdatum för återställningarna saknas"
           }
         }
       }

@@ -9,6 +9,46 @@ final class AccountUsagePopoverVirtualizationTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func testResetInventoryMaterializesOnlyVisibleRowsAndPreservesScrollOnRefresh() throws {
+        var usage = AccountUsage(windows: [], planLabel: nil, observedAt: now, source: .api)
+        usage.resetCredits = UsageResetDefaults.maximumGrants
+        usage.resetCreditDetails = (0..<UsageResetDefaults.maximumGrants).map {
+            .init(id: "credit-\($0)", title: "Full reset \($0)", grantedAt: nil,
+                  expiresAt: now + Double($0 + 1) * 3_600, status: "available")
+        }
+        let reading = usage
+        let controller = AccountUsagePopoverViewController(
+            account: fixtureAccount,
+            readingProvider: { _ in .current(reading) },
+            limitsProvider: { _ in [] },
+            nowProvider: { self.now }
+        )
+        let start = Date()
+        let host = laidOut(controller.view, width: UsagePopoverDefaults.width, height: 400)
+        let window = NSWindow(contentRect: host.bounds, styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        let table = try XCTUnwrap(descendants(in: host).first { $0 is ThemedTableView } as? ThemedTableView)
+        table.scrollRowToVisible(120)
+        host.layoutSubtreeIfNeeded()
+        let visibleRows = descendants(in: host).filter { $0 is UsageResetDetailRow }.count
+        XCTAssertEqual(table.numberOfRows, UsageResetDefaults.maximumGrants + 1)
+        XCTAssertGreaterThan(visibleRows, 0)
+        XCTAssertLessThan(visibleRows, 30)
+        let origin = controller.windowScrollOriginForTesting
+        controller.refreshForTesting()
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(controller.windowScrollOriginForTesting.y, origin.y, accuracy: 0.5)
+        print("RESET_INVENTORY grants=128 materialized=\(visibleRows) layout_and_scroll_ms=\(Date().timeIntervalSince(start) * 1_000)")
+    }
+
+    private func descendants(in view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants(in: $0) }
+    }
+
     func testFooterLegendAppearsOnlyWhenThePopoverDrawsACustomLimit() {
         let capped = AccountUsagePopoverViewController(
             account: fixtureAccount,

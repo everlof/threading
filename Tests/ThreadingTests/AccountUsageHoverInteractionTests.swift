@@ -72,9 +72,10 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
                     ($0 as? ThemedScrollView)?.documentView is ThemedTableView
                 } as? ThemedScrollView)
                 let table = try XCTUnwrap(scroll.documentView as? ThemedTableView)
+                XCTAssertEqual(table.numberOfRows, windowCount + 1, "usage windows plus reset inventory")
                 XCTAssertEqual(
                     scroll.contentView.bounds.height,
-                    table.rect(ofRow: windowCount - 1).maxY,
+                    table.rect(ofRow: table.numberOfRows - 1).maxY,
                     accuracy: 0.5,
                     "a short list must fit its rows without retaining estimated empty space"
                 )
@@ -119,6 +120,114 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
         }
     }
 
+    func testResetCountTracksAccountChangesAndRemainsVisibleInNarrowHeader() throws {
+        let fixture = try makeFixture(windowCount: 2, resetCount: 4, resetDetails: resetGrants)
+        defer { fixture.item.configure(account: nil) }
+        XCTAssertEqual(fixture.item.resetCountForTesting, "4")
+        XCTAssertTrue((fixture.item.accessibilityValue() as? String)?.contains(
+            L10n.format("Banked resets: %lld", 4)
+        ) == true)
+        let panel = try openByHover(fixture)
+        let fields = descendants(in: try XCTUnwrap(panel.contentView)).compactMap { $0 as? NSTextField }
+        XCTAssertTrue(fields.contains { $0.stringValue == "Fable reset" })
+        XCTAssertTrue(fields.contains { $0.stringValue.contains("2028") })
+        XCTAssertTrue(fields.contains { $0.stringValue == "Full reset" })
+
+        fixture.window.setContentSize(NSSize(width: 700, height: 600))
+        fixture.window.contentView?.layoutSubtreeIfNeeded()
+        let count = try XCTUnwrap(descendants(in: fixture.item).first { $0 is UsageResetCountView })
+        XCTAssertGreaterThanOrEqual(count.bounds.width, count.intrinsicContentSize.width - 0.5)
+        XCTAssertTrue(fixture.item.bounds.contains(count.convert(count.bounds, to: fixture.item)))
+
+        var zero = AccountUsage(windows: [], planLabel: nil, observedAt: Date(), source: .api)
+        zero.resetCredits = 0
+        fixture.item.show(usage: zero, limits: [])
+        XCTAssertEqual(fixture.item.resetCountForTesting, "0")
+        fixture.item.show(usage: nil, limits: [])
+        XCTAssertEqual(fixture.item.resetCountForTesting, "—")
+    }
+
+    func testRendersBankedResetsInMainWindowHeaderAndHover() throws {
+        let directory = try XCTUnwrap(ProcessInfo.processInfo.environment["THREADING_RENDER_OUT"])
+        let previousTheme = AppThemeLibrary.current
+        defer { AppThemeLibrary.apply(previousTheme) }
+        let stories: [(String, AgentKind, Int?, [AccountUsage.ResetCredit])] = [
+            ("claude", .claude, 4, resetGrants),
+            ("codex", .codex, 2, [
+                .init(id: "codex-first", title: "Full reset", grantedAt: nil,
+                      expiresAt: Date(timeIntervalSince1970: 1_827_096_000), status: "available"),
+                .init(id: "codex-second", title: "Full reset", grantedAt: nil,
+                      expiresAt: Date(timeIntervalSince1970: 1_834_958_400), status: "available")
+            ]),
+            ("zero", .claude, 0, []),
+            ("unknown", .claude, nil, [])
+        ]
+        for (themeName, theme, appearance) in [
+            ("system-light", AppTheme.system, NSAppearance.Name.aqua),
+            ("system-dark", AppTheme.system, NSAppearance.Name.darkAqua),
+            ("cappuccino", AppThemeStyles.cappuccino, NSAppearance.Name.aqua),
+            ("win98", AppThemeStyles.win98, NSAppearance.Name.aqua)
+        ] {
+            AppThemeLibrary.apply(theme)
+            for (name, provider, count, details) in stories {
+                let fixture = try makeFixture(
+                    windowCount: 2, provider: provider, resetCount: count, resetDetails: details,
+                    needsKeychainGrant: false
+                )
+                fixture.window.appearance = NSAppearance(named: appearance)
+                let root = try XCTUnwrap(fixture.window.contentView)
+                AppThemeRefresh.repaint(root)
+                fixture.item.isHidden = false
+                root.layoutSubtreeIfNeeded()
+                let header = try XCTUnwrap(fixture.item.superview)
+                let headerRect = header.convert(header.bounds, to: root)
+                let region = NSRect(
+                    x: 0, y: max(0, headerRect.minY - 10),
+                    width: root.bounds.width, height: headerRect.height + 20
+                ).intersection(root.bounds)
+                try writeCapture(root, rect: region, to: directory,
+                                 name: "account-reset-header-\(themeName)-\(name)")
+                let panel = try openByHover(fixture)
+                let popup = try XCTUnwrap(panel.contentView)
+                popup.layoutSubtreeIfNeeded()
+                let accountName = try XCTUnwrap(descendants(in: popup).first {
+                    $0.accessibilityIdentifier() == "usage.accountName"
+                })
+                let wrapper = try XCTUnwrap(descendants(in: popup).first {
+                    $0.accessibilityIdentifier() == "toolbar.account-usage-popover"
+                })
+                let titleFrame = accountName.convert(accountName.bounds, to: wrapper)
+                let topInset = wrapper.isFlipped ? titleFrame.minY
+                    : wrapper.bounds.maxY - titleFrame.maxY
+                XCTAssertLessThanOrEqual(topInset, Design.Spacing.inset + 2,
+                                         "mixed reset rows must not leave blank space above the account")
+                XCTAssertEqual(ThemeBoundaryAudit.violations(in: popup), [])
+                try writeCapture(popup, rect: popup.bounds, to: directory,
+                                 name: "account-reset-hover-\(themeName)-\(name)")
+                fixture.item.configure(account: nil)
+            }
+        }
+    }
+
+    private var resetGrants: [AccountUsage.ResetCredit] {
+        [
+            .init(id: "full", title: "Full reset", grantedAt: nil,
+                  expiresAt: Date(timeIntervalSince1970: 1_827_096_000), status: "available",
+                  resetType: "claudeLimit"),
+            .init(id: "fable", title: "Fable reset", grantedAt: nil,
+                  expiresAt: Date(timeIntervalSince1970: 1_834_958_400), status: "available",
+                  resetType: "claudeFable", remainingCount: 3)
+        ]
+    }
+
+    private func writeCapture(_ view: NSView, rect: NSRect, to directory: String, name: String) throws {
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: rect))
+        view.cacheDisplay(in: rect, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+            to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png")
+        )
+    }
+
     private struct Fixture {
         let window: NSWindow
         let item: AccountUsageItemView
@@ -126,6 +235,10 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
 
     private func makeFixture(
         windowCount: Int = 1,
+        provider: AgentKind = .claude,
+        resetCount: Int? = nil,
+        resetDetails: [AccountUsage.ResetCredit] = [],
+        needsKeychainGrant: Bool = true,
         onRefresh: @escaping () -> Void = {}
     ) throws -> Fixture {
         let suite = "account-usage-hover-\(UUID().uuidString)"
@@ -133,13 +246,13 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         settings.readsClaudeLoginFromKeychain = true
         let account = AgentAccount(
-            provider: .claude,
+            provider: provider,
             handle: AccountHandle(storedName: suite),
             configPath: "/fixtures/\(suite)",
-            displayName: "Waiting login"
+            displayName: needsKeychainGrant ? "Waiting login" : "Personal"
         )
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let usage = AccountUsage(
+        var usage = AccountUsage(
             windows: (0..<windowCount).map { index in
                 AccountUsage.Window(
                     id: index == 0 ? "5h" : "7d",
@@ -151,13 +264,16 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
             },
             planLabel: nil,
             observedAt: now,
-            source: windowCount == 1 ? .profileSnapshot : .localCache
+            source: resetCount != nil ? .api : (windowCount == 1 ? .profileSnapshot : .localCache)
         )
+        usage.resetCredits = resetCount
+        usage.resetCreditDetails = resetDetails
+        let reading = usage
         AccountUsageService.shared.acceptAuthoritative(usage, for: account)
         let access = ClaudeKeychainAccess(
             settings: settings,
-            observedAvailability: { _ in .needsGrant },
-            probe: { _ in .needsGrant },
+            observedAvailability: { _ in needsKeychainGrant ? .needsGrant : .granted },
+            probe: { _ in needsKeychainGrant ? .needsGrant : .granted },
             grant: { _ in true },
             refreshUsage: {
                 XCTAssertEqual($0.id, account.id)
@@ -169,7 +285,7 @@ final class AccountUsageHoverInteractionTests: HostedStoreTestCase {
             usagePopoverContentProvider: {
                 AccountUsagePopoverViewController(
                     account: $0, isEmbedded: true,
-                    readingProvider: { _ in .current(usage) },
+                    readingProvider: { _ in .current(reading) },
                     limitsProvider: { _ in [] },
                     nowProvider: { now },
                     keychainAccess: access
