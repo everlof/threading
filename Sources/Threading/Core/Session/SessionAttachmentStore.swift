@@ -2040,6 +2040,8 @@ enum SessionAttachmentDefaults {
 enum TranscriptAttachmentDefaults {
     /// A tail large enough for a tool-heavy final turn without walking a conversation-sized file.
     static let transcriptScanBytes = 2 * 1024 * 1024
+    /// Coalesces live writes without moving the deadline every time a provider appends a record.
+    static let liveScanInterval: TimeInterval = 0.25
     /// The first read is normally complete; the later reads close the hook-vs-writer flush race.
     static let stabilityDelays: [TimeInterval] = [0, 0.5, 1.5]
 }

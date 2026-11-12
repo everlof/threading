@@ -237,6 +237,7 @@ final class AgentSessionViewController: NSViewController {
             if transition.beganTurn {
                 self.beginRunProgressTurn()
                 projectStore.noteTurnStarted(sessionID: self.sessionID)
+                self.transcriptAttachmentObserver?.noteTurnStarted()
             }
             if transition.endedTurn || transition.completedPendingOutcome {
                 projectStore.noteTurnEnded(sessionID: self.sessionID)
@@ -1602,7 +1603,8 @@ final class AgentSessionViewController: NSViewController {
     /// The observer remains alive for the process rather than only for an open turn: Codex goal
     /// mode can append its next `task_started` while the tracker is between turns, with no start
     /// hook and no user input to recreate a watcher.
-    private func adoptCodexTranscriptURL(_ url: URL) {
+    /// Callers supply an account-validated URL; the hosted fixture uses this seam with a scratch rollout.
+    func adoptCodexTranscriptURL(_ url: URL) {
         codexTranscriptResolutionTask?.cancel()
         codexTranscriptResolutionTask = nil
 
@@ -1617,6 +1619,7 @@ final class AgentSessionViewController: NSViewController {
             let observer = CodexTranscriptBoundaryObserver(url: url) { [weak self] in
                 guard let self, self.isRunning, self.codexTranscriptURL == url else { return }
                 self.scheduleCodexTurnBoundaryRefresh()
+                self.transcriptAttachmentObserver?.noteTranscriptChanged()
             }
             if observer.start() {
                 codexTranscriptBoundaryObserver = observer

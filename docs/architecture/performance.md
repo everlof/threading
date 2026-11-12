@@ -3649,6 +3649,32 @@ seven-point sweep kept all other main apply phases at or below 2.88 ms and warm 
 door as terminal and structured-message observation. It no longer resolves on a worker only to copy
 outside bytes synchronously when it returns to the main actor.
 
+### Live viewed-image discovery — 2026-11-12
+
+The main Codex terminal uses its existing exact-rollout watcher to recover viewed images during
+an open turn. The ordinary case is one or two images; the notification stress sends 4,096 wake-ups
+around two image records. Each wake-up does O(1) main-actor scheduling. A non-postponing 250 ms
+window coalesces notifications before transcript lookup, with one active scan and one latest
+pending request per observer. The shared worker retains the 2 MiB tail and 512 candidate bounds;
+fresh filesystem attributes supply each signature, unchanged signatures skip parsing, and
+discovery does not decode image bytes. Cached URL resource values previously hid file growth
+after the first scan, which both the append and notification fixtures exposed. A new turn resets
+reference deduplication, allowing a later view of the same file to move into the new turn.
+
+`ViewedImageAttachmentTests` exercises the production terminal controller with a quiet PTY and
+real rollout file notifications. It checks initial recovery, a later append without terminal output
+or a turn-end hook, and an open turn after both attachments arrive. Before the watcher was wired
+to attachment discovery, that fixture missed the first image and failed its three-second deadline.
+The notification fixture separately checks one source lookup for the burst, stable row identity,
+and re-attribution when the next turn views the image again.
+
+One hosted Debug run measured 265.29 ms for initial recovery and 285.09 ms from append to
+admission, including the intentional 250 ms coalescing window. Scheduling 4,096 notifications
+took 2.13 ms on the main actor; the added image arrived after 267.06 ms with one additional source
+lookup. These are fixture observations, not Release latency percentiles. The five focused suites
+ran 90 cases with zero failures and two opt-in stress cases skipped; the notification stress and
+4,096-record bounded-tail regression ran in that ordinary pass.
+
 ### The buffer read, and the four instruments that missed it
 
 Everything above measures what happens to the text *after* the observer has it. Getting the text

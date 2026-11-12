@@ -391,6 +391,8 @@ final class TerminalAttachmentObserver {
 /// but no emulator can infer that two independently painted rows came from one provider message.
 /// Claude and Codex transcripts retain that message intact, so their completed terminal turns get
 /// one bounded, background tail scan through the same provider normalization Native Chat replays.
+/// Codex's rollout watcher also wakes this reader during a turn, recovering full image paths
+/// while the terminal still shows only `Viewed image` and a basename.
 ///
 /// A turn boundary schedules stability retries because the hook and the transcript writer are two
 /// processes: the hook can arrive while the final record is still being flushed. Resolutions are
@@ -420,6 +422,7 @@ final class TerminalTranscriptAttachmentObserver {
 
     private var generation = 0
     private var pendingScans: [Task<Void, Never>] = []
+    private var pendingLiveScan: Task<Void, Never>?
     private var pathsRecordedThisTurn: Set<String> = []
 
     init(
@@ -448,7 +451,14 @@ final class TerminalTranscriptAttachmentObserver {
 
     deinit {
         pendingScans.forEach { $0.cancel() }
+        pendingLiveScan?.cancel()
         activeScan?.cancel()
+    }
+
+    /// Re-reading an image in a later turn is a new reference; retries within one turn are not.
+    func noteTurnStarted() {
+        resetScanGeneration()
+        noteTranscriptChanged()
     }
 
     /// Starts a new bounded scan generation for the turn that just settled.
@@ -457,12 +467,7 @@ final class TerminalTranscriptAttachmentObserver {
     /// still combined with the transcript rather than treated as complete: a turn may contain
     /// several assistant text blocks around tool calls.
     func noteTurnFinished(lastAssistantMessage: String? = nil) {
-        pendingScans.forEach { $0.cancel() }
-        pendingScans.removeAll(keepingCapacity: true)
-        generation += 1
-        pendingInput = nil
-        transcriptSignature = nil
-        pathsRecordedThisTurn.removeAll(keepingCapacity: true)
+        resetScanGeneration()
 
         guard !isInvalidated, isEnabled() else { return }
         let thisGeneration = generation
@@ -496,17 +501,41 @@ final class TerminalTranscriptAttachmentObserver {
 
     func invalidate() {
         isInvalidated = true
-        generation += 1
-        pendingInput = nil
-        pendingScans.forEach { $0.cancel() }
+        resetScanGeneration()
         activeScan?.cancel()
     }
 
-    /// Reuses the current generation for live child output. One scan can be active, with one
-    /// latest rescan request; repeated polling neither accumulates work nor reorders old files.
+    /// Main-rollout writes and live child output share a non-postponing window. Continuous
+    /// writes cannot starve discovery, and a burst costs one lookup rather than one per event.
+    /// The reader still retains only one active scan and one latest pending request.
     func noteTranscriptChanged() {
-        scan(generation: generation, transcript: transcriptURL(),
-             transcriptLookup: transcriptLookup(), lastAssistantMessage: nil)
+        guard !isInvalidated, isEnabled(), pendingLiveScan == nil else { return }
+        let expectedGeneration = generation
+        let delay = UInt64(TranscriptAttachmentDefaults.liveScanInterval * 1_000_000_000)
+        pendingLiveScan = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: delay)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled, self.generation == expectedGeneration else { return }
+            self.pendingLiveScan = nil
+            let transcript = self.transcriptURL()
+            self.scan(generation: expectedGeneration, transcript: transcript,
+                      transcriptLookup: transcript == nil ? self.transcriptLookup() : nil,
+                      lastAssistantMessage: nil)
+        }
+    }
+
+    private func resetScanGeneration() {
+        pendingScans.forEach { $0.cancel() }
+        pendingScans.removeAll(keepingCapacity: true)
+        pendingLiveScan?.cancel()
+        pendingLiveScan = nil
+        generation += 1
+        pendingInput = nil
+        transcriptSignature = nil
+        pathsRecordedThisTurn.removeAll(keepingCapacity: true)
     }
 
     private func scan(

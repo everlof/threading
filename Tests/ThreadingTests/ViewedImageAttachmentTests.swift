@@ -127,6 +127,113 @@ final class ViewedImageAttachmentTests: HostedStoreTestCase {
         XCTAssertEqual(Set(prepared.resolution.insideProject), Set([direct, wrapped]))
     }
 
+    func testRunningTerminalDiscoversViewedImagesBeforeTheTurnFinishes() async throws {
+        let first = try file("dist/film/review-v2/pointer-motion.jpg")
+        let second = try file("dist/film/review-v2/checkout-end.png")
+        let url = try transcript([
+            ["type": "event_msg", "payload": ["type": "task_started", "turn_id": "active"]],
+            viewedImage(first.absoluteString)
+        ])
+        let project = try XCTUnwrap(ProjectStore.shared.addProject(folderURL: root))
+        let session = try XCTUnwrap(ProjectStore.shared.addSession(to: project.id, kind: .codex))
+        _ = ProjectStore.shared.update(sessionID: session.id) { $0.backgroundHost = false }
+        let controller = AgentSessionViewController(agentSession: session, launchPlanProvider: { _, _, _ in
+            AgentLaunchPlan(executable: "/bin/cat", arguments: [], resumeState: .unavailable)
+        })
+        controller.view.frame = NSRect(x: 0, y: 0, width: 640, height: 400)
+        controller.view.layoutSubtreeIfNeeded()
+        controller.launch()
+        defer { controller.terminate() }
+        try await eventually { controller.isRunning }
+        controller.activityTracker.noteTurnStarted(turnID: "active")
+        let adoptionStarted = Date()
+        controller.adoptCodexTranscriptURL(url)
+
+        let store = SessionAttachmentStore.shared
+        try await eventually { store.attachments(for: session.id).contains { $0.url == first } }
+        let adoptionMilliseconds = Date().timeIntervalSince(adoptionStarted) * 1_000
+        let firstRow = try XCTUnwrap(store.attachments(for: session.id).first)
+
+        // The existing file watcher must wake attachment discovery even with no PTY output,
+        // Stop hook or task_complete. Codex writes file URLs in actual ImageView records.
+        let appendStarted = Date()
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: JSONSerialization.data(withJSONObject: viewedImage(second.absoluteString)))
+        try handle.write(contentsOf: Data([10]))
+        try handle.close()
+        try await eventually { store.attachments(for: session.id).count == 2 }
+        XCTAssertTrue(controller.runtimeSnapshot.hasOpenTurn)
+        XCTAssertEqual(store.attachments(for: session.id).first { $0.url == first }?.id, firstRow.id)
+        XCTAssertEqual(Set(store.attachments(for: session.id).map(\.url)), Set([first, second]))
+        print("THREADING_PERF live-viewed-image-terminal initial_ms=\(adoptionMilliseconds) append_ms=\(Date().timeIntervalSince(appendStarted) * 1_000)")
+    }
+
+    func testTranscriptGrowthUsesFreshMetadataEvenWhenTheURLHasCachedResourceValues() async throws {
+        let first = try file("screenshots/first.png")
+        let second = try file("screenshots/second.png")
+        let url = try transcript([viewedImage(first.absoluteString)])
+        _ = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let worker = AttachmentDetectionWorker()
+        let before = await worker.transcriptReferences(
+            at: url, lookup: nil, kind: .codex, isChild: false, lastAssistantMessage: nil,
+            projectRoot: root, currentDirectory: nil
+        )
+        _ = try transcript([viewedImage(first.absoluteString), viewedImage(second.absoluteString)])
+        let after = await worker.transcriptReferences(
+            at: url, lookup: nil, kind: .codex, isChild: false, lastAssistantMessage: nil,
+            projectRoot: root, currentDirectory: nil, previousSignature: before.signature
+        )
+        XCTAssertTrue(after.didReadTranscript)
+        XCTAssertGreaterThan(try XCTUnwrap(after.signature).size, try XCTUnwrap(before.signature).size)
+        XCTAssertEqual(Set(after.resolution.insideProject), Set([first, second]))
+    }
+
+    func testLiveTranscriptBurstKeepsTheNewestImageAndDeduplicatesEarlierReads() async throws {
+        let first = try file("screenshots/first.png")
+        let last = try file("screenshots/last.png")
+        let url = try transcript([viewedImage(first.absoluteString)])
+        let session = SessionID()
+        let store = store()
+        var transcriptRequests = 0
+        let observer = TerminalTranscriptAttachmentObserver(
+            sessionID: session, kind: .codex, projectRoot: { self.root },
+            currentDirectory: { nil }, transcriptURL: {
+                transcriptRequests += 1
+                return url
+            }, store: store
+        )
+        defer { observer.invalidate() }
+        observer.noteTranscriptChanged()
+        try await eventually { store.attachments(for: session).count == 1 }
+        let firstRow = try XCTUnwrap(store.attachments(for: session).first)
+
+        let count = 4_096
+        let started = Date()
+        for _ in 0..<count { observer.noteTranscriptChanged() }
+        let schedulingMilliseconds = Date().timeIntervalSince(started) * 1_000
+        _ = try transcript([viewedImage(first.absoluteString), viewedImage(last.absoluteString)])
+        observer.noteTranscriptChanged()
+        try await eventually { store.attachments(for: session).count == 2 }
+        XCTAssertEqual(store.attachments(for: session).first { $0.url == first }?.id, firstRow.id)
+        XCTAssertEqual(Set(store.attachments(for: session).map(\.url)), Set([first, last]))
+        XCTAssertEqual(transcriptRequests, 2, "A burst must share one source lookup and read request")
+        print("THREADING_PERF live-viewed-images events=\(count) requests=\(transcriptRequests) scheduling_ms=\(schedulingMilliseconds) discovery_ms=\(Date().timeIntervalSince(started) * 1_000)")
+
+        _ = try transcript([
+            ["type": "event_msg", "payload": ["type": "user_message", "message": "view again"]],
+            viewedImage(first.absoluteString)
+        ])
+        observer.noteTurnStarted()
+        try await eventually {
+            guard let row = store.attachments(for: session).first(where: { $0.url == first }) else {
+                return false
+            }
+            return row.referencedAt > firstRow.referencedAt
+        }
+        XCTAssertEqual(store.attachments(for: session).first?.id, firstRow.id)
+    }
+
     func testCompletedNativeImageViewUsesTheSharedAdmissionPath() async throws {
         let image = try file("screenshots/native image.png")
         let item: [String: Any] = ["type": "imageView", "id": "view-1", "path": image.path]

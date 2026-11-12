@@ -58,10 +58,13 @@ actor AttachmentDetectionWorker {
         }
         let url = transcript ?? lookup?()
         let signature = url.flatMap { url -> TranscriptSignature? in
-            guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else {
+            // URL resource values are cached on the retained URL. A live rollout must stat
+            // the file afresh or every append after the first scan can look unchanged.
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let size = attributes[.size] as? NSNumber else {
                 return nil
             }
-            return .init(url: url, size: values.fileSize ?? 0, modifiedAt: values.contentModificationDate,
+            return .init(url: url, size: size.intValue, modifiedAt: attributes[.modificationDate] as? Date,
                          projectRoot: projectRoot, currentDirectory: currentDirectory)
         }
         if let signature, signature == previousSignature, lastAssistantMessage == nil {

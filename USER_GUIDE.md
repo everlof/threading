@@ -4955,8 +4955,8 @@ archives that went in either direction, newest first. Two things land there:
   document (ODT, ODS, ODP, DOCX, XLSX, PPTX, RTF), or diagram source (DOT, GV, MMD, Mermaid), in
   the terminal or in a native Chat reply, and any image it shows deliberately through the display
   tool. Images the agent reads also appear: Codex's **Viewed image** entries use the full tool
-  path, including several images viewed together. Code files are ignored because Git Review
-  already covers them.
+  path, including several images viewed together, and appear while Codex is still working.
+  Code files are ignored because Git Review already covers them.
 - **Comparisons the agent showed you.** A text comparison is kept as a `.diff` named after the
   file and previews as a diff; a picture comparison is one entry that previews interactively and
   is refreshed, not duplicated, when the agent compares the same pair again. A `.diff` or `.patch` file you drop into a composer does the same; one an

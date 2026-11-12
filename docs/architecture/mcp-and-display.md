@@ -1823,7 +1823,15 @@ logical-buffer path until they expose an equally authoritative transcript reader
 `view_image` calls normalize to image reads. Code-mode `exec` wrappers may contain several
 `tools.view_image` calls; the rollout's completed `ImageView` items retain each resolved path,
 including parallel calls and calls using variables. Recovery reads those typed records without
-interpreting JavaScript. Native Codex
+interpreting JavaScript. The main Codex terminal's existing exact-rollout file watcher also
+wakes attachment discovery while a turn is open, including its initial read on reattachment.
+A terminal repaint is not required: the completed image record may be flushed after the TUI
+painted its basename. Live notifications share one non-postponing 250 ms window, one active
+worker read and one latest pending request. A fresh worker-side stat supplies the signature:
+resource values cached on a retained URL cannot prove that a live file is unchanged. An unchanged
+signature skips parsing. A new turn clears reference deduplication so re-viewed images can be
+attributed to that turn; the
+turn-end stability retries remain the fallback for final writes. Native Codex
 `imageView` completions and Claude image reads use the same content policy. Non-image reads,
 other tool inputs and tool results stay excluded. Literal paths are percent-encoded before
 entering the ordinary scanner so spaces and quotes cannot split them. These are scanned
