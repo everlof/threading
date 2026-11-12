@@ -188,6 +188,10 @@ final class RemoteRouteVocabularyTests: XCTestCase {
         XCTAssertEqual(link.workroomInboxURL(replies: 7, recent: 3).absoluteString,
                        "\(origin)/api/workroom/inbox?new=7&recent=3")
         XCTAssertEqual(link.workroomStateURL.absoluteString, "\(origin)/api/workroom/state")
+        XCTAssertEqual(link.workroomInboxURL(recent: 3, sessionID: question).absoluteString,
+                       "\(origin)/api/workroom/inbox?recent=3&session=\(question)")
+        XCTAssertEqual(link.workroomStateURL(sessionID: question).absoluteString,
+                       "\(origin)/api/workroom/state?session=\(question)")
         XCTAssertEqual(link.workroomQuestionURL(questionID: question).absoluteString,
                        "\(origin)/api/workroom/question/\(question)")
         for action in RemoteWorkroomPath.Action.allCases {

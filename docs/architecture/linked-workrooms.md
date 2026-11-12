@@ -158,6 +158,16 @@ and a person's inbox is ordered like one.
   note kinds stay the v12 `clarification` (person) and `response` (agent), which every build
   decodes; the portal shows both as messages. A conversation holds 60 messages
   (`WorkroomLimits.notes`); a closing decline or withdrawal is always admitted beyond that.
+- **The agent may edit a question until it is answered.** `workroom_ask` with `edit` (the question
+  id), the question's own room and person, the whole new draft and a required `message`
+  (`editWorkroomQuestion`). The draft is replaced in place — the id, the person's mail chain, the
+  ties and the recorded git context stay — and the message is stored as the agent's ordinary
+  `response` note, so every build and the portal show the edit as a message, it marks the question
+  for the person and notifies them, and `pageVersion` moves so an open page reloads. Only an `open`
+  question: an answer was given to the words it had then, so after one the agent follows up or asks
+  anew. The same draft again changes nothing and sends nothing, so a retry is safe. No earlier
+  version is kept beyond the message, since nothing answered refers to it. A draft the phone kept
+  across the edit sends no choice the question no longer offers.
 - **An agent's message must reach a person who is not looking.** Without that, a follow-up on an
   answered question sat in a section nobody reopens. A `workroomReply` record (key: the question,
   `parent`: the person, a 280-byte preview) marks it. It is written again on each agent message, so
@@ -199,6 +209,35 @@ cannot drift into a reload loop); the inbox's combines the newest question, the 
 reply marks and the person's room grants (`participantInboxVersion`), each read through an index
 with a 500-row limit. Assets carry `?v=` and a hash of their content, so a cached copy never
 outlives an upgrade.
+
+### Writing to the owner
+
+A person sometimes needs the owner rather than the agent: "this is David's call", "is this even
+mine to answer". Three layers carry it, and only the first two route anything:
+
+- **The person chooses.** Under a question the iPhone's box offers *The agent* and the owner's name
+  as two pills, but only when the question carries `ownerName`. The Mac sends it to a participant
+  while **People can write to you** is on (`workroomOwnerMessagesEnabled`, default on); an older
+  Mac never sends it, so a phone never offers a choice the Mac would quietly give to the agent.
+  The request is `RemoteWorkroomMessageRequestDTO.to = owner`; with the setting off the Mac
+  answers 403 rather than delivering it elsewhere. `participantWriteToOwner` stores a person's
+  `clarification` addressed `to: owner` and sends no mail: the asking chat is not woken, and reads
+  it with the question.
+- **The agent brings the owner in.** A person rarely says it in a fixed way, so nothing matches
+  names in their text. The mail of every clarification, decline and commented answer ends with
+  one line telling the agent to use `workroom_respond`, `action: owner`, when the person asks for
+  the user by name or role; the model reads the wording, in any language. `agentWriteToOwner`
+  stores the agent's `response` addressed `to: owner`, also on a declined question (“ask David”
+  is a decline), and leaves no reply mark: it is news for the owner, not for the person.
+- **Both reach the owner the same way** (`WorkroomOwnerNotifier`): a banner on this Mac that opens
+  the question in the asking chat's Workroom tab (`SessionNotificationOpened.workroomQuestionID`),
+  and a `workroom` notification to owner devices, which register the kind under *Requests for my
+  input*. Only a device that consented to previews gets the text as the body; the others get the
+  question's title. No badge: the icon count is the participant's.
+
+`WorkroomNote.to` is optional and absent from every older note, so earlier builds decode the record
+and show the message as an ordinary one. The entry DTO carries `to` and `toName`; the phone tags it
+*To David* for the person and *To you* for the owner, and the Workroom tab heads it “Viktor to you”.
 
 ## In the Threading app
 
@@ -310,7 +349,8 @@ from their own phone.
   appears, and a request refused while that connection is still being made is not reported as a
   failure.
 - **`/api/workroom/…` routes** (`RemoteWorkroomPath`, DTOs in `RemoteWorkroomDTO.swift`): `inbox`,
-  `state`, `question/<id>` and its `answer`, `message` and `decline`. The route is parsed and the
+  `state` (each with an owner's optional `session` filter), `question/<id>` and its `answer`,
+  `message` and `decline`. The route is parsed and the
   body bounded (64 KiB) before anything is read; the viewer is decided on the main actor against
   the current authorization and the Workrooms switch (`WorkroomRemoteViewer`), and the store checks
   the person, the room and the question on every operation as it does for the portal. A participant
@@ -322,6 +362,16 @@ from their own phone.
   person sees it as a new message; the asking session hears it as a reply on the question's mail,
   sent from the person's mailbox because that is the reply the question's chain admits, with words
   that say the owner wrote it. A view-only owner device reads but does not comment.
+- **A chat's questions from its Workspace.** The owner's phone lists one chat's questions, to
+  whoever they went to, under **Linked Workroom** in that chat's Workspace drawer, and opens each in
+  the drawer's own stack. `inbox` and `state` take `session=<id>` (`RemoteWorkroomPath.sessionQuery`)
+  for an owner only; a participant asking for it is a 404, and a value that is not a chat id is no
+  request rather than every question. The store reads the asker index newest first
+  (`ownerWorkroomQuestions(asker:)`), so a page costs its rows whatever the history holds; it pages
+  in the ask table's own sequence. `state.version` is that list's fingerprint, so the drawer polls
+  only for its chat, while `waiting` stays the whole Mac's count the dashboard shows. The phone sends
+  the filter only to a Mac advertising `RemoteRESTFeature.workroomSessions`: an older one ignores
+  the query and would answer with every question as if this chat had asked them.
 - **Notifications.** `WorkroomAppNotifier` announces a question asked in an open room, the agent's
   message, the owner's comment, and a room opened with questions waiting, only to that person's
   memberships and only for a question they can see. Titles come from the portal's vocabulary in the

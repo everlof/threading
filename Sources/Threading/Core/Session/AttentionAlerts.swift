@@ -483,7 +483,8 @@ final class AttentionAlertCenter: NSObject {
         sessionID: SessionID,
         title: String?,
         body: String,
-        destination: RemoteNotificationDestinationDTO
+        destination: RemoteNotificationDestinationDTO,
+        workroomQuestionID: String? = nil
     ) -> Bool {
         guard isStarted else { return false }
         guard destination.isValid else {
@@ -517,10 +518,13 @@ final class AttentionAlertCenter: NSObject {
         if let project { content.subtitle = project.name }
         content.body = body
         content.sound = Self.requestedUpdateSound(for: sessionID)
-        content.userInfo = AttentionAlertDefaults.userInfo(
+        var userInfo = AttentionAlertDefaults.userInfo(
             sessionID: sessionID,
             destination: destination
         )
+        // A workroom message for the owner opens its question in the chat's Workroom tab.
+        userInfo[AttentionAlertDefaults.workroomQuestionKey] = workroomQuestionID
+        content.userInfo = userInfo
         if let project { content.threadIdentifier = project.id.uuidString }
         if let icon = project?.icon,
            let png = ProjectIconStore.pngData(for: icon),
@@ -1000,6 +1004,7 @@ extension AttentionAlertCenter: UNUserNotificationCenterDelegate {
         let userInfo = response.notification.request.content.userInfo
         let raw = userInfo[AttentionAlertDefaults.sessionKey] as? String
         let destination = AttentionAlertDefaults.destination(from: userInfo) ?? .session
+        let workroomQuestionID = userInfo[AttentionAlertDefaults.workroomQuestionKey] as? String
         completionHandler()
         Task { @MainActor in
             if let raw, let sessionID = SessionID(uuidString: raw) {
@@ -1007,7 +1012,8 @@ extension AttentionAlertCenter: UNUserNotificationCenterDelegate {
                 NotificationCenter.default.post(
                     SessionNotificationOpened(
                         sessionID: sessionID,
-                        destination: destination
+                        destination: destination,
+                        workroomQuestionID: workroomQuestionID
                     )
                 )
             }
@@ -1029,6 +1035,8 @@ enum AttentionAlertDefaults {
     static let browserTabIDKey = "browserTabID"
     static let extensionIdentifierKey = "extensionIdentifier"
     static let extensionPanelIDKey = "extensionPanelID"
+    /// The workroom question a banner for the owner opens, beside its asking session.
+    static let workroomQuestionKey = "workroomQuestionID"
 
     static func userInfo(
         sessionID: SessionID,

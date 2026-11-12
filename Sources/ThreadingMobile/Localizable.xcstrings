@@ -2658,6 +2658,17 @@
         }
       }
     },
+    "Asked in this chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ställda i den här chatten"
+          }
+        }
+      }
+    },
     "At least %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11313,6 +11324,17 @@
         }
       }
     },
+    "Questions this chat asked people, and their answers." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frågor som chatten har ställt till personer, och svaren."
+          }
+        }
+      }
+    },
     "Queue message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16322,6 +16344,17 @@
         }
       }
     },
+    "This chat hasn’t asked anyone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här chatten har inte frågat någon"
+          }
+        }
+      }
+    },
     "This chat no longer exists." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17204,6 +17237,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Till den parkopplade Macen via det lokala nätverket"
+          }
+        }
+      }
+    },
+    "To you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Till dig"
           }
         }
       }
@@ -18341,6 +18385,17 @@
         }
       }
     },
+    "When its agent asks someone in a Linked Workroom, the question and the answers appear here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När chattens agent frågar någon i ett Linked Workroom visas frågan och svaren här."
+          }
+        }
+      }
+    },
     "When keyvault on your Mac asks for this iPhone, check here." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18614,6 +18669,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skriv testet jag borde ha skrivit…"
+          }
+        }
+      }
+    },
+    "Write to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv till"
+          }
+        }
+      }
+    },
+    "Write to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv till %@"
           }
         }
       }

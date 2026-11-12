@@ -13,6 +13,7 @@ private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable 
     case review
     case files
     case attachments
+    case workroom
 
     var id: String { rawValue }
 
@@ -22,6 +23,7 @@ private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable 
         case .review: return "plus.forwardslash.minus"
         case .files: return "folder"
         case .attachments: return "paperclip"
+        case .workroom: return "questionmark.bubble"
         }
     }
 
@@ -31,7 +33,22 @@ private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable 
         case .review: return .review
         case .files: return .files
         case .attachments: return .attachments
+        case .workroom: return .workroom
         }
+    }
+}
+
+/// What a chat's Linked Workroom row needs from the app, carried in because the drawer is hosted
+/// outside SwiftUI's environment. Absent, there is no row: the phone is not the Mac owner's, or
+/// the Mac cannot list one chat's questions (`RemoteAppModel.canOpenSessionWorkrooms`).
+struct SessionWorkspaceWorkrooms {
+    let model: RemoteAppModel
+    let notifications: RemoteNotificationManager
+
+    @MainActor init?(model: RemoteAppModel, notifications: RemoteNotificationManager) {
+        guard model.canOpenSessionWorkrooms else { return nil }
+        self.model = model
+        self.notifications = notifications
     }
 }
 
@@ -42,6 +59,9 @@ enum SessionWorkspaceRoute: Hashable, Sendable {
     case attachments
     case attachment(id: String)
     case extensionPanel(extensionIdentifier: String, panelID: String)
+    /// The questions this chat asked, to whoever, and one of them.
+    case workroom
+    case workroomQuestion(id: String)
 
     static func notificationDestination(
         _ destination: RemoteNotificationDestinationDTO?
@@ -87,6 +107,7 @@ struct SessionWorkspaceView: View {
     private let offersAttachmentThumbnails: Bool
     /// Whether the Mac can serve file-backed movies without a whole-file download.
     private let offersAttachmentVideoStreaming: Bool
+    private let workrooms: SessionWorkspaceWorkrooms?
 
     init(
         session: RemoteSessionSummaryDTO,
@@ -97,9 +118,11 @@ struct SessionWorkspaceView: View {
         initialRoute: SessionWorkspaceRoute? = nil,
         offersAttachmentThumbnails: Bool = false,
         offersAttachmentVideoStreaming: Bool = false,
+        workrooms: SessionWorkspaceWorkrooms? = nil,
         loadsRemotely: Bool = true,
         initialBrowserPreview: UIImage? = nil
     ) {
+        self.workrooms = workrooms
         self.loadsRemotely = loadsRemotely
         self.initialBrowserPreview = initialBrowserPreview
         self.session = session
@@ -120,7 +143,7 @@ struct SessionWorkspaceView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List(SessionWorkspaceItem.allCases) { item in
+            List(SessionWorkspaceItem.allCases.filter { $0 != .workroom || workrooms != nil }) { item in
                 Group {
                     if item == .browser {
                         Button {
@@ -235,6 +258,19 @@ struct SessionWorkspaceView: View {
                 panelID: panelID,
                 client: client
             )
+        case .workroom:
+            if let workrooms {
+                WorkroomInboxView(isRoot: false, openSettings: {}, sessionID: session.id,
+                                  openQuestion: { path.append(.workroomQuestion(id: $0)) })
+                    .environmentObject(workrooms.model)
+                    .environmentObject(workrooms.notifications)
+            }
+        case .workroomQuestion(let id):
+            if let workrooms {
+                WorkroomQuestionView(questionID: id)
+                    .environmentObject(workrooms.model)
+                    .environmentObject(workrooms.notifications)
+            }
         }
     }
 
@@ -304,6 +340,11 @@ private struct SessionWorkspaceItemRow: View {
             itemCopy(
                 title: Text("Attachments"),
                 description: Text("Open images and PDFs mentioned by the agent.")
+            )
+        case .workroom:
+            itemCopy(
+                title: Text("Linked Workroom"),
+                description: Text("Questions this chat asked people, and their answers.")
             )
         }
     }

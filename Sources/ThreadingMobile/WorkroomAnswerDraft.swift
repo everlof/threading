@@ -115,11 +115,16 @@ struct WorkroomAnswerDraft: Equatable {
     }
 
     /// A field's non-empty values. Long text keeps its own whitespace; every other kind is
-    /// trimmed, because a stray space after a number or a choice is not part of the answer.
+    /// trimmed, because a stray space after a number or a choice is not part of the answer. A
+    /// choice the question no longer offers — the agent edited it while this draft was kept — is
+    /// not sent.
     private func entries(_ field: RemoteWorkroomFieldDTO) -> [String] {
-        (values[field.id] ?? [])
+        let offered = Set(field.options.map(\.id))
+        let isChoice = field.kind == .singleChoice || field.kind == .multiChoice
+        return (values[field.id] ?? [])
             .map { field.kind == .longText ? $0 : $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .filter { !isChoice || offered.contains($0) }
     }
 
     /// A finite decimal with `.` or `,` as its separator: a Swedish expert types `0,5`. The same

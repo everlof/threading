@@ -44,6 +44,22 @@ enum MobileWorkroomFixture {
         )
     }
 
+    /// One chat's questions as its owner reads them from the chat's Workspace: everything it
+    /// asked, newest first, whoever it went to.
+    static var chatInbox: RemoteWorkroomInboxDTO {
+        RemoteWorkroomInboxDTO(
+            viewer: .owner, personName: nil, language: nil,
+            sections: [RemoteWorkroomSectionDTO(kind: .latest, items: [
+                summary(replyID, "Gäller gränsen även asfalt med tjära?", state: .answered, preview: nil, age: 300),
+                summary(questionID, "Ska asfalt med bara PAH-summa granskas?", state: .open, preview: nil, age: 1_800),
+                summary(openID, "Stämmer sammanfattningen av SONDA-753?", state: .open, preview: nil, age: 3_600,
+                        person: "Anna"),
+                summary(doneID, "Vilket labb används för slamprover?", state: .answered, preview: nil, age: 86_400),
+            ], next: 0, more: false)],
+            state: RemoteWorkroomStateDTO(version: "fixture", waiting: 2)
+        )
+    }
+
     static func question(id: String) -> RemoteWorkroomQuestionDTO {
         id == answeredID ? answered : open(id: id)
     }
@@ -84,6 +100,9 @@ enum MobileWorkroomFixture {
                 RemoteWorkroomEntryDTO(id: "e2", kind: .message, author: .agent, authorName: "Sonda-agenten",
                                        at: now - 2_200, text: "Ja, alla prover oavsett år. Bara summan redovisas för dem.",
                                        shown: [], revision: nil),
+                RemoteWorkroomEntryDTO(id: "e2b", kind: .message, author: .person, authorName: "Viktor",
+                                       at: now - 2_100, text: "David, är det här ditt beslut eller mitt?",
+                                       shown: [], revision: nil, to: .owner, toName: "David"),
                 RemoteWorkroomEntryDTO(id: "e3", kind: .message, author: .owner, authorName: "David",
                                        at: now - 2_000, text: "Viktor, tänk på att det rör sig om ungefär 40 prover i månaden.",
                                        shown: [], revision: nil),
@@ -94,7 +113,8 @@ enum MobileWorkroomFixture {
             canMessage: true,
             canDecline: true,
             nextQuestionID: openID,
-            version: "fixture"
+            version: "fixture",
+            ownerName: "David"
         )
     }
 
@@ -124,15 +144,17 @@ enum MobileWorkroomFixture {
                 RemoteWorkroomFieldAnswerDTO(field: "summary", values: [RemoteWorkroomConfirmation.agree.rawValue]),
             ],
             latestComment: "Granska alltid när bara summan finns.",
-            canAnswer: true, canMessage: true, canDecline: false, nextQuestionID: questionID, version: "fixture"
+            canAnswer: true, canMessage: true, canDecline: false, nextQuestionID: questionID, version: "fixture",
+            ownerName: base.ownerName
         )
     }
 
     private static func summary(_ id: String, _ title: String, state: RemoteWorkroomQuestionState,
-                                preview: String?, age: TimeInterval) -> RemoteWorkroomQuestionSummaryDTO {
+                                preview: String?, age: TimeInterval,
+                                person: String = "Viktor") -> RemoteWorkroomQuestionSummaryDTO {
         RemoteWorkroomQuestionSummaryDTO(
             id: id, title: title, roomTitle: "Ärendegenomgång november", askerName: "Sonda-agenten",
-            personName: "Viktor", state: state, unreadPreview: preview, askedAt: now - age, updatedAt: now - age
+            personName: person, state: state, unreadPreview: preview, askedAt: now - age, updatedAt: now - age
         )
     }
 }

@@ -12,10 +12,15 @@ import Foundation
 /// The subtree under `RemoteRoute.workroom`. Paths are built from these and an escaped id, never
 /// typed out, so the host and the client cannot disagree about a spelling.
 public enum RemoteWorkroomPath {
-    /// `GET /api/workroom/inbox?new=&open=&recent=` → `RemoteWorkroomInboxDTO`.
+    /// `GET /api/workroom/inbox?new=&open=&recent=&session=` → `RemoteWorkroomInboxDTO`.
     public static let inbox = "inbox"
-    /// `GET /api/workroom/state` → `RemoteWorkroomStateDTO`. Cheap; polled while a screen shows.
+    /// `GET /api/workroom/state?session=` → `RemoteWorkroomStateDTO`. Cheap; polled while a
+    /// screen shows.
     public static let state = "state"
+    /// Query key of the inbox and the state that narrows the owner's list to the questions one
+    /// chat asked. Owner only; a participant's list is already one person's. Sent only to a Mac
+    /// that advertises `RemoteRESTFeature.workroomSessions`, since an older one ignores it.
+    public static let sessionQuery = "session"
     /// `GET /api/workroom/question/<id>` → `RemoteWorkroomQuestionDTO`, and the actions below
     /// it, each answering with the updated question.
     public static let question = "question"
@@ -393,9 +398,15 @@ public struct RemoteWorkroomEntryDTO: Codable, Equatable, Identifiable, Sendable
     public let shown: [RemoteWorkroomShownAnswerDTO]
     /// For an answer: its revision, from 1.
     public let revision: Int?
+    /// A message written to someone other than the conversation's other side: `owner` when the
+    /// person or the agent wrote to the Mac's owner, with `toName` the owner's name. Nil for every
+    /// other entry, and from a Mac older than addressed messages.
+    public let to: RemoteWorkroomAuthor?
+    public let toName: String?
 
     public init(id: String, kind: RemoteWorkroomEntryKind, author: RemoteWorkroomAuthor, authorName: String,
-                at: Double, text: String, shown: [RemoteWorkroomShownAnswerDTO], revision: Int?) {
+                at: Double, text: String, shown: [RemoteWorkroomShownAnswerDTO], revision: Int?,
+                to: RemoteWorkroomAuthor? = nil, toName: String? = nil) {
         self.id = id
         self.kind = kind
         self.author = author
@@ -404,6 +415,8 @@ public struct RemoteWorkroomEntryDTO: Codable, Equatable, Identifiable, Sendable
         self.text = text
         self.shown = shown
         self.revision = revision
+        self.to = to
+        self.toName = toName
     }
 }
 
@@ -434,13 +447,18 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
     public let nextQuestionID: String?
     /// Changes whenever this page would. Poll `state` for the inbox, this for one question.
     public let version: String
+    /// Who a participant may write to besides the agent: the Mac owner's name. Nil when this
+    /// viewer cannot — the owner themself, or a Mac that takes no messages for its owner, because
+    /// the owner turned them off or the Mac is older than this field.
+    public let ownerName: String?
 
     public init(id: String, viewer: RemoteWorkroomViewer, roomTitle: String, askerName: String, personName: String,
                 language: String, title: String, prompt: String, background: String,
                 evidence: [RemoteWorkroomEvidenceDTO], fields: [RemoteWorkroomFieldDTO],
                 state: RemoteWorkroomQuestionState, entries: [RemoteWorkroomEntryDTO],
                 latestAnswer: [RemoteWorkroomFieldAnswerDTO], latestComment: String,
-                canAnswer: Bool, canMessage: Bool, canDecline: Bool, nextQuestionID: String?, version: String) {
+                canAnswer: Bool, canMessage: Bool, canDecline: Bool, nextQuestionID: String?, version: String,
+                ownerName: String? = nil) {
         self.id = id
         self.viewer = viewer
         self.roomTitle = roomTitle
@@ -461,6 +479,7 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
         self.canDecline = canDecline
         self.nextQuestionID = nextQuestionID
         self.version = version
+        self.ownerName = ownerName
     }
 }
 
@@ -478,8 +497,15 @@ public struct RemoteWorkroomAnswerRequestDTO: Codable, Equatable, Sendable {
 
 public struct RemoteWorkroomMessageRequestDTO: Codable, Equatable, Sendable {
     public let text: String
+    /// `owner` sends a participant's message to the Mac's owner instead of the agent that asked;
+    /// nil is the agent. A client offers it only when the question carries `ownerName`, since an
+    /// older Mac ignores the field and gives the message to the agent.
+    public let to: RemoteWorkroomAuthor?
 
-    public init(text: String) { self.text = text }
+    public init(text: String, to: RemoteWorkroomAuthor? = nil) {
+        self.text = text
+        self.to = to
+    }
 }
 
 /// Bounds a client can check before sending; the Mac enforces the same.

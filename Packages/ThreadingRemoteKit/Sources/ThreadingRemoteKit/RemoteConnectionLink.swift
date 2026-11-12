@@ -326,19 +326,30 @@ public struct RemoteConnectionLink: Codable, Equatable, Hashable, Sendable {
     public var mirrorEndURL: URL { routeURL(.mirrorEnd) }
 
     /// A workroom inbox page; each cursor resumes its own section, and zero leaves it out.
-    public func workroomInboxURL(replies: Int64 = 0, open: Int64 = 0, recent: Int64 = 0) -> URL {
-        let endpoint = routeURL(.workroom).appendingPathComponent(RemoteWorkroomPath.inbox)
+    /// `sessionID` narrows the owner's list to what that chat asked.
+    public func workroomInboxURL(replies: Int64 = 0, open: Int64 = 0, recent: Int64 = 0,
+                                 sessionID: String? = nil) -> URL {
         let cursors: [(RemoteWorkroomPath.Cursor, Int64)] = [(.replies, replies), (.open, open), (.recent, recent)]
-        let items = cursors.filter { $0.1 > 0 }.map { URLQueryItem(name: $0.0.rawValue, value: String($0.1)) }
-        guard !items.isEmpty, var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
-            return endpoint
-        }
-        components.queryItems = items
-        return components.url ?? endpoint
+        var items = cursors.filter { $0.1 > 0 }.map { URLQueryItem(name: $0.0.rawValue, value: String($0.1)) }
+        if let sessionID { items.append(URLQueryItem(name: RemoteWorkroomPath.sessionQuery, value: sessionID)) }
+        return workroomURL(RemoteWorkroomPath.inbox, query: items)
     }
 
-    public var workroomStateURL: URL {
-        routeURL(.workroom).appendingPathComponent(RemoteWorkroomPath.state)
+    public var workroomStateURL: URL { workroomStateURL() }
+
+    /// The inbox's fingerprint; `sessionID` asks for that chat's list's.
+    public func workroomStateURL(sessionID: String? = nil) -> URL {
+        workroomURL(RemoteWorkroomPath.state,
+                    query: sessionID.map { [URLQueryItem(name: RemoteWorkroomPath.sessionQuery, value: $0)] } ?? [])
+    }
+
+    private func workroomURL(_ path: String, query: [URLQueryItem]) -> URL {
+        let endpoint = routeURL(.workroom).appendingPathComponent(path)
+        guard !query.isEmpty, var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
+            return endpoint
+        }
+        components.queryItems = query
+        return components.url ?? endpoint
     }
 
     public func workroomQuestionURL(questionID: String) -> URL {

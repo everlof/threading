@@ -83,6 +83,7 @@ enum AppSettingIdentity: String, CaseIterable, Sendable {
     case workroomTunnelProvider
     case workroomNgrokDomain
     case workroomOwnerHandle
+    case workroomOwnerMessagesEnabled
     case remoteAccessEnabled
     case remoteHostedEnrollmentEnabled
     case remoteNotificationMacActivityWindow
@@ -1313,6 +1314,18 @@ enum AppSettingDefinitions {
         )]
     )
 
+    /// Whether a workroom person may write to the owner instead of the agent that asked, and an
+    /// agent bring the owner in. On by default; off, the person's phone offers only the agent.
+    static let workroomOwnerMessagesEnabled = AppSettingDescriptor<Bool>(
+        identity: .workroomOwnerMessagesEnabled,
+        persistenceKey: "workroomOwnerMessagesEnabled",
+        absence: .registered(true),
+        presentations: [row(
+            "workrooms", 4, "People", "People can write to you",
+            ["owner", "me", "message me", "attention", "notify me", "poke"]
+        )]
+    )
+
     static let sentryDiagnosticsEnabled = AppSettingDescriptor<Bool>(
         identity: .sentryDiagnosticsEnabled,
         persistenceKey: "sentryDiagnosticsEnabled",
@@ -1693,7 +1706,7 @@ enum AppSettingDefinitions {
         .init(defaultPermissionMode), .init(localDiagnosticsEnabled),
         .init(sentryDiagnosticsEnabled),
         .init(workroomsEnabled), .init(workroomTunnelProvider), .init(workroomNgrokDomain),
-        .init(workroomOwnerHandle),
+        .init(workroomOwnerHandle), .init(workroomOwnerMessagesEnabled),
         .init(remoteAccessEnabled),
         .init(remoteHostedEnrollmentEnabled),
         .init(remoteAccessKeepAwake),

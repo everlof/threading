@@ -246,10 +246,11 @@ enum RemoteNotificationRemovalPolicy {
 
     /// What one paired record was sent. A Mac can be paired twice — as its owner and through a
     /// workroom membership — and each record registers its own kinds: the membership the
-    /// workroom's, everything else the rest.
+    /// workroom's alone, the owner the rest and the workroom messages written to them.
     static func matchesRecord(_ event: RemoteNotificationEventDTO, host: PairedRemoteHost) -> Bool {
         guard event.hostID == (host.hostID ?? host.id) else { return false }
-        return host.isWorkroomParticipant == (event.kind == .workroom)
+        if host.isWorkroomParticipant { return event.kind == .workroom }
+        return event.kind != .workroom || host.isOwnerDevice
     }
 
     static func matchesApplicationActivation(_ event: RemoteNotificationEventDTO) -> Bool {
@@ -1751,7 +1752,7 @@ final class RemoteNotificationManager: ObservableObject {
         for host in hosts {
             // Invites only from a Mac this phone takes mirrors from, and only as its owner. A
             // workroom membership reaches no chat, so it registers its own kind and nothing else.
-            let kinds: [RemoteNotificationKind] = if host.isWorkroomParticipant {
+            var kinds: [RemoteNotificationKind] = if host.isWorkroomParticipant {
                 workroomQuestionsEnabled ? [.workroom] : []
             } else if host.isOwnerDevice
                 && MobileMirrorPreferences.shared.isEnabled(hostID: MobileMirrorController.macID(host)) {
@@ -1759,9 +1760,15 @@ final class RemoteNotificationManager: ObservableObject {
             } else {
                 sharedKinds
             }
-            let hostSoundKinds = host.isWorkroomParticipant
+            var hostSoundKinds = host.isWorkroomParticipant
                 ? (notificationSoundsEnabled && workroomSoundsEnabled ? [.workroom] : [])
                 : soundKinds
+            // As the owner, a workroom message is a request for this person's input: a person
+            // wrote to them instead of the agent, or an agent brought them in.
+            if host.isOwnerDevice, attentionRequestsEnabled {
+                kinds.append(.workroom)
+                if notificationSoundsEnabled, attentionSoundsEnabled { hostSoundKinds.append(.workroom) }
+            }
             let themeSoundNames = MobileThemeAssets.shared.confirmedSounds(for: host.hostID ?? host.id)
             let signature = [
                 host.id,

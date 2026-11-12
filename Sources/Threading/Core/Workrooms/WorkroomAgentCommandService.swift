@@ -146,6 +146,14 @@ final class WorkroomAgentCommandService {
         if let base = arguments.baseRef, !WorkroomGitContextReader.isSafeRef(base) {
             return completion(.failure("base_ref must be a branch or commit name."))
         }
+        var editing: (id: QuestionID, message: String)?
+        if let raw = Self.nonEmpty(arguments.edit) {
+            guard let parsed = try? QuestionID(raw) else { return completion(.failure("edit must be a question id.")) }
+            guard let message = Self.nonEmpty(arguments.message) else {
+                return completion(.failure("message is required with edit: tell the person what changed."))
+            }
+            editing = (parsed, message)
+        }
         run(sessionID, completion) { caller, store in
             let room = try await Self.room(roomText, caller: caller, store: store)
             guard let person = try await store.workroomPerson(handle: personHandle) else {
@@ -155,6 +163,31 @@ final class WorkroomAgentCommandService {
                     """)
             }
             let language = Self.nonEmpty(arguments.language) ?? person.language
+            if let editing {
+                // The git context stays what it was when the question was asked.
+                let draft = WorkroomQuestionDraft(title: title, prompt: prompt, background: arguments.background ?? "",
+                                                  language: language, form: form, evidence: evidence)
+                let edit: (question: WorkroomQuestion, changed: Bool)
+                do {
+                    edit = try await store.editWorkroomQuestion(editing.id, asker: caller.address, roomID: room.id,
+                                                                personHandle: person.handle, draft: draft,
+                                                                message: editing.message)
+                } catch ControllerError.conflict {
+                    return .failure("""
+                        Question \(editing.id) is no longer waiting for an answer, so it keeps the words it was \
+                        answered on. Follow up with workroom_respond (action message), or ask a new question.
+                        """)
+                }
+                guard edit.changed else {
+                    return .success("Question \(editing.id) already reads like this; nothing was changed or sent.")
+                }
+                NotificationCenter.default.post(WorkroomStatusDidChange())
+                await WorkroomAppNotifier.notify(.agentMessage(text: editing.message), about: edit.question)
+                return .success("""
+                    Edited question \(editing.id) “\(title)”. \(person.name) sees the new version, and your message \
+                    as a new one in its conversation; an open page shows both within seconds.
+                    """)
+            }
             var gitContext: WorkroomGitContext?
             var gitNote = "No git checkout was found, so no git context was recorded."
             if let directory = caller.directory {
@@ -238,8 +271,25 @@ final class WorkroomAgentCommandService {
                 _ = try await store.withdrawWorkroomQuestion(id, asker: caller.address, reason: arguments.text ?? "")
                 NotificationCenter.default.post(WorkroomStatusDidChange())
                 return .success("Withdrew question \(id). The person sees it as withdrawn.")
+            case "owner":
+                guard let text = Self.nonEmpty(arguments.text) else {
+                    return .failure("text is required: say what the user should look at.")
+                }
+                guard AppSettings.shared.workroomOwnerMessagesEnabled else {
+                    return .failure("""
+                        The user has turned off workroom messages for them in Settings ▸ Workrooms. \
+                        Tell them in this chat instead.
+                        """)
+                }
+                let question = try await store.agentWriteToOwner(id, asker: caller.address, text: text)
+                NotificationCenter.default.post(WorkroomStatusDidChange())
+                WorkroomOwnerNotifier.notify(.agentWrote(question.askerName), text: text, about: question)
+                return .success("""
+                    Sent to the user: a notification on this Mac and their iPhone opens the question, and \
+                    the person sees your text in its conversation. The user's comment arrives as mail.
+                    """)
             default:
-                return .failure("action must be message or withdraw.")
+                return .failure("action must be message, withdraw or owner.")
             }
         }
     }
@@ -453,6 +503,7 @@ final class WorkroomAgentCommandService {
         case .forbidden: return "Not allowed."
         case .invalidInput(let field):
             switch field {
+            case "question_target": return "edit must name a question you asked, with its own room_id and person."
             case "room_full": return "This room already has \(WorkroomLimits.openQuestionsPerRoom) open questions. Answer, decline or withdraw an open question to make room; waiting does not free capacity."
             case "language": return "language must be a BCP-47 tag such as sv or en-GB."
             case "handle": return "person must be lowercase letters, digits, . - or _."

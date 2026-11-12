@@ -606,6 +606,70 @@ struct WorkroomQuestionTests {
         #expect(!rest.more)
     }
 
+    @Test func theAgentEditsAQuestionUntilItIsAnsweredAndThePersonIsToldWhatChanged() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let question = try await ask(f)
+        let (participant, _) = try await participantToken(f)
+        let edited = draft(title: "Which rule applies to tarred asphalt?")
+        let first = try await f.store.editWorkroomQuestion(question.id, asker: f.session, roomID: f.room.id,
+                                                           personHandle: "expert", draft: edited,
+                                                           message: "Jag lade till tjära i frågan.")
+        #expect(first.changed && first.question.draft == edited && first.question.state == .open)
+        #expect(first.question.pageVersion != question.pageVersion, "an open page reloads")
+        let detail = try await f.store.workroomQuestionDetail(question.id)
+        #expect(detail.question.draft == edited)
+        #expect(detail.notes.map(\.author) == [.agent] && detail.notes.first?.text == "Jag lade till tjära i frågan.")
+        let replies = try await f.store.participantInbox(person: participant.person.id, filter: .replies)
+        #expect(replies.items.map(\.question.id) == [question.id], "the person sees a new message")
+        // A retry of the same edit sends nothing twice.
+        let again = try await f.store.editWorkroomQuestion(question.id, asker: f.session, roomID: f.room.id,
+                                                           personHandle: "expert", draft: edited, message: "Igen")
+        #expect(!again.changed && again.question.noteCount == 1)
+        // Only its own asker, room and person.
+        let stranger = MailAddress(host: f.host, kind: .session, id: UUID())
+        await #expect(throws: ControllerError.notFound) {
+            try await f.store.editWorkroomQuestion(question.id, asker: stranger, roomID: f.room.id,
+                                                   personHandle: "expert", draft: self.draft(), message: "x")
+        }
+        await #expect(throws: ControllerError.invalidInput("question_target")) {
+            try await f.store.editWorkroomQuestion(question.id, asker: f.session, roomID: WorkroomID(),
+                                                   personHandle: "expert", draft: self.draft(), message: "x")
+        }
+        // An answer was given to the words it had, so an answered question is no longer edited.
+        _ = try await f.store.participantAnswer(person: participant.person.id, id: question.id,
+                                                answers: [WorkroomFieldAnswer(field: "rule", values: ["review"]),
+                                                          WorkroomFieldAnswer(field: "agree", values: ["agree"])],
+                                                comment: "")
+        await #expect(throws: ControllerError.conflict) {
+            try await f.store.editWorkroomQuestion(question.id, asker: f.session, roomID: f.room.id,
+                                                   personHandle: "expert", draft: self.draft(), message: "x")
+        }
+    }
+
+    @Test func theOwnerPagesOneChatsQuestionsNewestFirstWhoeverTheyWentTo() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let other = MailAddress(host: f.host, kind: .session, id: UUID())
+        _ = try await f.store.registerMailbox(other, name: "Other chat")
+        var asked: [QuestionID] = []
+        for index in 0..<3 {
+            asked.append(try await ask(f, title: "Q\(index)").id)
+            _ = try await f.store.askWorkroom(id: QuestionID(), roomID: f.room.id, scope: "project-a", asker: other,
+                                              personHandle: "expert", draft: draft(title: "Theirs \(index)"),
+                                              gitContext: nil)
+        }
+        let first = try await f.store.ownerWorkroomQuestions(limit: 2, asker: f.session)
+        #expect(first.items.map(\.question.id) == Array(asked.reversed().prefix(2)))
+        #expect(first.more && first.items.first?.personName == "Domain Expert")
+        let rest = try await f.store.ownerWorkroomQuestions(before: first.next, limit: 2, asker: f.session)
+        #expect(rest.items.map(\.question.id) == [asked[0]])
+        #expect(!rest.more)
+        let stranger = MailAddress(host: f.host, kind: .session, id: UUID())
+        #expect(try await f.store.ownerWorkroomQuestions(asker: stranger).items.isEmpty,
+                "a chat that asked nothing has an empty list, not an error")
+    }
+
     @Test func ownerCountsOpenQuestionsInRoomsOpenNowUpToItsCap() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.directory) }
@@ -685,6 +749,49 @@ struct WorkroomQuestionTests {
         #expect(try await f.store.workroomQuestionDetail(since.id).question.state == .open)
         _ = try await f.store.openWorkroom(f.room.id, people: [f.person.id], expiresAt: nil)
         #expect(try await f.store.ownerOpenQuestionCount() == 1)
+    }
+
+    @Test func aPersonWritesToTheOwnerAndTheAgentCanBringTheOwnerIn() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let (participant, _) = try await participantToken(f)
+        let question = try await ask(f)
+        let before = try await f.store.inbox(f.session).items.count
+
+        _ = try await f.store.participantWriteToOwner(person: participant.person.id, id: question.id,
+                                                      text: "David, är det här ditt beslut?")
+        var notes = try await f.store.workroomQuestionDetail(question.id).notes
+        #expect(notes.last?.author == .person && notes.last?.to == .owner)
+        #expect(try await f.store.inbox(f.session).items.count == before, "a message to the owner is not the agent's mail")
+
+        _ = try await f.store.participantClarify(person: participant.person.id, id: question.id, text: "Fråga David")
+        let clarification = try await f.store.inbox(f.session).items.map(\.message.envelope.text)
+        #expect(clarification.contains { $0.contains("Fråga David") && $0.contains("workroom_respond, action owner") })
+
+        // A decline that names the owner is still something the agent can bring the owner in on.
+        _ = try await f.store.participantDecline(person: participant.person.id, id: question.id, reason: "Det är Davids sak")
+        _ = try await f.store.agentWriteToOwner(question.id, asker: f.session, text: "Viktor ber dig avgöra regeln.")
+        notes = try await f.store.workroomQuestionDetail(question.id).notes
+        #expect(notes.last?.author == .agent && notes.last?.to == .owner)
+        let stranger = MailAddress(host: f.host, kind: .session, id: UUID())
+        await #expect(throws: ControllerError.notFound) {
+            try await f.store.agentWriteToOwner(question.id, asker: stranger, text: "Not mine")
+        }
+        let withdrawn = try await ask(f, title: "No longer needed")
+        _ = try await f.store.withdrawWorkroomQuestion(withdrawn.id, asker: f.session, reason: "")
+        await #expect(throws: ControllerError.conflict) {
+            try await f.store.agentWriteToOwner(withdrawn.id, asker: f.session, text: "Too late")
+        }
+    }
+
+    @Test func aNoteWrittenBeforeAddressingDecodesAsUnaddressed() throws {
+        var note = WorkroomNote(id: UUID(), questionID: QuestionID(), author: .person, kind: .clarification,
+                                text: "Hej", at: ControllerStore.timestamp(Date()))
+        let plain = try JSONEncoder().encode(note)
+        #expect(String(decoding: plain, as: UTF8.self).contains("\"to\"") == false)
+        #expect(try JSONDecoder().decode(WorkroomNote.self, from: plain).to == nil)
+        note.to = .owner
+        #expect(try JSONDecoder().decode(WorkroomNote.self, from: JSONEncoder().encode(note)).to == .owner)
     }
 
     @Test func waitingCountsOpenAndUnreadOnceInVisibleRooms() async throws {

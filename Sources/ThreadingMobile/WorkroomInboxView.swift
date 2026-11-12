@@ -60,7 +60,8 @@ struct WorkroomInboxPages: Equatable {
 }
 
 /// A participant's questions, or — pushed from an owner's dashboard — the latest questions on
-/// this Mac. The participant's is their root screen: it is everything a workroom link reaches.
+/// this Mac, or from a chat's Workspace the ones that chat asked, whoever they went to. The
+/// participant's is their root screen: it is everything a workroom link reaches.
 struct WorkroomInboxView: View {
     @EnvironmentObject private var model: RemoteAppModel
     @EnvironmentObject private var notifications: RemoteNotificationManager
@@ -69,6 +70,11 @@ struct WorkroomInboxView: View {
     /// The participant's root carries the Mac switcher and Settings; the owner's list is pushed.
     let isRoot: Bool
     let openSettings: () -> Void
+    /// The chat whose questions these are; nil is the whole list.
+    var sessionID: String? = nil
+    /// Where a row opens its question: the app's own stack unless the list was pushed onto
+    /// another, as the Workspace drawer's is.
+    var openQuestion: ((String) -> Void)? = nil
 
     // Loaders (status-integrity review): each spinner is one awaited `RemoteClient` request —
     // the first inbox load, one section's next page, the notification permission prompt — bounded
@@ -146,7 +152,8 @@ struct WorkroomInboxView: View {
                     .workroomCard(theme)
             }
         }
-        .navigationTitle(viewer == .owner ? MobileL10n.string("Linked Workrooms") : MobileL10n.string("Your questions"))
+        .navigationTitle(sessionID != nil ? MobileL10n.string("Linked Workroom")
+                         : viewer == .owner ? MobileL10n.string("Linked Workrooms") : MobileL10n.string("Your questions"))
         .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
         .toolbarBackground(theme.surface, for: .navigationBar)
         .toolbar { toolbar }
@@ -197,7 +204,7 @@ struct WorkroomInboxView: View {
                     .frame(maxWidth: .infinity, minHeight: 160)
             }
         } else if pages.isEmpty {
-            WorkroomEmptyCard(viewer: viewer, notifies: notifications.isAuthorized)
+            WorkroomEmptyCard(viewer: viewer, notifies: notifications.isAuthorized, inChat: sessionID != nil)
         } else {
             ForEach(pages.sections.filter { !$0.items.isEmpty }, id: \.kind.rawValue) { section in
                 sectionView(section)
@@ -207,7 +214,8 @@ struct WorkroomInboxView: View {
 
     private func sectionView(_ section: WorkroomInboxPages.Section) -> some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            Text(Self.title(of: section.kind))
+            Text(sessionID != nil && section.kind == .latest ? MobileL10n.string("Asked in this chat")
+                 : Self.title(of: section.kind))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(.top, MobileDesign.Spacing.small)
@@ -255,6 +263,7 @@ struct WorkroomInboxView: View {
     }
 
     private func open(_ item: RemoteWorkroomQuestionSummaryDTO) {
+        if let openQuestion { return openQuestion(item.id) }
         model.navigationPath.append(.workroomQuestion(item.id))
     }
 
@@ -354,7 +363,7 @@ struct WorkroomInboxView: View {
             try? await Task.sleep(for: .seconds(RemoteWorkroomLimits.pollInterval))
             guard !Task.isCancelled else { return }
             guard UIApplication.shared.applicationState == .active else { continue }
-            guard let state = try? await model.fetchWorkroomState() else { continue }
+            guard let state = try? await model.fetchWorkroomState(sessionID: sessionID) else { continue }
             if state.version != inbox?.state.version { await reload() }
         }
     }
@@ -364,14 +373,15 @@ struct WorkroomInboxView: View {
     /// that moved section or closed is shown where it is now, not where it was.
     private func reload() async {
         do {
-            let fresh = try await model.fetchWorkroomInbox()
+            let fresh = try await model.fetchWorkroomInbox(sessionID: sessionID)
             var refreshed = WorkroomInboxPages()
             refreshed.replace(with: fresh)
             for section in pages.sections where section.items.count > refreshed.count(of: section.kind) {
                 var rounds = 0
                 while refreshed.hasMore(section.kind), refreshed.count(of: section.kind) < section.items.count,
                       rounds < WorkroomInboxPages.maximumRepagedPages {
-                    let page = try await model.fetchWorkroomInbox(cursors: refreshed.cursors(advancing: section.kind))
+                    let page = try await model.fetchWorkroomInbox(cursors: refreshed.cursors(advancing: section.kind),
+                                                                  sessionID: sessionID)
                     guard let next = page.sections.first(where: { $0.kind == section.kind }) else { break }
                     refreshed.append(next)
                     rounds += 1
@@ -410,7 +420,7 @@ struct WorkroomInboxView: View {
         loadMoreFailure = nil
         defer { loadingMore = nil }
         do {
-            let page = try await model.fetchWorkroomInbox(cursors: pages.cursors(advancing: kind))
+            let page = try await model.fetchWorkroomInbox(cursors: pages.cursors(advancing: kind), sessionID: sessionID)
             if let section = page.sections.first(where: { $0.kind == kind }) { pages.append(section) }
         } catch {
             loadMoreFailure = (kind, error.localizedDescription)
@@ -542,15 +552,19 @@ private struct WorkroomEmptyCard: View {
     let viewer: RemoteWorkroomViewer
     /// Whether this phone may show notifications: the card promises one only when it can.
     let notifies: Bool
+    /// One chat's list, which is empty because that chat has asked nobody.
+    var inChat = false
 
     var body: some View {
         VStack(spacing: MobileDesign.Spacing.medium) {
             Image(systemName: "checkmark.bubble")
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(theme.accent)
-            Text(MobileL10n.string("No questions right now"))
+            Text(inChat ? MobileL10n.string("This chat hasn’t asked anyone") : MobileL10n.string("No questions right now"))
                 .font(.headline)
-            Text(viewer == .owner
+            Text(inChat
+                 ? MobileL10n.string("When its agent asks someone in a Linked Workroom, the question and the answers appear here.")
+                 : viewer == .owner
                  ? MobileL10n.string("Questions agents ask in open workrooms appear here.")
                  : notifies
                     ? MobileL10n.string("When an AI agent needs your help, the question appears here and you get a notification.")

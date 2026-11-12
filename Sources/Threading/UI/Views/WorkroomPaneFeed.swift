@@ -239,7 +239,8 @@ final class WorkroomPaneFeed {
                     ? L10n.format("%@ changed the answer", entry.authorName) : L10n.format("%@ answered", entry.authorName)
             case .decline: heading = L10n.format("%@ declined", entry.authorName)
             case .withdrawal: heading = L10n.format("%@ withdrew the question", entry.authorName)
-            default: heading = entry.authorName
+            // A message the person or the agent wrote to the owner says so, here where the owner reads it.
+            default: heading = entry.to == .owner ? L10n.format("%@ to you", entry.authorName) : entry.authorName
             }
             let when = Date(timeIntervalSince1970: entry.at).formatted(date: .abbreviated, time: .shortened)
             return WorkroomPanePresentation.Entry(

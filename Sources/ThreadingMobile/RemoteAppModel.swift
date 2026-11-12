@@ -6621,23 +6621,32 @@ extension RemoteAppModel {
             && me?.features?.contains(RemoteRESTFeature.workrooms.rawValue) == true
     }
 
-    func fetchWorkroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors()) async throws
-        -> RemoteWorkroomInboxDTO {
+    /// …and list the questions one chat asked, from that chat's Workspace.
+    var canOpenSessionWorkrooms: Bool {
+        canOpenOwnerWorkrooms && me?.features?.contains(RemoteRESTFeature.workroomSessions.rawValue) == true
+    }
+
+    /// `sessionID`: the questions that chat asked. The state still counts what waits on the whole
+    /// Mac, so it is noted the same way.
+    func fetchWorkroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors(),
+                            sessionID: String? = nil) async throws -> RemoteWorkroomInboxDTO {
 #if DEBUG
-        if MobileWorkroomFixture.isActive { return MobileWorkroomFixture.inbox }
+        if MobileWorkroomFixture.isActive {
+            return sessionID == nil ? MobileWorkroomFixture.inbox : MobileWorkroomFixture.chatInbox
+        }
 #endif
         let (client, hostID) = try workroomClient()
-        let inbox = try await client.workroomInbox(cursors: cursors)
+        let inbox = try await client.workroomInbox(cursors: cursors, sessionID: sessionID)
         noteWorkroomWaiting(inbox.state, for: hostID)
         return inbox
     }
 
-    func fetchWorkroomState() async throws -> RemoteWorkroomStateDTO {
+    func fetchWorkroomState(sessionID: String? = nil) async throws -> RemoteWorkroomStateDTO {
 #if DEBUG
         if MobileWorkroomFixture.isActive { return MobileWorkroomFixture.inbox.state }
 #endif
         let (client, hostID) = try workroomClient()
-        let state = try await client.workroomState()
+        let state = try await client.workroomState(sessionID: sessionID)
         noteWorkroomWaiting(state, for: hostID)
         return state
     }
@@ -6659,10 +6668,11 @@ extension RemoteAppModel {
         return question
     }
 
-    func messageWorkroomQuestion(id: String, text: String) async throws -> RemoteWorkroomQuestionDTO {
+    func messageWorkroomQuestion(id: String, text: String,
+                                 to recipient: RemoteWorkroomAuthor? = nil) async throws -> RemoteWorkroomQuestionDTO {
         let hostID = try workroomClient().hostID
         let question = try await performMutation(for: hostID) { client, requestID in
-            try await client.messageWorkroomQuestion(id: id, text: text, requestID: requestID)
+            try await client.messageWorkroomQuestion(id: id, text: text, to: recipient, requestID: requestID)
         }
         refreshWorkroomWaitingSoon()
         return question

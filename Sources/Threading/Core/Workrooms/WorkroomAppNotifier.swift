@@ -81,7 +81,7 @@ enum WorkroomAppNotifier {
     }
 
     /// Lock-screen copy is one bounded line; the broker refuses an oversized payload.
-    private static func clipped(_ text: String) -> String {
+    static func clipped(_ text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
         guard line.utf8.count > WorkroomAppNotifierDefaults.textBytes else { return line }
         var result = ""

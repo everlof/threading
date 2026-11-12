@@ -1416,6 +1416,12 @@ final class AppSettings {
         set { AppSettingDefinitions.workroomOwnerHandle.write(newValue ?? "", to: defaults) }
     }
 
+    /// Whether a workroom person may write to the owner, and an agent bring the owner in.
+    var workroomOwnerMessagesEnabled: Bool {
+        get { AppSettingDefinitions.workroomOwnerMessagesEnabled.read(from: defaults) ?? true }
+        set { AppSettingDefinitions.workroomOwnerMessagesEnabled.write(newValue, to: defaults) }
+    }
+
     /// Whether Threading may send content-free crashes, hangs and sampled performance data to
     /// Sentry. Independent of paired-device diagnostics and absent until the person opts in.
     var sentryDiagnosticsEnabled: Bool {

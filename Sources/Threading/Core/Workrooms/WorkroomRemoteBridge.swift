@@ -41,17 +41,24 @@ enum RemoteWorkroomRefusal: Error {
 /// One `workroom/…` request, parsed — its body decoded too — on the server's queue before
 /// anything is read or the main actor is asked. Anything else is a 404.
 enum WorkroomRemoteRoute: Equatable, Sendable {
-    case inbox(replies: Int64, open: Int64, recent: Int64)
-    case state
+    /// `session`: the owner's list narrowed to the questions that chat asked.
+    case inbox(replies: Int64, open: Int64, recent: Int64, session: SessionID? = nil)
+    case state(session: SessionID? = nil)
     case question(QuestionID)
     case answer(QuestionID, RemoteWorkroomAnswerRequestDTO)
-    case message(QuestionID, String)
+    /// `toOwner`: a participant writes to the Mac's owner instead of the agent that asked.
+    case message(QuestionID, String, toOwner: Bool)
     case decline(QuestionID, String)
 
     /// `subpath` is what follows `/api/workroom/`; `query` reads one query value. A write whose
     /// body does not decode is no request at all.
     init?(method: String, subpath: String, query: (String) -> String?, body: Data = Data()) {
         let parts = subpath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        // Absent is the whole list; present must name a chat, so a typo is not every question.
+        var session: SessionID?? {
+            guard let raw = query(RemoteWorkroomPath.sessionQuery) else { return .some(nil) }
+            return SessionID(uuidString: raw).map { .some($0) }
+        }
         switch (method, parts.count) {
         case ("GET", 1) where parts[0] == RemoteWorkroomPath.inbox:
             func cursor(_ key: RemoteWorkroomPath.Cursor) -> Int64? {
@@ -59,10 +66,12 @@ enum WorkroomRemoteRoute: Equatable, Sendable {
                 guard let value = Int64(raw), value >= 0 else { return nil }
                 return value
             }
-            guard let replies = cursor(.replies), let open = cursor(.open), let recent = cursor(.recent) else { return nil }
-            self = .inbox(replies: replies, open: open, recent: recent)
+            guard let replies = cursor(.replies), let open = cursor(.open), let recent = cursor(.recent),
+                  let session else { return nil }
+            self = .inbox(replies: replies, open: open, recent: recent, session: session)
         case ("GET", 1) where parts[0] == RemoteWorkroomPath.state:
-            self = .state
+            guard let session else { return nil }
+            self = .state(session: session)
         case ("GET", 2) where parts[0] == RemoteWorkroomPath.question:
             guard let id = try? QuestionID(parts[1]) else { return nil }
             self = .question(id)
@@ -77,7 +86,7 @@ enum WorkroomRemoteRoute: Equatable, Sendable {
                 self = .answer(id, request)
             case .message:
                 guard let request = try? decoder.decode(RemoteWorkroomMessageRequestDTO.self, from: body) else { return nil }
-                self = .message(id, request.text)
+                self = .message(id, request.text, toOwner: request.to == .owner)
             case .decline:
                 guard let request = try? decoder.decode(RemoteWorkroomMessageRequestDTO.self, from: body) else { return nil }
                 self = .decline(id, request.text)
@@ -115,15 +124,18 @@ enum WorkroomRemoteBridge {
                 return RemoteRouter.error(401, "Unauthorized")
             }
             switch (route, viewer) {
-            case let (.inbox(replies, open, recent), .participant(person)):
+            // A participant's list is already one person's; a chat's is the owner's view.
+            case (.inbox(_, _, _, .some), .participant), (.state(.some), .participant):
+                return RemoteRouter.error(404, "Not Found")
+            case let (.inbox(replies, open, recent, nil), .participant(person)):
                 return RemoteRouter.json(try await participantInbox(store, person: person,
                                                                     cursors: (replies, open, recent)))
-            case let (.inbox(_, _, recent), .owner):
-                return RemoteRouter.json(try await ownerInbox(store, before: recent))
-            case let (.state, .participant(person)):
+            case let (.inbox(_, _, recent, session), .owner):
+                return RemoteRouter.json(try await ownerInbox(store, before: recent, session: session))
+            case let (.state(nil), .participant(person)):
                 return RemoteRouter.json(try await participantState(store, person: person))
-            case (.state, .owner):
-                return RemoteRouter.json(try await ownerInbox(store, before: 0).state)
+            case let (.state(session), .owner):
+                return RemoteRouter.json(try await ownerInbox(store, before: 0, session: session).state)
             case let (.question(id), _):
                 return RemoteRouter.json(try await question(store, id: id, viewer: viewer))
             case (.answer, _), (.message, _), (.decline, _):
@@ -162,13 +174,26 @@ enum WorkroomRemoteBridge {
                 return values.isEmpty ? nil : WorkroomFieldAnswer(field: field.id, values: values)
             }
             _ = try await participant.answer(person: person, id: id, answers: answers, comment: request.comment)
-        case let (.message(question, text), .participant(person)):
+        case let (.message(question, text, toOwner: true), .participant(person)):
+            id = question
+            // Offered only while the owner takes messages; a phone that still shows the choice
+            // after it was turned off is refused rather than sent to the agent unasked.
+            guard await MainActor.run(body: { AppSettings.shared.workroomOwnerMessagesEnabled }) else {
+                return RemoteRouter.error(403, "Forbidden")
+            }
+            let written = try await store.participantWriteToOwner(person: person, id: id, text: text)
+            let name = try await store.workroomPerson(person).name
+            await MainActor.run {
+                NotificationCenter.default.post(WorkroomStatusDidChange())
+                WorkroomOwnerNotifier.notify(.personWrote(name), text: text, about: written)
+            }
+        case let (.message(question, text, toOwner: false), .participant(person)):
             id = question
             _ = try await participant.clarify(person: person, id: id, text: text)
         case let (.decline(question, reason), .participant(person)):
             id = question
             _ = try await participant.decline(person: person, id: id, reason: reason)
-        case let (.message(question, text), .owner(canComment: true)):
+        case let (.message(question, text, _), .owner(canComment: true)):
             id = question
             try await ownerComment(on: id, text: text, store: store)
         default:
@@ -197,7 +222,7 @@ enum WorkroomRemoteBridge {
 
     /// The owner's name on a comment: the person chosen for the owner's own questions, else the
     /// macOS account's full name.
-    private static func ownerName(_ store: ControllerStore) async throws -> String {
+    static func ownerName(_ store: ControllerStore) async throws -> String {
         if let handle = await MainActor.run(body: { AppSettings.shared.workroomOwnerHandle }),
            let person = try await store.workroomPerson(handle: handle) {
             return person.name
@@ -234,14 +259,19 @@ enum WorkroomRemoteBridge {
                                waiting: try await store.participantWaitingCount(person: person))
     }
 
-    private static func ownerInbox(_ store: ControllerStore, before cursor: Int64) async throws -> RemoteWorkroomInboxDTO {
-        let page = try await store.ownerWorkroomQuestions(before: cursor)
+    /// Every question on this Mac, or with `session` the ones that chat asked, to whoever.
+    private static func ownerInbox(_ store: ControllerStore, before cursor: Int64,
+                                   session: SessionID? = nil) async throws -> RemoteWorkroomInboxDTO {
+        let asker: MailAddress? = if let session {
+            MailAddress(host: try await store.host().id, kind: .session, id: session.rawValue)
+        } else { nil }
+        let page = try await store.ownerWorkroomQuestions(before: cursor, asker: asker)
         let items = page.items.map {
             summary($0.question, roomTitle: $0.roomTitle, personName: $0.personName, unread: nil)
         }
         // The newest page's identities and page versions: it changes when a question arrives or
         // anything on the first page moves. Older pages are read on demand.
-        let first = cursor == 0 ? page.items : try await store.ownerWorkroomQuestions().items
+        let first = cursor == 0 ? page.items : try await store.ownerWorkroomQuestions(asker: asker).items
         let version = WorkroomRemoteBridge.fingerprint(first.map { "\($0.question.id):\($0.question.pageVersion)" })
         return RemoteWorkroomInboxDTO(
             viewer: .owner, personName: nil, language: nil,
@@ -265,13 +295,18 @@ enum WorkroomRemoteBridge {
             detail = try await store.workroomQuestionDetail(id)
             next = nil
         }
-        return project(detail, viewer: viewer, next: next)
+        let owner = try await ownerName(store)
+        let writable = await MainActor.run { AppSettings.shared.workroomOwnerMessagesEnabled }
+        return project(detail, viewer: viewer, next: next, ownerName: owner, ownerTakesMessages: writable)
     }
 
     // MARK: - Projection
 
+    /// `ownerName` names the owner on the messages addressed to them; a participant is offered
+    /// writing to the owner only while `ownerTakesMessages`.
     static func project(_ detail: WorkroomQuestionDetail, viewer: WorkroomRemoteViewer,
-                        next: QuestionID?) -> RemoteWorkroomQuestionDTO {
+                        next: QuestionID?, ownerName: String? = nil,
+                        ownerTakesMessages: Bool = false) -> RemoteWorkroomQuestionDTO {
         let question = detail.question
         let draft = question.draft
         let writable = question.state == .open || question.state == .answered
@@ -295,14 +330,15 @@ enum WorkroomRemoteBridge {
             evidence: draft.evidence.map { RemoteWorkroomEvidenceDTO(label: $0.label, text: $0.text, source: $0.source) },
             fields: draft.form.fields.map(field),
             state: RemoteWorkroomQuestionState(rawValue: question.state.rawValue),
-            entries: entries(detail),
+            entries: entries(detail, ownerName: ownerName),
             latestAnswer: (latest?.answers ?? []).map { RemoteWorkroomFieldAnswerDTO(field: $0.field, values: $0.values) },
             latestComment: latest?.comment ?? "",
             canAnswer: isParticipant && writable,
             canMessage: writable && (isParticipant || canComment),
             canDecline: isParticipant && question.state == .open,
             nextQuestionID: next?.description,
-            version: question.pageVersion
+            version: question.pageVersion,
+            ownerName: isParticipant && ownerTakesMessages ? ownerName : nil
         )
     }
 
@@ -315,7 +351,7 @@ enum WorkroomRemoteBridge {
         )
     }
 
-    private static func entries(_ detail: WorkroomQuestionDetail) -> [RemoteWorkroomEntryDTO] {
+    private static func entries(_ detail: WorkroomQuestionDetail, ownerName: String?) -> [RemoteWorkroomEntryDTO] {
         let question = detail.question
         return detail.timeline.compactMap { step in
             switch step {
@@ -351,9 +387,12 @@ enum WorkroomRemoteBridge {
                 case .agent: author = .agent; name = question.askerName
                 case .owner: author = .owner; name = note.name ?? WorkroomRemoteDefaults.ownerFallbackName
                 }
+                let toOwner = note.to == .owner
                 return RemoteWorkroomEntryDTO(
                     id: note.id.uuidString.lowercased(), kind: kind, author: author, authorName: name,
-                    at: seconds(note.at), text: note.text, shown: [], revision: nil
+                    at: seconds(note.at), text: note.text, shown: [], revision: nil,
+                    to: toOwner ? .owner : nil,
+                    toName: toOwner ? ownerName ?? WorkroomRemoteDefaults.ownerFallbackName : nil
                 )
             }
         }

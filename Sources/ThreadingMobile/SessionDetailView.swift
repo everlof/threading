@@ -422,7 +422,8 @@ struct SessionDetailView: View {
                     ) == true,
                     offersAttachmentVideoStreaming: model.me?.features?.contains(
                         RemoteRESTFeature.attachmentVideoStreaming.rawValue
-                    ) == true
+                    ) == true,
+                    workrooms: SessionWorkspaceWorkrooms(model: model, notifications: notifications)
                 )
                 // A second milestone may be opened while Workspace is already presented. Give
                 // each notification its own navigation identity so that tap replaces the old

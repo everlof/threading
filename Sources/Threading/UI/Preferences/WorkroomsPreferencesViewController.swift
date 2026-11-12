@@ -60,6 +60,8 @@ final class WorkroomsPreferencesViewController: NSViewController {
 
     private lazy var enabledToggle = SettingsUI.toggle(isOn: AppSettings.shared.workroomsEnabled,
                                                        target: self, action: #selector(enabledChanged))
+    private lazy var ownerMessagesToggle = SettingsUI.toggle(isOn: AppSettings.shared.workroomOwnerMessagesEnabled,
+                                                             target: self, action: #selector(ownerMessagesChanged))
     private lazy var providerPopUp: ThemedPopUp = {
         let popUp = SettingsUI.popUp(target: self, action: #selector(providerChanged))
         for provider in WorkroomTunnelProvider.allCases {
@@ -97,7 +99,8 @@ final class WorkroomsPreferencesViewController: NSViewController {
         appEvents.observe(AppSettingsDidChange.self) { [weak self] change in
             guard change.affects(AppSettingIdentity.workroomsEnabled.rawValue,
                                  AppSettingIdentity.workroomTunnelProvider.rawValue,
-                                 AppSettingIdentity.workroomNgrokDomain.rawValue) else { return }
+                                 AppSettingIdentity.workroomNgrokDomain.rawValue,
+                                 AppSettingIdentity.workroomOwnerMessagesEnabled.rawValue) else { return }
             self?.refreshSettings()
         }
         buildPage()
@@ -186,6 +189,16 @@ final class WorkroomsPreferencesViewController: NSViewController {
                         "Add yourself as a person first. You are added to every room you approve opening, so you can answer from your own phone."
                     ),
                     control: ownerPopUp
+                ),
+                SettingsUI.row(
+                    title: "People can write to you",
+                    subtitle: "Instead of the agent that asked; you get a notification.",
+                    help: SettingsUI.help(
+                        "Writing to you",
+                        "Under a question, a person can choose to write to you instead of the agent that asked, for a decision that is yours or when they need you. You get a notification on this Mac and your iPhone, and you answer with a comment.",
+                        "An agent can bring you in the same way when the person asks for you, however they put it. Off, the person can write only to the agent."
+                    ),
+                    control: ownerMessagesToggle
                 )
             ])),
             SettingsUI.section("People", peopleCards, help: SettingsUI.help(
@@ -212,6 +225,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
 
     private func refreshSettings() {
         enabledToggle.state = AppSettings.shared.workroomsEnabled ? .on : .off
+        ownerMessagesToggle.state = AppSettings.shared.workroomOwnerMessagesEnabled ? .on : .off
         let provider = AppSettings.shared.workroomTunnelProvider
         providerPopUp.selectItem(at: WorkroomTunnelProvider.allCases.firstIndex(of: provider) ?? 0)
         if domainField.currentEditor() == nil { domainField.stringValue = AppSettings.shared.workroomNgrokDomain ?? "" }
@@ -432,6 +446,10 @@ final class WorkroomsPreferencesViewController: NSViewController {
 
     @objc private func enabledChanged() {
         AppSettings.shared.workroomsEnabled = enabledToggle.state == .on
+    }
+
+    @objc private func ownerMessagesChanged() {
+        AppSettings.shared.workroomOwnerMessagesEnabled = ownerMessagesToggle.state == .on
     }
 
     @objc private func ownerChanged() {

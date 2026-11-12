@@ -562,6 +562,17 @@
         }
       }
     },
+    "%@ asks for you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ söker dig"
+          }
+        }
+      }
+    },
     "%@ background · %@ text" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1516,6 +1527,17 @@
         }
       }
     },
+    "%@ to you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ till dig"
+          }
+        }
+      }
+    },
     "%@ tokens" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1611,6 +1633,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ arbetar"
+          }
+        }
+      }
+    },
+    "%@ wrote to you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ skrev till dig"
           }
         }
       }
@@ -6095,6 +6128,17 @@
         }
       }
     },
+    "About “%@”" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om ”%@”"
+          }
+        }
+      }
+    },
     "Abstract contracts are represented by a concrete live example rather than fake controls." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8820,6 +8864,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En agent som frågar medan du är borta, en signal i sessionen du tittar på, en under en start och en från ett annat program kan låta olika."
+          }
+        }
+      }
+    },
+    "An agent can bring you in the same way when the person asks for you, however they put it. Off, the person can write only to the agent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En agent kan påkalla dig på samma sätt när personen frågar efter dig, hur de än uttrycker det. Avstängt kan personen bara skriva till agenten."
           }
         }
       }
@@ -31316,6 +31371,17 @@
         }
       }
     },
+    "Instead of the agent that asked; you get a notification." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I stället för agenten som frågade; du får en notis."
+          }
+        }
+      }
+    },
     "Instructions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43803,6 +43869,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Personer"
+          }
+        }
+      }
+    },
+    "People can write to you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personer kan skriva till dig"
           }
         }
       }
@@ -73506,6 +73583,17 @@
         }
       }
     },
+    "Under a question, a person can choose to write to you instead of the agent that asked, for a decision that is yours or when they need you. You get a notification on this Mac and your iPhone, and you answer with a comment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under en fråga kan en person välja att skriva till dig i stället för till agenten som frågade, för ett beslut som är ditt eller när de behöver dig. Du får en notis på den här Macen och din iPhone, och du svarar med en kommentar."
+          }
+        }
+      }
+    },
     "Undo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77734,6 +77822,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skriver en delningssäker diagnosfil och visar den."
+          }
+        }
+      }
+    },
+    "Writing to you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriva till dig"
           }
         }
       }

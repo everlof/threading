@@ -118,13 +118,17 @@ struct SessionNotificationOpened: AppEvent {
     static let name = Notification.Name("sessionNotificationOpened")
     let sessionID: SessionID
     let destination: RemoteNotificationDestinationDTO
+    /// A workroom message for the owner: the question to open in the chat's Workroom tab.
+    let workroomQuestionID: String?
 
     init(
         sessionID: SessionID,
-        destination: RemoteNotificationDestinationDTO = .session
+        destination: RemoteNotificationDestinationDTO = .session,
+        workroomQuestionID: String? = nil
     ) {
         self.sessionID = sessionID
         self.destination = destination
+        self.workroomQuestionID = workroomQuestionID
     }
 }
 

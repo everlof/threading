@@ -48,7 +48,17 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
             $0 == RemoteWorkroomPath.Cursor.open.rawValue ? "40" : nil
         }), .inbox(replies: 0, open: 40, recent: 0))
         XCTAssertNil(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: { _ in "-1" }))
-        XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.state, query: none), .state)
+        XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.state, query: none), .state())
+        // A chat's list names the chat; a session that is not one is no list rather than all of them.
+        let chat = SessionID()
+        let named: (String) -> String? = { $0 == RemoteWorkroomPath.sessionQuery ? chat.uuidString.lowercased() : nil }
+        XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: named),
+                       .inbox(replies: 0, open: 0, recent: 0, session: chat))
+        XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.state, query: named),
+                       .state(session: chat))
+        let garbled: (String) -> String? = { $0 == RemoteWorkroomPath.sessionQuery ? "everything" : nil }
+        XCTAssertNil(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: garbled))
+        XCTAssertNil(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.state, query: garbled))
         XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: "\(RemoteWorkroomPath.question)/\(question)", query: none),
                        .question(question))
         func post(_ action: RemoteWorkroomPath.Action, _ body: some Encodable) -> WorkroomRemoteRoute? {
@@ -58,7 +68,9 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         let answer = RemoteWorkroomAnswerRequestDTO(
             answers: [RemoteWorkroomFieldAnswerDTO(field: "ok", values: [RemoteWorkroomYesNo.yes.rawValue])], comment: "")
         XCTAssertEqual(post(.answer, answer), .answer(question, answer))
-        XCTAssertEqual(post(.message, RemoteWorkroomMessageRequestDTO(text: "Hej")), .message(question, "Hej"))
+        XCTAssertEqual(post(.message, RemoteWorkroomMessageRequestDTO(text: "Hej")), .message(question, "Hej", toOwner: false))
+        XCTAssertEqual(post(.message, RemoteWorkroomMessageRequestDTO(text: "Hej", to: .owner)),
+                       .message(question, "Hej", toOwner: true))
         XCTAssertEqual(post(.decline, RemoteWorkroomMessageRequestDTO(text: "Nej")), .decline(question, "Nej"))
         XCTAssertEqual(post(.message, RemoteWorkroomMessageRequestDTO(text: "Hej"))?.isMutation, true)
         // A write whose body is not its request is no request.
@@ -113,6 +125,93 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         XCTAssertEqual(dto.latestAnswer, [RemoteWorkroomFieldAnswerDTO(field: "ok", values: ["yes"])])
         let version = try await store.participantQuestionVersion(person: person.id, id: question.id)
         XCTAssertEqual(dto.version, version)
+    }
+
+    func testAPersonIsOfferedTheOwnerOnlyWhileTheOwnerTakesMessages() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let (store, session, person, question) = (fixture.store, fixture.session, fixture.person, fixture.question)
+        _ = try await store.participantWriteToOwner(person: person.id, id: question.id, text: "Ditt beslut?")
+        _ = try await store.agentWriteToOwner(question.id, asker: session, text: "Viktor ber dig titta.")
+        let detail = try await store.workroomQuestionDetail(question.id)
+
+        let offered = WorkroomRemoteBridge.project(detail, viewer: .participant(person.id), next: nil,
+                                                   ownerName: "David", ownerTakesMessages: true)
+        XCTAssertEqual(offered.ownerName, "David")
+        XCTAssertEqual(offered.entries.map(\.to), [.owner, .owner])
+        XCTAssertEqual(offered.entries.map(\.toName), ["David", "David"])
+        XCTAssertEqual(offered.entries.map(\.author), [.person, .agent])
+        XCTAssertNil(WorkroomRemoteBridge.project(detail, viewer: .participant(person.id), next: nil,
+                                                  ownerName: "David", ownerTakesMessages: false).ownerName,
+                     "turned off, the phone offers only the agent")
+        XCTAssertNil(WorkroomRemoteBridge.project(detail, viewer: .owner(canComment: true), next: nil,
+                                                  ownerName: "David", ownerTakesMessages: true).ownerName,
+                     "the owner does not write to themself")
+        let pane = WorkroomPaneFeed.detail(detail)
+        XCTAssertTrue(pane.entries.first?.heading.hasPrefix(L10n.format("%@ to you", person.name)) == true)
+    }
+
+    func testAMessageToTheOwnerIsRefusedWhileTheOwnerTakesNone() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let saved = AppSettings.shared.workroomOwnerMessagesEnabled
+        defer { AppSettings.shared.workroomOwnerMessagesEnabled = saved }
+        let route = WorkroomRemoteRoute.message(fixture.question.id, "Ditt beslut?", toOwner: true)
+
+        AppSettings.shared.workroomOwnerMessagesEnabled = false
+        let refused = await WorkroomRemoteBridge.respond(to: route, viewer: .participant(fixture.person.id),
+                                                          store: fixture.store)
+        XCTAssertEqual(refused.status, 403)
+        let untouched = try await fixture.store.workroomQuestionDetail(fixture.question.id).notes
+        XCTAssertTrue(untouched.isEmpty)
+
+        // The reply re-reads the question through the portal backend's own store, which a test does
+        // not replace, so what is checked is what the write stored.
+        AppSettings.shared.workroomOwnerMessagesEnabled = true
+        _ = await WorkroomRemoteBridge.respond(to: route, viewer: .participant(fixture.person.id), store: fixture.store)
+        let notes = try await fixture.store.workroomQuestionDetail(fixture.question.id).notes
+        XCTAssertEqual(notes.map(\.to), [.owner])
+    }
+
+    // MARK: - A chat's questions
+
+    func testTheOwnerReadsOneChatsQuestionsAndAParticipantCannotAskForThem() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let other = MailAddress(host: fixture.session.host, kind: .session, id: UUID())
+        _ = try await fixture.store.registerMailbox(other, name: "Other chat")
+        let room = try await fixture.store.workroom(fixture.question.roomID)
+        _ = try await fixture.store.askWorkroom(
+            id: QuestionID(), roomID: room.id, scope: "p", asker: other, personHandle: "viktor",
+            draft: WorkroomQuestionDraft(title: "Någon annans?", prompt: "Gäller det?", language: "sv",
+                                         form: WorkroomForm(fields: [WorkroomField(id: "ok", kind: .yesNo, label: "Ja?")])),
+            gitContext: nil)
+        let chat = SessionID(fixture.session.id)
+        let owner = WorkroomRemoteViewer.owner(canComment: true)
+
+        func inbox(_ session: SessionID?) async throws -> RemoteWorkroomInboxDTO {
+            let response = await WorkroomRemoteBridge.respond(
+                to: .inbox(replies: 0, open: 0, recent: 0, session: session), viewer: owner, store: fixture.store)
+            XCTAssertEqual(response.status, 200)
+            return try JSONDecoder().decode(RemoteWorkroomInboxDTO.self, from: response.body)
+        }
+        let everything = try await inbox(nil)
+        XCTAssertEqual(everything.sections.first?.items.count, 2)
+        let mine = try await inbox(chat)
+        XCTAssertEqual(mine.sections.first?.items.map(\.id), [fixture.question.id.description])
+        XCTAssertEqual(mine.sections.first?.items.first?.personName, "Viktor", "whoever it went to")
+        let quiet = try await inbox(SessionID())
+        XCTAssertEqual(quiet.sections.first?.items, [], "a chat that asked nothing has an empty list")
+
+        let state = await WorkroomRemoteBridge.respond(to: .state(session: chat), viewer: owner, store: fixture.store)
+        XCTAssertEqual(try JSONDecoder().decode(RemoteWorkroomStateDTO.self, from: state.body).version, mine.state.version)
+        XCTAssertNotEqual(mine.state.version, everything.state.version)
+
+        let participant = WorkroomRemoteViewer.participant(fixture.person.id)
+        for route in [WorkroomRemoteRoute.inbox(replies: 0, open: 0, recent: 0, session: chat), .state(session: chat)] {
+            let refused = await WorkroomRemoteBridge.respond(to: route, viewer: participant, store: fixture.store)
+            XCTAssertEqual(refused.status, 404, "\(route)")
+        }
     }
 
     // MARK: - Checkouts
@@ -233,7 +332,7 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         XCTAssertEqual(revoked, [fixture.person.id])
         XCTAssertEqual(withdrawn, [fixture.person.id], "the hosted service was not asked to withdraw them")
         XCTAssertNil(settings.workroomOwnerHandle)
-        for route in [WorkroomRemoteRoute.inbox(replies: 0, open: 0, recent: 0), .state, .question(fixture.question.id)] {
+        for route in [WorkroomRemoteRoute.inbox(replies: 0, open: 0, recent: 0), .state(), .question(fixture.question.id)] {
             let after = await WorkroomRemoteBridge.respond(to: route, viewer: viewer, store: fixture.store)
             XCTAssertEqual(after.status, 401, "\(route)")
         }
@@ -265,7 +364,7 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
             _ = try await fixture.store.redeemWorkroomInvitation(pending.1, deviceLabel: "Safari")
             XCTFail("A signed-out person's unused web link still opened")
         } catch ControllerError.notFound {}
-        let after = await WorkroomRemoteBridge.respond(to: .state, viewer: .participant(fixture.person.id),
+        let after = await WorkroomRemoteBridge.respond(to: .state(), viewer: .participant(fixture.person.id),
                                                        store: fixture.store)
         XCTAssertEqual(after.status, 200)
     }

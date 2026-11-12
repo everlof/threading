@@ -76,15 +76,19 @@ struct WorkroomAskArguments: Codable, Sendable {
   let evidence: [WorkroomEvidenceArgument]?
   let baseRef: String?
   let id: String?
+  /// An open question this session asked, to replace with this one instead of asking anew.
+  let edit: String?
+  /// With `edit`: what changed, told to the person.
+  let message: String?
 
   private enum CodingKeys: String, CodingKey {
     case roomID = "room_id", baseRef = "base_ref"
-    case person, title, prompt, background, language, fields, evidence, id
+    case person, title, prompt, background, language, fields, evidence, id, edit, message
   }
 
   init(roomID: String?, person: String?, title: String?, prompt: String?, background: String? = nil,
        language: String? = nil, fields: [WorkroomFieldArgument]? = nil, evidence: [WorkroomEvidenceArgument]? = nil,
-       baseRef: String? = nil, id: String? = nil) {
+       baseRef: String? = nil, id: String? = nil, edit: String? = nil, message: String? = nil) {
     self.roomID = roomID
     self.person = person
     self.title = title
@@ -95,6 +99,8 @@ struct WorkroomAskArguments: Codable, Sendable {
     self.evidence = evidence
     self.baseRef = baseRef
     self.id = id
+    self.edit = edit
+    self.message = message
   }
 }
 
@@ -310,7 +316,11 @@ extension MCPTools {
         reply or follow up with workroom_respond (action message): each question is a \
         conversation. Keep independent decisions as separate questions. There is no hourly \
         quota; a room can have up to \(WorkroomLimits.openQuestionsPerRoom) open questions. \
-        Pass your own id (UUID) to make a retry safe.
+        Pass your own id (UUID) to make a retry safe. To change a question you asked that is \
+        still waiting for an answer, call this again with edit set to its question id, the same \
+        room_id and person, the whole new question, and message telling the person what changed \
+        in their language; they see the new version and your message. An answered question \
+        keeps the words it was answered on: follow up with workroom_respond or ask a new one.
         """,
       inputSchema: MCPInputSchema(
         properties: [
@@ -371,7 +381,15 @@ extension MCPTools {
             )
           ),
           "base_ref": MCPPropertySchema(type: .string, description: "Branch or commit to compare this checkout with."),
-          "id": MCPPropertySchema(type: .string, description: "Optional UUID you choose, so a retry is not asked twice.")
+          "id": MCPPropertySchema(type: .string, description: "Optional UUID you choose, so a retry is not asked twice."),
+          "edit": MCPPropertySchema(
+            type: .string,
+            description: "The question_id of an open question you asked, to replace it with this one."
+          ),
+          "message": MCPPropertySchema(
+            type: .string,
+            description: "With edit: what changed, to the person in their language, Markdown, at most 4 KiB."
+          )
         ],
         required: ["room_id", "person", "title", "prompt"]
       )
@@ -435,13 +453,16 @@ extension MCPTools {
         answer, or thank them — open or answered, it shows as a new message in their inbox and \
         an open page shows it within seconds; their reply arrives as mail. Keep one decision per \
         question; ask a new question for a new decision. action "withdraw" closes a question \
-        that is no longer needed, with text as the reason they see.
+        that is no longer needed, with text as the reason they see. action "owner" brings in the \
+        user who owns this Mac: use it when the person asks for them — by name, role or any \
+        wording — or the decision is the user's. The user is notified on this Mac and their \
+        iPhone with your text, which also stands in the conversation; their comment arrives as mail.
         """,
       inputSchema: MCPInputSchema(
         properties: [
           "question_id": MCPPropertySchema(type: .string, description: "A question this session asked."),
-          "action": MCPPropertySchema(type: .string, description: "message or withdraw."),
-          "text": MCPPropertySchema(type: .string, description: "Your message (Markdown), or the reason; at most 4 KiB, in their language.")
+          "action": MCPPropertySchema(type: .string, description: "message, withdraw or owner."),
+          "text": MCPPropertySchema(type: .string, description: "Your message (Markdown), the reason, or for owner what the user should look at; at most 4 KiB, in the reader's language.")
         ],
         required: ["question_id", "action"]
       )

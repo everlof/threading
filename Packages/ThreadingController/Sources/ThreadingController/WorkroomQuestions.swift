@@ -45,7 +45,9 @@ public struct WorkroomQuestion: Codable, Equatable, Sendable {
     public let asker: MailAddress
     public let askerName: String
     public let person: WorkroomPersonID
-    public let draft: WorkroomQuestionDraft
+    /// What is asked now; the agent may change it until the question is answered
+    /// (`editWorkroomQuestion`).
+    public internal(set) var draft: WorkroomQuestionDraft
     public let gitContext: WorkroomGitContext?
     public let askedAt: String
     public internal(set) var state: WorkroomQuestionState
@@ -85,6 +87,10 @@ public struct WorkroomNote: Codable, Equatable, Sendable {
     /// The owner's name on a comment, as it was when written. Nil for the person and the agent,
     /// whose names the question already carries.
     public var name: String? = nil
+    /// Who a message is for when it is not the conversation's other side: `owner` when the person
+    /// or the agent wrote to whoever owns this Mac. Nil for every other note, and absent from every
+    /// note written before messages could be addressed, which older readers simply ignore.
+    public var to: WorkroomNoteAuthor? = nil
 }
 
 /// One page of the owner's view: questions newest first, across every room.
@@ -199,6 +205,32 @@ extension ControllerStore {
         }
     }
 
+    /// The agent changes a question nobody has answered yet — title, prompt, background, fields,
+    /// evidence — in place, and `message` tells the person what changed: it is the conversation's
+    /// record of the edit and reaches them as any agent message does. Only while the question is
+    /// open, since an answer was given to the words it had then; the room and the person stay. The
+    /// same draft again changes nothing and sends nothing, so a retry is safe.
+    public func editWorkroomQuestion(_ id: QuestionID, asker: MailAddress, roomID: WorkroomID, personHandle: String,
+                                     draft: WorkroomQuestionDraft, message: String) throws
+        -> (question: WorkroomQuestion, changed: Bool) {
+        try draft.validate()
+        try Limits.text(message, field: "note", maximum: WorkroomLimits.noteBytes)
+        return try db.transaction {
+            var question = try askedBy(id, asker: asker)
+            guard question.roomID == roomID, try workroomPerson(handle: personHandle)?.id == question.person else {
+                throw ControllerError.invalidInput("question_target")
+            }
+            guard question.state == .open else { throw ControllerError.conflict }
+            guard question.draft != draft else { return (question, false) }
+            question.draft = draft
+            _ = try addNote(&question, author: .agent, kind: .response, text: message)
+            try saveQuestion(question)
+            try markReply(question, text: message)
+            try event("workroom.edited", id.description)
+            return (question, true)
+        }
+    }
+
     /// The agent answers a clarification request. Recorded for the person; no mail goes to them.
     public func respondToWorkroomQuestion(_ id: QuestionID, asker: MailAddress, text: String) throws -> WorkroomNote {
         try Limits.text(text, field: "note", maximum: WorkroomLimits.noteBytes)
@@ -290,14 +322,26 @@ extension ControllerStore {
 
     // MARK: - Reading (owner and agents)
 
-    /// Every question, newest first, for the owner's phone. Reads the record table's page index,
-    /// so a page costs `limit` rows whatever the history holds.
-    public func ownerWorkroomQuestions(before cursor: Int64 = 0, limit: Int = 20) throws -> WorkroomOwnerPage {
+    /// Every question, newest first, for the owner's phone — or, with `asker`, the questions one
+    /// chat asked, to whoever. Reads the record table's page index, or the asker index, so a page
+    /// costs `limit` rows whatever the history holds. The two lists page in their own sequences.
+    public func ownerWorkroomQuestions(before cursor: Int64 = 0, limit: Int = 20,
+                                       asker: MailAddress? = nil) throws -> WorkroomOwnerPage {
         try Limits.page(max(cursor, 0), limit)
-        let rows = try db.rows("""
-            SELECT sequence,payload FROM record INDEXED BY record_page
-            WHERE kind='workroomAsk' AND (?=0 OR sequence<?) ORDER BY sequence DESC LIMIT ?
-            """, [.integer(cursor), .integer(cursor), .integer(Int64(limit + 1))], pageByteLimit: 1_048_576)
+        let rows: [ControllerDatabase.Row]
+        if let asker {
+            rows = try db.rows("""
+                SELECT a.sequence,q.payload FROM workroom_ask AS a INDEXED BY workroom_ask_asker
+                JOIN record AS q ON q.kind='workroomAsk' AND q.id=a.question
+                WHERE a.asker=? AND (?=0 OR a.sequence<?) ORDER BY a.sequence DESC LIMIT ?
+                """, [.text(asker.description), .integer(cursor), .integer(cursor), .integer(Int64(limit + 1))],
+                pageByteLimit: 1_048_576)
+        } else {
+            rows = try db.rows("""
+                SELECT sequence,payload FROM record INDEXED BY record_page
+                WHERE kind='workroomAsk' AND (?=0 OR sequence<?) ORDER BY sequence DESC LIMIT ?
+                """, [.integer(cursor), .integer(cursor), .integer(Int64(limit + 1))], pageByteLimit: 1_048_576)
+        }
         var rooms: [WorkroomID: String] = [:]
         var people: [WorkroomPersonID: String] = [:]
         var items: [WorkroomOwnerItem] = []
@@ -583,11 +627,52 @@ extension ControllerStore {
                 (question \(id), \(question.state == .open ? "not answered yet" : "answered")):
                 \(text)
                 Reply with workroom_respond, action message; they see it in the question's conversation.
+                \(Self.ownerHint)
                 """))
             try event("workroom.clarification", id.description)
             return WorkroomParticipantReceipt(question: question, notified: question.asker)
         }
     }
+
+    /// The person writes to whoever owns this Mac instead of the agent: "this is David's call".
+    /// Stored in the question's conversation addressed to the owner, so the agent reads it with
+    /// the question, but it is not mail: the host announces it on the owner's devices instead.
+    /// Only while the question is open or answered, as any message.
+    public func participantWriteToOwner(person: WorkroomPersonID, id: QuestionID, text: String) throws -> WorkroomQuestion {
+        try Limits.text(text, field: "note", maximum: WorkroomLimits.noteBytes)
+        return try db.transaction {
+            var question = try participantOwned(id, person: person)
+            guard question.state == .open || question.state == .answered else { throw ControllerError.conflict }
+            _ = try addNote(&question, author: .person, kind: .clarification, text: text, to: .owner)
+            try saveQuestion(question)
+            try clearReply(id)
+            try event("workroom.owner_message", id.description)
+            return question
+        }
+    }
+
+    /// The agent brings the owner in: the person asked for them, or the decision is theirs. Stored
+    /// as the agent's message addressed to the owner, which the person sees in the conversation
+    /// but is not told about; the host announces it on the owner's devices. Also on a declined
+    /// question, since "ask David instead" is a decline.
+    public func agentWriteToOwner(_ id: QuestionID, asker: MailAddress, text: String) throws -> WorkroomQuestion {
+        try Limits.text(text, field: "note", maximum: WorkroomLimits.noteBytes)
+        return try db.transaction {
+            var question = try askedBy(id, asker: asker)
+            guard question.state != .withdrawn else { throw ControllerError.conflict }
+            _ = try addNote(&question, author: .agent, kind: .response, text: text, to: .owner)
+            try saveQuestion(question)
+            try event("workroom.owner_message", id.description)
+            return question
+        }
+    }
+
+    /// The person's own words reach the agent as mail; this tells it how to bring the owner in when
+    /// they ask for them, however they put it.
+    static let ownerHint = """
+        If they ask for the user who owns this Mac, by name or role, bring the user in with \
+        workroom_respond, action owner.
+        """
 
     /// "I am not the right person" or "I cannot answer this". Closes the question.
     public func participantDecline(person: WorkroomPersonID, id: QuestionID, reason: String) throws -> WorkroomParticipantReceipt {
@@ -604,6 +689,7 @@ extension ControllerStore {
             try replyAsPerson(personRecord, question: question, text: Self.clipped("""
                 “\(Self.fenced(personRecord.name))” declined “\(Self.fenced(question.draft.title))” (question \(id)):
                 \(reason)
+                \(Self.ownerHint)
                 """))
             try event("workroom.declined", id.description)
             return WorkroomParticipantReceipt(question: question, notified: question.asker)
@@ -668,12 +754,13 @@ extension ControllerStore {
     }
 
     private func addNote(_ question: inout WorkroomQuestion, author: WorkroomNoteAuthor, kind: WorkroomNoteKind,
-                         text: String, name: String? = nil) throws -> WorkroomNote {
+                         text: String, name: String? = nil, to: WorkroomNoteAuthor? = nil) throws -> WorkroomNote {
         // A closing note (decline, withdrawal) is always allowed, so a full thread can still end.
         let closing = kind == .decline || kind == .withdrawal
         guard closing || question.noteCount < WorkroomLimits.notes else { throw ControllerError.invalidInput("notes") }
         var note = WorkroomNote(id: UUID(), questionID: question.id, author: author, kind: kind, text: text, at: Self.now())
         note.name = name
+        note.to = to
         try insert("workroomNote", note.id.uuidString.lowercased(), parent: question.id.description, value: note)
         question.noteCount += 1
         return note
@@ -710,7 +797,10 @@ extension ControllerStore {
             }.joined(separator: "; ")
             lines.append("- \(field.label): \(Self.clipped(shown, to: 600))")
         }
-        if !answer.comment.isEmpty { lines.append("Comment: \(Self.clipped(answer.comment, to: 4_000))") }
+        if !answer.comment.isEmpty {
+            lines.append("Comment: \(Self.clipped(answer.comment, to: 4_000))")
+            lines.append(Self.ownerHint)
+        }
         lines.append("Read the full record with workroom_questions; ask a follow-up with workroom_respond, action message.")
         return Self.clipped(lines.joined(separator: "\n"))
     }

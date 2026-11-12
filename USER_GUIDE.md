@@ -3986,7 +3986,9 @@ switch it on in **Settings ▸ Workrooms**.
   the question was asked about, for the agent and you; the person never sees code. A room can
   hold up to **500 open questions**, with no hourly quota or wait between batches. Keep separate
   decisions as separate questions. Answering, declining or withdrawing a question frees a slot;
-  waiting does not. The participant's inbox stays paginated.
+  waiting does not. The participant's inbox stays paginated. Until a question is answered, the
+  agent can change it; the person sees the new version with a message from the agent saying what
+  changed. An answered question keeps the words it was answered on.
 - **Opening a room.** Nothing is reachable from outside this Mac until you approve it. When an agent
   asks, a sheet names the room, the person, how many questions are waiting, the tunnel, how long it
   stays open and the agent's reason. Approve, and the chat's **Workroom** panel opens with the
@@ -4036,7 +4038,9 @@ switch it on in **Settings ▸ Workrooms**.
   sign-in and their browsers, and you can invite them again; **Remove…** ends the person too. On your own paired iPhone, the
   **Linked Workroom** row at the top of the chats says how many questions wait for an answer and
   lists every question; you can read the conversation and **comment** — the person and the agent
-  both see it — but you never answer for the person.
+  both see it — but you never answer for the person. A chat's own questions, whoever they went to,
+  are under **Linked Workroom** in that chat's Workspace (the drawer from the right edge), with the
+  same reading and commenting.
 - **Answering on the phone.** Above the keyboard, the arrows move between the form's fields and
   **Done** puts the keyboard away; Return in a one-line field goes to the next. If something is
   missing, the form says which field, marks it and takes you there. What you have chosen and typed
@@ -4046,6 +4050,13 @@ switch it on in **Settings ▸ Workrooms**.
   declines it too. When the
   agent asks a follow-up after your answer, the question says **Follow-up** with a **Reply** button.
   Opening a question clears its notifications.
+- **Writing to you instead of the agent.** Above the box under a question, the person chooses **The
+  agent** or your name. A message to you is marked *To David* in the conversation, and you get a
+  notification on your Mac (it opens the question in the chat's **Workroom** tab) and on your
+  iPhone (it opens the question; on iPhone it comes under **Requests for my input**). Answer with a
+  comment. When the person asks for you in their own words — to the agent, in a decline or in an
+  answer — the agent can bring you in the same way. Turn it off with **People can write to you** in
+  **Settings ▸ Workrooms**; then the person can write only to the agent.
 - **Leaving a workroom on the phone.** **⋯ ▸ Leave Linked Workroom…** in the inbox, or the **⋯**
   beside it in **Settings ▸ Macs**, removes it from the phone and stops its notifications. If the
   Mac has signed you out, the inbox says the workroom has ended and offers to remove it. The Mac

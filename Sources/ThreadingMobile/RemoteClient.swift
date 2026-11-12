@@ -1749,16 +1749,20 @@ struct RemoteClient {
 
     // MARK: Linked Workrooms
 
-    func workroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors()) async throws
-        -> RemoteWorkroomInboxDTO {
+    /// `sessionID` narrows the owner's list to what that chat asked; only for a Mac that
+    /// advertises `RemoteRESTFeature.workroomSessions`.
+    func workroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors(),
+                       sessionID: String? = nil) async throws -> RemoteWorkroomInboxDTO {
         try await get(
             RemoteWorkroomInboxDTO.self,
-            from: link.workroomInboxURL(replies: cursors.replies, open: cursors.open, recent: cursors.recent)
+            from: link.workroomInboxURL(replies: cursors.replies, open: cursors.open, recent: cursors.recent,
+                                        sessionID: try sessionID.map(Self.workroomQuestionID))
         )
     }
 
-    func workroomState() async throws -> RemoteWorkroomStateDTO {
-        try await get(RemoteWorkroomStateDTO.self, from: link.workroomStateURL)
+    func workroomState(sessionID: String? = nil) async throws -> RemoteWorkroomStateDTO {
+        try await get(RemoteWorkroomStateDTO.self,
+                      from: link.workroomStateURL(sessionID: try sessionID.map(Self.workroomQuestionID)))
     }
 
     func workroomQuestion(id: String) async throws -> RemoteWorkroomQuestionDTO {
@@ -1777,13 +1781,16 @@ struct RemoteClient {
         )
     }
 
+    /// `to: .owner` writes to the Mac's owner instead of the agent; offered only when the question
+    /// carries `ownerName`.
     func messageWorkroomQuestion(
         id: String,
         text: String,
+        to recipient: RemoteWorkroomAuthor? = nil,
         requestID: String = UUID().uuidString.lowercased()
     ) async throws -> RemoteWorkroomQuestionDTO {
         try await postResponse(
-            RemoteWorkroomMessageRequestDTO(text: text),
+            RemoteWorkroomMessageRequestDTO(text: text, to: recipient),
             to: link.workroomActionURL(questionID: try Self.workroomQuestionID(id), action: .message),
             requestID: requestID
         )
@@ -1801,7 +1808,8 @@ struct RemoteClient {
         )
     }
 
-    /// A question id is a UUID; anything else never becomes a path, so it cannot name a sibling.
+    /// A question or chat id is a UUID; anything else never becomes a path or a query, so it
+    /// cannot name a sibling.
     static func workroomQuestionID(_ id: String) throws -> String {
         guard UUID(uuidString: id) != nil else { throw RemoteClientError.invalidResponse }
         return id.lowercased()

@@ -21,6 +21,17 @@ before network I/O (`mirrorInviteIsCurrent`), so a phone that joined meanwhile i
 APNs payload carries `interruption-level: time-sensitive` for this kind alone, and a broker below
 notification protocol 5 is never sent one. See [`phone-mirror.md`](phone-mirror.md).
 
+## Workroom messages for the owner
+
+`workroom` is an independent event for a participant, with their waiting count as the badge. The
+same kind also reaches owner devices when a person writes to the owner or an agent brings the
+owner in (`deliverWorkroomToOwner`). That path sends no badge, so the hosted badge cannot overwrite
+the icon count the phone sums from its memberships. It sends one event to devices that consented
+to previews, carrying the message, and a second event with the question's title to the rest. An
+owner phone registers the kind under *Requests for my input*; a phone older than that never
+registers it and gets only the Mac's banner. See
+[`linked-workrooms.md`](linked-workrooms.md#writing-to-the-owner).
+
 ## Explicit lifetimes share one activity source and transport
 
 `RemoteNotificationKind.lifecycle` exhaustively classifies each kind as a completed turn, an

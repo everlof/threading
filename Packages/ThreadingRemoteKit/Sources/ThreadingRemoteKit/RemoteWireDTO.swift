@@ -1669,6 +1669,11 @@ public enum RemoteRESTFeature: String, Codable, CaseIterable, Sendable {
     /// `workroom/…` answers. For an owner: Linked Workrooms is on, so the phone shows its
     /// Workrooms list and may comment. For a workroom participant it is always present.
     case workrooms
+    /// Owner-only, beside `workrooms`: `workroom/inbox` and `workroom/state` take
+    /// `RemoteWorkroomPath.sessionQuery`, so a chat's Workspace lists the questions that chat
+    /// asked. A phone paired with a Mac that does not say so offers no such row: an older Mac
+    /// ignores the filter and would answer with every question on it.
+    case workroomSessions = "workroom-sessions"
 }
 
 /// The size a thumbnail is asked at, and the most a Mac will answer with.
@@ -3967,8 +3972,9 @@ public enum RemoteNotificationKind: String, Codable, CaseIterable, Sendable {
     /// when the phone joins, the mirror ends or two minutes pass.
     case mirrorInvite
     /// A Linked Workroom question or message is waiting for this person. Its session slot is the
-    /// question's id; a tap opens that question. Delivered only to a workroom participant, and
-    /// only through a broker that knows the kind and the badge that comes with it.
+    /// question's id; a tap opens that question. Delivered to a workroom participant, and to an
+    /// owner device for a message written to the owner (without a badge), only through a broker
+    /// that knows the kind and the badge that comes with it.
     case workroom
 }
 

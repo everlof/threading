@@ -122,6 +122,11 @@ final class MobileWorkroomTests: XCTestCase {
             ("workroom-inbox", "workroom-inbox", 1_400, { _ in
                 AnyView(NavigationStack { WorkroomInboxView(isRoot: true, openSettings: {}) })
             }),
+            ("workroom-inbox", "workroom-chat-questions", 1_100, { _ in
+                AnyView(NavigationStack {
+                    WorkroomInboxView(isRoot: false, openSettings: {}, sessionID: UUID().uuidString)
+                })
+            }),
             ("workroom-question", "workroom-question-open", 2_600, { _ in
                 AnyView(NavigationStack { WorkroomQuestionView(questionID: MobileWorkroomFixture.questionID) })
             }),
@@ -227,7 +232,8 @@ final class MobileWorkroomTests: XCTestCase {
         XCTAssertTrue(RemoteNotificationRemovalPolicy.matchesRecord(asked, host: membership))
         XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesRecord(chat, host: membership))
         XCTAssertTrue(RemoteNotificationRemovalPolicy.matchesRecord(chat, host: owner))
-        XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesRecord(asked, host: owner))
+        // The owner is sent the workroom messages written to them.
+        XCTAssertTrue(RemoteNotificationRemovalPolicy.matchesRecord(asked, host: owner))
         let stranger = RemoteNotificationEventDTO(kind: .workroom, hostID: "other-mac", sessionID: question,
                                                   title: "Fråga", body: "Hur?")
         XCTAssertFalse(RemoteNotificationRemovalPolicy.matchesRecord(stranger, host: membership))
@@ -302,6 +308,19 @@ final class MobileWorkroomTests: XCTestCase {
         XCTAssertEqual(draft.problem(for: fields), .number(field: "limit", label: "Gräns"))
         draft.setText("12,5", in: "limit")
         XCTAssertNil(draft.problem(for: fields), "a Swedish decimal comma is a number")
+    }
+
+    /// A draft kept while the agent edited the question: a choice it no longer offers is neither
+    /// sent nor taken as an answer, so the form asks again instead of the Mac refusing it.
+    func testAChoiceTheQuestionNoLongerOffersIsNotSent() {
+        let fields = question().fields
+        var draft = WorkroomAnswerDraft()
+        draft.choose("withdrawn-option", in: "rule")
+        draft.choose(RemoteWorkroomConfirmation.agree.rawValue, in: "summary")
+        XCTAssertEqual(draft.problem(for: fields), .missing(field: "rule", label: "Regel", isChoice: true))
+        XCTAssertNil(draft.request(for: fields).answers.first { $0.field == "rule" })
+        draft.choose("review", in: "rule")
+        XCTAssertEqual(draft.request(for: fields).answers.first { $0.field == "rule" }?.values, ["review"])
     }
 
     func testMultipleChoiceTogglesAndAFreeTextQuestionNeedsItsComment() {
@@ -388,6 +407,19 @@ final class MobileWorkroomTests: XCTestCase {
             state: RemoteWorkroomStateDTO(version: "1", waiting: 0)
         ))
         XCTAssertEqual(pages.cursors(advancing: .latest), MobileWorkroomInboxCursors(replies: 0, open: 0, recent: 42))
+    }
+
+    /// A chat's Workspace offers its Linked Workroom only to the Mac's owner on a Mac that can
+    /// list one chat's questions; an older Mac would answer with all of them.
+    @MainActor
+    func testAChatOffersItsWorkroomOnlyWhereTheMacCanListOneChatsQuestions() throws {
+        let suite = "MobileWorkroomTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = RemoteAppModel(continuity: MobileSessionContinuityStore(defaults: defaults))
+        XCTAssertFalse(model.canOpenSessionWorkrooms)
+        XCTAssertNil(SessionWorkspaceWorkrooms(model: model, notifications: RemoteNotificationManager(defaults: defaults)))
+        XCTAssertThrowsError(try RemoteClient.workroomQuestionID("everything"), "nor can a chat that is not one")
     }
 
     func testOnlyAQuestionIDCanBecomeAPath() {

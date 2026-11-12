@@ -53,6 +53,9 @@ struct WorkroomQuestionView: View {
     /// The person asked to write before answering. Until then an open question keeps its box
     /// folded away, so the form is the one place to type, as the portal does.
     @State private var wantsToWrite = false
+    /// The box writes to the Mac's owner instead of the agent; offered only while the question
+    /// names an owner who takes messages, and kept while this question is open on screen.
+    @State private var writesToOwner = false
     @FocusState private var focus: WorkroomFocus?
     /// A place to bring to the middle of the page: the field focus moved to, or the one a check
     /// stopped at. Taps scroll nothing; the system already keeps a tapped field in view.
@@ -489,6 +492,9 @@ struct WorkroomQuestionView: View {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         let tooLong = message.utf8.count > RemoteWorkroomLimits.messageBytes
         return VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
+            if let owner = ownerChoice {
+                recipientChooser(owner: owner)
+            }
             if tooLong {
                 Text(MobileL10n.string("That text is too long."))
                     .font(.caption)
@@ -540,9 +546,45 @@ struct WorkroomQuestionView: View {
     /// outside the Mac, and "Write to" a chat's name read as an instruction to someone else.
     private var composerPlaceholder: String {
         guard let question else { return "" }
-        return question.viewer == .owner
-            ? MobileL10n.string("Write a comment")
-            : MobileL10n.string("Write to the agent that asked")
+        if question.viewer == .owner { return MobileL10n.string("Write a comment") }
+        if writesToOwner, let owner = ownerChoice { return MobileL10n.string("Write to %@", owner) }
+        return MobileL10n.string("Write to the agent that asked")
+    }
+
+    /// The owner a person may write to instead of the agent, when the Mac offers one.
+    private var ownerChoice: String? {
+        guard let question, question.viewer == .participant else { return nil }
+        return question.ownerName
+    }
+
+    /// The agent that asked, or the Mac's owner: one choice, two equal pills, as a form's choices.
+    private func recipientChooser(owner: String) -> some View {
+        HStack(spacing: MobileDesign.Spacing.small) {
+            recipientPill(MobileL10n.string("The agent"), selected: !writesToOwner) { writesToOwner = false }
+            recipientPill(owner, selected: writesToOwner) { writesToOwner = true }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(MobileL10n.string("Write to"))
+    }
+
+    private func recipientPill(_ title: String, selected: Bool, choose: @escaping () -> Void) -> some View {
+        Button {
+            guard !selected else { return }
+            choose()
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(selected ? theme.accentForeground : theme.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: MobileDesign.Size.compactControl)
+                .background(selected ? theme.accent : theme.controlResting,
+                            in: RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: MobileDesign.Size.minimumTapTarget)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// The owner comments from the bottom box; a person gets it once a conversation has started,
@@ -688,7 +730,8 @@ struct WorkroomQuestionView: View {
         Task {
             defer { isSending = false }
             do {
-                let updated = try await model.messageWorkroomQuestion(id: question.id, text: text)
+                let to: RemoteWorkroomAuthor? = writesToOwner && ownerChoice != nil ? .owner : nil
+                let updated = try await model.messageWorkroomQuestion(id: question.id, text: text, to: to)
                 message = ""
                 show(updated)
                 keepDraft()
@@ -1061,6 +1104,7 @@ struct WorkroomEntryBubble: View {
                 HStack(spacing: MobileDesign.Spacing.tight) {
                     Text(who)
                     if let tag { WorkroomTag(text: tag) }
+                    if let addressee { WorkroomTag(text: addressee) }
                     Text(Self.timeLine(entry.at))
                 }
                 .font(.caption)
@@ -1134,6 +1178,13 @@ struct WorkroomEntryBubble: View {
         case .owner where !isMine: return MobileL10n.string("owner")
         default: return nil
         }
+    }
+
+    /// A message written to the owner rather than the conversation's other side says so.
+    private var addressee: String? {
+        guard entry.to == .owner else { return nil }
+        if case .owner = viewer { return MobileL10n.string("To you") }
+        return MobileL10n.string("To %@", entry.toName ?? MobileL10n.string("owner"))
     }
 
     private var kindTitle: String? {

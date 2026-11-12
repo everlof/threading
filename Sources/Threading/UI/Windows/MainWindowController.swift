@@ -1668,7 +1668,11 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
             self.exitSettingsForNavigation()
             self.sidebarViewController.select(sessionID: event.sessionID)
             DispatchQueue.main.async { [weak self] in
-                self?.openNotificationDestination(event.destination, for: event.sessionID)
+                if let question = event.workroomQuestionID {
+                    self?.openWorkroomQuestion(question, for: event.sessionID)
+                } else {
+                    self?.openNotificationDestination(event.destination, for: event.sessionID)
+                }
             }
         }
         appEvents.observe(SessionLocalInputBlocked.self) { [weak self] event in
@@ -4964,6 +4968,15 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
     /// Resolves a notification's thin route only after its chat has become current. Durable
     /// content is looked up by attachment identity; live content is looked up in the host that
     /// owns it now, so moving a browser tab does not stale a notification.
+    /// A workroom message for the owner: the asking chat's Workroom tab, open at the question.
+    private func openWorkroomQuestion(_ questionID: String, for sessionID: SessionID) {
+        window?.makeKeyAndOrderFront(nil)
+        guard let pane = displayPaneController.activateWorkroom(for: sessionID) else { return }
+        pane.onAction?(.openQuestion(questionID))
+        displayPaneController.showSessionTabs(sessionID)
+        setDisplayPaneVisible(true)
+    }
+
     private func openNotificationDestination(
         _ destination: RemoteNotificationDestinationDTO,
         for sessionID: SessionID

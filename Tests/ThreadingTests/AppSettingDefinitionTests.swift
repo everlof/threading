@@ -404,7 +404,8 @@ final class AppSettingDefinitionTests: XCTestCase {
             .workroomsEnabled: .init(key: "workroomsEnabled", valueType: .boolean),
             .workroomTunnelProvider: .init(key: "workroomTunnelProvider", valueType: .string),
             .workroomNgrokDomain: .init(key: "workroomNgrokDomain", valueType: .string),
-            .workroomOwnerHandle: .init(key: "workroomOwnerHandle", valueType: .string)
+            .workroomOwnerHandle: .init(key: "workroomOwnerHandle", valueType: .string),
+            .workroomOwnerMessagesEnabled: .init(key: "workroomOwnerMessagesEnabled", valueType: .boolean)
         ]
 
         XCTAssertEqual(Set(expected.keys), Set(AppSettingIdentity.allCases))
@@ -550,9 +551,9 @@ final class AppSettingDefinitionTests: XCTestCase {
     func testNavigationAndRemoteCatalogueRowsProjectFromDefinitions() {
         let authoredRows = AppSettingDefinitions.all.flatMap(\.presentations)
 #if DEBUG || THREADING_INTERNAL
-        XCTAssertEqual(authoredRows.count, 113)
+        XCTAssertEqual(authoredRows.count, 114)
 #else
-        XCTAssertEqual(authoredRows.count, 112)
+        XCTAssertEqual(authoredRows.count, 113)
 #endif
         // Markdown associations are OS-owned actions, not persisted AppSettings: General states
         // them after its projected rows, and they are the only rows not projected.
@@ -671,7 +672,8 @@ final class AppSettingDefinitionTests: XCTestCase {
         )
         XCTAssertEqual(actual["github"], ["Client ID", "gh CLI", "Git credential helper"])
         XCTAssertEqual(actual["workrooms"], [
-            "Ask people outside this Mac", "Tunnel", "Reserved domain", "Questions for you go to"
+            "Ask people outside this Mac", "Tunnel", "Reserved domain", "Questions for you go to",
+            "People can write to you"
         ])
         XCTAssertEqual(actual["privacy"], [
             "Files & Folders", "Notifications", "Accessibility", "Screen Recording",

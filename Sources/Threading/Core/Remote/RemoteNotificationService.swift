@@ -346,6 +346,21 @@ final class RemoteNotificationService {
         return summary.liveRecipients + summary.pushTargets
     }
 
+    /// A Linked Workroom message for the owner — the person wrote to them, or the agent brought
+    /// them in — goes to the owner's paired phones that opened their Linked Workroom to it. The
+    /// message is the body only on a phone that consented to previews; any other gets
+    /// `withoutPreview`. No badge: the icon count is the participant's.
+    @discardableResult
+    func deliverWorkroomToOwner(_ event: RemoteNotificationEventDTO,
+                                withoutPreview: RemoteNotificationEventDTO) -> Int {
+        func owner(_ subscription: Subscription) -> Bool {
+            subscription.authorization.principal == .ownerDevice && subscription.authorization.scope == .allSessions
+        }
+        let previewed = deliverIndependentEvent(event) { owner($0) && $0.includesResponsePreviews }
+        let plain = deliverIndependentEvent(withoutPreview) { owner($0) && !$0.includesResponsePreviews }
+        return previewed.liveRecipients + previewed.pushTargets + plain.liveRecipients + plain.pushTargets
+    }
+
     func configureHostedRetractionSender(_ send: @escaping HostedRetractionSender) {
         hostedRetractionSender = send
     }
