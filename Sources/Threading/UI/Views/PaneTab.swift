@@ -78,6 +78,7 @@ final class PaneTab {
     case subagents(SubagentTranscriptViewController)
     case sharing(SessionSharingViewController)
     case supervision(SupervisionListViewController)
+    case permissions(SessionPermissionsViewController)
     case simulator(SimulatorWorkspaceViewController)
     case realDevice(RealDevicePaneViewController)
     case notificationTest(NotificationTestViewController)
@@ -157,7 +158,7 @@ final class PaneTab {
       return true
     case .terminal:
       return false
-    case .subagents, .sharing, .supervision, .notificationTest, .workroom, .webExtensions,
+    case .subagents, .sharing, .supervision, .permissions, .notificationTest, .workroom, .webExtensions,
       .browserComparison:
       return false
     }
@@ -201,6 +202,11 @@ final class PaneTab {
 
   var sharing: SessionSharingViewController? {
     if case .sharing(let sharing) = body { return sharing }
+    return nil
+  }
+
+  var permissions: SessionPermissionsViewController? {
+    if case .permissions(let controller) = body { return controller }
     return nil
   }
 
@@ -269,6 +275,7 @@ final class PaneTab {
     case .attachments(let attachments): return attachments
     case .subagents(let subagents): return subagents
     case .sharing(let sharing): return sharing
+    case .permissions(let controller): return controller
     case .supervision(let supervision): return supervision
     case .simulator(let simulator): return simulator
     case .realDevice(let realDevice): return realDevice
@@ -307,6 +314,7 @@ final class PaneTab {
     case .sharing:
       // The same eye the corner card's row leads with: this pane is who is looking.
       return "eye"
+    case .permissions: return "lock.shield"
     case .supervision:
       return "person.3"
     case .simulator(let workspace):
@@ -360,6 +368,7 @@ final class PaneTab {
       return "Subagents"
     case .sharing:
       return "Sharing"
+    case .permissions: return L10n.string("Permissions")
     case .supervision:
       return L10n.string("Chats")
     case .simulator(let workspace):

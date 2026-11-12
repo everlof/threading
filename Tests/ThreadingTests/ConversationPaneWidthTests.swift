@@ -205,7 +205,11 @@ final class ConversationPaneWidthTests: HostedStoreTestCase {
             XCTAssertLessThanOrEqual(frame.maxX, pane.bounds.width, file: file, line: line)
         }
         XCTAssertEqual(controller.pageTitleView.accessibilityTitle(), title, file: file, line: line)
-        XCTAssertEqual(controller.accountUsageItemView.accessibilityValue() as? String,
+        // The visible summary is the first accessibility line; reset-credit availability adds
+        // optional detail below it. Resizing must preserve the complete visible summary.
+        let spokenSummary = (controller.accountUsageItemView.accessibilityValue() as? String)?
+            .components(separatedBy: "\n").first
+        XCTAssertEqual(spokenSummary,
                        controller.accountUsageItemView.summaryForTesting.string, file: file, line: line)
     }
 

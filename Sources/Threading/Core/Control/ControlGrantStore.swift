@@ -132,6 +132,26 @@ final class ControlGrantStore {
         return grant
     }
 
+    /// Owner-authored repair after a checkout move. Preserve the exact operation set and
+    /// ceiling; moving a chat itself never silently moves its control authority.
+    @discardableResult
+    func moveManagerScopeToCurrentProject(sessionID: SessionID) -> Bool {
+        guard let old = managerGrant(for: sessionID),
+              let project = dependencies.projects.project(forSessionID: sessionID) else { return false }
+        let grant = ControlGrant(id: old.id, actor: old.actor, scope: .project(project.id),
+            operations: old.operations, ceiling: old.ceiling,
+            maximumPermissionMode: old.maximumPermissionMode, allowedDeliveries: old.allowedDeliveries,
+            conferredAt: dependencies.now(), conferredBy: .user(command: "chat.permissions.managerScope"))
+        guard dependencies.state.saveControlGrant(grant) else { return false }
+        invalidateGrant(sessionID)
+        dependencies.events.post(ControlGrantsDidChange(sessionID: sessionID))
+        EventLog.shared.record(.session, "Manager scope changed by owner", [
+            "session": sessionID.uuidString, "grant": grant.id.uuidString,
+            "project": project.id.uuidString,
+        ])
+        return true
+    }
+
     /// Revocation is immediate and reversible by conferring a new grant. The old row remains as
     /// the audit of who once held authority.
     @discardableResult
@@ -177,6 +197,57 @@ final class ControlGrantStore {
 
     func invalidateGrant(_ sessionID: SessionID) {
         grantsBySession.removeValue(forKey: sessionID)
+    }
+
+    // MARK: - Owner account consent
+
+    func delegationGrant(for sessionID: SessionID, provider: AgentKind,
+                         handle: AccountHandle, at date: Date? = nil) -> ControlGrant? {
+        let now = date ?? dependencies.now()
+        return activeGrants(for: .agentSession(sessionID)).last {
+            $0.matchesDelegationAccount(parentID: sessionID, provider: provider, handle: handle, at: now)
+        }
+    }
+
+    /// A host UI action only. Reusing the identity row makes replacement atomic, including a
+    /// narrower ceiling; there is never a moment when old and new grants both admit work.
+    @discardableResult
+    func setDelegationAccount(sessionID: SessionID, provider: AgentKind, handle: AccountHandle,
+                              maximumPermissionMode: AgentPermissionMode, expiresAt: Date? = nil) -> Bool {
+        guard provider.supportsAccounts,
+              let session = dependencies.projects.session(withID: sessionID),
+              !session.isArchived, !session.isSubagent,
+              expiresAt.map({ $0 > dependencies.now() }) ?? true else { return false }
+        let existing = activeGrants(for: .agentSession(sessionID)).last {
+            $0.delegationAccount?.provider == provider && $0.delegationAccount?.handle == handle
+        }
+        var grant = ControlGrant(id: existing?.id ?? ControlGrantID(), actor: .agentSession(sessionID),
+            scope: .sessions([sessionID]), operations: [], maximumPermissionMode: maximumPermissionMode,
+            conferredAt: dependencies.now(), conferredBy: .user(command: "chat.permissions.account"))
+        grant.delegationAccount = DelegationAccountAccess(provider: provider, handle: handle, expiresAt: expiresAt)
+        guard dependencies.state.saveControlGrant(grant) else { return false }
+        invalidateGrant(sessionID)
+        dependencies.events.post(ControlGrantsDidChange(sessionID: sessionID))
+        EventLog.shared.record(.session, "Child account permission saved by owner", [
+            "session": sessionID.uuidString, "grant": grant.id.uuidString,
+            "provider": provider.rawValue, "ceiling": maximumPermissionMode.rawValue,
+        ])
+        return true
+    }
+
+    @discardableResult
+    func revokeDelegationAccount(sessionID: SessionID, grantID: ControlGrantID) -> Bool {
+        guard var grant = activeGrants(for: .agentSession(sessionID)).first(where: {
+            $0.id == grantID && $0.delegationAccount != nil && $0.operations.isEmpty
+        }) else { return false }
+        grant.revokedAt = dependencies.now()
+        guard dependencies.state.saveControlGrant(grant) else { return false }
+        invalidateGrant(sessionID)
+        dependencies.events.post(ControlGrantsDidChange(sessionID: sessionID))
+        EventLog.shared.record(.session, "Child account permission revoked by owner", [
+            "session": sessionID.uuidString, "grant": grant.id.uuidString,
+        ])
+        return true
     }
 
     // MARK: - Supervision

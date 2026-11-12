@@ -3,6 +3,12 @@ import AppKit
 /// One Settings page hierarchy for the macOS host and the Linux AppKit shim.
 @MainActor
 enum SettingsPageStructure {
+    /// Spend the decorative glow space before squeezing a card's readable column. The header
+    /// and body derive the same inset from their shared page width, including in a sidepane.
+    static func gutter(for width: CGFloat) -> CGFloat {
+        min(Design.Size.glowGutter, max(Design.Spacing.small, (width - 360) / 2))
+    }
+
     static func scrolling(_ sections: [NSView]) -> NSView {
         let stack = NSStackView(views: sections)
         stack.orientation = .vertical
@@ -13,22 +19,26 @@ enum SettingsPageStructure {
         let document = SettingsFlippedView()
         document.addSubview(stack)
 
-        let scrollView = ThemedScrollView()
+        let scrollView = SettingsScrollingPageView()
         scrollView.hasVerticalScroller = true
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.documentView = document
         document.translatesAutoresizingMaskIntoConstraints = false
 
+        let leadingGutter = stack.leadingAnchor.constraint(equalTo: document.leadingAnchor,
+                                                           constant: Design.Size.glowGutter)
+        let trailingGutter = stack.trailingAnchor.constraint(equalTo: document.trailingAnchor,
+                                                             constant: -Design.Size.glowGutter)
+        scrollView.leadingGutter = leadingGutter
+        scrollView.trailingGutter = trailingGutter
         NSLayoutConstraint.activate([
             document.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
             document.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
             stack.topAnchor.constraint(equalTo: document.topAnchor,
                                        constant: Design.Spacing.large),
-            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor,
-                                           constant: Design.Size.glowGutter),
-            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor,
-                                            constant: -Design.Size.glowGutter),
+            leadingGutter,
+            trailingGutter,
             stack.bottomAnchor.constraint(equalTo: document.bottomAnchor,
                                           constant: -Design.Spacing.large)
         ])
@@ -97,9 +107,25 @@ enum SettingsPageStructure {
     }
 }
 
+private final class SettingsScrollingPageView: ThemedScrollView {
+    var leadingGutter: NSLayoutConstraint?
+    var trailingGutter: NSLayoutConstraint?
+
+    override func layout() {
+        if bounds.width > 0 {
+            let gutter = SettingsPageStructure.gutter(for: bounds.width)
+            if leadingGutter?.constant != gutter { leadingGutter?.constant = gutter }
+            if trailingGutter?.constant != -gutter { trailingGutter?.constant = -gutter }
+        }
+        super.layout()
+    }
+}
+
 /// The fixed title band above the scrolling Settings body.
 final class SettingsPageView: NSView {
     private let summaryField: NSTextField?
+    private var leadingGutter: NSLayoutConstraint?
+    private var trailingGutter: NSLayoutConstraint?
 
     init(header: NSView, summaryField: NSTextField?, body: NSView) {
         self.summaryField = summaryField
@@ -112,12 +138,16 @@ final class SettingsPageView: NSView {
             addSubview(child)
         }
 
+        let leadingGutter = header.leadingAnchor.constraint(equalTo: leadingAnchor,
+                                                           constant: Design.Size.glowGutter)
+        let trailingGutter = header.trailingAnchor.constraint(equalTo: trailingAnchor,
+                                                             constant: -Design.Size.glowGutter)
+        self.leadingGutter = leadingGutter
+        self.trailingGutter = trailingGutter
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.large),
-            header.leadingAnchor.constraint(equalTo: leadingAnchor,
-                                                   constant: Design.Size.glowGutter),
-            header.trailingAnchor.constraint(equalTo: trailingAnchor,
-                                                    constant: -Design.Size.glowGutter),
+            leadingGutter,
+            trailingGutter,
             separator.topAnchor.constraint(equalTo: header.bottomAnchor,
                                            constant: Design.Spacing.medium),
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -127,6 +157,15 @@ final class SettingsPageView: NSView {
             body.trailingAnchor.constraint(equalTo: trailingAnchor),
             body.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
+    }
+
+    override func layout() {
+        if bounds.width > 0 {
+            let gutter = SettingsPageStructure.gutter(for: bounds.width)
+            if leadingGutter?.constant != gutter { leadingGutter?.constant = gutter }
+            if trailingGutter?.constant != -gutter { trailingGutter?.constant = -gutter }
+        }
+        super.layout()
     }
 
     func updateSummary(_ text: String) {

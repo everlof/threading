@@ -638,3 +638,12 @@ through the resident supervisor without a Mac client, final result visibility, a
 duplicate work. The shipping create/save/relaunch UI journey also passed, with inspected captures of the editor,
 schedule/archive controls and restored paused task. These are disposable fixtures; no production
 VPS was deployed or configured.
+
+
+### Shared form components, 2026-11-12
+
+The Automation editor now groups Task, When, Agent, Permissions and After a run in the same
+feature cards as Settings. The editor retains the exact save, revision and activation paths;
+only the form layout changes. Ordinary fields use adaptive subrows, multiline fields span the
+detail column, and schedule/policy choices still remove inapplicable rows. Automation and source
+list rows share Settings' icon tile, state badge and adaptive controls, retaining bounded paging.

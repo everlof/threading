@@ -4549,3 +4549,31 @@ the row presents `readyWithBackgroundWork` as a static accent dot, sized by the 
 active foreground turn take precedence. An empty task restatement removes the dot; a newly
 launched provider stream clears any prior count. Only mounted rows paint the mark, and the
 background state does not start the activity animation patch timer.
+
+
+### Shared forms outside Settings, 2026-11-12
+
+`SettingsUI` composition lives under `UI/Design/SettingsComponents.swift`. Session Permissions,
+Automation editor sections and Managed chats use the same page/card/feature/row vocabulary.
+`SettingsFormSection` owns the reusable fixed-size editor section and its adaptive or multiline
+field placement; feature controllers supply field state and actions without rebuilding that layout.
+Automation and source list rows compose `SettingsFeatureSummary`, `ThemedStatusBadge` and
+`SettingsAdaptiveControlRow`; their bounded paging remains intact. The editor's fixed set of
+sections uses existing disclosure cards and adaptive subrows, with multiline fields spanning
+the detail column. Managed chats keeps its table viewport; its fixed header uses `listPage`
+and its row composes the shared summary and badge. Account-backed Permissions builds at most
+twelve rows per page, after asynchronous discovery, with no usage refresh merely to draw it.
+
+The canvas's preferred width sits below the display pane's holding priority. Its former 749-point
+priority let a Settings page widen the display pane and squeeze the neighbouring conversation;
+the existing one-way width ceilings prevented a maximum-width lock but did not prevent this
+minimum-width pressure. `SettingsRowLayoutTests` now exercises a movable divider at 440 and
+360 points, and the Permissions evidence asserts those widths in the real workspace shell.
+The preference still outranks ordinary hugging and label-width preferences so sparse Settings
+pages retain the shared canvas. Readable text floors and preferred control widths also yield to
+the divider, letting adaptive rows see the narrow width that tells them to stack. Wrapping
+subtitles yield horizontally, and header/body gutters spend decorative glow
+space together in narrow pages before squeezing a card's readable column. Feature actions use
+`ControlRowView` so the detail column can fill its width while buttons keep their own measure.
+Settings navigation rows use the shared 30-point height, retaining the same group headings and
+selected-row chrome.

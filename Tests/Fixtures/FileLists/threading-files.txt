@@ -163,7 +163,7 @@ Sources/Threading/UI/Preferences/GeneralPreferencesViewController.swift
 Sources/Threading/UI/Preferences/PreferencesFormBuilder.swift
 Sources/Threading/UI/Preferences/ProfilePreferencesViewController.swift
 Sources/Threading/UI/Preferences/RemoteAccessPreferencesViewController.swift
-Sources/Threading/UI/Preferences/SettingsComponents.swift
+Sources/Threading/UI/Design/SettingsComponents.swift
 Sources/Threading/UI/Preferences/SettingsPages.swift
 Sources/Threading/UI/Preferences/SettingsSidebar.swift
 Sources/Threading/UI/Preferences/StoragePreferencesViewController.swift

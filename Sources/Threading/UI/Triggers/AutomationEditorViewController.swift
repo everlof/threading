@@ -117,8 +117,8 @@ final class AutomationEditorViewController: NSViewController {
     private var grammarRow: NSView?
     private var fullPermissionRow: NSView?
     private var terminalRow: NSView?
-    /// Every row's label, so the column can be as wide as the widest of them.
-    private var rowLabels: [NSTextField] = []
+    /// Fixed-size form groups share Settings' disclosure, adaptive rows and card chrome.
+    private var formGroups: [SettingsFormSection] = []
 
     override func loadView() {
         let surface = ThemedSurfaceView()
@@ -284,10 +284,7 @@ final class AutomationEditorViewController: NSViewController {
         archive.state = (configuration?.options.archiveOnSuccess ?? remoteSpec?.archiveOnSuccess ?? true) ? .on : .off
         addRow("Archive successful runs", archive, to: form)
 
-        // Every label takes the widest one's measure, so the controls start on one line.
-        let labelWidth = ceil(rowLabels.map(\.fittingSize.width).max() ?? 0)
-        for label in rowLabels { label.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true }
-        let formWidth = labelWidth + Design.Spacing.medium + Layout.controlWidth + Design.Spacing.tight * 2
+        let formWidth = Layout.controlWidth + Design.Spacing.pane * 2
         lede.preferredMaxLayoutWidth = formWidth
 
         errorLabel.applyFont(.detail())
@@ -505,36 +502,19 @@ final class AutomationEditorViewController: NSViewController {
         await statusTask?.value
     }
 
-    /// A quiet caption over a group of rows, a section's breath above it.
     private func addSection(_ title: String, to form: NSStackView) {
-        if let last = form.arrangedSubviews.last { form.setCustomSpacing(Design.Spacing.large, after: last) }
-        form.addArrangedSubview(SettingsUI.caption(title))
+        let symbols = ["Task": "text.alignleft", "When": "clock", "Agent": "person.crop.circle",
+                       "Permissions": "lock.shield", "After a run": "checkmark.circle"]
+        let section = SettingsFormSection(title: title, symbol: symbols[title] ?? "slider.horizontal.3",
+            accessibilityIdentifier: "automation.section." + title)
+        formGroups.append(section)
+        form.addArrangedSubview(section)
     }
 
-    /// One labelled row: the label in the shared column, trailing so it sits against its
-    /// control, and the control at the width of what it holds. A nil title is a row of the
-    /// control alone on the control column, for a note that belongs to the row above it.
     @discardableResult
     private func addRow(_ title: String?, _ control: NSView, width: CGFloat? = nil, to form: NSStackView) -> NSView {
-        let label = NSTextField(labelWithString: title.map { L10n.string($0) } ?? "")
-        label.applyFont(.detail())
-        label.textColor = Design.Text.secondary
-        label.alignment = .right
-        label.translatesAutoresizingMaskIntoConstraints = false
-        if let title { control.setAccessibilityLabel(L10n.string(title)) }
-        rowLabels.append(label)
-        control.translatesAutoresizingMaskIntoConstraints = false
-        if let width { control.widthAnchor.constraint(equalToConstant: width).isActive = true }
-        // A one-line control stands level with its label. Its drawn text reports no baseline a
-        // stack can align on, and a baseline row put every label half a line above its field.
-        // A block — the instructions, the weekday run — starts level with the top of its label.
-        let isBlock = control is NSScrollView || control is NSStackView
-        let row = NSStackView(views: [label, control])
-        row.orientation = .horizontal
-        row.alignment = isBlock ? .top : .centerY
-        row.spacing = Design.Spacing.medium
-        form.addArrangedSubview(row)
-        return row
+        guard let section = formGroups.last else { preconditionFailure("A form row needs a section") }
+        return section.addField(title, control: control, preferredWidth: width)
     }
 
     /// A multi-line field drawn as a field — the same plate and hairline as a one-line one, with

@@ -135,9 +135,10 @@ final class SupervisionCommandService {
         guard let caller = projects.session(withID: sessionID) else {
             return .failure(ControlRefusal.callerUnknown.toolWords)
         }
-        let accounts = AgentAccountDiscovery.accounts(for: caller.kind)
+        let provider = arguments.kind ?? caller.kind
+        let accounts = discoverAccounts(provider).filter(\.isEnabled)
         guard !accounts.isEmpty else {
-            return .success("No enabled \(caller.kind.displayName) accounts are available.")
+            return .success("No enabled \(provider.displayName) accounts are available.")
         }
         let candidates = accounts.map {
             LimitEscapeRanking.Candidate(
@@ -147,7 +148,7 @@ final class SupervisionCommandService {
             )
         }
         let ranks = Dictionary(uniqueKeysWithValues: LimitEscapeRanking
-            .rank(candidates, metering: arguments.model ?? caller.model)
+            .rank(candidates, metering: arguments.model ?? (provider == caller.kind ? caller.model : nil))
             .enumerated().map { ($0.element.accountID, $0.offset + 1) })
         let exclusions = Dictionary(uniqueKeysWithValues: LimitEscapeRanking
             .exclusions(candidates).map { ($0.accountID, CustomLimitReceipt.holdReason($0.hold)) })
@@ -155,8 +156,14 @@ final class SupervisionCommandService {
         let rows = accounts.map { account in
             var parts = [
                 "- \(account.displayName) — id \(account.id.rawValue)",
-                account.handle == caller.accountHandle ? "caller's account" : "other login",
+                account.provider == caller.kind && account.handle == caller.accountHandle ? "caller's account" : "other login",
             ]
+            if let grant = grants.delegationGrant(for: sessionID, provider: provider, handle: account.handle) {
+                parts.append("owner preapproved through \(grant.maximumPermissionMode.rawValue); "
+                    + (grant.delegationAccount?.expiresAt.map { "expires " + Self.iso.string(from: $0) } ?? "until revoked"))
+            } else if provider != caller.kind || account.handle != caller.accountHandle {
+                parts.append("owner consent required in this chat's Permissions pane")
+            }
             switch usage.reading(for: account) {
             case .notFetched:
                 parts.append("usage unknown (not fetched)")
@@ -267,6 +274,17 @@ final class SupervisionCommandService {
         let launch: @MainActor (AgentAccount?) -> Void = { [weak self] destination in
             Task { @MainActor in
                 guard let self else { return completion(.failure("The manager command ended before launch.")) }
+                if let refusal = self.control.admitResume(targetID, from: actor) {
+                    return completion(.failure(refusal.toolWords))
+                }
+                guard self.projects.session(withID: targetID)?.accountHandle == target.accountHandle else {
+                    return completion(.failure("The chat changed accounts before resume. Inspect it again before retrying."))
+                }
+                if let refusal = self.control.delegationAccountRefusal(provider: target.kind,
+                    handle: destination?.handle ?? target.accountHandle,
+                    permissionMode: target.permissionMode, parentID: sessionID) {
+                    return completion(.failure(refusal.toolWords))
+                }
                 if let destination, destination.handle != target.accountHandle {
                     if let refusal = self.control.admitMove(targetID, from: actor) {
                         return completion(.failure(refusal.toolWords))
@@ -292,7 +310,19 @@ final class SupervisionCommandService {
             }
         }
 
-        guard let requested = arguments.account, !requested.isEmpty else { return launch(nil) }
+        let requested = arguments.account.flatMap { $0.isEmpty ? nil : $0 }
+        guard let requested else {
+            guard let caller = projects.session(withID: sessionID) else {
+                return completion(.failure(ControlRefusal.callerUnknown.toolWords))
+            }
+            guard caller.kind != target.kind || caller.accountHandle != target.accountHandle else { return launch(nil) }
+            return resolveAccount(target.accountHandle.name, provider: target.kind, model: target.model, excluding: nil) { result in
+                switch result {
+                case .success: launch(nil)
+                case .failure(let failure): completion(.failure(failure.words))
+                }
+            }
+        }
         resolveAccount(
             requested,
             provider: target.kind,
@@ -328,6 +358,9 @@ final class SupervisionCommandService {
             }
             if let refusal = self.control.admitSpawn(plan, from: .agentSession(sessionID)) {
                 return completion(.failure(refusal.toolWords))
+            }
+            if plan.kind.supportsAccounts, self.funding(for: plan) != .includedUsage {
+                return completion(.failure("The account is no longer enabled with fresh included usage. No child was started."))
             }
             let parentID: SessionID?
             if let raw = arguments.asSideChatOf {
@@ -394,7 +427,8 @@ final class SupervisionCommandService {
             ) {
                 return completion(.failure(refusal.toolWords))
             }
-            let needsApproval = SubagentAccountApproval.requiresApproval(plan: plan, parent: parent)
+            let standingConsent = self.control.delegationGrant(for: plan, parentID: sessionID) != nil
+            let needsApproval = !standingConsent && SubagentAccountApproval.requiresApproval(plan: plan, parent: parent)
             let launch: (SubagentAccountApproval.Approval?) -> Void = { [weak self] approved in
                 guard let self else { return completion(.failure("The command ended before launch.")) }
                 guard let approved else {
@@ -402,7 +436,7 @@ final class SupervisionCommandService {
                 }
                 self.launchApprovedSubagent(approved.plan, brief: brief, parentID: sessionID,
                     accountName: approved.accountName, hasAccountApproval: needsApproval,
-                    funding: approved.funding,
+                    usesStandingConsent: standingConsent, funding: approved.funding,
                     lifetime: lifetime, completion: completion)
             }
             guard needsApproval else {
@@ -421,6 +455,10 @@ final class SupervisionCommandService {
                     self.usage.refresh(account, force: true, settled: done)
                 },
                 limits: { CustomLimitSettings.shared.rules(for: $0) },
+                remember: { plan in
+                    self.grants.setDelegationAccount(sessionID: sessionID, provider: plan.kind,
+                        handle: plan.accountHandle, maximumPermissionMode: plan.permissionMode ?? .manual)
+                },
                 completion: launch
             )
             lifetime.onCancel = { [weak request] in request?.deny() }
@@ -432,7 +470,8 @@ final class SupervisionCommandService {
     /// or create a row before the account and the parent's current authority have been checked.
     private func launchApprovedSubagent(
         _ plan: ScheduledSessionPlan, brief: String, parentID: SessionID, accountName: String,
-        hasAccountApproval: Bool, funding: SubagentAccountApproval.Funding,
+        hasAccountApproval: Bool, usesStandingConsent: Bool = false,
+        funding: SubagentAccountApproval.Funding,
         lifetime: SubagentLaunchLifetime,
         completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
     ) {
@@ -444,7 +483,14 @@ final class SupervisionCommandService {
                   !parent.isArchived, let action = self.actions.current() else {
                 return completion(.failure("The parent chat is no longer available."))
             }
-            guard hasAccountApproval || !SubagentAccountApproval.requiresApproval(plan: plan, parent: parent) else {
+            if usesStandingConsent {
+                guard let grant = self.control.delegationGrant(for: plan, parentID: parentID),
+                      grant.permitsDelegationMode(plan.permissionMode),
+                      self.funding(for: plan) == .includedUsage else {
+                    return completion(.failure("The saved account permission or fresh included usage is no longer available. No subagent was started."))
+                }
+            }
+            guard hasAccountApproval || usesStandingConsent || !SubagentAccountApproval.requiresApproval(plan: plan, parent: parent) else {
                 return completion(.failure("The parent chat changed accounts before launch. Request the subagent again so its account can be reviewed."))
             }
             if let refusal = self.control.admitSubagent(plan, from: .agentSession(parentID)) {
@@ -468,11 +514,7 @@ final class SupervisionCommandService {
             // The card just checked a fresh reading on this actor. Recheck that exact reading
             // and enabled identity synchronously, so Stop cannot race another network wait
             // after the card has retired its cancellation callback.
-            guard let account = discoverAccounts(plan.kind).first(where: {
-                $0.isEnabled && $0.handle == plan.accountHandle
-            }), let currentFunding = SubagentAccountApproval.funding(
-                for: account, reading: usage.reading(for: account),
-                rules: CustomLimitSettings.shared.rules(for: account.id), model: plan.model, at: Date()),
+            guard let currentFunding = self.funding(for: plan),
                   currentFunding == .includedUsage || funding == .credits else {
                 return completion(.failure("The approved account is no longer available with fresh usage and the approved funding. No subagent was started."))
             }
@@ -484,6 +526,14 @@ final class SupervisionCommandService {
             case .failure(let failure): completion(.failure(failure.words))
             }
         }
+    }
+
+    private func funding(for plan: ScheduledSessionPlan) -> SubagentAccountApproval.Funding? {
+        guard let account = discoverAccounts(plan.kind).first(where: {
+            $0.isEnabled && $0.handle == plan.accountHandle
+        }) else { return nil }
+        return SubagentAccountApproval.funding(for: account, reading: usage.reading(for: account),
+            rules: CustomLimitSettings.shared.rules(for: account.id), model: plan.model, at: Date())
     }
 
     /// A child's frozen plan from the caller's choices: `SpawnChildChoices` for what was left
@@ -508,7 +558,12 @@ final class SupervisionCommandService {
         case .failure(let failure): return completion(.failure(failure))
         }
         let plan: (AccountHandle) -> ScheduledSessionPlan = { handle in
-            ScheduledSessionPlan(
+            let accountCeiling = self.grants.delegationGrant(
+                for: caller.id, provider: choices.kind, handle: handle)?.maximumPermissionMode
+            // Never leave an admitted ceiling to a CLI configuration file that could be broader.
+            let mode = choices.kind.supportsPermissionModes
+                ? (arguments?.permissionMode ?? accountCeiling ?? choices.permissionMode ?? .manual) : nil
+            return ScheduledSessionPlan(
                 projectID: project.id,
                 kind: choices.kind,
                 accountHandle: handle,
@@ -517,7 +572,7 @@ final class SupervisionCommandService {
                 fastMode: choices.fastMode,
                 branch: arguments?.branch,
                 usesNativeUI: choices.usesNativeUI,
-                permissionMode: choices.permissionMode,
+                permissionMode: mode,
                 managedWorkspacePlan: arguments?.managedWorkspacePlan
             )
         }
@@ -581,6 +636,10 @@ final class SupervisionCommandService {
             case .success(let resolved):
                 Task { @MainActor in
                     if let refusal = self.control.admitMove(targetID, from: actor) {
+                        return completion(.failure(refusal.toolWords))
+                    }
+                    if let refusal = self.control.delegationAccountRefusal(provider: target.kind,
+                        handle: resolved.account.handle, permissionMode: target.permissionMode, parentID: sessionID) {
                         return completion(.failure(refusal.toolWords))
                     }
                     switch await action.move(targetID, resolved.account, sessionID) {

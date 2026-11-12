@@ -52,6 +52,11 @@ final class ThemedIconTile: NSView, ThemedComponent {
 
     // MARK: - Public Methods
 
+    func setImage(_ image: NSImage?) {
+        glyph.clearSymbol()
+        glyph.image = image
+    }
+
     func setSymbol(_ symbol: String) {
         glyph.setSymbol(symbol, slot: Layout.glyphSlot, role: .toolbar, weight: .semibold)
     }

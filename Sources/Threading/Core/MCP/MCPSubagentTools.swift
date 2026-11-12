@@ -55,12 +55,13 @@ extension MCPTools {
 
         plan.kind is claude, codex, grok or cursor. On this chat's own runtime the subagent \
         inherits its login, model, effort and fast mode; on another it starts on that \
-        runtime's defaults unless plan names them. permission_mode may not exceed this chat's \
-        own. At most 4 live subagents, 6 starts per 10 minutes, and a subagent cannot start \
+        runtime's defaults unless plan names them. permission_mode uses the owner's exact \
+        account grant when present, otherwise this chat's own ceiling. At most 4 live subagents, 6 starts per 10 minutes, and a subagent cannot start \
         subagents of its own.
 
-        A different login or provider requires the user's one-time approval in Threading. \
-        The user sees the exact account, model and refreshed usage before it starts. Even \
+        A different login or provider requires owner consent for that exact account. The \
+        owner can preapprove future starts in this chat's Permissions pane, or remember an \
+        approval there until revoked. Otherwise each start asks in Threading. The user sees the exact account, model and refreshed usage before it starts. Even \
         best is resolved to one account before approval. An inherited account needs no extra \
         approval. A denial starts nothing; do not retry another account unless the user asks.
         """,
@@ -91,7 +92,7 @@ extension MCPTools {
             ),
             "permission_mode": MCPPropertySchema(
               type: .string,
-              description: "At most this chat's own permission mode; defaults to it."
+              description: "At most the owner's exact account ceiling, otherwise this chat's own mode; defaults to that ceiling."
             ),
             "managed_workspace_plan": MCPPropertySchema(
               type: .object,

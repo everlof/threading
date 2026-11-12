@@ -3,7 +3,7 @@ import ThreadingExtensionKit
 
 // MARK: - Settings UI Kit
 
-/// Building blocks for the settings pages, so every page reads as one slick, consistent form in
+/// Shared form components for Settings, session panes and automation editors. Every page uses
 /// the app's design language: grouped rounded cards of rows, quiet section captions, flat
 /// controls. The modern macOS-Settings shape, expressed in `Design` tokens rather than stock
 /// form chrome.
@@ -485,17 +485,10 @@ enum SettingsUI {
     /// The pin is what settles the tie: a wrapping label hugs at `.defaultLow`, which is the
     /// priority the column itself claims the row's slack at, and a tie is not a layout.
     ///
-    /// The floor is the squeezed pane's half of the same problem. A row's trailing control keeps
-    /// its width by contract, so in a 420-point pane the label column can be left with almost
-    /// nothing, and a subtitle pinned to *that* wraps one character per line for eleven lines,
-    /// which is worse than the truncation it replaced. So the pin is a preference and the floor
-    /// outranks it: the words stay readable, and the row's own required edges are still free to
-    /// break the floor rather than push a control out of its card.
-    ///
-    /// The floor is stated at `.defaultHigh` and is therefore *above* a control measure a page
-    /// declares as a preference. That is the intended order. A control that must keep its width
-    /// says so at `.required` and wins; a control whose 380 points are a wish yields them to the
-    /// sentence beside it, which is the trade a narrow pane should make.
+    /// The floor outranks the pin and `preferControlWidth`, preserving readable words before
+    /// giving a control extra width. All three remain below the split item's holding priority:
+    /// the row must first receive the narrower width before it can move a control or badge
+    /// below its words. A floor above that priority held Permissions at 488 points forever.
     private static func fill(_ labels: NSStackView) {
         SettingsRowStructure.fill(labels)
     }
@@ -963,9 +956,8 @@ enum SettingsUI {
     /// Settings deliberately supports a squeezed canvas. A required 220-point control beside a
     /// readable label made the control wider than the row, and Auto Layout answered the conflict
     /// by widening the scroll document past its clip view. The row then looked cropped even
-    /// though all of its own edges were constrained. The measure is a preference one point below
-    /// ordinary content compression: controls keep their intrinsic readable width, but the extra
-    /// air yields before the row or page can escape the pane.
+    /// though all of its own edges were constrained. The measure outranks ordinary hugging but
+    /// yields to the readable label floor and the split item's holding priority.
     static func preferControlWidth(
         _ control: NSView,
         width: CGFloat = SettingsUIDefaults.controlWidth
@@ -973,7 +965,7 @@ enum SettingsUI {
         control.translatesAutoresizingMaskIntoConstraints = false
         let preferred = control.widthAnchor.constraint(equalToConstant: width)
         preferred.priority = NSLayoutConstraint.Priority(
-            NSLayoutConstraint.Priority.defaultHigh.rawValue - 1
+            NSLayoutConstraint.Priority.defaultLow.rawValue + 1
         )
         // A pop-up's intrinsic width includes its complete selected title. That title is useful
         // room at the regular measure, not a second minimum: the closed control truncates it and
@@ -1025,5 +1017,57 @@ enum SettingsUIDefaults {
     /// pane, every page fixture and extension-provided settings agree without a per-page choice.
     static var pageWidth: CGFloat {
         SettingsPageCanvasLayout.width
+    }
+}
+
+/// A small, fixed-size editor section using the same feature vocabulary as Settings. Dynamic
+/// fields remain owned by their caller; hiding a schedule/policy row updates this stack too.
+/// Data-sized lists should use a virtualized list page instead of appending unbounded fields.
+@MainActor
+final class SettingsFormSection: NSView {
+    private let rows = NSStackView()
+
+    init(title: String, symbol: String, accessibilityIdentifier: String? = nil) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        rows.orientation = .vertical
+        rows.alignment = .leading
+        rows.spacing = Design.Spacing.medium
+        let feature = SettingsUI.feature(symbol: symbol, title: title, detail: [rows],
+            isExpanded: true, accessibilityIdentifier: accessibilityIdentifier)
+        let card = SettingsCard(rows: [feature])
+        addSubview(card)
+        NSLayoutConstraint.activate([
+            card.topAnchor.constraint(equalTo: topAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor),
+            card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @discardableResult
+    func addField(_ title: String?, control: NSView, preferredWidth: CGFloat? = nil) -> NSView {
+        control.translatesAutoresizingMaskIntoConstraints = false
+        if let title { control.setAccessibilityLabel(L10n.string(title)) }
+        let row: NSView
+        if control is NSScrollView || title == nil {
+            let column = NSStackView(views: (title.map { [SettingsUI.caption($0) as NSView] } ?? []) + [control])
+            column.orientation = .vertical
+            column.alignment = .leading
+            column.spacing = Design.Spacing.small
+            control.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            row = column
+        } else {
+            if let preferredWidth {
+                let width = control.widthAnchor.constraint(equalToConstant: preferredWidth)
+                width.priority = .defaultLow
+                width.isActive = true
+            }
+            row = SettingsUI.subrow(title: title ?? "", control: control)
+        }
+        rows.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        return row
     }
 }

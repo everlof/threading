@@ -618,7 +618,7 @@ fi
 if rg -n --pcre2 '^(?!\s*//).*SettingsUIDefaults\.pageWidth' \
   "${repository_directory}/Sources/Threading" \
   --glob '*.swift' \
-  --glob '!**/UI/Preferences/SettingsComponents.swift'; then
+  --glob '!**/UI/Design/SettingsComponents.swift'; then
   echo "architecture-boundary: install a settings page with SettingsUI.install(page:in:top:) —" >&2
   echo "  a second copy of the canvas cap is how the app and its render fixtures drifted apart" >&2
   failed=1

@@ -2602,6 +2602,7 @@ struct SessionReferenceArguments: Codable, Sendable {
 
 struct ListAccountsArguments: Codable, Sendable {
   let model: String?
+  var kind: AgentKind? = nil
 }
 
 struct SessionCostArguments: Codable, Sendable {
@@ -7820,11 +7821,13 @@ enum MCPTools {
         completion(handler.listAccounts(arguments, for: sessionID))
       },
       description: """
-        List enabled logins for this manager's provider with current metering windows and any \
-        user-authored limit holding the account. Unknown readings remain unknown. When model is \
-        supplied, the result also states the same best-account ranking Threading uses.
+        List enabled logins for kind (defaults to this manager's provider), including the \
+        exact account consent and permission ceiling for future children. The manager role \
+        does not grant access to every login. Usage and user-authored limits remain binding; \
+        unknown readings remain unknown. Ranking is within the selected provider.
         """,
       inputSchema: MCPInputSchema(properties: [
+        "kind": MCPPropertySchema(type: .string, description: "Provider to inspect, such as claude or codex; defaults to this chat's provider."),
         "model": MCPPropertySchema(
           type: .string, description: "Optional model identifier used to rank eligible accounts."
         )

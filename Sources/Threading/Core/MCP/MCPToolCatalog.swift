@@ -653,7 +653,8 @@ enum MCPToolCatalog {
       meanwhile; watch_session waits without polling and reports a limit or an exit, which \
       send no mail. Follow up with mail_send, and archive a settled subagent you no longer \
       need with archive_session. Threading bounds this — a few live subagents, one level \
-      deep, never more permissive than you — and the bounds are not yours to widen.
+      deep, with the owner's account-specific ceiling or your own mode — and the bounds are not yours to widen. \
+      Another provider or login needs owner consent; the user can save that consent in this chat's Permissions pane.
       """
   )
 
@@ -673,7 +674,9 @@ enum MCPToolCatalog {
       again with that request id to allow or deny it; never infer the answer from an attention \
       notice. Send briefs and conclusions, \
       never relay a [Cross-session message …] body, and subscribe to child events instead of polling. \
-      The grant is enforced by Threading, cannot be widened by you, and can be revoked at any time.
+      The grant is enforced by Threading, cannot be widened by you, and can be revoked at any time. \
+      The manager role does not grant every account: list_accounts(kind: "codex") or kind: "claude" \
+      reports exact owner consent. Account grants are configured in this chat's Permissions pane.
       """
   )
 

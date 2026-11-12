@@ -11,10 +11,9 @@ final class SupervisionRowView: ThemedControl {
         let accessibility: String
     }
 
-    private let hover = HoverTrackingView()
-    private let agent = GlyphView()
+    private let agent = ThemedIconTile(image: nil)
     private let titleLabel = NSTextField(labelWithString: "")
-    private let activityLabel = NSTextField(labelWithString: "")
+    private let activityBadge = ThemedStatusBadge("", tone: .neutral)
     private let briefLabel = NSTextField(labelWithString: "")
     private let eventLabel = NSTextField(labelWithString: "")
     private let actions = NSStackView()
@@ -56,12 +55,9 @@ final class SupervisionRowView: ThemedControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(_ model: Model) {
-        agent.clearSymbol()
-        agent.image = model.agentImage
-        agent.slot = NSSize(width: 18, height: 18)
-        agent.tint = Design.Text.secondary
+        agent.setImage(model.agentImage)
         titleLabel.stringValue = model.title
-        activityLabel.stringValue = model.activity
+        activityBadge.text = model.activity
         briefLabel.stringValue = model.brief
         eventLabel.stringValue = model.event
         setAccessibilityLabel(model.accessibility)
@@ -79,9 +75,6 @@ final class SupervisionRowView: ThemedControl {
         titleLabel.applyFont(.subheading)
         titleLabel.textColor = Design.Text.label
         titleLabel.lineBreakMode = .byTruncatingTail
-        activityLabel.applyFont(.caption)
-        activityLabel.textColor = Design.Text.secondary
-        activityLabel.setContentHuggingPriority(.required, for: .horizontal)
         briefLabel.applyFont(.detail())
         briefLabel.textColor = Design.Text.secondary
         briefLabel.lineBreakMode = .byTruncatingTail
@@ -89,48 +82,36 @@ final class SupervisionRowView: ThemedControl {
         eventLabel.textColor = Design.Text.quaternary
         eventLabel.lineBreakMode = .byTruncatingTail
 
-        let titleRow = NSStackView(views: [titleLabel, activityLabel])
-        titleRow.orientation = .horizontal
-        titleRow.alignment = .firstBaseline
-        titleRow.spacing = Design.Spacing.small
-        let text = NSStackView(views: [titleRow, briefLabel, eventLabel])
+        let text = NSStackView(views: [titleLabel, briefLabel])
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = Design.Spacing.hairline
-
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        briefLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let summary = SettingsFeatureSummary(tile: agent, words: text, badge: activityBadge)
         actions.orientation = .horizontal
         actions.alignment = .centerY
         actions.spacing = Design.Spacing.hairline
         [openButton, messageButton, archiveButton, releaseButton].forEach(actions.addArrangedSubview)
-        actions.alphaValue = 0
-
-        hover.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(hover)
-        hover.addSubview(agent)
-        hover.addSubview(text)
-        hover.addSubview(actions)
-        [text, actions].forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
-
-        let inset = Design.Spacing.medium
+        // Actions remain discoverable to keyboard and pointer users, including in a narrow pane.
+        SettingsRowStructure.holdsItsWidth(actions)
+        let footer = SettingsAdaptiveControlRow(labels: eventLabel, control: actions)
+        let column = NSStackView(views: [summary, footer])
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = Design.Spacing.small
+        let padded = SettingsRowStructure.padded(column)
+        padded.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(padded)
         NSLayoutConstraint.activate([
-            hover.topAnchor.constraint(equalTo: topAnchor),
-            hover.bottomAnchor.constraint(equalTo: bottomAnchor),
-            hover.leadingAnchor.constraint(equalTo: leadingAnchor),
-            hover.trailingAnchor.constraint(equalTo: trailingAnchor),
-            agent.leadingAnchor.constraint(equalTo: hover.leadingAnchor, constant: inset),
-            agent.centerYAnchor.constraint(equalTo: hover.centerYAnchor),
-            agent.widthAnchor.constraint(equalToConstant: 18),
-            agent.heightAnchor.constraint(equalToConstant: 18),
-            text.leadingAnchor.constraint(equalTo: agent.trailingAnchor, constant: inset),
-            text.centerYAnchor.constraint(equalTo: hover.centerYAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: actions.leadingAnchor, constant: -inset),
-            actions.trailingAnchor.constraint(equalTo: hover.trailingAnchor, constant: -inset),
-            actions.centerYAnchor.constraint(equalTo: hover.centerYAnchor),
+            padded.topAnchor.constraint(equalTo: topAnchor),
+            padded.leadingAnchor.constraint(equalTo: leadingAnchor),
+            padded.trailingAnchor.constraint(equalTo: trailingAnchor),
+            padded.bottomAnchor.constraint(equalTo: bottomAnchor),
+            summary.widthAnchor.constraint(equalTo: column.widthAnchor),
+            footer.widthAnchor.constraint(equalTo: column.widthAnchor)
         ])
 
-        hover.onHoverChange = { [weak self] inside in
-            self?.actions.animator().alphaValue = inside ? 1 : 0
-        }
         openButton.onPress = { [weak self] in self?.onOpen?() }
         messageButton.onPress = { [weak self] in self?.onMessage?() }
         archiveButton.onPress = { [weak self] in self?.onArchive?() }

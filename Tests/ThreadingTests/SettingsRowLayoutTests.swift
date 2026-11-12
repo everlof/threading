@@ -153,6 +153,33 @@ final class SettingsRowLayoutTests: XCTestCase {
         )
     }
 
+    /// The same canvas also lives beside a chat. Its preferred width must yield to the divider,
+    /// even though neither split item has a required width like a detached render fixture.
+    func testSettingsCanvasYieldsToTheSidepaneWidth() {
+        let split = NSSplitViewController()
+        split.view.frame = NSRect(x: 0, y: 0, width: 1_200, height: 700)
+        for index in 0..<2 {
+            let controller = NSViewController()
+            controller.view = NSView()
+            let item = NSSplitViewItem(viewController: controller)
+            item.minimumThickness = 200
+            if index == 1 {
+                item.holdingPriority = DisplayPaneDefaults.holdingPriority
+                SettingsUI.install(page: SettingsUI.page(title: "Permissions", sections: []), in: controller.view)
+            }
+            split.addSplitViewItem(item)
+        }
+        split.view.widthAnchor.constraint(equalToConstant: 1_200).isActive = true
+        split.view.heightAnchor.constraint(equalToConstant: 700).isActive = true
+        split.view.layoutSubtreeIfNeeded()
+        let pane = split.splitViewItems[1].viewController.view
+        for width: CGFloat in [440, 360] {
+            split.splitView.setPosition(1_200 - width - split.splitView.dividerThickness, ofDividerAt: 0)
+            split.view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(pane.bounds.width, width, accuracy: 1)
+        }
+    }
+
     /// The fixed title band and the scrolling body are one width contract. A summary whose
     /// natural width plus two actions exceeds a squeezed pane must truncate inside that band;
     /// it must not make the page wider and silently move the body and its controls beyond the
@@ -202,7 +229,7 @@ final class SettingsRowLayoutTests: XCTestCase {
         XCTAssertLessThan(rescanFrame.maxX, removeFrame.minX)
         XCTAssertLessThanOrEqual(
             removeFrame.maxX,
-            page.bounds.maxX - Design.Size.glowGutter + 0.5,
+            page.bounds.maxX - SettingsPageStructure.gutter(for: width) + 0.5,
             "the summary moved the header actions beyond the pane"
         )
         XCTAssertEqual(body.frame.width, width, accuracy: 0.5)

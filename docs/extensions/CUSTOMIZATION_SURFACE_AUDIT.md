@@ -711,6 +711,13 @@ arrival baselines, persisted deduplication, account selection, thresholds and na
 scheduling. Themes style the existing Notifications Settings components; extensions cannot report
 an arrival, spend a reset, change consent or bypass the notification switches.
 
+**Chat Permissions** is deliberately host-only. Provider/account identity, role and project scope,
+permission ceilings, expiry, grant persistence and revocation are owned by Threading. Neither
+extensions nor managers can issue grants or answer the account approval. Themes style the shared
+Settings components. Automations, trigger/source rows and Managed chats reuse that same kit;
+this changes presentation, not activation, credential or supervision authority.
+
+
 **Subagent account approval** is deliberately host-only. The proposed provider/model, owner-only
 account selection, usage freshness and limits, explicit purchased-credit consent, refresh pacing,
 one-start decision, queue and cancellation remain

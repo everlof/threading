@@ -4,7 +4,7 @@ import Foundation
 /// with a separate implementation. Dynamic targets retain values, not constructed controllers.
 enum PanelCommandTarget: Equatable {
     case simulator, androidDevice, realDevice, audit, browser, privateBrowser, overview, compare
-    case supervision
+    case supervision, permissions
     case notificationTest, workroom, webExtensions
     case nativePlugin(URL)
     case nativePluginSection(identifier: String, section: String)
@@ -50,6 +50,8 @@ enum PanelCommands {
         Entry(id: "panel.webExtensions", title: "Web Extensions", icon: "puzzlepiece.extension", target: .webExtensions,
               detail: "Build, run and debug browser extensions across browsers"),
         Entry(id: "panel.privateBrowser", title: "Private Browser", icon: "hand.raised.fill", target: .privateBrowser),
+        Entry(id: "panel.permissions", title: "Permissions", icon: "lock.shield", target: .permissions,
+              detail: "Manage this chat’s role and account access for child chats"),
         Entry(id: "panel.overview", title: "Overview", icon: "rectangle.grid.1x2", target: .overview),
         Entry(id: AppCommands.ID.review, title: "Review", icon: "plus.forwardslash.minus", target: nil),
         Entry(id: "panel.compare", title: "Compare Files…", icon: "rectangle.on.rectangle", target: .compare),

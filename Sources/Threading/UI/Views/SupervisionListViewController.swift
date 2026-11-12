@@ -22,11 +22,7 @@ final class SupervisionListViewController: NSViewController {
     private let events = AppEventObservations()
     private var refreshIsScheduled = false
     private let root = ThemedSurfaceView()
-    private let titleLabel = NSTextField(labelWithString: L10n.string("Managed chats"))
     private let countLabel = NSTextField(labelWithString: "")
-    private let explanationLabel = NSTextField(
-        wrappingLabelWithString: L10n.string("Briefs and events are read from Threading's supervision record, not this manager's transcript.")
-    )
     private let emptyLabel = NSTextField(
         wrappingLabelWithString: L10n.string("No managed chats yet. Spawn or adopt a chat to keep its brief and events here.")
     )
@@ -113,29 +109,14 @@ final class SupervisionListViewController: NSViewController {
     }
 
     private func build() {
-        titleLabel.applyFont(.heading)
-        titleLabel.textColor = Design.Text.label
         countLabel.applyFont(.caption)
-        countLabel.textColor = Design.Text.tertiary
-        countLabel.setContentHuggingPriority(.required, for: .horizontal)
-        explanationLabel.applyFont(.detail())
-        explanationLabel.textColor = Design.Text.secondary
-        explanationLabel.maximumNumberOfLines = 2
+        countLabel.textColor = Design.Text.secondary
         emptyLabel.applyFont(.detail())
         emptyLabel.textColor = Design.Text.tertiary
         emptyLabel.alignment = .center
 
-        let heading = NSStackView(views: [titleLabel, countLabel])
-        heading.orientation = .horizontal
-        heading.alignment = .firstBaseline
-        heading.spacing = Design.Spacing.small
-        let header = NSStackView(views: [heading, explanationLabel])
-        header.orientation = .vertical
-        header.alignment = .leading
-        header.spacing = Design.Spacing.small
-
         table.headerView = nil
-        table.rowHeight = 76
+        table.rowHeight = 112
         table.intercellSpacing = .zero
         table.delegate = self
         table.dataSource = self
@@ -147,24 +128,24 @@ final class SupervisionListViewController: NSViewController {
         scroll.documentView = table
         scroll.hasVerticalScroller = true
 
-        [header, scroll, emptyLabel].forEach {
-            $0.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview($0)
+        let body = NSView()
+        for child in [scroll, emptyLabel] {
+            child.translatesAutoresizingMaskIntoConstraints = false
+            body.addSubview(child)
         }
-        let inset = Design.Spacing.large
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor, constant: inset),
-            header.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset),
-            header.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -inset),
-            scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: Design.Spacing.large),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            emptyLabel.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            emptyLabel.centerYAnchor.constraint(equalTo: root.centerYAnchor),
-            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: inset),
-            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -inset),
+            scroll.topAnchor.constraint(equalTo: body.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: body.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: body.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: body.bottomAnchor),
+            emptyLabel.centerXAnchor.constraint(equalTo: body.centerXAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: body.centerYAnchor),
+            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: body.leadingAnchor, constant: Design.Spacing.inset),
+            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: body.trailingAnchor, constant: -Design.Spacing.inset)
         ])
+        let page = SettingsUI.listPage(title: "Managed chats",
+            summary: "Briefs and events for the chats this manager supervises.", actions: [countLabel], body: body)
+        SettingsUI.install(page: page, in: root)
     }
 
     @objc private func openSelection() {

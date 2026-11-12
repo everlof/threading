@@ -129,6 +129,8 @@ final class ProjectAutomationShellTests: HostedStoreTestCase {
             try capture(sheet, in: output, named: "trigger-center-project-editor-\(name)")
             let login = try XCTUnwrap(descendants(editor.view).compactMap { $0 as? ThemedPopUp }
                 .first { $0.accessibilityIdentifier() == "automation.account" })
+            login.scrollToVisible(login.bounds)
+            sheet.contentView?.layoutSubtreeIfNeeded()
             XCTAssertTrue(login.performPrimaryAction())
             try capture(sheet, in: output, named: "trigger-center-project-editor-accounts-\(name)")
             login.dismissMenu()

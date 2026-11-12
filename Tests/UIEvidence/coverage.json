@@ -2402,6 +2402,41 @@
       }
     },
     {
+      "id": "session-permissions",
+      "kind": "surface",
+      "status": "implemented",
+      "priority": "critical",
+      "title": "Chat permissions",
+      "description": "Owner account grants beside the selected chat, using the shared Settings components in the shipping shell.",
+      "states": [
+        "Manager authority",
+        "Inherited account",
+        "Preapproved cross-provider review",
+        "Expanded permission controls"
+      ],
+      "matrix": {
+        "themes": [
+          "System",
+          "Cyberpunk"
+        ],
+        "appearances": [
+          "Light",
+          "Dark"
+        ],
+        "sizes": [
+          "440-point pane",
+          "360-point pane"
+        ]
+      },
+      "source": {
+        "path": "Tests/ThreadingTests/SessionPermissionsRenderTests.swift",
+        "test": "ThreadingTests/SessionPermissionsRenderTests/testPermissionsInShippingShell"
+      },
+      "capture": {
+        "glob": "session-permissions-*.png"
+      }
+    },
+    {
       "id": "manager-role-and-grants",
       "kind": "surface",
       "status": "implemented",
@@ -2411,6 +2446,7 @@
       "states": [
         "Manager composer",
         "Managed chats fleet and attribution",
+        "Managed chats in the shipping sidepane",
         "Supervision tool master",
         "Global revocation",
         "Archived child attribution",
@@ -2422,11 +2458,15 @@
       "matrix": {
         "themes": ["System"],
         "appearances": ["Light", "Dark"],
-        "sizes": ["Full pane", "Settings page", "Command palette", "Context menu"]
+        "sizes": ["Full pane",
+          "360-point and 440-point sidepanes", "Settings page", "Command palette", "Context menu"]
       },
       "source": {
         "path": "Tests/ThreadingTests/ManagerRoleRenderTests.swift",
-        "test": "ThreadingTests/ManagerRoleRenderTests/testRendersEveryManagerRoleSurface"
+        "tests": [
+          "ThreadingTests/ManagerRoleRenderTests/testRendersEveryManagerRoleSurface",
+          "ThreadingTests/SessionPermissionsRenderTests/testPermissionsInShippingShell"
+        ]
       },
       "capture": {
         "glob": "manager-role-*.png"

@@ -86,6 +86,9 @@ enum SettingsRowStructure {
         label.applyFont(.subheading)
         label.textColor = Design.Text.secondary
         label.setContentHuggingPriority(.init(1), for: .horizontal)
+        // Wrapping copy takes the column it is given. Its previous measured width must not
+        // outrank a split item's divider position on the next layout.
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
     }
 
@@ -99,7 +102,12 @@ enum SettingsRowStructure {
             let floor = field.widthAnchor.constraint(
                 greaterThanOrEqualToConstant: SettingsAdaptiveControlMetrics.minimumTextWidth
             )
-            floor.priority = .defaultHigh
+            // Let the pane become narrow enough for the adaptive row/summary to stack. A
+            // floor above the split item's holding priority prevents that first layout from
+            // ever seeing the narrower width and permanently holds the badge beside the text.
+            floor.priority = NSLayoutConstraint.Priority(
+                NSLayoutConstraint.Priority.defaultLow.rawValue + 2
+            )
             NSLayoutConstraint.activate([pin, floor])
         }
     }

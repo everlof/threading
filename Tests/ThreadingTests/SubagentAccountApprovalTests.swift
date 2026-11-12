@@ -27,12 +27,13 @@ final class SubagentAccountApprovalTests: HostedStoreTestCase {
 
     static func request(
         parentID: SessionID = SessionID(), reading: AccountUsageReading = .current(usage()),
+        remember: ((ScheduledSessionPlan) -> Bool)? = nil,
         completion: @escaping (Bool) -> Void = { _ in }
     ) -> SubagentAccountApproval {
         SubagentAccountApproval(parentID: parentID, plan: plan(), brief: "Review the login API",
             accountName: "Work", account: account, accounts: [account, otherAccount],
             read: { _ in reading }, refresh: { _, done in done() },
-            limits: { _ in [] }, now: { now }, completion: { completion($0 != nil) })
+            limits: { _ in [] }, now: { now }, remember: remember, completion: { completion($0 != nil) })
     }
 
     func testOnlyTheSameProviderAndAccountCanStartWithoutApproval() {
@@ -260,7 +261,7 @@ final class SubagentAccountApprovalTests: HostedStoreTestCase {
                 result = Result {
                     var usage = Self.usage(fraction: 1)
                     usage.creditBalance = "25.50"
-                    let request = Self.request(reading: .current(usage))
+                    let request = Self.request(reading: .current(usage), remember: { _ in true })
                     let choice = SubagentAccountApprovalPresenter.choiceRequest(request, parentTitle: "Review")
                     let content = ConfirmationAlert.makeAlert(choice).makeContentView()
                     let host = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
@@ -538,7 +539,7 @@ final class SubagentAccountApprovalTests: HostedStoreTestCase {
         main.sidebarViewController.mountInitialTreeIfNeeded()
         main.sidebarViewController.select(sessionID: parent.id, notifyDelegate: false)
         chat.isTurnInFlight = true
-        chat.presentSubagentAccountApproval(Self.request(parentID: parent.id))
+        chat.presentSubagentAccountApproval(Self.request(parentID: parent.id, remember: { _ in true }))
         func capture(_ name: String) throws {
             var png: Data?
             content.effectiveAppearance.performAsCurrentDrawingAppearance {

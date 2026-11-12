@@ -29,10 +29,13 @@ enum SettingsPageCanvasLayout {
             NSLayoutConstraint.Priority.defaultHigh.rawValue + 1
         )
 
-        // One step below the inset ceiling, keeping a sparse page at the shared canvas measure.
+        // The canvas may fill the width it is given, but must yield to a split item's holding
+        // priority while outranking ordinary content hugging. A preference near compression
+        // (749) pulled a 440pt sidepane out to the full Settings canvas; below hugging (249),
+        // sparse pages shrank to their contents instead of sharing the same canvas.
         let preferred = content.widthAnchor.constraint(equalToConstant: pageWidth)
         preferred.priority = NSLayoutConstraint.Priority(
-            NSLayoutConstraint.Priority.defaultHigh.rawValue - 1
+            DisplayPaneDefaults.holdingPriority.rawValue - 1
         )
 
         let constraints = [

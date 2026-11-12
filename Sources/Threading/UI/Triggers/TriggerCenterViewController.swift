@@ -1312,32 +1312,28 @@ private final class TriggerCenterRowView: NSView {
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        var titleViews: [NSView] = [titleLabel]
-        if let status {
-            let statusLabel = NSTextField(labelWithString: status.words)
-            statusLabel.applyFont(.detail(weight: .semibold))
-            statusLabel.textColor = AutomationInk.color(status.tone)
-            statusLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-            statusLabel.setContentHuggingPriority(.required, for: .horizontal)
-            statusLabel.setAccessibilityIdentifier("row.status")
-            titleViews.append(statusLabel)
-        }
-        let titleLine = NSStackView(views: titleViews)
-        titleLine.orientation = .horizontal
-        titleLine.alignment = .firstBaseline
-        titleLine.spacing = Design.Spacing.medium
-
-        let detailLabel = NSTextField(wrappingLabelWithString: detail)
-        detailLabel.applyFont(.detail())
-        detailLabel.textColor = Design.Text.secondary
+        let detailLabel = SettingsRowStructure.wrappingSubtitle(detail)
         detailLabel.maximumNumberOfLines = Self.detailLineLimit
+        let words = NSStackView(views: [titleLabel, detailLabel])
+        words.orientation = .vertical
+        words.alignment = .leading
+        words.spacing = Design.Spacing.hairline
+        SettingsRowStructure.fill(words)
+        let badge = status.map { status -> ThemedStatusBadge in
+            let tone: ThemedStatusBadge.Tone
+            switch status.tone {
+            case .positive: tone = .positive
+            case .attention: tone = .caution
+            case .failure: tone = .negative
+            case .working, .quiet: tone = .neutral
+            }
+            let badge = ThemedStatusBadge(status.words, tone: tone)
+            badge.setAccessibilityIdentifier("row.status")
+            return badge
+        }
+        let copy = SettingsFeatureSummary(tile: ThemedIconTile(symbol: "bolt"), words: words, badge: badge)
 
-        let copy = NSStackView(views: [titleLine, detailLabel])
-        copy.orientation = .vertical
-        copy.alignment = .leading
-        copy.spacing = Design.Spacing.tight
-
-        var views: [NSView] = [copy]
+        var views: [NSView] = []
         for (index, extra) in extraActions.enumerated() {
             let button = ThemedButton()
             button.title = extra.title
@@ -1363,21 +1359,13 @@ private final class TriggerCenterRowView: NSView {
             button.action = #selector(pressed)
             views.append(button)
         }
-        let row = NSStackView(views: views)
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = Design.Spacing.medium
+        let controls = NSStackView(views: views)
+        controls.orientation = .horizontal
+        controls.alignment = .centerY
+        controls.spacing = Design.Spacing.medium
+        let row = SettingsAdaptiveControlRow(labels: copy, control: controls)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
-
-        // The copy has to *ask* for the row, the way `ControlRowView` does: a wrapping label has
-        // no intrinsic width to hug with, so a spacer beside it took the slack and the detail
-        // line broke after two words with half the row still empty. One step under a button's
-        // compression resistance, so the actions keep their size and the copy takes the rest.
-        let stretch = copy.widthAnchor.constraint(equalTo: row.widthAnchor)
-        stretch.priority = NSLayoutConstraint.Priority(
-            NSLayoutConstraint.Priority.defaultHigh.rawValue - 1
-        )
 
         // A hairline under the row runs from its name to its actions. At the page's measure the
         // two stand most of a window apart, and the line is what says they are one row.
@@ -1386,7 +1374,6 @@ private final class TriggerCenterRowView: NSView {
         addSubview(rule)
 
         NSLayoutConstraint.activate([
-            stretch,
             row.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.small),
             row.leadingAnchor.constraint(equalTo: leadingAnchor),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),

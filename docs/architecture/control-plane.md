@@ -121,9 +121,9 @@ because every call authorizes again in `WorkspaceControlPlane`.
 
 The plane keeps destructive unattended work narrow. Scope is tested before permission, so an
 out-of-scope target remains indistinguishable from a nonexistent one. A working child cannot be
-archived or moved; a dormant terminal cannot be resumed; a child plan cannot exceed the manager's
-permission mode or allowed workspace delivery; and account choice honours fresh readings and the
-user's own limit holds. Work is bounded at eight live children, 128 retained events per
+archived or moved; a dormant terminal cannot be resumed; a child plan cannot exceed its owner-granted account ceiling (or the manager's ceiling when
+no account grant applies) or allowed workspace delivery; and account choice honours fresh readings,
+exact owner consent and the user's own limit holds. Work is bounded at eight live children, 128 retained events per
 supervision, 20 managed sends per minute and three account moves per child per day. Optional
 `SpendCeiling` admission guards work the manager starts without changing provider-limit semantics.
 
@@ -168,8 +168,8 @@ grant stays, so a restore returns the authority but not the fleet.
 ### Account choice requires owner approval
 
 `SupervisionCommandService` resolves the child's plan before admission. A different provider or
-account from the parent's requires a `SubagentAccountApproval`; an inherited identity retains
-the ordinary usage admission path. Named account proposals reach the card even if usage is
+account from the parent's requires either an exact unexpired owner account grant or a
+`SubagentAccountApproval`; an inherited identity retains the ordinary usage admission path. Named account proposals reach the card even if usage is
 unknown or spent. `best` resolves once against refreshed usage before presentation and is never
 ranked again after approval. The owner can select another enabled account of that provider in
 the card; provider, model, task and permissions remain fixed. Selection refreshes only that
@@ -226,12 +226,15 @@ needs no grant. The draft that designed it is
   2. The plan uses the native surface, because report-back reads what a native transport
      captures.
   3. Fewer than four live subagents.
-  4. The plan's permission mode ranks at most the parent's own.
+  4. The plan's permission mode stays within the exact owner account grant, or the parent's own mode when no account grant applies.
   5. Managed-workspace delivery is `keepForReview` only.
   6. The parent's own limit and curfew.
   7. At most six starts per ten minutes, counted last so a refused start spends nothing.
 
-  Choices left out follow `SpawnChildChoices`, exactly as for `spawn_session`.
+  Choices left out follow `SpawnChildChoices`, exactly as for `spawn_session`, except the
+  account grant supplies the default child mode. The command service always freezes an explicit
+  mode for a runtime that supports it; unset parent configuration resolves to Manual, not whatever
+  a repository or CLI configuration later chooses.
 - **The tenure is the ordinary `Supervision`, held by the parent.** `ControlGrantStore.adopt`
   never checked for a grant (its callers did), so a parent can hold one. The sidebar reads the
   child's lineage rather than the tenure, so the row says *Subagent of …* and the parent is not
@@ -762,3 +765,37 @@ Extensions page bring the named row into their table before the anchor lookup gi
 worktree while retaining its logical project identity. No operation returning arbitrary bytes or
 an absolute URL is part of this contract. A future remote adapter may transport the structured
 relative reference, but it does not thereby acquire a filesystem browser.
+
+
+## Owner account grants beside the chat (2026-11-12)
+
+Permissions is a host-only panel command attached to the selected chat. It composes the same
+`SettingsUI` feature rows, cards, badges and adaptive controls as Settings (the composition kit
+now lives in `UI/Design/SettingsComponents.swift`). Account discovery uses its serial worker;
+at most twelve account rows and their details are built per page. Unavailable and expired grants
+remain visible and revocable. Opening the pane does not fetch usage or grant authority.
+
+`DelegationAccountAccess` is an optional payload on a control-grant row with **empty operations**,
+exact actor and `.sessions([parentID])` scope. It names the provider, account handle and optional
+expiry; `maximumPermissionMode` is the child ceiling. This adds no manager role. Older builds
+ignore the optional payload and confer no authority from its empty operations. Replacement writes
+one row atomically, so narrowing never leaves an older broader grant active beside it.
+
+The user can preapprove Plan/read-only reviews or work up to Auto on exact Claude/Codex accounts,
+until revoked or for 24 hours. The one-start approval also offers explicit future consent;
+failed persistence leaves it unanswered. Credits cannot be remembered. A grant belongs to the
+parent, never to its children. Omitted child mode uses the saved ceiling; explicit modes above it
+are refused. With no saved account grant the existing same-account/parent ceiling applies.
+
+`start_subagent` skips the account question only for an exact active grant, still resolves fresh
+included usage and rechecks grant expiry/revocation immediately before launch. Manager spawn,
+resume and account move also check account consent: the role alone cannot spend another login.
+Managers can use `list_accounts(kind: "claude" | "codex")` to inspect consent as well as usage.
+A one-shot approval remains available to ordinary subagent starts. Curfews, user limits, disabled
+accounts, depth, concurrency, start rate and keep-for-review delivery remain binding.
+
+A moved manager can retain a grant for its previous checkout. The pane states that stored scope
+and offers an explicit owner action to use the current checkout, preserving the exact operations
+and ceiling. Moving a chat never silently widens scope; spawn now checks that the manager itself
+is in scope before creating a child it could not supervise. No transcript-observed permission
+mode is treated as owner authority.

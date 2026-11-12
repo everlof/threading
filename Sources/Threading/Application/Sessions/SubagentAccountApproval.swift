@@ -31,6 +31,10 @@ final class SubagentAccountApproval {
     var onChange: (() -> Void)?
     var onResolution: (() -> Void)?
 
+    private let remember: ((ScheduledSessionPlan) -> Bool)?
+    var canRemember: Bool { remember != nil && account != nil }
+    private(set) var saveFailed = false
+
     private let read: (AgentAccount) -> AccountUsageReading
     private let refreshReading: (AgentAccount, @escaping @MainActor () -> Void) -> Void
     private let limits: (AccountID) -> [CustomLimit]
@@ -46,8 +50,10 @@ final class SubagentAccountApproval {
         refresh: @escaping (AgentAccount, @escaping @MainActor () -> Void) -> Void,
         limits: @escaping (AccountID) -> [CustomLimit],
         now: @escaping () -> Date = Date.init,
+        remember: ((ScheduledSessionPlan) -> Bool)? = nil,
         completion: @escaping (Approval?) -> Void
     ) {
+        self.remember = remember
         self.parentID = parentID
         self.plan = plan
         self.brief = brief
@@ -148,9 +154,16 @@ final class SubagentAccountApproval {
 
     /// The visible button supplies its funding choice. A changed reading must never turn an
     /// ordinary approval into consent to paid credits between drawing and pressing the button.
-    func approve(funding offeredFunding: Funding = .includedUsage) {
+    func approve(funding offeredFunding: Funding = .includedUsage, rememberAccount: Bool = false) {
         guard let currentFunding = funding else { refresh(); return }
         guard currentFunding == offeredFunding else { onChange?(); return }
+        if rememberAccount {
+            guard offeredFunding == .includedUsage, canRemember, remember?(plan) == true else {
+                saveFailed = true
+                onChange?()
+                return
+            }
+        }
         settle(Approval(plan: plan, accountName: accountName, funding: offeredFunding))
     }
 

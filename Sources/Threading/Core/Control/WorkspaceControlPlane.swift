@@ -147,9 +147,11 @@ final class WorkspaceControlPlane {
             heldByCurfew: { CurfewHoldPolicy.holdReason(sessionID: $0) },
             grants: {
                 // The Tools switch is a true global master: grants remain durable and visible,
-                // but the plane ignores them on every admission while Supervision is off.
-                guard MCPToolCatalog.isEnabled(MCPToolCatalog.supervision) else { return [] }
-                return ControlGrantStore.shared.storedGrants(for: $0)
+                // but the plane ignores manager operations while Supervision is off. Exact
+                // account consent also serves ordinary Subagents, whose switch is independent.
+                let grants = ControlGrantStore.shared.storedGrants(for: $0)
+                return MCPToolCatalog.isEnabled(MCPToolCatalog.supervision)
+                    ? grants : grants.filter { $0.delegationAccount != nil && $0.operations.isEmpty }
             },
             allProjects: { ProjectStore.shared.projects },
             supervisionOverview: { ControlGrantStore.shared.overview(for: $0) },
@@ -642,11 +644,37 @@ final class WorkspaceControlPlane {
         return ceilingRefusal(for: actor, operation: .resumeSession, target: target)
     }
 
+    func delegationGrant(for plan: ScheduledSessionPlan, parentID: SessionID,
+                         at now: Date = Date()) -> ControlGrant? {
+        dependencies.grants(.agentSession(parentID)).last {
+            $0.matchesDelegationAccount(parentID: parentID, provider: plan.kind,
+                                        handle: plan.accountHandle, at: now)
+        }
+    }
+
+    /// Manager authority never implies consent to another login. Called again after async
+    /// usage resolution, so revocation and expiry take effect before the launch mutation.
+    func delegationAccountRefusal(provider: AgentKind, handle: AccountHandle,
+                                  permissionMode: AgentPermissionMode?, parentID: SessionID,
+                                  at now: Date = Date()) -> ControlRefusal? {
+        guard let parent = dependencies.session(parentID) else { return .callerUnknown }
+        let grant = dependencies.grants(.agentSession(parentID)).last {
+            $0.matchesDelegationAccount(parentID: parentID, provider: provider, handle: handle, at: now)
+        }
+        if let grant {
+            return grant.permitsDelegationMode(permissionMode) ? nil : .planExceedsGrant(field: "permission_mode")
+        }
+        if parent.kind == provider && parent.accountHandle == handle { return nil }
+        return .accountUnavailable(reason: "This chat needs owner consent for this account. Open its Permissions pane to allow future starts on this exact provider and account.")
+    }
+
     func admitSpawn(
         _ plan: ScheduledSessionPlan,
         from actor: ControlActor
     ) -> ControlRefusal? {
         if let refusal = authorize(actor, operation: .spawnSession) { return refusal }
+        if case .agentSession(let id) = actor,
+           let refusal = authorize(actor, operation: .spawnSession, target: id) { return refusal }
         guard case .agentSession(let managerID) = actor,
               let manager = dependencies.session(managerID),
               let managerProject = dependencies.projectForSession(managerID),
@@ -658,8 +686,13 @@ final class WorkspaceControlPlane {
         guard let grant = storedGrant(for: actor, operation: .spawnSession) else {
             return .notPermitted(.spawnSession)
         }
+        let accountGrant = delegationGrant(for: plan, parentID: managerID)
+        if let accountGrant,
+           !accountGrant.permitsDelegationMode(plan.permissionMode) {
+            return .planExceedsGrant(field: "permission_mode")
+        }
         if let requested = plan.permissionMode,
-           permissionRank(requested) > permissionRank(grant.maximumPermissionMode) {
+           permissionRank(requested) > permissionRank(accountGrant?.maximumPermissionMode ?? grant.maximumPermissionMode) {
             return .planExceedsGrant(field: "permission_mode")
         }
         if let delivery = plan.managedWorkspacePlan?.delivery,
@@ -675,15 +708,17 @@ final class WorkspaceControlPlane {
         if let held = dependencies.heldByCurfew(managerID) {
             return .targetHeldByCurfew(reason: held)
         }
+        if let refusal = delegationAccountRefusal(provider: plan.kind, handle: plan.accountHandle,
+            permissionMode: plan.permissionMode, parentID: managerID) { return refusal }
         return grant.ceiling.flatMap { dependencies.ceilingRefusal($0, manager) }
             .map(ControlRefusal.ceilingReached(reason:))
     }
 
     /// Admission for a subagent a chat starts for itself.
     ///
-    /// No grant is read: every chat may delegate, so the bounds are the plane's own and tighter
-    /// than the ones a user hands a manager. The parent's own posture is the ceiling, and the
-    /// start rate is counted last so a refused start does not spend it.
+    /// Every chat may delegate within the host's fixed bounds. An exact owner account grant
+    /// supplies the ceiling when present; otherwise the parent's configured posture caps it.
+    /// The start rate is counted last so a refused start does not spend it.
     func admitSubagent(
         _ plan: ScheduledSessionPlan,
         from actor: ControlActor,
@@ -706,8 +741,13 @@ final class WorkspaceControlPlane {
         guard live < SubagentChatDefaults.maximumLiveSubagents else {
             return .subagentsAtCapacity(limit: SubagentChatDefaults.maximumLiveSubagents)
         }
+        let accountGrant = delegationGrant(for: plan, parentID: parentID, at: now)
+        if let accountGrant,
+           !accountGrant.permitsDelegationMode(plan.permissionMode) {
+            return .planExceedsGrant(field: "permission_mode")
+        }
         if let requested = plan.permissionMode,
-           permissionRank(requested) > permissionRank(parent.permissionMode ?? .manual) {
+           permissionRank(requested) > permissionRank(accountGrant?.maximumPermissionMode ?? parent.permissionMode ?? .manual) {
             return .planExceedsParent(field: "permission_mode")
         }
         // A subagent never merges on its own; its work waits for the user like any review.
@@ -943,7 +983,7 @@ final class WorkspaceControlPlane {
     }
 
     private func permissionRank(_ mode: AgentPermissionMode) -> Int {
-        AgentPermissionMode.allCases.firstIndex(of: mode) ?? .max
+        mode.controlAuthorityRank
     }
 
     private func scope(

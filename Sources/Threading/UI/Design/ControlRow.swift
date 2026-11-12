@@ -200,6 +200,10 @@ public final class ControlRowView: NSView {
     /// The named member's wish to be the width of the row, alive only while one is named.
     private var stretchWish: NSLayoutConstraint?
 
+    private lazy var springMinimum = spring.widthAnchor.constraint(
+        greaterThanOrEqualToConstant: Layout.runGap
+    )
+
     /// Pins the spring *at* the floor it is otherwise only kept above, for as long as a member
     /// is carrying the row's slack. Inactive on an ordinary row, which is the shape where the
     /// air between the runs is the point.
@@ -270,6 +274,11 @@ public final class ControlRowView: NSView {
         }
         leadingViews = leading
         trailingViews = trailing
+        // With only one run there is no neighbouring action to keep clear of. Reserving a gap
+        // anyway made a single permission button widen its sidepane in larger-font themes.
+        let gap = leading.isEmpty || trailing.isEmpty ? 0 : Layout.runGap
+        springMinimum.constant = gap
+        springHoldsItsFloor.constant = gap
         // Released before the members move and re-made after they have landed: a width relation
         // between a view and the stack it is not in yet has no common ancestor, and AppKit
         // raises rather than waiting for one.
@@ -315,7 +324,7 @@ public final class ControlRowView: NSView {
             // The two runs must not meet, however little room there is. This is the spring's
             // floor rather than a relation between the runs, because the runs are not separate
             // views to relate: they are the members either side of it.
-            spring.widthAnchor.constraint(greaterThanOrEqualToConstant: Layout.runGap)
+            springMinimum
         ])
     }
 

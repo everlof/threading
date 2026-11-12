@@ -96,8 +96,8 @@ final class TriggerCenterRenderTests: HostedStoreTestCase {
             let brief = try XCTUnwrap(Self.descendants(of: controller.view).compactMap { $0 as? NSTextField }
                 .first { $0.accessibilityIdentifier() == "automation.detail.instructions" })
             XCTAssertEqual(brief.stringValue, Self.bevakningInstructions, "The page cut the brief.")
-            let statuses = Self.descendants(of: controller.view).compactMap { $0 as? NSTextField }
-                .filter { $0.accessibilityIdentifier() == "row.status" }.map(\.stringValue)
+            let statuses = Self.descendants(of: controller.view).compactMap { $0 as? ThemedStatusBadge }
+                .filter { $0.accessibilityIdentifier() == "row.status" }.map(\.text)
             XCTAssertEqual(statuses, [L10n.string("Failed"), L10n.string("Ready to verify")])
         }
     }

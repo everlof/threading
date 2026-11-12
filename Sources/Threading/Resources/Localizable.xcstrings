@@ -3393,6 +3393,17 @@
         }
       }
     },
+    "%lld selected chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld valda chattar"
+          }
+        }
+      }
+    },
     "%lld sessions could not be taken back." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4330,6 +4341,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "2,31 GB · +92 MB"
+          }
+        }
+      }
+    },
+    "24 hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 timmar"
           }
         }
       }
@@ -6409,6 +6431,17 @@
         }
       }
     },
+    "Accounts for child chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konton för underordnade chattar"
+          }
+        }
+      }
+    },
     "Accounts refreshed: %lld of %lld." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8465,6 +8498,17 @@
         }
       }
     },
+    "Allow for" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillåt under"
+          }
+        }
+      }
+    },
     "Allow for Session" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8483,6 +8527,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tillåt för denna konversation"
+          }
+        }
+      }
+    },
+    "Allow future starts on this account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillåt framtida starter på det här kontot"
           }
         }
       }
@@ -8527,6 +8582,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tillåt agenten att använda %@"
+          }
+        }
+      }
+    },
+    "Allow this account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillåt det här kontot"
           }
         }
       }
@@ -11025,6 +11091,17 @@
         }
       }
     },
+    "Authority" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behörighet"
+          }
+        }
+      }
+    },
     "Authorization code" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11800,6 +11877,17 @@
         }
       }
     },
+    "Before every start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Före varje start"
+          }
+        }
+      }
+    },
     "Before the task you write" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12215,6 +12303,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Briefer och händelser läses från Threadings övervakningspost, inte från managerns transkription."
+          }
+        }
+      }
+    },
+    "Briefs and events for the chats this manager supervises." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdrag och händelser för chattarna som den här managern leder."
           }
         }
       }
@@ -14632,6 +14731,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kontrollerar dina källor även när Threading är stängt."
+          }
+        }
+      }
+    },
+    "Child limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gränser för underordnade chattar"
+          }
+        }
+      }
+    },
+    "Child permission ceiling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behörighetsgräns för underordnade chattar"
           }
         }
       }
@@ -17988,6 +18109,17 @@
         }
       }
     },
+    "Connect a login in Settings → Agents & Accounts before granting access." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anslut ett konto i Inställningar → Agenter och konton innan du ger åtkomst."
+          }
+        }
+      }
+    },
     "Connect a model provider" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20923,6 +21055,17 @@
         }
       }
     },
+    "Credits require a separate approval." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krediter kräver ett separat godkännande."
+          }
+        }
+      }
+    },
     "Crossfade" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21818,6 +21961,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Standardgren"
+          }
+        }
+      }
+    },
+    "Default child ceiling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Förvald behörighetsgräns för underordnade chattar"
           }
         }
       }
@@ -22760,6 +22914,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Olika tillägg"
+          }
+        }
+      }
+    },
+    "Different checkout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annan arbetskopia"
           }
         }
       }
@@ -25592,6 +25757,17 @@
         }
       }
     },
+    "Expires" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Går ut"
+          }
+        }
+      }
+    },
     "Expires %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27707,6 +27883,28 @@
         }
       }
     },
+    "For this chat, at this permission level, until revoked in Permissions. Credits still ask." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För den här chatten, på den här behörighetsnivån, tills tillståndet återkallas i Behörigheter. Krediter kräver fortfarande godkännande."
+          }
+        }
+      }
+    },
+    "For this chat, up to %@, until revoked in Permissions. Credits still ask." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För den här chatten, upp till %@, tills tillståndet återkallas i Behörigheter. Krediter kräver fortfarande godkännande."
+          }
+        }
+      }
+    },
     "Foreground color" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28102,6 +28300,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Endast helt avkodade"
+          }
+        }
+      }
+    },
+    "Future starts use the saved permission below. Credits are always approved separately." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Framtida starter använder det sparade tillståndet nedan. Krediter godkänns alltid separat."
           }
         }
       }
@@ -30726,6 +30935,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arv"
+          }
+        }
+      }
+    },
+    "Inherited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ärvd"
           }
         }
       }
@@ -33773,6 +33993,17 @@
         }
       }
     },
+    "Limits stay in effect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gränserna gäller fortfarande"
+          }
+        }
+      }
+    },
     "Line %lld: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34423,6 +34654,17 @@
         }
       }
     },
+    "Loading accounts…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läser in konton…"
+          }
+        }
+      }
+    },
     "Loading mail policy…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34562,6 +34804,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logga ut från Codex"
+          }
+        }
+      }
+    },
+    "Login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggning"
           }
         }
       }
@@ -34985,6 +35238,17 @@
         }
       }
     },
+    "Make manager for this project" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gör till manager för det här projektet"
+          }
+        }
+      }
+    },
     "Make “%@” a manager?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -35256,6 +35520,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ansvarigroll"
+          }
+        }
+      }
+    },
+    "Manager authority" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Managerbehörighet"
           }
         }
       }
@@ -35553,6 +35828,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kanske inte går att nå"
+          }
+        }
+      }
+    },
+    "May start bounded subagents. A manager may also start, resume and supervise chats in its project. Only you can grant the role or account access." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan starta underagenter inom fastställda gränser. En manager kan även starta, återuppta och leda chattar i sitt projekt. Bara du kan tilldela rollen eller kontoåtkomst."
           }
         }
       }
@@ -38183,6 +38469,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inget konto valdes."
+          }
+        }
+      }
+    },
+    "No accounts available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga konton tillgängliga"
           }
         }
       }
@@ -43051,6 +43348,28 @@
         }
       }
     },
+    "Ordinary chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vanlig chatt"
+          }
+        }
+      }
+    },
+    "Ordinary delegation already uses this chat’s own account. Removing a saved grant returns to that rule." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vanlig delegering använder redan chattens eget konto. Om ett sparat tillstånd tas bort gäller den regeln igen."
+          }
+        }
+      }
+    },
     "Origin not recorded · containment still enforced" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43311,6 +43630,17 @@
         }
       }
     },
+    "Own subagents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egna underagenter"
+          }
+        }
+      }
+    },
     "Owner" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43401,6 +43731,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paketdefinitioner: fliken har ingen projektutcheckning"
+          }
+        }
+      }
+    },
+    "Page %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sida %lld"
           }
         }
       }
@@ -44060,6 +44401,28 @@
         }
       }
     },
+    "Permission could not be saved. Try again or approve this start only." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behörigheten kunde inte sparas. Försök igen eller godkänn bara den här starten."
+          }
+        }
+      }
+    },
+    "Permission could not be saved. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behörigheten kunde inte sparas. Försök igen."
+          }
+        }
+      }
+    },
     "Permission needed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44073,6 +44436,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tillåtelse behövs"
+          }
+        }
+      }
+    },
+    "Permission saved." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behörigheten har sparats."
           }
         }
       }
@@ -49110,6 +49484,17 @@
         }
       }
     },
+    "Remove manager role" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta bort managerrollen"
+          }
+        }
+      }
+    },
     "Remove selected Simulator" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -51291,6 +51676,17 @@
         }
       }
     },
+    "Revoke account permission" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återkalla kontobehörighet"
+          }
+        }
+      }
+    },
     "Revoke all manager roles?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -51370,6 +51766,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ringer medan du tittar"
+          }
+        }
+      }
+    },
+    "Role and project scope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roll och projektomfattning"
           }
         }
       }
@@ -52163,6 +52570,17 @@
         }
       }
     },
+    "Same account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samma konto"
+          }
+        }
+      }
+    },
     "Sample Project" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -52330,6 +52748,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spara en ögonblicksbild av enheten (högerklicka för alternativ)"
+          }
+        }
+      }
+    },
+    "Save account permission" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spara kontobehörighet"
           }
         }
       }
@@ -53202,6 +53631,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schemalägger…"
+          }
+        }
+      }
+    },
+    "Scope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omfattning"
           }
         }
       }
@@ -59165,6 +59605,17 @@
         }
       }
     },
+    "Start and supervise chats in this scope, including their permission requests. Account access is decided separately below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starta och led chattar inom den här omfattningen, inklusive deras behörighetsförfrågningar. Kontoåtkomst bestäms separat nedan."
+          }
+        }
+      }
+    },
     "Start experiment" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -60402,6 +60853,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Underagenter"
+          }
+        }
+      }
+    },
+    "Subagents cannot start their own children or grant themselves more access." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Underagenter kan inte starta egna underagenter eller ge sig själva mer åtkomst."
           }
         }
       }
@@ -64618,6 +65080,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Git-åtgärden avbröts."
+          }
+        }
+      }
+    },
+    "The grant covers this exact provider and login for future children. It is not inherited by those children. Plan is read-only; Auto may edit and review its own approvals." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillståndet gäller exakt den här leverantören och inloggningen för framtida underordnade chattar. De ärver inte tillståndet. Plan är skrivskyddat; Auto kan redigera och granska sina egna godkännanden."
           }
         }
       }
@@ -69444,6 +69917,17 @@
         }
       }
     },
+    "This chat is unavailable." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här chatten är inte tillgänglig."
+          }
+        }
+      }
+    },
     "This chat keeps the permission mode it is running with. The agent's own setting applies the next time it starts." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -69473,6 +69957,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här chatten får arkivera, byta namn på, starta, återuppta och flytta chattar i %@ samt läsa kontoanvändning. Den kan inte själv utöka behörigheten. Du kan återkalla den när som helst."
+          }
+        }
+      }
+    },
+    "This chat only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara den här chatten"
           }
         }
       }
@@ -70410,6 +70905,17 @@
         }
       }
     },
+    "This role still names its original scope. Moving the chat did not move its authority." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rollen gäller fortfarande sin ursprungliga omfattning. Chattens behörighet ändrades inte när den flyttades."
+          }
+        }
+      }
+    },
     "This runtime keeps no transcript Threading can read. Files a turn changes appear here once it has run in a git checkout." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -70914,6 +71420,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Threading kontrollerar GitHub för appen och den officiella utgivningskällan för varje installerad agent. Appuppdateringar använder Sparkle efter att du har godkänt; agentuppdateringar körs i en synlig terminal först när du väljer Uppdatera."
+          }
+        }
+      }
+    },
+    "Threading checks the exact account, fresh usage, your limits and this chat’s curfew." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading kontrollerar det exakta kontot, aktuell förbrukning, dina gränser och chattens sluttid."
           }
         }
       }
@@ -74084,6 +74601,17 @@
         }
       }
     },
+    "Until revoked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tills tillståndet återkallas"
+          }
+        }
+      }
+    },
     "Until the %@ window resets" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -74130,6 +74658,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uppdaterad"
+          }
+        }
+      }
+    },
+    "Up to four subagents per chat and six starts in ten minutes. Managers may supervise up to eight chats. Subagents keep work for review." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upp till fyra underagenter per chatt och sex starter på tio minuter. Managers kan leda upp till åtta chattar. Underagenternas arbete sparas för granskning."
           }
         }
       }
@@ -75017,6 +75556,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Använd kompakt rubrik"
+          }
+        }
+      }
+    },
+    "Use current checkout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Använd aktuell arbetskopia"
           }
         }
       }

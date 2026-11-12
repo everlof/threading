@@ -9,6 +9,7 @@ final class SubagentAccountApprovalCard: NSView {
     private let freshnessLabel = NSTextField(wrappingLabelWithString: "")
     private let stateLabel = NSTextField(wrappingLabelWithString: "")
     private let creditLabel = NSTextField(wrappingLabelWithString: "")
+    private let rememberAccount = ThemedToggle()
     private let accountPicker = ThemedPopUp(frame: .zero)
     private var offeredFunding: SubagentAccountApproval.Funding = .includedUsage
     private lazy var approveButton = ThemedButton(
@@ -66,8 +67,13 @@ final class SubagentAccountApprovalCard: NSView {
         refreshButton.setAccessibilityIdentifier("conversation.subagent-account-approval.refresh")
         // No Return key equivalent: typing into the composer must never approve an arrival.
         let actions = ControlRowView(leading: [denyButton], trailing: [refreshButton, approveButton])
+        rememberAccount.setAccessibilityIdentifier("conversation.subagent-account-approval.remember")
+        let future: [NSView] = request.canRemember ? [SettingsUI.row(title: "Allow future starts on this account",
+            subtitle: L10n.format("For this chat, up to %@, until revoked in Permissions. Credits still ask.",
+                (request.plan.permissionMode ?? .manual).displayName(for: request.plan.kind)),
+            control: rememberAccount)] : []
         let column = NSStackView(views: [header, identity, accountPicker, task, usageLabel,
-                                       creditLabel, freshnessLabel, stateLabel, actions])
+                                       creditLabel, freshnessLabel, stateLabel] + future + [actions])
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = Design.Spacing.medium
@@ -164,8 +170,15 @@ final class SubagentAccountApprovalCard: NSView {
         } else if funding == nil {
             stateLabel.stringValue = L10n.string("A fresh reading with available usage or credits, within your limits, is required. Choose another account or refresh usage.")
         } else {
-            stateLabel.stringValue = L10n.string("Approval applies only to this start and this account.")
+            stateLabel.stringValue = request.canRemember
+                ? L10n.string("Future starts use the saved permission below. Credits are always approved separately.")
+                : L10n.string("Approval applies only to this start and this account.")
         }
+        if request.saveFailed {
+            stateLabel.stringValue = L10n.string("Permission could not be saved. Try again or approve this start only.")
+        }
+        rememberAccount.isEnabled = funding == .includedUsage
+        if funding != .includedUsage { rememberAccount.state = .off }
         approveButton.isEnabled = funding != nil
         offeredFunding = funding ?? .includedUsage
         approveButton.title = offeredFunding == .credits
@@ -175,7 +188,7 @@ final class SubagentAccountApprovalCard: NSView {
         onLayoutChange?()
     }
 
-    @objc private func approve() { request.approve(funding: offeredFunding) }
+    @objc private func approve() { request.approve(funding: offeredFunding, rememberAccount: rememberAccount.state == .on) }
     @objc private func deny() { request.deny() }
     @objc private func refreshUsage() { request.refresh() }
 }

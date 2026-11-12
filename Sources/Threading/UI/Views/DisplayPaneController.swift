@@ -622,7 +622,7 @@ final class DisplayPaneController: NSViewController {
   /// `PaneTab.canLiveInDetachedWindow` states, asked before the tab exists.
   private static func makesDetachableTab(id: String, target: PanelCommandTarget?) -> Bool {
     switch target {
-    case .privateBrowser, .notificationTest, .workroom, .webExtensions, .supervision:
+    case .privateBrowser, .notificationTest, .workroom, .webExtensions, .supervision, .permissions:
       return false
     case .simulator, .androidDevice, .realDevice, .audit, .browser, .overview, .compare,
       .nativePlugin, .nativePluginSection, .extensionPanel:
@@ -722,6 +722,7 @@ final class DisplayPaneController: NSViewController {
       return true
     case .overview: return activateOverview(for: sessionID) != nil
     case .compare: chooseFilesToCompare(for: sessionID); return view.window != nil
+    case .permissions: activatePermissions(for: sessionID); return true
     case .supervision: return activateSupervision(for: sessionID) != nil
     case .nativePlugin(let url): return activateNativePlugin(bundleURL: url, for: sessionID) != nil
     case .extensionPanel(let identifier, let panelID):
@@ -1948,6 +1949,34 @@ final class DisplayPaneController: NSViewController {
     return controller
   }
 
+  var permissionAccounts: @MainActor (AgentKind) async -> [AgentAccount] = {
+    await AgentAccountDiscovery.allAccountsAfterDiscovery(for: $0)
+  }
+
+  /// Owner permission controls are rebuilt from durable authority, never from panel payloads.
+  @discardableResult
+  func activatePermissions(for sessionID: SessionID) -> SessionPermissionsViewController {
+    if let existing = revealPeerTab?(sessionID, { $0.permissions != nil }), let controller = existing.permissions {
+      controller.refresh()
+      return controller
+    }
+    restoreIfNeeded(sessionID)
+    var tabs = tabsBySession[sessionID] ?? []
+    if let existing = tabs.first(where: { $0.permissions != nil }), let controller = existing.permissions {
+      activeTabIDBySession[sessionID] = existing.id
+      if sessionID == currentSessionID { render() }
+      return controller
+    }
+    let controller = SessionPermissionsViewController(sessionID: sessionID, discover: permissionAccounts)
+    addChild(controller)
+    let tab = DisplayTab(body: .permissions(controller), owningSessionID: sessionID)
+    tabs.append(tab)
+    tabsBySession[sessionID] = tabs
+    activeTabIDBySession[sessionID] = tab.id
+    if sessionID == currentSessionID { render() }
+    return controller
+  }
+
   // MARK: - Public — Supervision Tab
 
   /// The host-owned fleet view. It is ephemeral and exists only while the durable grant does;
@@ -2918,6 +2947,15 @@ final class DisplayPaneController: NSViewController {
       installHosted(sharing)
       sharing.refresh()
 
+    case .permissions(let controller):
+      imageView.image = nil
+      imageView.isHidden = true
+      hideHTML()
+      captionLabel.isHidden = true
+      contentMenuButton.isHidden = true
+      installHosted(controller)
+      controller.refresh()
+
     case .supervision(let supervision):
       imageView.image = nil
       imageView.isHidden = true
@@ -3119,6 +3157,7 @@ final class DisplayPaneController: NSViewController {
     case .attachments: return "attachments"
     case .subagents: return "subagents"
     case .sharing: return "sharing"
+    case .permissions: return "permissions"
     case .supervision: return "supervision"
     case .simulator: return "simulator"
     case .realDevice: return "real-device"
