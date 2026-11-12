@@ -216,7 +216,13 @@ enum UsageResetNotificationDefaults {
     static let maximumWindows = 16
     static let maximumPendingWindows = 64
     static let maximumInventoryAge: TimeInterval = 5 * 60
-    static let refreshInterval: TimeInterval = 5 * 60
+    /// The idle check for every enabled account. Three times the visible surfaces' own
+    /// `UsageDefaults.refreshInterval`: the usage endpoint is shared with Claude Code and every
+    /// other usage tool on the machine, and their combined polling is what saturates it. Only
+    /// discovering a newly banked reset waits on this; a window's scheduled alert is handed to
+    /// macOS with its absolute time, and the account being used still refreshes on its turns
+    /// and on the pill's own cadence.
+    static let refreshInterval: TimeInterval = 15 * 60
     static let windowPrefix = "codes.threading.usage-reset.window."
     static let bankedPrefix = "codes.threading.usage-reset.banked."
     static let accountKey = "usageResetAccountID"

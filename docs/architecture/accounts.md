@@ -717,7 +717,11 @@ halves takes one snapshot, so it cannot observe the usage before a refresh and t
 it, and a stale reading cannot be confused with either a fresh one or a first-fetch failure.
 
 Default-on banked-reset and scheduled-window notifications consume this same service, with a
-bounded five-minute idle refresh. Their baselines, scheduling and tests are documented in
+bounded fifteen-minute idle refresh — three times the visible surfaces' five-minute
+`refreshInterval`, because the usage endpoint is shared with Claude Code and every other usage
+tool on the machine, and their combined polling is what saturates it
+([claude-code#77477](https://github.com/anthropics/claude-code/issues/77477)). Their baselines,
+scheduling and tests are documented in
 [`notification-delivery.md`](notification-delivery.md#account-reset-notifications).
 
 **The Keychain is read only with a standing opt-in** (`readsClaudeLoginFromKeychain`, the
@@ -773,8 +777,8 @@ interactive read is the direct consequence of a control that said it would ask.
 
 **Refreshes are paced from three directions** so the usage endpoints cannot be hammered: the
 per-account floor (`minimumRefreshSpacing`) however eagerly the UI asks; a `notBefore` the
-endpoint sets by answering 429 — honoured from `Retry-After` when sent, exponential with
-upward-only jitter when not (`UsageRetrySchedule`), and respected even by `force`, because a
+endpoint sets by answering 429 — the longer of `Retry-After` and an exponential step, with
+upward-only jitter (`UsageRetrySchedule`), and respected even by `force`, because a
 user clicking refresh must not be a way to spend a rate limit faster; and an event-driven
 path that refreshes when a session *leaves* `working` — the one moment the server's number
 has just moved. That last is CodexBar's "agent-aware refresh" done with certainty instead of
@@ -784,6 +788,29 @@ generates no turn boundaries and therefore no extra requests.
 The 429 counter means *consecutive 429 responses*: a success or any non-429 failure resets it.
 Previously a network/decoding failure between two refusals left the counter intact, so the later
 refusal inherited exponential backoff from a sequence that had actually ended.
+
+**The step grows whatever the server names.** It starts at `refreshInterval` and doubles with each
+consecutive refusal up to `rateLimitBackoffCap`; `Retry-After` can lengthen a pause but never
+shorten one. The endpoint does send `Retry-After: 0`; a wait taken from that number alone would
+hold every refusal at the one-minute floor and ask a saturated endpoint again every minute,
+indefinitely. A named wait is honoured up to `UsageCooldownDefaults.longestServerPause` (a day):
+past that it is a broken header, and a pause outlives relaunches.
+
+**A pause outlives the process.** The shared service writes each account's `notBefore` and refusal
+count to `UsageCooldownStore` — one versioned, rebuildable `PreferenceStore` blob with a 1 MiB
+ceiling, encoded and decoded on that actor, never on main — whenever a refusal sets one or the
+next success or non-429 answer clears it; ordinary reads write nothing. At launch no provider read
+starts until those pauses are back: refreshes queue, and one still covered by a pause settles
+without a request, exactly as `refresh` answers during one. A pause still standing becomes the
+account's reading (`.failed(.rateLimited)`), so a relaunched pill says it is paused instead of
+staying hidden. A sequence is continued after a relaunch until it lies `rateLimitBackoffCap` past
+its deadline; later, it starts again from the first step. The stored map keeps at most 128
+accounts, latest deadlines first, and drops a deadline further out than one refusal can set, so a
+moved clock or corrupt value cannot silence an account across launches. An authoritative reading
+that lands while the pauses load wins over the stored one. Only the shared instance persists;
+injected test services keep their pauses in memory. `UsageRateLimitCooldownTests` pins the
+zero-`Retry-After` growth, the cap, a relaunch that honours and continues a pause, the success that
+clears it, the bounds and the discarded corrupt copy.
 
 Sources, per provider:
 

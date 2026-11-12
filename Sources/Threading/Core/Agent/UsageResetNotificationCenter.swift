@@ -1,7 +1,7 @@
 import Foundation
 
 /// Account alerts have their own settings, independent of session attention and custom limits.
-/// Uses the existing paced usage service, including a five-minute idle refresh while enabled.
+/// Uses the existing paced usage service, including a fifteen-minute idle refresh while enabled.
 /// It never refreshes credentials or spends a reset.
 @MainActor
 final class UsageResetNotificationCenter {

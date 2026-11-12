@@ -19,11 +19,16 @@ offers an 85% threshold (Claudex's default) and 100%. These are silent banners, 
 Threading is foreground. Clicking one opens Accounts settings. They do not fan out to the phone.
 
 The center consumes `.current` readings from `AccountUsageService`. While either choice is on,
-one five-minute timer refreshes enabled accounts through that service's existing concurrency,
-single-flight, retry and credential boundaries. It never forces a fetch, refreshes a token or
-spends a reset. Ordinary activity refreshes still report sooner. A newly banked reset is known
-only after a fresh API inventory arrives; the first inventory is a silent baseline. Unknown,
-rejected, stale, future-dated or local-cache inventory cannot invent a grant. Complete inventories
+one fifteen-minute timer (`UsageResetNotificationDefaults.refreshInterval`) refreshes enabled
+accounts through that service's existing concurrency, single-flight, persisted-cooldown and
+credential boundaries. It never forces a fetch, refreshes a token or spends a reset. The interval
+is three times the visible refresh because the usage endpoint is shared with Claude Code and other
+usage tools, whose combined polling is what saturates it; the account in use still refreshes every
+five minutes and after each turn. Only discovering a newly banked reset waits on this timer:
+scheduled window alerts are handed to macOS with their absolute time and never wait for a poll.
+A newly banked reset is known only after a fresh API inventory arrives; the first inventory is a
+silent baseline. Unknown, rejected, stale, future-dated or local-cache inventory cannot invent a
+grant. Complete inventories
 compare hashed grant identities and remaining uses, so spending one grant while receiving another
 still announces the arrival; count-only responses use a positive count delta, adjusted for known
 expiries. Tracking continues while banked alerts are off, so reenabling does not replay observed
@@ -39,7 +44,7 @@ history; this notification path schedules the reported windows rather than infer
 reset from a percentage drop.
 
 Scaling gate: normally 1–8 accounts, 2–4 windows each and 0–2 grants, updated on turn completion
-or the five-minute check. Stress coverage submits 256 accounts, 32 windows and 128 grants each.
+or the fifteen-minute check. Stress coverage submits 256 accounts, 32 windows and 128 grants each.
 The center retains at most 64 enabled accounts, coalesces changes for 200 ms, and passes only
 changed readings to one serial worker. The worker bounds each account to 16 windows/128 grants,
 hashes identities and bounds display text before storage, and keeps only the nearest 64 pending

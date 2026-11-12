@@ -1126,8 +1126,9 @@ either switch or the window threshold in **Settings ▸ Notifications ▸ Usage 
 silent banners and can appear while Threading is in front; clicking one opens Accounts settings.
 They are separate from session notifications. macOS notification permission and Focus still apply.
 
-Threading checks enabled accounts every five minutes while reset notifications are on, within
-the provider's existing rate limits; activity can refresh them sooner. The first banked inventory
+Threading checks enabled accounts every fifteen minutes while reset notifications are on, and
+waits longer whenever a provider asks it to pause, including across restarts; the account you are
+using still refreshes every five minutes and after each turn. The first banked inventory
 sets a baseline without announcing resets you already had. Later arrivals are detected from fresh
 API readings, with tracking retained across restarts. Unavailable inventory does not mean zero.
 Scheduled window alerts already handed to macOS can arrive while Threading is closed; newly

@@ -135,16 +135,16 @@ final class ClaudeKeychainCredentialsTests: XCTestCase {
 
     // MARK: - Retry Schedule
 
-    /// `Retry-After` is authoritative but floored: the server's own number is obeyed, unless
-    /// obeying it would mean asking again faster than the app ever asks.
-    func testRetryAfterIsHonouredAndFloored() {
+    /// `Retry-After` can lengthen a pause but never shorten the backoff step: the server's own
+    /// number is obeyed when it is the longer wait.
+    func testRetryAfterIsHonouredButNeverUndercutsTheStep() {
         XCTAssertEqual(
-            UsageRetrySchedule.delay(retryAfter: 300, consecutiveRateLimits: 1, jitter: 0),
-            300
+            UsageRetrySchedule.delay(retryAfter: 900, consecutiveRateLimits: 1, jitter: 0),
+            900
         )
         XCTAssertEqual(
             UsageRetrySchedule.delay(retryAfter: 5, consecutiveRateLimits: 1, jitter: 0),
-            UsageDefaults.minimumRefreshSpacing
+            UsageDefaults.refreshInterval
         )
     }
 

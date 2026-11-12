@@ -96,6 +96,10 @@ enum AccountUsageReading: Equatable {
 /// agent-aware refresh, done with certainty instead of guesswork: Threading is told about the
 /// turn boundary rather than inferring one.
 ///
+/// The shared service keeps each `notBefore` and its refusal count in `UsageCooldownStore`, and
+/// admits no provider read until they are back after a launch: a relaunch must not be the one
+/// request a pause the server asked for did not cover.
+///
 /// State is touched only on the main queue, like everything else stateful in the app.
 /// Fetches run detached and hop back to publish.
 @MainActor
@@ -105,7 +109,7 @@ final class AccountUsageService {
 
     // MARK: - Properties
 
-    static let shared = AccountUsageService()
+    static let shared = AccountUsageService(cooldownStore: UsageCooldownStore())
 
     /// A cached reading beside its bookkeeping. A failed fetch keeps the last good value —
     /// stale usage beside an error message beats a pill that blanks on every network blip.
@@ -114,8 +118,16 @@ final class AccountUsageService {
         var lastAttemptAt: Date?
         /// Set when the endpoint answered 429: no request before this moment, forced or not.
         var notBefore: Date?
-        /// Consecutive 429s, for the backoff that answers a `Retry-After`-less refusal.
+        /// Consecutive 429s, which the next refusal's backoff step doubles from.
         var consecutiveRateLimits = 0
+
+        /// Whether this entry carries anything the cooldown store has to hear about.
+        var holdsCooldown: Bool { notBefore != nil || consecutiveRateLimits > 0 }
+
+        var cooldown: UsageCooldown? {
+            guard let notBefore, consecutiveRateLimits > 0 else { return nil }
+            return UsageCooldown(notBefore: notBefore, consecutiveRateLimits: consecutiveRateLimits)
+        }
     }
 
     private var entries: [AccountID: Entry] = [:]
@@ -128,6 +140,18 @@ final class AccountUsageService {
     private var nextPendingIndex = 0
     private let maximumConcurrentRefreshes: Int
     private let fetcher: Fetcher
+
+    /// Where the endpoints' pauses outlive the process, or nil to keep them in memory only —
+    /// every instance but the shared one, so a test's 429 stays that test's.
+    private let cooldownStore: UsageCooldownStore?
+
+    /// True until the stored pauses are back in `entries`. Requests queue meanwhile; none starts.
+    private var isRestoringCooldowns = false
+    private var cooldownRestore: Task<Void, Never>?
+
+    /// The last write handed to the store. Each waits for the one before it, so the stored copy
+    /// follows the refusals in the order they landed.
+    private var cooldownWrite: Task<Void, Never>?
 
     /// Callers waiting for an account's reading to be as fresh as it is going to get.
     ///
@@ -155,10 +179,20 @@ final class AccountUsageService {
     init(
         maximumConcurrentRefreshes: Int = UsageDefaults.maximumConcurrentRefreshes,
         observesActivity: Bool = true,
+        cooldownStore: UsageCooldownStore? = nil,
         fetcher: @escaping Fetcher = { try await AccountUsageService.fetchUsage(for: $0) }
     ) {
         self.maximumConcurrentRefreshes = max(1, maximumConcurrentRefreshes)
+        self.cooldownStore = cooldownStore
         self.fetcher = fetcher
+
+        if let cooldownStore {
+            isRestoringCooldowns = true
+            cooldownRestore = Task { [weak self] in
+                let restored = await cooldownStore.load(at: Date())
+                self?.restoreCooldowns(restored)
+            }
+        }
 
         guard observesActivity else { return }
         // A turn ending is the freshest possible moment to ask — and the cheapest, because
@@ -201,11 +235,13 @@ final class AccountUsageService {
         authoritativeGenerations[accountID, default: 0] &+= 1
 
         var entry = entries[accountID] ?? Entry()
+        let heldCooldown = entry.holdsCooldown
         entry.reading = .current(usage)
         entry.lastAttemptAt = Date()
         entry.notBefore = nil
         entry.consecutiveRateLimits = 0
         entries[accountID] = entry
+        if heldCooldown { persistCooldowns() }
 
         UsageHistoryStore.shared.record(usage, for: account)
         seedHistoryIfThin(account, usage: usage)
@@ -279,11 +315,21 @@ final class AccountUsageService {
     /// open O(n) instead of making queue maintenance O(n²). It is compacted only after a complete
     /// drain, when no queued identity can still refer to the old storage.
     private func drainRefreshQueue() {
+        guard !isRestoringCooldowns else { return }
+
         while activeRefreshes.count < maximumConcurrentRefreshes,
               nextPendingIndex < pendingOrder.count {
             let id = pendingOrder[nextPendingIndex]
             nextPendingIndex += 1
             guard let account = pendingAccounts.removeValue(forKey: id) else { continue }
+
+            // Queued before a restored pause was known. The server's pause wins, and the waiters
+            // hear what `refresh` would have told them: this is the freshest reading allowed.
+            if let notBefore = entries[id]?.notBefore, Date() < notBefore {
+                inFlight.remove(id)
+                for settled in settlementWaiters.removeValue(forKey: id) ?? [] { settled() }
+                continue
+            }
 
             activeRefreshes.insert(id)
             entries[id, default: Entry()].lastAttemptAt = Date()
@@ -337,6 +383,7 @@ final class AccountUsageService {
         }
 
         var entry = entries[accountID] ?? Entry()
+        let heldCooldown = entry.holdsCooldown
         entry.reading = entry.reading.recording(result)
         switch result {
         case .success(let usage):
@@ -349,7 +396,10 @@ final class AccountUsageService {
             seedHistoryIfThin(account, usage: usage)
         case .failure(let error):
             if case .rateLimited(let retryAfter) = error {
-                entry.consecutiveRateLimits += 1
+                entry.consecutiveRateLimits = min(
+                    entry.consecutiveRateLimits + 1,
+                    UsageCooldownDefaults.maximumConsecutiveRateLimits
+                )
                 entry.notBefore = Date().addingTimeInterval(
                     UsageRetrySchedule.delay(
                         retryAfter: retryAfter,
@@ -369,6 +419,7 @@ final class AccountUsageService {
             )
         }
         entries[accountID] = entry
+        if heldCooldown || entry.holdsCooldown { persistCooldowns() }
 
         NotificationCenter.default.post(AccountUsageDidChange(accountID: accountID))
 
@@ -376,6 +427,58 @@ final class AccountUsageService {
         // observer has already been shown.
         for settled in settlementWaiters.removeValue(forKey: accountID) ?? [] { settled() }
         drainRefreshQueue()
+    }
+
+    // MARK: - Cooldown Persistence
+
+    /// Folds the stored pauses into the cache and opens the queue they were holding shut.
+    ///
+    /// An account something already happened to this launch keeps its own state. With the queue
+    /// shut, only an authoritative reading can have landed, and a success is newer than any
+    /// pause written before it — so the stored copy is rewritten without that pause.
+    ///
+    /// A pause still standing becomes the account's reading: it is what a read would have been
+    /// told, and without it a relaunched pill stays hidden until the pause ends.
+    private func restoreCooldowns(_ restored: [AccountID: UsageCooldown]) {
+        let now = Date()
+        var superseded = false
+        var paused: [AccountID] = []
+        for (accountID, cooldown) in restored {
+            guard entries[accountID]?.lastAttemptAt == nil else {
+                superseded = true
+                continue
+            }
+            var entry = entries[accountID] ?? Entry()
+            entry.notBefore = cooldown.notBefore
+            entry.consecutiveRateLimits = cooldown.consecutiveRateLimits
+            if cooldown.notBefore > now, !entry.reading.hasResult {
+                entry.reading = .failed(.rateLimited(retryAfter: nil))
+                paused.append(accountID)
+            }
+            entries[accountID] = entry
+        }
+        isRestoringCooldowns = false
+        if superseded { persistCooldowns() }
+        for accountID in paused {
+            NotificationCenter.default.post(AccountUsageDidChange(accountID: accountID))
+        }
+        drainRefreshQueue()
+    }
+
+    /// Hands every standing pause to the store, behind any write already on its way. Called only
+    /// when one was set or cleared, which is a refusal or the success after one — never per read.
+    private func persistCooldowns() {
+        guard let cooldownStore, !isRestoringCooldowns else { return }
+        var cooldowns: [AccountID: UsageCooldown] = [:]
+        for (accountID, entry) in entries {
+            if let cooldown = entry.cooldown { cooldowns[accountID] = cooldown }
+        }
+        let ledger = UsageCooldownLedger(cooldowns, at: Date())
+        let previous = cooldownWrite
+        cooldownWrite = Task {
+            await previous?.value
+            await cooldownStore.save(ledger)
+        }
     }
 
     /// The transition out of `.working` is a turn boundary: tokens were just spent, so the
@@ -433,6 +536,19 @@ final class AccountUsageService {
         }
     }
 
+    // MARK: - Testing
+
+    func cooldownForTesting(_ accountID: AccountID) -> UsageCooldown? {
+        entries[accountID]?.cooldown
+    }
+
+    /// Returns once the stored pauses have been read back and every write handed to the store
+    /// so far has landed.
+    func cooldownStorageSettledForTesting() async {
+        await cooldownRestore?.value
+        await cooldownWrite?.value
+    }
+
     nonisolated private static func fetchUsage(
         for account: AgentAccount
     ) async throws -> AccountUsage {
@@ -455,26 +571,33 @@ final class AccountUsageService {
 /// is testable without a clock or a network.
 enum UsageRetrySchedule {
 
-    /// `retryAfter` is authoritative when present — the server named its own price — held to
-    /// the refresh floor so a mischievous `Retry-After: 1` cannot invite a hammer. Without
-    /// one, exponential backoff from the ordinary interval, capped. Jitter stretches the wait
-    /// by up to a tenth and never shortens it: three accounts refused together must not come
-    /// back together.
+    /// The longer of an exponential step and the server's own `Retry-After`. The step starts at
+    /// the ordinary interval and doubles with each consecutive refusal, to the cap. A named wait
+    /// can lengthen a pause but never shorten one: the endpoint does answer `Retry-After: 0`,
+    /// and a wait taken from that number alone stayed at the one-minute floor however many
+    /// refusals arrived in a row. A named wait is honoured up to `longestServerPause`, because a
+    /// pause outlives relaunches. Jitter stretches the wait by up to a tenth and never shortens
+    /// it: three accounts refused together must not come back together.
     static func delay(
         retryAfter: TimeInterval?,
         consecutiveRateLimits: Int,
         jitter: Double = Double.random(in: 0...1)
     ) -> TimeInterval {
-        let base: TimeInterval
-        if let retryAfter {
-            base = max(retryAfter, UsageDefaults.minimumRefreshSpacing)
-        } else {
-            let doublings = max(0, consecutiveRateLimits - 1)
-            let backoff = UsageDefaults.refreshInterval * pow(2, Double(doublings))
-            base = min(backoff, UsageDefaults.rateLimitBackoffCap)
-        }
+        let doublings = max(0, consecutiveRateLimits - 1)
+        let step = min(
+            UsageDefaults.refreshInterval * pow(2, Double(doublings)),
+            UsageDefaults.rateLimitBackoffCap
+        )
+        let named = min(max(0, retryAfter ?? 0), UsageCooldownDefaults.longestServerPause)
+        let stretch = 1 + UsageDefaults.rateLimitJitterFraction * min(max(jitter, 0), 1)
 
-        return base * (1 + UsageDefaults.rateLimitJitterFraction * min(max(jitter, 0), 1))
+        return max(step, named) * stretch
+    }
+
+    /// The longest wait `delay` can produce, and so the furthest out a stored pause may stand.
+    static var longestDelay: TimeInterval {
+        max(UsageDefaults.rateLimitBackoffCap, UsageCooldownDefaults.longestServerPause)
+            * (1 + UsageDefaults.rateLimitJitterFraction)
     }
 
     /// `Retry-After` arrives as delta-seconds or as an HTTP-date; both mean a wait from now.
