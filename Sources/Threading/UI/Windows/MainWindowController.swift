@@ -1675,6 +1675,9 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
                 }
             }
         }
+        appEvents.observe(UsageResetNotificationOpened.self) { [weak self] _ in
+            self?.showSettingsPage(id: "accounts")
+        }
         appEvents.observe(SessionLocalInputBlocked.self) { [weak self] event in
             guard let self, self.currentSessionID == event.sessionID,
                   Date().timeIntervalSince(self.lastBlockedInputToastAt) > 2 else { return }

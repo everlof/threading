@@ -29,6 +29,11 @@ struct AccountUsageDidChange: AppEvent {
     let accountID: AccountID
 }
 
+struct UsageResetNotificationOpened: AppEvent {
+    static let name = Notification.Name("ThreadingUsageResetNotificationOpened")
+    let accountID: AccountID
+}
+
 struct UsageLimitHistoryDidChange: AppEvent {
     static let name = Notification.Name.usageLimitHistoryDidChange
     /// Newly observed material reset evidence for exact-window curfews. This can include an

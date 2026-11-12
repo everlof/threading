@@ -1070,13 +1070,16 @@
       "status": "implemented",
       "priority": "important",
       "title": "Notifications settings",
-      "description": "The Notifications settings page — alerts, the terminal bell, the silence switch and custom sounds — at both supported review widths.",
+      "description": "Notifications settings at both review widths, plus default-on banked/window reset controls and their threshold in the shipping Settings shell across System, Cappuccino and Win98.",
       "states": [
-        "Settings overview"
+        "Settings overview",
+        "Reset notification controls"
       ],
       "matrix": {
         "themes": [
-          "System"
+          "System",
+          "Cappuccino",
+          "Win98"
         ],
         "appearances": [
           "Light",
@@ -1084,12 +1087,16 @@
         ],
         "sizes": [
           "Regular",
-          "Constrained"
+          "Constrained",
+          "Product shell"
         ]
       },
       "source": {
         "path": "Tests/ThreadingTests/GeneralSettingsRenderTests.swift",
-        "test": "ThreadingTests/GeneralSettingsRenderTests/testRendersNotificationsSettingsToImages"
+        "tests": [
+          "ThreadingTests/GeneralSettingsRenderTests/testRendersNotificationsSettingsToImages",
+          "ThreadingTests/UsageResetNotificationRenderTests/testResetPreferencesInTheShippingSettingsShell"
+        ]
       },
       "capture": {
         "glob": "notifications-*.png"

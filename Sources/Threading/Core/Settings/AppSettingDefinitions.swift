@@ -43,6 +43,9 @@ enum AppSettingIdentity: String, CaseIterable, Sendable {
     case convertsDroppedImages
     case copiesTerminalSelection
     case notifiesOnAttention
+    case notifiesOnBankedReset
+    case notifiesOnUsageWindowReset
+    case usageResetNotificationMinimumPercent
     case disabledAttentionAlerts
     case legacyPlaysAttentionAlertSound
     case attentionAlertSound
@@ -952,6 +955,28 @@ enum AppSettingDefinitions {
         persistenceKey: "disabledAttentionAlerts",
         absence: .emptyCollection
     )
+    static let notifiesOnBankedReset = AppSettingDescriptor<Bool>(
+        identity: .notifiesOnBankedReset,
+        persistenceKey: "notifiesOnBankedReset",
+        absence: .registered(true),
+        presentations: [row("notifications", 3, "Usage resets", "Notify when a banked reset arrives",
+                            ["Claude", "Codex", "Fable", "reset credits", "banked"])]
+    )
+    static let notifiesOnUsageWindowReset = AppSettingDescriptor<Bool>(
+        identity: .notifiesOnUsageWindowReset,
+        persistenceKey: "notifiesOnUsageWindowReset",
+        absence: .registered(true),
+        presentations: [row("notifications", 4, "Usage resets", "Notify when a usage window resets",
+                            ["Claude", "Codex", "weekly", "5-hour", "quota"])]
+    )
+    static let usageResetNotificationMinimumPercent = AppSettingDescriptor<Int>(
+        identity: .usageResetNotificationMinimumPercent,
+        persistenceKey: "usageResetNotificationMinimumPercent",
+        absence: .registered(0),
+        validation: .range(0...100),
+        presentations: [row("notifications", 5, "Usage resets", "Window usage before reset",
+                            ["reset threshold", "85%", "exhausted"])]
+    )
     static let legacyPlaysAttentionAlertSound = AppSettingDescriptor<Bool>(
         identity: .legacyPlaysAttentionAlertSound,
         persistenceKey: "playsAttentionAlertSound",
@@ -969,7 +994,7 @@ enum AppSettingDefinitions {
         identity: .terminalBellSound,
         persistenceKey: "terminalBellSound",
         absence: .systemDefault,
-        presentations: [row("notifications", 3, "Terminal Bell", "Bell sound",
+        presentations: [row("notifications", 6, "Terminal Bell", "Bell sound",
                             ["bell", "beep", "terminal bell", "alert sound"])]
     )
     static let soundEventChoices = AppSettingDescriptor<[String: String]>(
@@ -980,7 +1005,7 @@ enum AppSettingDefinitions {
         presentations: [
             row("notifications", 2, "Alerts", "Sounds for each alert",
                 ["custom sounds", "per-event sounds", "customize events", "override"]),
-            row("notifications", 4, "Terminal Bell", "Sounds for each bell",
+            row("notifications", 7, "Terminal Bell", "Sounds for each bell",
                 ["custom sounds", "beep", "override"])
         ]
     )
@@ -1011,7 +1036,7 @@ enum AppSettingDefinitions {
         identity: .silencesAllSounds,
         persistenceKey: "silencesAllSounds",
         absence: .falseValue,
-        presentations: [row("notifications", 5, "Silence", "Silence every sound",
+        presentations: [row("notifications", 8, "Silence", "Silence every sound",
                             ["silence", "silence sounds", "mute"])]
     )
 
@@ -1685,6 +1710,8 @@ enum AppSettingDefinitions {
         .init(playsThemeMotion), .init(playsThemeSounds),
         .init(convertsDroppedImages),
         .init(copiesTerminalSelection), .init(notifiesOnAttention),
+        .init(notifiesOnBankedReset), .init(notifiesOnUsageWindowReset),
+        .init(usageResetNotificationMinimumPercent),
         .init(disabledAttentionAlerts), .init(legacyPlaysAttentionAlertSound),
         .init(attentionAlertSound), .init(terminalBellSound), .init(soundEventChoices),
         .init(showsHiddenProjects), .init(unhidesProjectsOnWriting),

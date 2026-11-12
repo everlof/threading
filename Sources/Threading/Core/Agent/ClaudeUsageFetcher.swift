@@ -171,17 +171,24 @@ enum ClaudeUsageFetcher {
         return merged
     }
 
-    private static func fetchFromAPI(
-        credentials: (token: String, plan: String?)
-    ) async throws -> AccountUsage {
+    /// Kept testable as the actual outgoing request: the reset endpoint gates inventory on
+    /// the CLI wire identity, which differs from Claude's display/version command identity.
+    static func usageRequest(accessToken: String) throws -> URLRequest {
         guard let endpoint = URL(string: ClaudeUsageDefaults.usageEndpoint) else {
             throw URLError(.badURL)
         }
         var request = URLRequest(url: endpoint)
-        request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(ClaudeUsageDefaults.oauthBeta, forHTTPHeaderField: "anthropic-beta")
         request.setValue(ClaudeUsageDefaults.userAgent, forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    private static func fetchFromAPI(
+        credentials: (token: String, plan: String?)
+    ) async throws -> AccountUsage {
+        let request = try usageRequest(accessToken: credentials.token)
 
         // The endpoint serves the same utilization document the CLI caches in `.claude.json`,
         // scoped limits included — decoding less than all of it is how the Fable window went
@@ -248,7 +255,10 @@ enum ClaudeUsageDefaults {
 
     /// The endpoint serves the Claude Code OAuth client, so the request identifies as one.
     static let oauthBeta = "oauth-2025-04-20"
-    static let userAgent = "claude-code/2.1.312"
+    // This is the installed CLI's HTTP identity, not `claude-code/<version>` (its display
+    // identity). The latter returns eligible:false, reason:surface, even with banked resets.
+    // Maintenance and live comparison: docs/architecture/accounts.md#claude-reset-contract-maintenance.
+    static let userAgent = "claude-cli/2.1.312 (external, cli)"
 
     /// A token about to expire is treated as expired, so the call is not wasted.
     static let expirySkew: TimeInterval = 30

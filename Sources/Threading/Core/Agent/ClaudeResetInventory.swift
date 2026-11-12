@@ -50,11 +50,9 @@ struct ClaudeResetInventory: Decodable {
     }
 
     func apply(to usage: inout AccountUsage, at now: Date) {
-        guard eligible else {
-            usage.resetCredits = 0
-            return
-        }
-        guard let grants else { return }
+        // Eligibility can reject the client surface or version while the account still owns
+        // grants. Only an eligible, explicit inventory can establish a count, including zero.
+        guard eligible, let grants else { return }
         usage.resetCreditDetails = grants.map { grant in
             let expiry = grant.endsAt.flatMap(UsageHTTP.parseISO8601)
             let start = grant.startsAt.flatMap(UsageHTTP.parseISO8601)

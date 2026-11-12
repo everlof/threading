@@ -3,13 +3,16 @@ import AppKit
 /// Notifications preferences: which alerts Threading raises, what they and a terminal's bell
 /// sound like, the one switch that silences both, and every chat that sounds different.
 ///
-/// Four cards that were a third of General. They share one subject — what Threading makes you
+/// Cards split out of General. They share one subject — what Threading makes you
 /// hear or see when you are not looking — and none of General's rows touch it.
 final class NotificationsPreferencesViewController: NSViewController {
 
     // MARK: - Controls
 
     private let attentionNotificationToggle = ThemedToggle()
+    private let bankedResetToggle = ThemedToggle()
+    private let usageWindowResetToggle = ThemedToggle()
+    private let usageResetThresholdPopUp = ThemedPopUp()
     /// One toggle per alert kind, built from the enum rather than declared one by one, so a
     /// kind added later cannot arrive without a row to switch it off.
     private let alertToggles: [AttentionAlert: ThemedToggle] = Dictionary(
@@ -74,6 +77,7 @@ final class NotificationsPreferencesViewController: NSViewController {
             self?.rebuildCustomSoundsCard()
         }
         updateNotificationRefinements()
+        configureResetControls()
     }
 
     private func configure(_ toggle: ThemedToggle, isOn: Bool, action: Selector) {
@@ -85,6 +89,7 @@ final class NotificationsPreferencesViewController: NSViewController {
     private func setupLayout() {
         let page = SettingsUI.page(title: "Notifications", sections: [
             SettingsUI.section("Alerts", SettingsCard(rows: alertRows())),
+            SettingsUI.section("Usage resets", usageResetsCard()),
             SettingsUI.section("Terminal Bell", terminalBellCard()),
             SettingsUI.section("Silence", silenceCard()),
             SettingsUI.section(
@@ -173,6 +178,79 @@ final class NotificationsPreferencesViewController: NSViewController {
         )
 
         return [master] + kinds + [choice, events]
+    }
+
+    // MARK: - Usage Resets
+
+    private func configureResetControls() {
+        configure(bankedResetToggle, isOn: AppSettings.shared.notifiesOnBankedReset,
+                  action: #selector(bankedResetChanged))
+        configure(usageWindowResetToggle, isOn: AppSettings.shared.notifiesOnUsageWindowReset,
+                  action: #selector(usageWindowResetChanged))
+        bankedResetToggle.setAccessibilityIdentifier("settings.notifications.banked-resets")
+        usageWindowResetToggle.setAccessibilityIdentifier("settings.notifications.window-resets")
+        usageResetThresholdPopUp.setAccessibilityIdentifier("settings.notifications.reset-threshold")
+        usageResetThresholdPopUp.target = self
+        usageResetThresholdPopUp.action = #selector(usageResetThresholdChanged)
+        SettingsUI.preferControlWidth(usageResetThresholdPopUp)
+        refreshResetControls()
+        appEvents.observe(AppSettingsDidChange.self) { [weak self] change in
+            guard change.affects(
+                AppSettingIdentity.notifiesOnBankedReset.rawValue,
+                AppSettingIdentity.notifiesOnUsageWindowReset.rawValue,
+                AppSettingIdentity.usageResetNotificationMinimumPercent.rawValue
+            ) else { return }
+            self?.refreshResetControls()
+        }
+    }
+
+    private func refreshResetControls() {
+        let settings = AppSettings.shared
+        bankedResetToggle.state = settings.notifiesOnBankedReset ? .on : .off
+        usageWindowResetToggle.state = settings.notifiesOnUsageWindowReset ? .on : .off
+        usageResetThresholdPopUp.isEnabled = settings.notifiesOnUsageWindowReset
+        usageResetThresholdPopUp.removeAllItems()
+        let selected = settings.usageResetNotificationMinimumPercent
+        let choices = Set([0, 85, 100, selected]).sorted()
+        for percent in choices {
+            let title = percent == 0
+                ? L10n.string("Any usage") : L10n.format("%lld%% or more", percent)
+            usageResetThresholdPopUp.addItem(ThemedMenuItem(title: title, representedValue: percent))
+        }
+        usageResetThresholdPopUp.selectItem(at: choices.firstIndex(of: selected) ?? 0)
+    }
+
+    private func usageResetsCard() -> SettingsCard {
+        SettingsCard(rows: [
+            SettingsUI.row(
+                title: "Notify when a banked reset arrives",
+                subtitle: "When Claude or Codex reports a newly available reset.",
+                control: bankedResetToggle
+            ),
+            SettingsUI.row(
+                title: "Notify when a usage window resets",
+                subtitle: "At the scheduled reset time, even when Threading is closed.",
+                control: usageWindowResetToggle
+            ),
+            SettingsUI.row(
+                title: "Window usage before reset",
+                subtitle: "Only notify for windows that reached this usage.",
+                control: usageResetThresholdPopUp
+            )
+        ])
+    }
+
+    @objc private func bankedResetChanged() {
+        AppSettings.shared.notifiesOnBankedReset = bankedResetToggle.state == .on
+    }
+
+    @objc private func usageWindowResetChanged() {
+        AppSettings.shared.notifiesOnUsageWindowReset = usageWindowResetToggle.state == .on
+    }
+
+    @objc private func usageResetThresholdChanged() {
+        guard let percent = usageResetThresholdPopUp.selectedItem?.representedValue as? Int else { return }
+        AppSettings.shared.usageResetNotificationMinimumPercent = percent
     }
 
     // MARK: - Alert Sound

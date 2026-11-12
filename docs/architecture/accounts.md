@@ -629,8 +629,12 @@ current usability. Inventory and usability differ: a paused grant or one requiri
 window is still held. Expired credits are subtracted as time passes, including between API reads.
 The existing refresh timer re-renders the cheap value projection; it does not add polling.
 
-Claude requests `/api/oauth/usage?cedar_ember=1&skip_spend=1` with the observed Claude Code
-2.1.312 User-Agent. Its optional `cedar_ember.grants` block groups uses by grant: `resets_left`
+Claude requests `/api/oauth/usage?cedar_ember=1&skip_spend=1` with the installed CLI's HTTP
+identity, `claude-cli/2.1.312 (external, cli)`. `claude-code/<version>` is its display identity
+and the reset endpoint rejects it as `eligible: false, ineligible_reason: "surface"` even when
+the account owns grants. An ineligible block therefore means unknown, never zero; only an
+eligible response containing an explicit inventory can establish a count.
+Its optional `cedar_ember.grants` block groups uses by grant: `resets_left`
 is a count, not one credit row. `ends_at` supplies expiry, `clears` distinguishes Fable’s
 `seven_day_overage_included` from the whole week, and `usable_now`/`paused` supply availability.
 This is the installed CLI’s internal contract, not a documented public API. The shared
@@ -662,6 +666,33 @@ scrollable viewport. Fitting queries at most six rows; the document frame cannot
 measure because it also fills any excess viewport height. Layout visits only available rows,
 never materializing the provider's complete inventory.
 
+### Claude reset contract maintenance
+
+`ClaudeUsageDefaults.userAgent` is the one HTTP identity used by this integration. It is pinned
+to an observed CLI version, not synthesized from the app's version or the CLI's display name.
+Update it when the provider raises its supported-client floor or the Claude integration changes;
+ordinary CLI releases alone do not require a bump.
+
+Before shipping a change to Claude usage authentication, request headers, endpoint or reset decoding:
+
+1. Check the current official CLI's HTTP request identity and reset response contract. Preserve
+   the `claude-cli/... (external, cli)` shape; a changed version string alone does not prove support.
+2. Run `ClaudeResetInventoryTests` and `ClaudeUsageFetcherTests` through `scripts/test.sh fast`.
+   They check the actual outgoing request builder, independent response fixtures, client/version
+   rejection, missing/malformed inventory, zero, multiple grant types and expiry. Never turn an
+   ineligible/missing block into zero to keep these tests green.
+3. With the existing live-usage opt-in and granted account access, compare a read-only refresh's
+   count, grant types and expiries with Claude's own Usage/Resets display for the same account.
+   Do not spend a reset or refresh a token. If access is unavailable, report that live comparison
+   as unverified; a passing fixture suite is not a live-provider check.
+4. Record a newly observed contract in `Tests/Fixtures/ClaudeUsage/README.md` and sanitized
+   response fixtures. Keep credentials, account identity and original grant IDs out of fixtures.
+
+The ordinary test suite is offline. These checks protect known behavior, but cannot promise
+that an undocumented endpoint will stay unchanged; a rejected query must leave a visible unknown
+count while ordinary usage remains available. The full-release runbook points here when this
+integration changes.
+
 `AccountUsageService` caches
 per account and keeps the last good reading through failed refreshes. The credential posture
 mirrors `~/repo/claudex`: read the short-lived tokens the official CLIs already keep, use
@@ -671,6 +702,10 @@ The cache state is one `AccountUsageReading`, not a usage optional beside an err
 `.notFetched`, `.current`, `.stale(lastGood, error:)`, or `.failed`. A consumer that needs both
 halves takes one snapshot, so it cannot observe the usage before a refresh and the error after
 it, and a stale reading cannot be confused with either a fresh one or a first-fetch failure.
+
+Default-on banked-reset and scheduled-window notifications consume this same service, with a
+bounded five-minute idle refresh. Their baselines, scheduling and tests are documented in
+[`notification-delivery.md`](notification-delivery.md#account-reset-notifications).
 
 **The Keychain is read only with a standing opt-in** (`readsClaudeLoginFromKeychain`, the
 Privacy page's "Live usage from your Claude login"). The old rule here was "never", for two

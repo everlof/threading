@@ -229,6 +229,11 @@ final class AppSettingDefinitionTests: XCTestCase {
             .convertsDroppedImages: .init(key: "convertsDroppedImages", valueType: .boolean),
             .copiesTerminalSelection: .init(key: "copiesTerminalSelection", valueType: .boolean),
             .notifiesOnAttention: .init(key: "notifiesOnAttention", valueType: .boolean),
+            .notifiesOnBankedReset: .init(key: "notifiesOnBankedReset", valueType: .boolean),
+            .notifiesOnUsageWindowReset: .init(key: "notifiesOnUsageWindowReset", valueType: .boolean),
+            .usageResetNotificationMinimumPercent: .init(
+                key: "usageResetNotificationMinimumPercent", valueType: .integer
+            ),
             .disabledAttentionAlerts: .init(
                 key: "disabledAttentionAlerts",
                 valueType: .stringArray
@@ -551,9 +556,9 @@ final class AppSettingDefinitionTests: XCTestCase {
     func testNavigationAndRemoteCatalogueRowsProjectFromDefinitions() {
         let authoredRows = AppSettingDefinitions.all.flatMap(\.presentations)
 #if DEBUG || THREADING_INTERNAL
-        XCTAssertEqual(authoredRows.count, 114)
+        XCTAssertEqual(authoredRows.count, 117)
 #else
-        XCTAssertEqual(authoredRows.count, 113)
+        XCTAssertEqual(authoredRows.count, 116)
 #endif
         // Markdown associations are OS-owned actions, not persisted AppSettings: General states
         // them after its projected rows, and they are the only rows not projected.
@@ -613,6 +618,8 @@ final class AppSettingDefinitionTests: XCTestCase {
         ])
         XCTAssertEqual(actual["notifications"], [
             "Notify when a session needs you", "Alert sound", "Sounds for each alert",
+            "Notify when a banked reset arrives", "Notify when a usage window resets",
+            "Window usage before reset",
             "Bell sound", "Sounds for each bell", "Silence every sound"
         ])
         XCTAssertEqual(actual["integration"], [

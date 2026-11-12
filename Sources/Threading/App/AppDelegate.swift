@@ -969,6 +969,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // at the moment a reading arrives, so adding one needs no restart. It refuses under a
         // test bundle on its own account.
         UsageAlertCenter.shared.start()
+        UsageResetNotificationCenter.shared.start()
 
         // Watches live sessions for a usage-limit refusal and carries out the user's chosen
         // recovery. Started unconditionally for the poker's reason — the policy is read at the

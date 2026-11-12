@@ -343,6 +343,23 @@ final class AppSettings {
         return AppSettingDefinitions.notifiesOnAttention.read(from: .standard) ?? true
     }
 
+    /// Account reset alerts are independent of session-attention notifications. These choices
+    /// use the scratch-safe preference store, including the controls exercised by render tests.
+    var notifiesOnBankedReset: Bool {
+        get { AppSettingDefinitions.notifiesOnBankedReset.read(from: userChoiceDefaults) ?? true }
+        set { AppSettingDefinitions.notifiesOnBankedReset.write(newValue, to: userChoiceDefaults) }
+    }
+
+    var notifiesOnUsageWindowReset: Bool {
+        get { AppSettingDefinitions.notifiesOnUsageWindowReset.read(from: userChoiceDefaults) ?? true }
+        set { AppSettingDefinitions.notifiesOnUsageWindowReset.write(newValue, to: userChoiceDefaults) }
+    }
+
+    var usageResetNotificationMinimumPercent: Int {
+        get { AppSettingDefinitions.usageResetNotificationMinimumPercent.read(from: userChoiceDefaults) ?? 0 }
+        set { AppSettingDefinitions.usageResetNotificationMinimumPercent.write(newValue, to: userChoiceDefaults) }
+    }
+
     /// The alert kinds switched *off*, stored that way for the same reason attachment
     /// detection is: every kind — including one added later — starts on, with no defaults
     /// migration and no seed per case.

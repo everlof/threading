@@ -3041,6 +3041,17 @@
         }
       }
     },
+    "%lld new banked resets. %lld available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld nya sparade återställningar. %lld tillgängliga."
+          }
+        }
+      }
+    },
     "%lld notes waiting to be sent (right-click for options)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3597,6 +3608,17 @@
         }
       }
     },
+    "%lld%% or more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% eller mer"
+          }
+        }
+      }
+    },
     "%lld%% served from cache" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3934,6 +3956,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 behöver uppmärksamhet"
+          }
+        }
+      }
+    },
+    "1 new banked reset. %lld available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ny sparad återställning. %lld tillgängliga."
           }
         }
       }
@@ -9552,6 +9585,17 @@
         }
       }
     },
+    "Any usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All användning"
+          }
+        }
+      }
+    },
     "Anything else is refused" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10711,6 +10755,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Med den observerade veckotakten"
+          }
+        }
+      }
+    },
+    "At the scheduled reset time, even when Threading is closed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vid den planerade återställningen, även när Threading är stängt."
           }
         }
       }
@@ -40501,6 +40556,17 @@
         }
       }
     },
+    "Notify when a banked reset arrives" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meddela när en sparad återställning tillkommer"
+          }
+        }
+      }
+    },
     "Notify when a session needs you" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40508,6 +40574,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meddela när en konversation behöver dig"
+          }
+        }
+      }
+    },
+    "Notify when a usage window resets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meddela när en användningsperiod återställs"
           }
         }
       }
@@ -41529,6 +41606,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Endast avbrott du tryggt kan stänga av listas här. Allt som raderar något för gott, eller ger åtkomst till en webbplats, ett verktyg, ett tillägg eller en annan person, frågar alltid."
+          }
+        }
+      }
+    },
+    "Only notify for windows that reached this usage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meddela bara om perioder som nått den här användningen."
           }
         }
       }
@@ -61805,6 +61893,17 @@
         }
       }
     },
+    "The %@ window was at %lld%%. Its scheduled reset has arrived." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perioden %@ låg på %lld%%. Tidpunkten för den planerade återställningen har passerat."
+          }
+        }
+      }
+    },
     "The 1Password command line (op) is not installed, so sign-in falls back to revealing the field for you. Install it from 1Password's developer settings." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -74465,6 +74564,17 @@
         }
       }
     },
+    "Usage resets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återställningar av användning"
+          }
+        }
+      }
+    },
     "Usage section" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -76731,6 +76841,17 @@
         }
       }
     },
+    "When Claude or Codex reports a newly available reset." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När Claude eller Codex rapporterar en ny tillgänglig återställning."
+          }
+        }
+      }
+    },
     "When a branch has more than one session." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77156,6 +77277,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fönstermeny"
+          }
+        }
+      }
+    },
+    "Window usage before reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Användning före återställning"
           }
         }
       }

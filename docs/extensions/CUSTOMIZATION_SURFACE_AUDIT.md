@@ -706,6 +706,11 @@ value; notification chrome remains owned by the operating system.
 
 ## Gate for every new surface
 
+**Usage reset notifications** are deliberately host-only. Threading owns provider observations,
+arrival baselines, persisted deduplication, account selection, thresholds and native notification
+scheduling. Themes style the existing Notifications Settings components; extensions cannot report
+an arrival, spend a reset, change consent or bypass the notification switches.
+
 **Subagent account approval** is deliberately host-only. The proposed provider/model, owner-only
 account selection, usage freshness and limits, explicit purchased-credit consent, refresh pacing,
 one-start decision, queue and cancellation remain

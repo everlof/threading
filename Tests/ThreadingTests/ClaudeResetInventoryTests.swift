@@ -44,7 +44,7 @@ final class ClaudeResetInventoryTests: XCTestCase {
     }
 
     func testZeroExpiredAndPausedGrantsHaveDifferentMeanings() throws {
-        XCTAssertEqual(try decode("{\"eligible\":false}").resetCredits, 0)
+        XCTAssertNil(try decode("{\"eligible\":false}").resetCredits)
         XCTAssertEqual(try decode("{\"eligible\":true,\"grants\":[]}").resetCredits, 0)
         let usage = try decode("""
         {"eligible":true,"grants":[
@@ -71,12 +71,51 @@ final class ClaudeResetInventoryTests: XCTestCase {
     }
 
     func testRequestOptsIntoReadOnlyResetInventory() throws {
-        let url = try XCTUnwrap(URLComponents(string: ClaudeUsageDefaults.usageEndpoint))
+        let request = try ClaudeUsageFetcher.usageRequest(accessToken: "fixture-token")
+        let endpoint = try XCTUnwrap(request.url)
+        let url = try XCTUnwrap(URLComponents(url: endpoint, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-beta"), "oauth-2025-04-20")
         XCTAssertEqual(url.host, "api.anthropic.com")
         XCTAssertEqual(url.path, "/api/oauth/usage")
         XCTAssertEqual(url.queryItems?.first { $0.name == "cedar_ember" }?.value, "1")
         XCTAssertEqual(url.queryItems?.first { $0.name == "skip_spend" }?.value, "1")
-        XCTAssertEqual(ClaudeUsageDefaults.userAgent, "claude-code/2.1.312")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"),
+                       "claude-cli/2.1.312 (external, cli)")
+    }
+
+    func testIneligibleResponsesCannotClaimAnEmptyInventory() throws {
+        for reason in ["surface", "cli_version", "unavailable", "unknown_future_reason"] {
+            for grants in ["", ",\"grants\":[]"] {
+                let usage = try decode("""
+                {"eligible":false,"ineligible_reason":"\(reason)"\(grants)}
+                """)
+                XCTAssertNil(usage.resetCredits, reason)
+                XCTAssertNil(usage.bankedResetCount(at: now), reason)
+                XCTAssertEqual(usage.windows.first?.fraction, 0.88)
+            }
+        }
+    }
+
+    func testIndependentlyObservedResponsesDistinguishHeldResetFromRejectedQuery() throws {
+        let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Fixtures/ClaudeUsage")
+        let observedAt = try XCTUnwrap(UsageHTTP.parseISO8601("2026-10-04T00:00:00Z"))
+        let eligible = try decodeDocument(
+            Data(contentsOf: directory.appendingPathComponent("eligible-reset.json")), at: observedAt
+        )
+        XCTAssertEqual(eligible.bankedResetCount(at: observedAt), 1)
+        XCTAssertEqual(eligible.resetCreditDetails.first?.title, "Full reset")
+        let expiry = try XCTUnwrap(UsageHTTP.parseISO8601("2026-10-22T16:00:00Z"))
+        XCTAssertEqual(eligible.resetCreditDetails.first?.expiresAt, expiry)
+        XCTAssertEqual(eligible.bankedResetCount(at: expiry), 0)
+
+        let rejected = try decodeDocument(
+            Data(contentsOf: directory.appendingPathComponent("rejected-surface.json")), at: observedAt
+        )
+        XCTAssertNil(rejected.bankedResetCount(at: observedAt))
+        XCTAssertEqual(rejected.windows, eligible.windows)
     }
 
     func testShippingFallbackFetchCarriesResetInventoryFromTheCLIProfile() async throws {
@@ -105,11 +144,15 @@ final class ClaudeResetInventoryTests: XCTestCase {
         let data = Data("""
         {"five_hour":{"utilization":88},"cedar_ember":\(block)}
         """.utf8)
+        return try decodeDocument(data, at: now)
+    }
+
+    private func decodeDocument(_ data: Data, at observedAt: Date) throws -> AccountUsage {
         let document = try UsageHTTP.snakeCaseDecoder().decode(ClaudeUtilization.self, from: data)
         var usage = AccountUsage(
-            windows: document.accountWindows(), planLabel: nil, observedAt: now, source: .api
+            windows: document.accountWindows(), planLabel: nil, observedAt: observedAt, source: .api
         )
-        document.cedarEmber?.apply(to: &usage, at: now)
+        document.cedarEmber?.apply(to: &usage, at: observedAt)
         return usage
     }
 }

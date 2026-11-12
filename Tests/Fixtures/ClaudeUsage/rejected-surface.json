@@ -1,0 +1,8 @@
+{
+  "five_hour": { "utilization": 0 },
+  "seven_day": { "utilization": 100 },
+  "cedar_ember": {
+    "eligible": false,
+    "ineligible_reason": "surface"
+  }
+}

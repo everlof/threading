@@ -1120,13 +1120,28 @@ is.
 Restarting Threading restores unread badges without announcing them again. Replayed terminal
 bells and startup paint are silent. A completed chat does not count as a request for your answer.
 
+**Usage resets.** By default, Threading notifies when Claude or Codex reports another banked
+reset, and when any window with usage reaches its scheduled reset time. Change
+either switch or the window threshold in **Settings ▸ Notifications ▸ Usage resets**. These are
+silent banners and can appear while Threading is in front; clicking one opens Accounts settings.
+They are separate from session notifications. macOS notification permission and Focus still apply.
+
+Threading checks enabled accounts every five minutes while reset notifications are on, within
+the provider's existing rate limits; activity can refresh them sooner. The first banked inventory
+sets a baseline without announcing resets you already had. Later arrivals are detected from fresh
+API readings, with tracking retained across restarts. Unavailable inventory does not mean zero.
+Scheduled window alerts already handed to macOS can arrive while Threading is closed; newly
+banked resets need Threading running to check the account. A window alert reports its scheduled
+reset time, rather than confirming an early/manual reset. Disabling both switches stops these
+background checks.
+
 The same states can reach you outside the app. When a session stops to ask for an approval,
 finishes off screen, or finishes its turn while Threading is behind another app, a macOS
 notification is posted — with sound only for the blocked case, matching the filled dot's
 urgency. Clicking it brings Threading forward and opens that session. When the project has an
 icon, the banner carries it as a thumbnail, so a glance says which project wants you.
 
-Banners only appear while Threading is in the background; in the app, the sidebar marks above
+Session-state banners only appear while Threading is in the background; in the app, the sidebar marks above
 are the cue. A notification is withdrawn on its own the moment it stops being true — the
 question is answered, the session is opened, or the agent starts working again — so
 Notification Center holds only things still waiting for you.
@@ -6631,6 +6646,8 @@ What Threading makes you hear or see when you are not looking — see
 
 - **Alerts** — **Notify when a session needs you**, one switch per kind of alert, **Alert sound**
   and **Sounds for each alert**
+- **Usage resets** — default-on banked-reset and scheduled-window notifications for Claude and
+  Codex, plus the minimum window usage (Any usage by default)
 - **Terminal Bell** — **Bell sound** and **Sounds for each bell**
 - **Silence** — **Silence every sound**, the same switch as the speaker at the sidebar's foot
 - **Custom Sounds** — every chat, checkout or terminal given a sound of its own, with **Reset**

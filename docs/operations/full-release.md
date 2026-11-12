@@ -10,6 +10,9 @@ only when a failing step requires a code change.
    normal idle behavior when it exits. It never changes saved settings or unlocks the screen.
    If a submodule changed, test and commit it in its owning repository first, explicitly publish
    the required owning-fork commit, then stage its updated gitlink here. Never push recursively.
+   If Claude usage authentication, request headers, endpoint or reset decoding changed, apply
+   the [Claude reset contract maintenance checklist](../architecture/accounts.md#claude-reset-contract-maintenance).
+   Record the live account comparison separately; the offline quality gate cannot certify it.
 2. Pick the next unused stable Mac tag from `gh release list --repo everlof/threading` and add
    its user-facing `CHANGELOG.md` entry. iOS versions are independent; the first version is 1.0.
    Inspect the existing marketing slides with `bundle exec fastlane ios screenshots`; update

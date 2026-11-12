@@ -10,6 +10,50 @@ current hosted credential. `RemoteAPNSPushSender.fromEnvironment`, which sends w
 broker, is compiled only into Debug and internal builds. Without either, every policy below still
 runs, and delivery reaches the phone over the authenticated live connection alone.
 
+## Account reset notifications
+
+`UsageResetNotificationCenter` owns two default-on Mac notification choices, independent of
+session-attention and custom-limit alerts: a new banked Claude/Codex reset, and a scheduled usage
+window reset. Every window with nonzero usage notifies by default; Notifications Settings also
+offers an 85% threshold (Claudex's default) and 100%. These are silent banners, including while
+Threading is foreground. Clicking one opens Accounts settings. They do not fan out to the phone.
+
+The center consumes `.current` readings from `AccountUsageService`. While either choice is on,
+one five-minute timer refreshes enabled accounts through that service's existing concurrency,
+single-flight, retry and credential boundaries. It never forces a fetch, refreshes a token or
+spends a reset. Ordinary activity refreshes still report sooner. A newly banked reset is known
+only after a fresh API inventory arrives; the first inventory is a silent baseline. Unknown,
+rejected, stale, future-dated or local-cache inventory cannot invent a grant. Complete inventories
+compare hashed grant identities and remaining uses, so spending one grant while receiving another
+still announces the arrival; count-only responses use a positive count delta, adjusted for known
+expiries. Tracking continues while banked alerts are off, so reenabling does not replay observed
+arrivals. The rebuildable ledger survives relaunches and stores no raw provider grant IDs.
+
+Window schedules go to `UNUserNotificationCenter` with an absolute calendar trigger. macOS can
+deliver those already scheduled while Threading is closed. A refresh replaces moved reset times,
+and disabling window alerts or removing an account cancels its pending schedules. A reset-minute
+identifier avoids duplicate scheduling from jitter or repeated readings. Delivered IDs are also
+checked. These notifications report the provider's scheduled time, not a newly queried claim
+that the account has recovered capacity. Early/manual resets continue to be recorded by usage
+history; this notification path schedules the reported windows rather than inferring an early
+reset from a percentage drop.
+
+Scaling gate: normally 1–8 accounts, 2–4 windows each and 0–2 grants, updated on turn completion
+or the five-minute check. Stress coverage submits 256 accounts, 32 windows and 128 grants each.
+The center retains at most 64 enabled accounts, coalesces changes for 200 ms, and passes only
+changed readings to one serial worker. The worker bounds each account to 16 windows/128 grants,
+hashes identities and bounds display text before storage, and keeps only the nearest 64 pending
+window notifications. One wakeup refills that queue when a window expires while the app runs.
+All decoding, encoding, hashing, sorting and OS notification calls run off main. The ledger has
+a verified 1 MiB encoded limit. Native notification calls are behind an injectable transport;
+hosted tests use a fake transport, scratch preferences and a center that refuses to start.
+
+`UsageResetNotificationTests` protects arrival detection, unknown/stale handling, expiry,
+same-count grant replacement, thresholds, persistence, cancellation, account removal and the
+aggregate bound. `UsageResetNotificationRenderTests` drives the actual Settings controls in the
+shipping main window. The native banner's delivery still depends on macOS notification permission
+and Focus; passing fake-transport tests is not evidence of a delivered system banner.
+
 ## Mirror invites are expiring offers
 
 `mirrorInvite` is the one `.expiringOffer` kind: delivered at once like an independent event, but

@@ -990,6 +990,8 @@ extension AttentionAlertCenter: UNUserNotificationCenterDelegate {
         let userInfo = notification.request.content.userInfo
         if userInfo[AttentionAlertDefaults.destinationKindKey] != nil {
             completionHandler([.banner, .list, .sound])
+        } else if userInfo[UsageResetNotificationDefaults.accountKey] != nil {
+            completionHandler([.banner, .list])
         } else {
             completionHandler([])
         }
@@ -1005,8 +1007,15 @@ extension AttentionAlertCenter: UNUserNotificationCenterDelegate {
         let raw = userInfo[AttentionAlertDefaults.sessionKey] as? String
         let destination = AttentionAlertDefaults.destination(from: userInfo) ?? .session
         let workroomQuestionID = userInfo[AttentionAlertDefaults.workroomQuestionKey] as? String
+        let resetAccountID = (userInfo[UsageResetNotificationDefaults.accountKey] as? String)
+            .flatMap(AccountID.init(rawValue:))
         completionHandler()
         Task { @MainActor in
+            if let resetAccountID {
+                NSApp.activate(ignoringOtherApps: true)
+                NotificationCenter.default.post(UsageResetNotificationOpened(accountID: resetAccountID))
+                return
+            }
             if let raw, let sessionID = SessionID(uuidString: raw) {
                 NSApp.activate(ignoringOtherApps: true)
                 NotificationCenter.default.post(
