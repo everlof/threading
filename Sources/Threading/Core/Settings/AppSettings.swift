@@ -1,4 +1,5 @@
 import Foundation
+import ThreadingRemoteKit
 
 enum MacNotificationActivityWindow: Equatable, CaseIterable, Sendable {
     case off
@@ -1437,6 +1438,15 @@ final class AppSettings {
     var workroomOwnerMessagesEnabled: Bool {
         get { AppSettingDefinitions.workroomOwnerMessagesEnabled.read(from: defaults) ?? true }
         set { AppSettingDefinitions.workroomOwnerMessagesEnabled.write(newValue, to: defaults) }
+    }
+
+    /// How a chat's mark is drawn in its Workroom pane; the seal unless chosen otherwise.
+    var workroomChatMarkStyle: WorkroomChatMarkStyle {
+        get {
+            AppSettingDefinitions.workroomChatMarkStyle.read(from: defaults)
+                .flatMap(WorkroomChatMarkStyle.init(rawValue:)) ?? .default
+        }
+        set { AppSettingDefinitions.workroomChatMarkStyle.write(newValue.rawValue, to: defaults) }
     }
 
     /// Whether Threading may send content-free crashes, hangs and sampled performance data to

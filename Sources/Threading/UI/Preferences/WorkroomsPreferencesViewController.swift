@@ -1,5 +1,6 @@
 import AppKit
 import ThreadingController
+import ThreadingRemoteKit
 
 // MARK: - Workrooms Preferences
 
@@ -76,6 +77,13 @@ final class WorkroomsPreferencesViewController: NSViewController {
         return field
     }()
     private lazy var ownerPopUp = SettingsUI.popUp(target: self, action: #selector(ownerChanged))
+    private lazy var markStylePopUp: ThemedPopUp = {
+        let popUp = SettingsUI.popUp(target: self, action: #selector(markStyleChanged))
+        for style in WorkroomChatMarkStyle.allCases {
+            popUp.addItem(ThemedMenuItem(title: style.displayName, representedValue: style.rawValue))
+        }
+        return popUp
+    }()
     private lazy var nameField = SettingsUI.textField(target: self, action: #selector(addPerson), width: 150)
     private lazy var handleField = SettingsUI.textField(target: self, action: #selector(addPerson), width: 110)
     private lazy var languageField = SettingsUI.textField(target: self, action: #selector(addPerson), width: 60)
@@ -101,7 +109,8 @@ final class WorkroomsPreferencesViewController: NSViewController {
             guard change.affects(AppSettingIdentity.workroomsEnabled.rawValue,
                                  AppSettingIdentity.workroomTunnelProvider.rawValue,
                                  AppSettingIdentity.workroomNgrokDomain.rawValue,
-                                 AppSettingIdentity.workroomOwnerMessagesEnabled.rawValue) else { return }
+                                 AppSettingIdentity.workroomOwnerMessagesEnabled.rawValue,
+                                 AppSettingIdentity.workroomChatMarkStyle.rawValue) else { return }
             self?.refreshSettings()
         }
         buildPage()
@@ -200,6 +209,16 @@ final class WorkroomsPreferencesViewController: NSViewController {
                         "An agent can bring you in the same way when the person asks for you, however they put it. Off, the person can write only to the agent."
                     ),
                     control: ownerMessagesToggle
+                ),
+                SettingsUI.row(
+                    title: "Chat marks",
+                    subtitle: "How each chat that asks people is drawn beside its name.",
+                    help: SettingsUI.help(
+                        "Chat marks",
+                        "Each chat that asks people questions gets a mark the first time it asks: a colour and a shape chosen so one person's chats differ, and the symbol its agent picked for its subject, if any. The person's iPhone groups their questions by these chats.",
+                        "This chooses how marks are drawn on this Mac. Each iPhone chooses for itself; the colour and shape are the same everywhere."
+                    ),
+                    control: markStylePopUp
                 )
             ])),
             SettingsUI.section("People", peopleCards, help: SettingsUI.help(
@@ -227,6 +246,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
     private func refreshSettings() {
         enabledToggle.state = AppSettings.shared.workroomsEnabled ? .on : .off
         ownerMessagesToggle.state = AppSettings.shared.workroomOwnerMessagesEnabled ? .on : .off
+        markStylePopUp.selectItem(at: WorkroomChatMarkStyle.allCases.firstIndex(of: AppSettings.shared.workroomChatMarkStyle) ?? 0)
         let provider = AppSettings.shared.workroomTunnelProvider
         providerPopUp.selectItem(at: WorkroomTunnelProvider.allCases.firstIndex(of: provider) ?? 0)
         if domainField.currentEditor() == nil { domainField.stringValue = AppSettings.shared.workroomNgrokDomain ?? "" }
@@ -472,6 +492,12 @@ final class WorkroomsPreferencesViewController: NSViewController {
         AppSettings.shared.workroomOwnerMessagesEnabled = ownerMessagesToggle.state == .on
     }
 
+    @objc private func markStyleChanged() {
+        guard let raw = markStylePopUp.selectedItem?.representedValue as? String,
+              let style = WorkroomChatMarkStyle(rawValue: raw) else { return }
+        AppSettings.shared.workroomChatMarkStyle = style
+    }
+
     @objc private func ownerChanged() {
         let handle = ownerPopUp.selectedItem?.representedValue as? String ?? ""
         AppSettings.shared.workroomOwnerHandle = handle.isEmpty ? nil : handle
@@ -647,4 +673,15 @@ enum WorkroomsPageDefaults {
 
 enum WorkroomsPageIdentifiers {
     static let browserAnswering = "settings.workrooms.browser"
+}
+
+extension WorkroomChatMarkStyle {
+    /// The style's name where it is chosen.
+    var displayName: String {
+        switch self {
+        case .sigill: return L10n.string("Seal")
+        case .monogram: return L10n.string("Monogram")
+        case .bauhaus: return L10n.string("Bauhaus")
+        }
+    }
 }

@@ -200,6 +200,9 @@ extension ControllerStore {
                        [.text(id.description), .text(roomID.description), .text(asker.description),
                         .text(person.id.description), .text(question.state.rawValue), .integer(sequence)])
             try tie(asker, to: roomID)
+            // The chat's mark is chosen the first time it asks anyone, against this person's other
+            // chats, so their app can tell the two apart at a glance.
+            try ensureChatMark(asker, person: person.id)
             try event("workroom.asked", id.description)
             return question
         }
@@ -460,8 +463,10 @@ extension ControllerStore {
 
     /// A person's questions in rooms that are open to them. Examines at most
     /// `WorkroomLimits.inboxScan` index rows per call, whatever it returns.
+    /// `asker` narrows the page to the questions one chat asked; the scan bound is the same, so a
+    /// chat's page costs what the whole inbox's does.
     public func participantInbox(person: WorkroomPersonID, filter: WorkroomInboxFilter,
-                                 cursor: Int64 = 0, limit: Int = 20) throws -> WorkroomInboxPage {
+                                 cursor: Int64 = 0, limit: Int = 20, asker: MailAddress? = nil) throws -> WorkroomInboxPage {
         try Limits.page(max(cursor, 0), limit)
         var items: [WorkroomInboxItem] = []
         var rooms: [WorkroomID: LinkedWorkroom?] = [:]
@@ -475,26 +480,30 @@ extension ControllerStore {
             // only there.
             let rows: [ControllerDatabase.Row]
             let marked = "EXISTS(SELECT 1 FROM record AS r WHERE r.kind='\(Self.replyKind)' AND r.id=a.question)"
+            let chat = asker == nil ? "" : " AND a.asker=?"
+            let chatValue: [ControllerDatabase.Value] = asker.map { [.text($0.description)] } ?? []
             switch filter {
             case .replies:
                 // Newest reply first; a zero cursor means "from the newest".
                 rows = try db.rows("""
                     SELECT m.sequence,a.room,a.question,a.state,1,m.payload FROM record AS m INDEXED BY record_parent
                     JOIN workroom_ask AS a ON a.question=m.id
-                    WHERE m.kind='\(Self.replyKind)' AND m.parent=? AND (?=0 OR m.sequence<?)
+                    WHERE m.kind='\(Self.replyKind)' AND m.parent=? AND (?=0 OR m.sequence<?)\(chat)
                     ORDER BY m.sequence DESC LIMIT ?
-                    """, [.text(person.description), .integer(position), .integer(position), .integer(Int64(pageSize))])
+                    """, [.text(person.description), .integer(position), .integer(position)] + chatValue
+                        + [.integer(Int64(pageSize))])
             case .open:
                 rows = try db.rows("""
                     SELECT a.sequence,a.room,a.question,a.state,\(marked) FROM workroom_ask AS a INDEXED BY workroom_ask_person
-                    WHERE a.person=? AND a.state='open' AND a.sequence>? ORDER BY a.sequence LIMIT ?
-                    """, [.text(person.description), .integer(position), .integer(Int64(pageSize))])
+                    WHERE a.person=? AND a.state='open' AND a.sequence>?\(chat) ORDER BY a.sequence LIMIT ?
+                    """, [.text(person.description), .integer(position)] + chatValue + [.integer(Int64(pageSize))])
             case .recent:
                 // Newest first; a zero cursor means "from the newest".
                 rows = try db.rows("""
                     SELECT a.sequence,a.room,a.question,a.state,\(marked) FROM workroom_ask AS a INDEXED BY workroom_ask_person_all
-                    WHERE a.person=? AND (?=0 OR a.sequence<?) ORDER BY a.sequence DESC LIMIT ?
-                    """, [.text(person.description), .integer(position), .integer(position), .integer(Int64(pageSize))])
+                    WHERE a.person=? AND (?=0 OR a.sequence<?)\(chat) ORDER BY a.sequence DESC LIMIT ?
+                    """, [.text(person.description), .integer(position), .integer(position)] + chatValue
+                        + [.integer(Int64(pageSize))])
             }
             for row in rows {
                 examined += 1

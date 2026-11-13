@@ -80,15 +80,18 @@ struct WorkroomAskArguments: Codable, Sendable {
   let edit: String?
   /// With `edit`: what changed, told to the person.
   let message: String?
+  /// One emoji for this chat's subject, drawn on the chat's mark in the person's app.
+  let chatSymbol: String?
 
   private enum CodingKeys: String, CodingKey {
-    case roomID = "room_id", baseRef = "base_ref"
+    case roomID = "room_id", baseRef = "base_ref", chatSymbol = "chat_symbol"
     case person, title, prompt, background, language, fields, evidence, id, edit, message
   }
 
   init(roomID: String?, person: String?, title: String?, prompt: String?, background: String? = nil,
        language: String? = nil, fields: [WorkroomFieldArgument]? = nil, evidence: [WorkroomEvidenceArgument]? = nil,
-       baseRef: String? = nil, id: String? = nil, edit: String? = nil, message: String? = nil) {
+       baseRef: String? = nil, id: String? = nil, edit: String? = nil, message: String? = nil,
+       chatSymbol: String? = nil) {
     self.roomID = roomID
     self.person = person
     self.title = title
@@ -101,6 +104,7 @@ struct WorkroomAskArguments: Codable, Sendable {
     self.id = id
     self.edit = edit
     self.message = message
+    self.chatSymbol = chatSymbol
   }
 }
 
@@ -389,6 +393,14 @@ extension MCPTools {
           "message": MCPPropertySchema(
             type: .string,
             description: "With edit: what changed, to the person in their language, Markdown, at most 4 KiB."
+          ),
+          "chat_symbol": MCPPropertySchema(
+            type: .string,
+            description: """
+              Optional: one emoji for this chat's subject, such as ♻️ for recycling. The person's app \
+              groups their questions by the chat that asked and draws this on the chat's mark instead \
+              of its initial. Give it with your first question; give it again to change it.
+              """
           )
         ],
         required: ["room_id", "person", "title", "prompt"]

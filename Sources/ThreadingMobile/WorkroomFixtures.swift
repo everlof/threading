@@ -114,7 +114,11 @@ enum MobileWorkroomFixture {
             canDecline: true,
             nextQuestionID: openID,
             version: "fixture",
-            ownerName: "David"
+            ownerName: "David",
+            chat: sondaMark,
+            roomPurpose: "Vi går igenom höstens ärenden om asfalt och slam. Dina svar avgör hur proverna klassas.",
+            position: 2,
+            positionCount: 4
         )
     }
 
@@ -145,16 +149,53 @@ enum MobileWorkroomFixture {
             ],
             latestComment: "Granska alltid när bara summan finns.",
             canAnswer: true, canMessage: true, canDecline: false, nextQuestionID: questionID, version: "fixture",
-            ownerName: base.ownerName
+            ownerName: base.ownerName, chat: base.chat, roomPurpose: base.roomPurpose, position: 1, positionCount: 4
         )
     }
+
+    /// The chats that asked Viktor: one with a message waiting, one with questions, one done.
+    static var chats: RemoteWorkroomChatsDTO {
+        RemoteWorkroomChatsDTO(chats: [
+            RemoteWorkroomChatDTO(mark: sondaMark, name: "Sonda-agenten",
+                                  rooms: [RemoteWorkroomChatRoomDTO(
+                                      title: "Ärendegenomgång november",
+                                      purpose: "Vi går igenom höstens ärenden om asfalt och slam. Dina svar avgör hur proverna klassas.",
+                                      closesAt: now + 14 * 86_400)],
+                                  waiting: 3, unread: 1),
+            RemoteWorkroomChatDTO(mark: RemoteWorkroomChatMarkDTO(key: "fixturerecycling", colour: 4, shape: 0, texture: 0,
+                                                                  symbol: "♻️"),
+                                  name: "ÅTERVINNING",
+                                  rooms: [RemoteWorkroomChatRoomDTO(
+                                      title: "Återvunna massor: gränslista enligt POP-förordningens bilaga I",
+                                      purpose: "Vi tar fram en gränslista för återvunna massor. Dina svar avgör vilka ämnen och gränsvärden listan visar.",
+                                      closesAt: now + 7 * 86_400)],
+                                  waiting: 6, unread: 0),
+            RemoteWorkroomChatDTO(mark: RemoteWorkroomChatMarkDTO(key: "fixturepackages", colour: 10, shape: 3, texture: 3),
+                                  name: "PAKETVAL",
+                                  rooms: [RemoteWorkroomChatRoomDTO(title: "Sonda: frågor och beslut, 11 november 2026",
+                                                                    purpose: "", closesAt: nil)],
+                                  waiting: 0, unread: 0),
+        ], state: RemoteWorkroomStateDTO(version: "fixture", waiting: 9))
+    }
+
+    /// One chat's questions: the fixture inbox, as the Sonda agent's.
+    static func inbox(chat: String?) -> RemoteWorkroomInboxDTO {
+        chat == sondaMark.key ? inbox : RemoteWorkroomInboxDTO(
+            viewer: .participant, personName: "Viktor", language: "sv",
+            sections: [RemoteWorkroomSectionDTO(kind: .open, items: [], next: 0, more: false)],
+            state: inbox.state
+        )
+    }
+
+    private static let sondaMark = RemoteWorkroomChatMarkDTO(key: "fixturesonda", colour: 1, shape: 2, texture: 2)
 
     private static func summary(_ id: String, _ title: String, state: RemoteWorkroomQuestionState,
                                 preview: String?, age: TimeInterval,
                                 person: String = "Viktor") -> RemoteWorkroomQuestionSummaryDTO {
         RemoteWorkroomQuestionSummaryDTO(
             id: id, title: title, roomTitle: "Ärendegenomgång november", askerName: "Sonda-agenten",
-            personName: person, state: state, unreadPreview: preview, askedAt: now - age, updatedAt: now - age
+            personName: person, state: state, unreadPreview: preview, askedAt: now - age, updatedAt: now - age,
+            chat: sondaMark
         )
     }
 }

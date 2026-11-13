@@ -1586,11 +1586,25 @@ final class RemoteNotificationManager: ObservableObject {
         static let workroomChanges = "remoteNotificationsWorkroomChanges"
         static let workroomClosures = "remoteNotificationsWorkroomClosures"
         static let workroomReminders = "remoteNotificationsWorkroomReminders"
+        /// Set once the old single switch's answer has been carried to the kinds after it.
+        static let workroomKindsMigrated = "remoteNotificationsWorkroomKindsMigrated"
         static let workroomSounds = "remoteNotificationWorkroomSounds"
     }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // "Questions for me" used to be the only switch, for everything. Someone who turned it off
+        // wanted none of it, so the kinds that came after it start off for them too — once, by a
+        // marker that is never registered: registered defaults belong to the whole process, so
+        // "this key was never stored" cannot be read off a key that has one.
+        if !defaults.bool(forKey: Keys.workroomKindsMigrated) {
+            if (defaults.object(forKey: Keys.workroomQuestions) as? Bool) == false {
+                for key in [Keys.workroomMessages, Keys.workroomChanges, Keys.workroomClosures, Keys.workroomReminders] {
+                    defaults.set(false, forKey: key)
+                }
+            }
+            defaults.set(true, forKey: Keys.workroomKindsMigrated)
+        }
         defaults.register(defaults: [
             Keys.sharedChats: true,
             Keys.permissions: true,
@@ -1617,15 +1631,6 @@ final class RemoteNotificationManager: ObservableObject {
             Keys.workroomReminders: true,
             Keys.workroomSounds: true,
         ])
-        // "Questions for me" used to be the only switch, for everything. Someone who turned it off
-        // wanted none of it, so the kinds that came after it start off for them too.
-        if defaults.object(forKey: Keys.workroomMessages) == nil,
-           defaults.object(forKey: Keys.workroomQuestions) != nil,
-           !defaults.bool(forKey: Keys.workroomQuestions) {
-            for key in [Keys.workroomMessages, Keys.workroomChanges, Keys.workroomClosures, Keys.workroomReminders] {
-                defaults.set(false, forKey: key)
-            }
-        }
         sharedChatsEnabled = defaults.bool(forKey: Keys.sharedChats)
         permissionsEnabled = defaults.bool(forKey: Keys.permissions)
         agentQuestionsEnabled = defaults.bool(forKey: Keys.agentQuestions)

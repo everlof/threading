@@ -1,4 +1,5 @@
 import Foundation
+import ThreadingRemoteKit
 
 /// Closed source identities for persisted app settings.
 ///
@@ -87,6 +88,7 @@ enum AppSettingIdentity: String, CaseIterable, Sendable {
     case workroomNgrokDomain
     case workroomOwnerHandle
     case workroomOwnerMessagesEnabled
+    case workroomChatMarkStyle
     case remoteAccessEnabled
     case remoteHostedEnrollmentEnabled
     case remoteNotificationMacActivityWindow
@@ -1351,6 +1353,19 @@ enum AppSettingDefinitions {
         )]
     )
 
+    /// How a chat that asks people questions is drawn in its Workroom pane on this Mac. Each
+    /// device chooses for itself; the mark's colour and shape are the same everywhere.
+    static let workroomChatMarkStyle = AppSettingDescriptor<String>(
+        identity: .workroomChatMarkStyle,
+        persistenceKey: "workroomChatMarkStyle",
+        absence: .fallback(WorkroomChatMarkStyle.default.rawValue),
+        validation: .allowedStrings(Set(WorkroomChatMarkStyle.allCases.map(\.rawValue))),
+        presentations: [row(
+            "workrooms", 5, "People", "Chat marks",
+            ["mark", "chat icon", "seal", "monogram", "bauhaus", "symbol"]
+        )]
+    )
+
     static let sentryDiagnosticsEnabled = AppSettingDescriptor<Bool>(
         identity: .sentryDiagnosticsEnabled,
         persistenceKey: "sentryDiagnosticsEnabled",
@@ -1733,7 +1748,7 @@ enum AppSettingDefinitions {
         .init(defaultPermissionMode), .init(localDiagnosticsEnabled),
         .init(sentryDiagnosticsEnabled),
         .init(workroomsEnabled), .init(workroomTunnelProvider), .init(workroomNgrokDomain),
-        .init(workroomOwnerHandle), .init(workroomOwnerMessagesEnabled),
+        .init(workroomOwnerHandle), .init(workroomOwnerMessagesEnabled), .init(workroomChatMarkStyle),
         .init(remoteAccessEnabled),
         .init(remoteHostedEnrollmentEnabled),
         .init(remoteAccessKeepAwake),

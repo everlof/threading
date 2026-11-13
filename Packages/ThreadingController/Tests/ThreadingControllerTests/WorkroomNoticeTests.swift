@@ -123,4 +123,119 @@ struct WorkroomNoticeTests {
         #expect(later.admitted)
         #expect(try await f.store.workroomReminder(person: f.person.id) == later.reminder)
     }
+
+    // MARK: - Chats and their marks
+
+    @Test func aChatIsMarkedTheFirstTimeItAsksAndThePersonsChatsDiffer() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        #expect(try await f.store.workroomChatMark(f.session) == nil)
+        try await ask(f, title: "Fråga 1")
+        let first = try #require(try await f.store.workroomChatMark(f.session))
+        try await ask(f, title: "Fråga 2")
+        #expect(try await f.store.workroomChatMark(f.session) == first, "a mark never changes once chosen")
+
+        // Eleven more chats ask Viktor: with twelve colours, no two of his chats share one.
+        var colours = [first.colour]
+        for index in 0..<11 {
+            let other = MailAddress(host: try await f.store.host().id, kind: .session, id: UUID())
+            _ = try await f.store.registerMailbox(other, name: "CHATT \(index)")
+            _ = try await f.store.askWorkroom(id: QuestionID(), roomID: f.room.id, scope: "project-a", asker: other,
+                                              personHandle: "viktor",
+                                              draft: WorkroomQuestionDraft(title: "Q", prompt: "?", language: "sv"),
+                                              gitContext: nil)
+            colours.append(try #require(try await f.store.workroomChatMark(other)).colour)
+        }
+        #expect(Set(colours).count == WorkroomChatMarkLimits.colours)
+        #expect(try await f.store.workroomChatAsker(key: first.key) == f.session)
+        #expect(try await f.store.workroomChatAsker(key: "nope") == nil)
+        #expect(try await f.store.workroomChatAsker(key: "../etc") == nil)
+    }
+
+    @Test func theAgentsSymbolIsOneEmojiOrNothing() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        try await ask(f, title: "Fråga 1")
+        let marked = try await f.store.setWorkroomChatSymbol(f.session, symbol: "♻️")
+        #expect(marked.symbol == "♻️")
+        for refused in ["ab", "♻️♻️", "1", "", "x"] {
+            await #expect(throws: ControllerError.invalidInput("chat_symbol")) {
+                try await f.store.setWorkroomChatSymbol(f.session, symbol: refused)
+            }
+        }
+        #expect(WorkroomChatMark.validSymbol("📦") == "📦")
+        #expect(WorkroomChatMark.validSymbol(" 🧪 ") == "🧪")
+        #expect(try await f.store.setWorkroomChatSymbol(f.session, symbol: nil).symbol == nil)
+    }
+
+    @Test func aPersonsQuestionsAreGroupedByTheChatThatAskedThem() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let other = MailAddress(host: try await f.store.host().id, kind: .session, id: UUID())
+        _ = try await f.store.registerMailbox(other, name: "PAKETVAL")
+        let first = try await ask(f, title: "Fråga 1")
+        try await ask(f, title: "Fråga 2")
+        _ = try await f.store.askWorkroom(id: QuestionID(), roomID: f.room.id, scope: "project-a", asker: other,
+                                          personHandle: "viktor",
+                                          draft: WorkroomQuestionDraft(title: "Paket?", prompt: "?", language: "sv"),
+                                          gitContext: nil)
+        _ = try await f.store.participantAnswer(person: f.person.id, id: first.id, answers: [], comment: "Ja")
+
+        let chats = try await f.store.participantChats(person: f.person.id)
+        #expect(chats.map(\.name) == ["PAKETVAL", "ÅTERVINNING"], "newest activity first among chats that wait")
+        let recycling = try #require(chats.first { $0.name == "ÅTERVINNING" })
+        #expect(recycling.waiting == 1, "one of its two questions is answered")
+        #expect(recycling.rooms.map(\.title) == ["Återvunna massor"])
+        #expect(recycling.rooms.first?.purpose == "En gränslista")
+        #expect(try await f.store.participantChats(person: f.other.id).isEmpty)
+
+        let only = try await f.store.participantInbox(person: f.person.id, filter: .open, asker: other)
+        #expect(only.items.map(\.question.draft.title) == ["Paket?"])
+        let all = try await f.store.participantInbox(person: f.person.id, filter: .open)
+        #expect(all.items.count == 2)
+
+        _ = try await f.store.closeWorkroom(f.room.id)
+        #expect(try await f.store.participantChats(person: f.person.id).isEmpty, "a closed room's chats leave the app")
+    }
+
+    @Test func aQuestionKnowsWhereItStandsInItsRoom() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        try await ask(f, title: "Fråga 1")
+        try await ask(f, handle: "anna", title: "Annas")
+        let second = try await ask(f, title: "Fråga 2")
+        try await ask(f, title: "Fråga 3")
+        let position = try #require(try await f.store.participantQuestionPosition(person: f.person.id, id: second.id))
+        #expect(position.index == 2)
+        #expect(position.count == 3, "only Viktor's questions count")
+        #expect(try await f.store.participantQuestionPosition(person: f.other.id, id: second.id) == nil)
+    }
+
+    // MARK: - Rooms about to close
+
+    @Test func aRoomAboutToCloseRemindsEachPersonWithOpenQuestionsOnce() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let now = Date()
+        try await ask(f, title: "Fråga 1")
+        try await ask(f, title: "Fråga 2")
+        #expect(try await f.store.workroomsClosingSoon(within: WorkroomLimits.closingReminderWindow, now: now).isEmpty,
+                "a room with no end date never closes on its own")
+
+        _ = try await f.store.openWorkroom(f.room.id, people: [f.person.id, f.other.id],
+                                           expiresAt: now.addingTimeInterval(3 * 3_600))
+        let closing = try await f.store.workroomsClosingSoon(within: WorkroomLimits.closingReminderWindow, now: now)
+        #expect(closing.map(\.roomID) == [f.room.id])
+        #expect(try await f.store.workroomsClosingSoon(within: 3_600, now: now).isEmpty, "three hours is not within one")
+
+        let people = try await f.store.workroomOpenQuestionPeople(f.room.id)
+        #expect(people.count == 1)
+        #expect(people.first?.person == f.person.id)
+        #expect(people.first?.open == 2)
+
+        #expect(try await f.store.admitWorkroomClosingReminder(room: f.room.id, person: f.person.id))
+        #expect(try await !f.store.admitWorkroomClosingReminder(room: f.room.id, person: f.person.id),
+                "the host asks every five minutes; the person hears it once")
+        #expect(try await f.store.admitWorkroomClosingReminder(room: f.room.id, person: f.other.id))
+    }
 }

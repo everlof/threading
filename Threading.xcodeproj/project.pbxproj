@@ -681,6 +681,8 @@
 				ThreadingMobile/ThreadingMobile.entitlements,
 				ThreadingMobile/ThreadingMobileApp.swift,
 				ThreadingMobile/WorkroomAnswerDraft.swift,
+				ThreadingMobile/WorkroomChatMarkView.swift,
+				ThreadingMobile/WorkroomChatViews.swift,
 				ThreadingMobile/WorkroomFixtures.swift,
 				ThreadingMobile/WorkroomInboxView.swift,
 				ThreadingMobile/WorkroomQuestionView.swift,

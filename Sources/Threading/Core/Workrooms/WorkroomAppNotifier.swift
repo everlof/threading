@@ -157,6 +157,33 @@ enum WorkroomAppNotifier {
         }
     }
 
+    /// Rooms whose time runs out within a day: each person with questions still open in one is
+    /// told once (`admitWorkroomClosingReminder`), opening their first question there. The host
+    /// asks on every refresh, at least every five minutes, so the notice comes about a day ahead.
+    static func remindRoomsClosingSoon(now: Date = Date()) async {
+        do {
+            let store = try await MacMailbox.shared.controllerStore()
+            for publication in try await store.workroomsClosingSoon(within: WorkroomLimits.closingReminderWindow,
+                                                                    now: now) {
+                let room = try await store.workroom(publication.roomID)
+                for (person, open) in try await store.workroomOpenQuestionPeople(publication.roomID) where hasApp(person) {
+                    // Only a question they can still see in the room is worth the reminder.
+                    guard let first = try await store.firstOpenWorkroomQuestion(publication.roomID, person: person),
+                          (try? await store.participantQuestionVersion(person: person, id: first)) != nil,
+                          try await store.admitWorkroomClosingReminder(room: publication.roomID, person: person)
+                    else { continue }
+                    let language = try await store.workroomPerson(person).language
+                    await deliver(title: WorkroomNotificationText.closingSoon(language: language),
+                                  body: WorkroomNotificationText.closingSoonBody(room.title, waiting: open,
+                                                                                 language: language),
+                                  slot: first.description, person: person, news: .reminder, store: store)
+                }
+            }
+        } catch {
+            skipped(error)
+        }
+    }
+
     // MARK: - Bursts
 
     /// Tells the first of a run at once and holds the rest for the window's summary.

@@ -37,6 +37,19 @@ final class WorkroomPaneTests: HostedStoreTestCase {
 
     // MARK: - The overview
 
+    /// The chat's mark stands beside its name once it has asked anyone, drawn as the person's
+    /// phone draws it.
+    func testTheChatsMarkStandsBesideItsName() throws {
+        let (pane, _) = mounted(Self.overview)
+        let mark = try XCTUnwrap(pane.view.workroomDescendants(ofType: NSImageView.self)
+            .first { $0.accessibilityIdentifier() == WorkroomPaneIdentifiers.mark })
+        XCTAssertFalse(mark.isHidden)
+        XCTAssertNotNil(mark.image)
+        let (unmarked, _) = mounted(WorkroomPanePresentation(chatTitle: "MOMS"))
+        XCTAssertTrue(unmarked.view.workroomDescendants(ofType: NSImageView.self)
+            .first { $0.accessibilityIdentifier() == WorkroomPaneIdentifiers.mark }?.isHidden == true)
+    }
+
     func testAChatWithoutAWorkroomSaysHowToGetOne() {
         let (pane, _) = mounted(WorkroomPanePresentation(chatTitle: "MOMS"))
         XCTAssertTrue(texts(in: pane).contains { $0.hasPrefix(String(L10n.string(
@@ -408,6 +421,7 @@ final class WorkroomPaneTests: HostedStoreTestCase {
 
     private static let overview = WorkroomPanePresentation(
         chatTitle: "MOMS",
+        chatMark: RemoteWorkroomChatMarkDTO(key: "moms", colour: 4, shape: 0, texture: 1),
         people: [
             .init(id: "viktor-id", name: "Viktor", badge: .init(text: L10n.string("Joined"), tone: .positive),
                   facts: [.init(label: L10n.string("Last active"), value: "11 nov. 2026 21:08"),

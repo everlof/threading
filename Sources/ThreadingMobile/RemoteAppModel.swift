@@ -103,13 +103,15 @@ enum MobileNavigationRoute: Hashable {
     case workroomInbox
     /// One Linked Workroom question and its conversation, by question id.
     case workroomQuestion(String)
+    /// One asking chat's questions, as the participant's list of chats named it.
+    case workroomChat(RemoteWorkroomChatDTO)
 
     /// The session this route names by itself. A draft names one only through the model,
     /// which is where the started session's id is known; ask `RemoteAppModel.sessionID(for:)`.
     var sessionID: String? {
         switch self {
         case let .session(id), let .sessionWorkspace(id, _): return id
-        case .project, .searchProject, .terminal, .draft, .workroomInbox, .workroomQuestion: return nil
+        case .project, .searchProject, .terminal, .draft, .workroomInbox, .workroomQuestion, .workroomChat: return nil
         }
     }
 }
@@ -2979,7 +2981,7 @@ final class RemoteAppModel: ObservableObject {
         switch route {
         case let .session(id), let .sessionWorkspace(id, _): return id
         case let .draft(draft): return startedDrafts[draft.id]?.sessionID
-        case .project, .searchProject, .terminal, .workroomInbox, .workroomQuestion, .none: return nil
+        case .project, .searchProject, .terminal, .workroomInbox, .workroomQuestion, .workroomChat, .none: return nil
         }
     }
 
@@ -6626,19 +6628,42 @@ extension RemoteAppModel {
         canOpenOwnerWorkrooms && me?.features?.contains(RemoteRESTFeature.workroomSessions.rawValue) == true
     }
 
-    /// `sessionID`: the questions that chat asked. The state still counts what waits on the whole
-    /// Mac, so it is noted the same way.
+    /// A participant's Mac lists their questions as the chats that asked them; an older Mac has
+    /// only the one list.
+    var canListWorkroomChats: Bool {
+#if DEBUG
+        if MobileWorkroomFixture.isActive { return true }
+#endif
+        return activeHost?.isWorkroomParticipant == true
+            && me?.features?.contains(RemoteRESTFeature.workroomChats.rawValue) == true
+    }
+
+    /// `sessionID`: the questions that chat asked. `chat`: a participant's questions from one
+    /// asking chat, by its mark's key. The state still counts what waits on the whole Mac, so it
+    /// is noted the same way.
     func fetchWorkroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors(),
-                            sessionID: String? = nil) async throws -> RemoteWorkroomInboxDTO {
+                            sessionID: String? = nil, chat: String? = nil) async throws -> RemoteWorkroomInboxDTO {
 #if DEBUG
         if MobileWorkroomFixture.isActive {
+            if chat != nil { return MobileWorkroomFixture.inbox(chat: chat) }
             return sessionID == nil ? MobileWorkroomFixture.inbox : MobileWorkroomFixture.chatInbox
         }
 #endif
         let (client, hostID) = try workroomClient()
-        let inbox = try await client.workroomInbox(cursors: cursors, sessionID: sessionID)
+        let inbox = try await client.workroomInbox(cursors: cursors, sessionID: sessionID, chat: chat)
         noteWorkroomWaiting(inbox.state, for: hostID)
         return inbox
+    }
+
+    /// The participant's questions as the chats that asked them; the state is the badge's.
+    func fetchWorkroomChats() async throws -> RemoteWorkroomChatsDTO {
+#if DEBUG
+        if MobileWorkroomFixture.isActive { return MobileWorkroomFixture.chats }
+#endif
+        let (client, hostID) = try workroomClient()
+        let chats = try await client.workroomChats()
+        noteWorkroomWaiting(chats.state, for: hostID)
+        return chats
     }
 
     func fetchWorkroomState(sessionID: String? = nil) async throws -> RemoteWorkroomStateDTO {

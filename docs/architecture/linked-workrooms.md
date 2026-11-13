@@ -403,6 +403,12 @@ from their own phone.
   phone's **Settings ▸ Notifications** shows a Linked Workroom section with a switch per kind, and
   nothing else on a phone whose every pairing is a membership; the inbox's ⋯ menu opens it. Someone
   who had switched off the old single "Questions for me" starts with every new kind off.
+- **A room about to close reminds its people, once.** On each host refresh — at launch, after an
+  opening or a close, and every five minutes — `remindRoomsClosingSoon` finds the open rooms whose
+  time runs out within a day (`workroomsClosingSoon`, the open publications' index, four pages of
+  fifty) and tells each person who still has open questions there and can see them how many wait,
+  opening the first. `workroomClosingReminder` (room and person) makes it once, however often the
+  host looks; it is a reminder, so the person can turn it off with the owner's.
 - **The owner sees what reached them.** Each delivered notice is remembered per person
   (`workroomNotice`, replaced in place), and `RemoteNotificationService.workroomReach` says how many
   devices registered, how many a push reaches with the app closed, and which kinds every device
@@ -417,6 +423,43 @@ from their own phone.
   chat clears the chat's.
 - **One vocabulary.** The wire spells field kinds, states and fixed answers exactly as the form
   stores them (`RemoteWorkroomYesNo` beside `WorkroomYesNo`, and so on); a test pins each pair.
+
+## A person's questions by the chat that asked them
+
+The phone listed a person's questions in one inbox, with the asking chat's name in a grey line on
+the first row of each run; someone answering for three chats read that line to know where they
+were. Now the participant's root is the chats that asked them, and each chat has a mark.
+
+- **A mark is chosen once, by the Mac.** The first time a chat asks anyone, `askWorkroom` gives its
+  mailbox a `workroomChat` record: an opaque key (random, held in the record's `key` column, never
+  the chat's id), and indices into twelve colours, six shapes and five textures. The colour and
+  shape are the ones the key points to unless the person's other chats — the askers of their
+  newest 500 questions — already have them; then the least used. So one person's chats differ
+  however many share a letter, and a rename keeps the mark (the letter follows the name). A chat
+  that asked before marks existed is marked when it is first listed.
+- **The agent may give its chat a symbol.** `workroom_ask` takes `chat_symbol`, one emoji
+  (`WorkroomChatMark.validSymbol`: one character that draws as a picture), drawn instead of the
+  initial; given again it changes, and the tool refuses anything else rather than storing it.
+- **One drawing, every device.** `WorkroomChatMarkDrawing` (ThreadingRemoteKit, Core Graphics and
+  Core Text, a 100-unit square with y down) draws a mark from its indices; the Mac's pane wraps it
+  in an `NSImage` (`WorkroomChatMarkImage`) and the phone in a SwiftUI `Canvas`. Each device chooses
+  the style — **Seal** (shape, colour, texture and the initial or symbol; the default), **Monogram**
+  or **Bauhaus** — in Settings ▸ Workrooms ▸ Chat marks on the Mac (`workroomChatMarkStyle`) and
+  Settings ▸ Appearance ▸ Chat marks on the phone; the colours are content and do not follow the
+  theme.
+- **The wire.** `GET workroom/chats` answers a participant with `RemoteWorkroomChatsDTO`: each
+  chat's mark, name (from its newest question), up to three rooms with what the agent said each is
+  for (`purpose`, shown to the person for the first time) and when it closes, and what waits —
+  open questions and unread messages, each once, so the counts add up to the badge. `inbox` takes
+  `chat=<key>` for one chat's questions; a key this Mac never gave out is a 404, and the owner gets
+  a 404 for both. Question summaries and questions carry the chat's mark; a participant's question
+  also says where it stands among their questions in its room (`position`, "3 of 6"). The Mac
+  advertises `workroom-chats` to a membership; a phone paired with an older Mac keeps its one list.
+- **On the phone.** The root lists the chats with something waiting, then the rest under **Nothing
+  waiting**; a chat opens its questions under a header with its mark, its name, an AI-agent tag and
+  each room's title, purpose and closing date. Inside a chat a row needs no origin line, and the
+  open section's rows no **Waiting** badge. A question's header shows the chat's mark and name and
+  "Question 3 of 6".
 
 ## Agents write Markdown
 
@@ -537,6 +580,8 @@ work stays on `ControllerStore`'s actor. Settings retains its existing bounded p
 | `workroomNotice` | person id; `parent` person | the newest notification that reached their devices, replaced on each |
 | `workroomSeen` | question id; `parent` person | when its person first opened it, in the app or the browser |
 | `workroomReminder` | person id; `parent` person | the owner's newest reminder; another is refused within the hour |
+| `workroomChat` | asker mailbox; `key` the opaque chat key | the chat's mark: colour, shape and texture indices, and the agent's symbol |
+| `workroomClosingReminder` | `<room>|<person>`; `parent` person | the room's closing was told to the person; told once |
 
 Tables: `workroom_ask(question, room, asker, person, state, sequence)` with indexes by room, room
 and state, asker, person and state, and person alone; `workroom_access(room, person, state,
@@ -603,6 +648,7 @@ form sizes and the portal's device/join/global rate limits still apply.
 | Inbox page | 20 shown per section | at most 500 index rows examined per section per request; `more` says it stopped there |
 | A chat's Workroom pane | a room or two, tens of questions | rooms: the chat's ties (100) and 2 pages of 50 of its repository's, 6 shown; questions: 4 pages of 50 examined, the newest 20 shown per room; their openings looked up by id, 100 a statement; people: those of the shown rooms and questions, a few store reads each; one conversation within the per-question bounds above |
 | Notices held for a summary | a batch of questions | one entry per person and kind while a 60 s window is open; at most the room's 500 open questions |
+| A person's chats | a few | 500 of their newest questions and 500 unread marks examined; one question decoded and one mark read per chat; a new mark reads the marks of at most 500 askers |
 
 No layout, scroll or stream callback reaches the store. The portal decodes a payload only for a
 row it shows. Tool JSON is encoded on a worker. A batch remains a sequence of bounded atomic

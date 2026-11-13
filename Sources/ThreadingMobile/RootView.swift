@@ -1165,6 +1165,9 @@ struct RootView: View {
                 case .workroomQuestion(let questionID):
                     WorkroomQuestionView(questionID: questionID)
                         .id(questionID)
+                case .workroomChat(let chat):
+                    WorkroomInboxView(isRoot: false, openSettings: { showsSettings = true }, chat: chat)
+                        .id(chat.mark.key)
                 }
             }
         }

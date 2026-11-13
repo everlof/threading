@@ -11866,6 +11866,17 @@
         }
       }
     },
+    "Bauhaus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bauhaus"
+          }
+        }
+      }
+    },
     "Bearer token" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14228,6 +14239,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chatt i %@"
+          }
+        }
+      }
+    },
+    "Chat marks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattmärken"
           }
         }
       }
@@ -23941,6 +23963,17 @@
         }
       }
     },
+    "Each chat that asks people questions gets a mark the first time it asks: a colour and a shape chosen so one person's chats differ, and the symbol its agent picked for its subject, if any. The person's iPhone groups their questions by these chats." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varje chatt som ställer frågor till personer får ett märke första gången den frågar: en färg och en form som väljs så att en persons chattar skiljer sig åt, och symbolen som agenten valt för chattens ämne, om någon. Personens iPhone grupperar frågorna efter de här chattarna."
+          }
+        }
+      }
+    },
     "Each way in is separate. A paired device uses whichever one works at the time." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30201,6 +30234,17 @@
         }
       }
     },
+    "How each chat that asks people is drawn beside its name." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hur varje chatt som frågar personer ritas bredvid sitt namn."
+          }
+        }
+      }
+    },
     "How far back to look. Measured from the last time a turn ran in the conversation, not from the last time Threading opened it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -35755,6 +35799,17 @@
         }
       }
     },
+    "Mark of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Märket för %@"
+          }
+        }
+      }
+    },
     "Mark up this image" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36633,6 +36688,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "På måndag %@"
+          }
+        }
+      }
+    },
+    "Monogram" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monogram"
           }
         }
       }
@@ -54251,6 +54317,17 @@
         }
       }
     },
+    "Seal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigill"
+          }
+        }
+      }
+    },
     "Search" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -70353,6 +70430,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här utcheckningens chattar och terminaler följer dessa om de inte svarar för egen del."
+          }
+        }
+      }
+    },
+    "This chooses how marks are drawn on this Mac. Each iPhone chooses for itself; the colour and shape are the same everywhere." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det här väljer hur märken ritas på den här Macen. Varje iPhone väljer själv; färgen och formen är desamma överallt."
           }
         }
       }

@@ -1752,12 +1752,27 @@ struct RemoteClient {
     /// `sessionID` narrows the owner's list to what that chat asked; only for a Mac that
     /// advertises `RemoteRESTFeature.workroomSessions`.
     func workroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors(),
-                       sessionID: String? = nil) async throws -> RemoteWorkroomInboxDTO {
+                       sessionID: String? = nil, chat: String? = nil) async throws -> RemoteWorkroomInboxDTO {
         try await get(
             RemoteWorkroomInboxDTO.self,
             from: link.workroomInboxURL(replies: cursors.replies, open: cursors.open, recent: cursors.recent,
-                                        sessionID: try sessionID.map(Self.workroomQuestionID))
+                                        sessionID: try sessionID.map(Self.workroomQuestionID),
+                                        chat: try chat.map(Self.workroomChatKey))
         )
+    }
+
+    /// The participant's questions as the chats that asked them; only for a Mac that advertises
+    /// `RemoteRESTFeature.workroomChats`.
+    func workroomChats() async throws -> RemoteWorkroomChatsDTO {
+        try await get(RemoteWorkroomChatsDTO.self, from: link.workroomChatsURL)
+    }
+
+    /// A chat key is opaque, but only ever letters and digits; anything else never becomes a query.
+    static func workroomChatKey(_ key: String) throws -> String {
+        guard !key.isEmpty, key.utf8.count <= 64, key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            throw RemoteClientError.invalidResponse
+        }
+        return key
     }
 
     func workroomState(sessionID: String? = nil) async throws -> RemoteWorkroomStateDTO {

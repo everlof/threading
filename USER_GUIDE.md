@@ -4088,6 +4088,14 @@ switch it on in **Settings ▸ Workrooms**.
   changed or withdrawn question and a closed room never make a sound. A phone that only answers
   workroom questions shows only these switches. The app and the web page tell the person that you
   see when they first open a question.
+- **By chat, on the phone.** The person's questions are listed by the chat that asked them, each
+  with its own mark, its name, the room it asked in and how many questions and messages wait;
+  chats with nothing waiting come last. A chat opens to its questions under what its room is for,
+  and a question shows its chat's mark and where it stands in the room, such as "Question 3 of 6".
+  A chat's mark is chosen once, so one person's chats differ, and its agent can give it an emoji
+  for its subject. How marks are drawn — **Seal**, **Monogram** or **Bauhaus** — is chosen per
+  device: **Settings ▸ Workrooms ▸ Chat marks** on the Mac (where the chat's **Workroom** panel
+  shows its mark beside its name) and **Settings ▸ Appearance ▸ Chat marks** on the iPhone.
 - **Answering on the phone.** Above the keyboard, the arrows move between the form's fields and
   **Done** puts the keyboard away; Return in a one-line field goes to the next. If something is
   missing, the form says which field, marks it and takes you there. What you have chosen and typed

@@ -53,7 +53,8 @@ final class WorkroomPaneFeed {
         appEvents.observe(SessionSharingDidChange.self) { [weak self] _ in self?.refresh() }
         appEvents.observe(AppSettingsDidChange.self) { [weak self] change in
             guard change.affects(AppSettingIdentity.workroomsEnabled.rawValue,
-                                 AppSettingIdentity.workroomOwnerHandle.rawValue) else { return }
+                                 AppSettingIdentity.workroomOwnerHandle.rawValue,
+                                 AppSettingIdentity.workroomChatMarkStyle.rawValue) else { return }
             self?.refresh()
         }
     }
@@ -93,9 +94,11 @@ final class WorkroomPaneFeed {
 
     private static func read(_ request: Request) async -> WorkroomPanePresentation {
         var result = WorkroomPanePresentation(chatTitle: request.chatTitle)
+        result.markStyle = AppSettings.shared.workroomChatMarkStyle
         do {
             let store = try await MacMailbox.shared.controllerStore()
             let address = try await MacMailbox.shared.address(for: request.sessionID)
+            result.chatMark = try await store.workroomChatMark(address).map(WorkroomRemoteBridge.mark)
 
             // This chat's own rooms first, then its repository's newest that it has not tied.
             var rooms = try await store.workroomTies(address)

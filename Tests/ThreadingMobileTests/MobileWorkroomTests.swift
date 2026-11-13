@@ -122,6 +122,11 @@ final class MobileWorkroomTests: XCTestCase {
             ("workroom-inbox", "workroom-inbox", 1_400, { _ in
                 AnyView(NavigationStack { WorkroomInboxView(isRoot: true, openSettings: {}) })
             }),
+            ("workroom-inbox", "workroom-chat", 1_500, { _ in
+                AnyView(NavigationStack {
+                    WorkroomInboxView(isRoot: false, openSettings: {}, chat: MobileWorkroomFixture.chats.chats[0])
+                })
+            }),
             ("workroom-inbox", "workroom-chat-questions", 1_100, { _ in
                 AnyView(NavigationStack {
                     WorkroomInboxView(isRoot: false, openSettings: {}, sessionID: UUID().uuidString)
@@ -173,6 +178,33 @@ final class MobileWorkroomTests: XCTestCase {
             return (0.299 * CGFloat(pixels[offset]) + 0.587 * CGFloat(pixels[offset + 1])
                 + 0.114 * CGFloat(pixels[offset + 2])) / 255
         }
+    }
+
+    // MARK: Notifications
+
+    @MainActor
+    func testAPersonChoosesWhichWorkroomNewsReachesThisPhone() throws {
+        let suite = "MobileWorkroomTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let notifications = RemoteNotificationManager(defaults: defaults)
+        XCTAssertEqual(notifications.workroomEvents, RemoteWorkroomNotificationEvent.known,
+                       "every kind is on until the person turns one off")
+        notifications.workroomChangesEnabled = false
+        notifications.workroomClosuresEnabled = false
+        XCTAssertEqual(notifications.workroomEvents, [.question, .message, .reminder])
+        XCTAssertEqual(RemoteNotificationManager(defaults: defaults).workroomEvents, [.question, .message, .reminder],
+                       "the choice outlives a launch")
+    }
+
+    @MainActor
+    func testWhoeverTurnedOffTheOldSwitchStartsWithEveryNewKindOff() throws {
+        let suite = "MobileWorkroomTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: "remoteNotificationsWorkroomQuestions")
+        XCTAssertEqual(RemoteNotificationManager(defaults: defaults).workroomEvents, [],
+                       "someone who wanted no workroom notifications was given messages and closures")
     }
 
     // MARK: Membership

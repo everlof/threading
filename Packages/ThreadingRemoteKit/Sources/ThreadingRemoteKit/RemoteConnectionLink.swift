@@ -326,14 +326,19 @@ public struct RemoteConnectionLink: Codable, Equatable, Hashable, Sendable {
     public var mirrorEndURL: URL { routeURL(.mirrorEnd) }
 
     /// A workroom inbox page; each cursor resumes its own section, and zero leaves it out.
-    /// `sessionID` narrows the owner's list to what that chat asked.
+    /// `sessionID` narrows the owner's list to what that chat asked; `chat` narrows a
+    /// participant's to one asking chat, by its mark's key.
     public func workroomInboxURL(replies: Int64 = 0, open: Int64 = 0, recent: Int64 = 0,
-                                 sessionID: String? = nil) -> URL {
+                                 sessionID: String? = nil, chat: String? = nil) -> URL {
         let cursors: [(RemoteWorkroomPath.Cursor, Int64)] = [(.replies, replies), (.open, open), (.recent, recent)]
         var items = cursors.filter { $0.1 > 0 }.map { URLQueryItem(name: $0.0.rawValue, value: String($0.1)) }
         if let sessionID { items.append(URLQueryItem(name: RemoteWorkroomPath.sessionQuery, value: sessionID)) }
+        if let chat { items.append(URLQueryItem(name: RemoteWorkroomPath.chatQuery, value: chat)) }
         return workroomURL(RemoteWorkroomPath.inbox, query: items)
     }
+
+    /// A participant's questions as the chats that asked them.
+    public var workroomChatsURL: URL { workroomURL(RemoteWorkroomPath.chats, query: []) }
 
     public var workroomStateURL: URL { workroomStateURL() }
 

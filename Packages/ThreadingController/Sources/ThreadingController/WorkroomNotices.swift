@@ -52,6 +52,7 @@ extension ControllerStore {
     static let noticeKind = "workroomNotice"
     static let seenKind = "workroomSeen"
     static let reminderKind = "workroomReminder"
+    static let closingReminderKind = "workroomClosingReminder"
 
     /// Remembers the newest notification sent to a person, replacing the one before.
     @discardableResult
@@ -158,6 +159,57 @@ extension ControllerStore {
                 try update(Self.reminderKind, person.description, value: reminder)
             }
             return (true, reminder)
+        }
+    }
+
+    // MARK: - Rooms about to close
+
+    /// Rooms open now whose time runs out within `window`: the ones whose people are reminded of
+    /// what waits for them before it disappears. Reads the open publications through their index,
+    /// at most `WorkroomLimits.ownerRoomPages` pages of `ownerRoomPageSize`.
+    public func workroomsClosingSoon(within window: TimeInterval, now: Date = Date()) throws -> [WorkroomPublication] {
+        var closing: [WorkroomPublication] = []
+        var after: Int64 = 0
+        for _ in 0 ..< WorkroomLimits.ownerRoomPages {
+            let rows = try db.rows("""
+                SELECT sequence,payload FROM record INDEXED BY record_ready
+                WHERE kind='workroomPublication' AND parent IS NULL AND state='open' AND sequence>?
+                ORDER BY sequence LIMIT ?
+                """, [.integer(after), .integer(Int64(WorkroomLimits.ownerRoomPageSize))])
+            for row in rows {
+                let publication: WorkroomPublication = try decode(row.text(1))
+                guard publication.isOpen(at: now), let expiry = publication.expiresAt.flatMap(Self.date),
+                      expiry.timeIntervalSince(now) <= window else { continue }
+                closing.append(publication)
+            }
+            guard rows.count == WorkroomLimits.ownerRoomPageSize, let last = rows.last else { break }
+            after = last.integers[0]
+        }
+        return closing
+    }
+
+    /// Who has open questions in a room, and how many each: whom its closing reminder tells.
+    /// Reads the room's open questions through their index, at most `openQuestionsPerRoom`.
+    public func workroomOpenQuestionPeople(_ roomID: WorkroomID) throws -> [(person: WorkroomPersonID, open: Int)] {
+        let rows = try db.rows("""
+            SELECT person, COUNT(*) FROM (
+                SELECT person FROM workroom_ask INDEXED BY workroom_ask_room_state
+                WHERE room=? AND state='open' LIMIT ?
+            ) GROUP BY person
+            """, [.text(roomID.description), .integer(Int64(WorkroomLimits.openQuestionsPerRoom))])
+        return try rows.map { (try WorkroomPersonID($0.text(0)), Int($0.integers[1])) }
+    }
+
+    /// True the first time a room's closing is told to a person, false every time after: one
+    /// reminder per room and person, however often the host looks.
+    public func admitWorkroomClosingReminder(room: WorkroomID, person: WorkroomPersonID) throws -> Bool {
+        let id = "\(room)|\(person)"
+        return try db.transaction {
+            guard try db.rows("SELECT 1 FROM record WHERE kind=? AND id=? LIMIT 1",
+                              [.text(Self.closingReminderKind), .text(id)]).isEmpty else { return false }
+            try insert(Self.closingReminderKind, id, parent: person.description,
+                       value: WorkroomReminder(person: person, at: Self.now()))
+            return true
         }
     }
 }

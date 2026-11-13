@@ -146,6 +146,13 @@ final class WorkroomAgentCommandService {
         if let base = arguments.baseRef, !WorkroomGitContextReader.isSafeRef(base) {
             return completion(.failure("base_ref must be a branch or commit name."))
         }
+        var chatSymbol: String?
+        if let raw = Self.nonEmpty(arguments.chatSymbol) {
+            guard let valid = WorkroomChatMark.validSymbol(raw) else {
+                return completion(.failure("chat_symbol must be one emoji, such as ♻️."))
+            }
+            chatSymbol = valid
+        }
         var editing: (id: QuestionID, message: String)?
         if let raw = Self.nonEmpty(arguments.edit) {
             guard let parsed = try? QuestionID(raw) else { return completion(.failure("edit must be a question id.")) }
@@ -178,6 +185,7 @@ final class WorkroomAgentCommandService {
                         answered on. Follow up with workroom_respond (action message), or ask a new question.
                         """)
                 }
+                if let chatSymbol { try await store.setWorkroomChatSymbol(caller.address, symbol: chatSymbol) }
                 guard edit.changed else {
                     return .success("Question \(editing.id) already reads like this; nothing was changed or sent.")
                 }
@@ -206,6 +214,7 @@ final class WorkroomAgentCommandService {
                                               language: language, form: form, evidence: evidence)
             let question = try await store.askWorkroom(id: id, roomID: room.id, scope: caller.scope, asker: caller.address,
                                                        personHandle: person.handle, draft: draft, gitContext: gitContext)
+            if let chatSymbol { try await store.setWorkroomChatSymbol(caller.address, symbol: chatSymbol) }
             NotificationCenter.default.post(WorkroomStatusDidChange())
             let publication = try await store.workroomPublication(room.id)
             let access = try await store.workroomAccess(room.id)

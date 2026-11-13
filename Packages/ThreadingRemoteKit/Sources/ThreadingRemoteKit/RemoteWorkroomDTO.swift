@@ -24,6 +24,12 @@ public enum RemoteWorkroomPath {
     /// `GET /api/workroom/question/<id>` → `RemoteWorkroomQuestionDTO`, and the actions below
     /// it, each answering with the updated question.
     public static let question = "question"
+    /// `GET /api/workroom/chats` → `RemoteWorkroomChatsDTO`: a participant's questions as the
+    /// chats that asked them. Only from a Mac that advertises `RemoteRESTFeature.workroomChats`.
+    public static let chats = "chats"
+    /// Query key of the inbox that narrows a participant's list to one chat's questions: the
+    /// chat's opaque key (`RemoteWorkroomChatMarkDTO.key`).
+    public static let chatQuery = "chat"
 
     public enum Action: String, CaseIterable, Sendable {
         /// Body `RemoteWorkroomAnswerRequestDTO`. Participant only.
@@ -251,9 +257,12 @@ public struct RemoteWorkroomQuestionSummaryDTO: Codable, Equatable, Identifiable
     public let unreadPreview: String?
     public let askedAt: Double
     public let updatedAt: Double
+    /// The asking chat's mark; nil from a Mac older than chat marks.
+    public let chat: RemoteWorkroomChatMarkDTO?
 
     public init(id: String, title: String, roomTitle: String, askerName: String, personName: String,
-                state: RemoteWorkroomQuestionState, unreadPreview: String?, askedAt: Double, updatedAt: Double) {
+                state: RemoteWorkroomQuestionState, unreadPreview: String?, askedAt: Double, updatedAt: Double,
+                chat: RemoteWorkroomChatMarkDTO? = nil) {
         self.id = id
         self.title = title
         self.roomTitle = roomTitle
@@ -263,6 +272,82 @@ public struct RemoteWorkroomQuestionSummaryDTO: Codable, Equatable, Identifiable
         self.unreadPreview = unreadPreview
         self.askedAt = askedAt
         self.updatedAt = updatedAt
+        self.chat = chat
+    }
+}
+
+// MARK: - Chats
+
+/// A chat's mark as the Mac chose it, once, the first time the chat asked anyone: indices into
+/// the palette, shapes and textures every client draws with (`WorkroomChatMarkDrawing`), and the
+/// symbol its agent picked for its subject. The same on the person's phone and in the owner's
+/// pane; how it is drawn is each device's own setting.
+public struct RemoteWorkroomChatMarkDTO: Codable, Equatable, Hashable, Sendable {
+    /// Opaque, and the same for every person: what a phone groups by and asks one chat's
+    /// questions with (`RemoteWorkroomPath.chatQuery`). Never the chat's own id.
+    public let key: String
+    public let colour: Int
+    public let shape: Int
+    public let texture: Int
+    /// One emoji, drawn instead of the chat's initial.
+    public let symbol: String?
+
+    public init(key: String, colour: Int, shape: Int, texture: Int, symbol: String? = nil) {
+        self.key = key
+        self.colour = colour
+        self.shape = shape
+        self.texture = texture
+        self.symbol = symbol
+    }
+}
+
+/// A room a chat asked the person in.
+public struct RemoteWorkroomChatRoomDTO: Codable, Equatable, Hashable, Sendable {
+    public let title: String
+    /// What the agent said the room is for, in the person's language; empty when it said nothing.
+    public let purpose: String
+    /// When it closes, in seconds since 1970; nil for no end date.
+    public let closesAt: Double?
+
+    public init(title: String, purpose: String, closesAt: Double?) {
+        self.title = title
+        self.purpose = purpose
+        self.closesAt = closesAt
+    }
+}
+
+/// One chat as the person sees it: its mark and name, the rooms it asked them in, and what waits.
+public struct RemoteWorkroomChatDTO: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public var id: String { mark.key }
+    public let mark: RemoteWorkroomChatMarkDTO
+    /// The chat's name as the owner keeps it, from its newest question.
+    public let name: String
+    /// Newest first, at most three.
+    public let rooms: [RemoteWorkroomChatRoomDTO]
+    /// Open questions and unread messages, each counted once: this chat's share of the badge.
+    public let waiting: Int
+    /// Questions with a message the person has not opened.
+    public let unread: Int
+
+    public init(mark: RemoteWorkroomChatMarkDTO, name: String, rooms: [RemoteWorkroomChatRoomDTO],
+                waiting: Int, unread: Int) {
+        self.mark = mark
+        self.name = name
+        self.rooms = rooms
+        self.waiting = waiting
+        self.unread = unread
+    }
+}
+
+/// `GET /api/workroom/chats`: a participant's questions as the chats that asked them, those with
+/// something waiting first.
+public struct RemoteWorkroomChatsDTO: Codable, Equatable, Sendable {
+    public let chats: [RemoteWorkroomChatDTO]
+    public let state: RemoteWorkroomStateDTO
+
+    public init(chats: [RemoteWorkroomChatDTO], state: RemoteWorkroomStateDTO) {
+        self.chats = chats
+        self.state = state
     }
 }
 
@@ -451,6 +536,14 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
     /// viewer cannot — the owner themself, or a Mac that takes no messages for its owner, because
     /// the owner turned them off or the Mac is older than this field.
     public let ownerName: String?
+    /// The asking chat's mark; nil from a Mac older than chat marks.
+    public let chat: RemoteWorkroomChatMarkDTO?
+    /// What the agent said the room is for; nil from an older Mac, empty when it said nothing.
+    public let roomPurpose: String?
+    /// Where the question stands among the person's questions in its room, oldest first: "3 of
+    /// 6". Participant only, and nil from an older Mac.
+    public let position: Int?
+    public let positionCount: Int?
 
     public init(id: String, viewer: RemoteWorkroomViewer, roomTitle: String, askerName: String, personName: String,
                 language: String, title: String, prompt: String, background: String,
@@ -458,7 +551,8 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
                 state: RemoteWorkroomQuestionState, entries: [RemoteWorkroomEntryDTO],
                 latestAnswer: [RemoteWorkroomFieldAnswerDTO], latestComment: String,
                 canAnswer: Bool, canMessage: Bool, canDecline: Bool, nextQuestionID: String?, version: String,
-                ownerName: String? = nil) {
+                ownerName: String? = nil, chat: RemoteWorkroomChatMarkDTO? = nil, roomPurpose: String? = nil,
+                position: Int? = nil, positionCount: Int? = nil) {
         self.id = id
         self.viewer = viewer
         self.roomTitle = roomTitle
@@ -480,6 +574,10 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
         self.nextQuestionID = nextQuestionID
         self.version = version
         self.ownerName = ownerName
+        self.chat = chat
+        self.roomPurpose = roomPurpose
+        self.position = position
+        self.positionCount = positionCount
     }
 }
 

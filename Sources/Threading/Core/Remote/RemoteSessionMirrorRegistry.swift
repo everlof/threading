@@ -861,6 +861,9 @@ final class RemoteSessionMirrorRegistry {
         if authorization.canManageHost && AppSettings.shared.workroomsEnabled {
             features.append(RemoteRESTFeature.workroomSessions.rawValue)
         }
+        if authorization.scope.workroomPerson != nil {
+            features.append(RemoteRESTFeature.workroomChats.rawValue)
+        }
         if authorization.canManageHost {
             features.append(RemoteRESTFeature.projectVisibility.rawValue)
             features.append(RemoteRESTFeature.reportSessionOpening.rawValue)

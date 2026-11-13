@@ -12,6 +12,8 @@ struct MobileSettingsView: View {
     @AppStorage(MobileThemeMotionPreferences.reactionsKey) private var themeReactions = false
     @AppStorage(MobileThemeMotionPreferences.strengthKey) private var reactionStrength = 100.0
     @AppStorage(MobileThemeMotionPreferences.extensionBackdropsKey) private var extensionBackdrops = true
+    @AppStorage(MobileWorkroomChatMarkPreference.key)
+    private var chatMarkStyle: WorkroomChatMarkStyle = .default
     @ObservedObject private var sentryDiagnostics = MobileSentryDiagnosticsStatus.shared
     @ObservedObject private var account = MobileAccount.shared
     /// Mirror's switches live outside SwiftUI's store; a bump re-reads them.
@@ -177,6 +179,33 @@ struct MobileSettingsView: View {
         .disabled(!MobileMirrorGuideStore.shared.hasCompletedGuide)
     }
 
+    /// How the marks of the chats that ask this person are drawn; the colour and shape are the
+    /// Mac's, the same on every device.
+    private var chatMarksRow: some View {
+        let current = chatMarkStyle
+        return Menu {
+            ForEach(WorkroomChatMarkStyle.allCases, id: \.self) { style in
+                Button {
+                    chatMarkStyle = style
+                } label: {
+                    Text(MobileWorkroomChatMarkPreference.title(of: style))
+                    if style == current { Image(systemName: "checkmark") }
+                }
+            }
+        } label: {
+            MobileSettingsRow(
+                symbol: "seal",
+                title: "Chat marks",
+                detail: .verbatim(MobileWorkroomChatMarkPreference.title(of: current))
+            ) {
+                MobileSettingsMenuIndicator()
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(MobileL10n.string("Chat marks"))
+        .accessibilityValue(MobileWorkroomChatMarkPreference.title(of: current))
+    }
+
     private var appearanceSection: some View {
         MobileSettingsSection("Appearance") {
             MobileSettingsNavigationRow(
@@ -196,6 +225,11 @@ struct MobileSettingsView: View {
                 ) {
                     MacAppearanceSettingsView()
                 }
+            }
+
+            if model.hosts.contains(where: \.isWorkroomParticipant) {
+                MobileSettingsDivider(afterTile: true)
+                chatMarksRow
             }
 
             MobileSettingsDivider(afterTile: true)

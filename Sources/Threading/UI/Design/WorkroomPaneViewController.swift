@@ -1,4 +1,5 @@
 import AppKit
+import ThreadingRemoteKit
 
 // MARK: - Presentation
 
@@ -112,6 +113,10 @@ struct WorkroomPanePresentation: Equatable {
     }
 
     var chatTitle = ""
+    /// The chat's mark, once it has asked anyone: what the people it asks see beside its name.
+    var chatMark: RemoteWorkroomChatMarkDTO?
+    /// How marks are drawn on this Mac.
+    var markStyle: WorkroomChatMarkStyle = .default
     var notice: Notice?
     var people: [Person] = []
     var rooms: [Room] = []
@@ -187,6 +192,18 @@ final class WorkroomPaneViewController: NSViewController {
         return label
     }()
 
+    /// The chat's mark beside its name, as the people it asks see it on their phones.
+    private lazy var markView: NSImageView = {
+        let image = NSImageView()
+        image.imageScaling = .scaleProportionallyUpOrDown
+        image.setAccessibilityIdentifier(WorkroomPaneIdentifiers.mark)
+        return image
+    }()
+
+    /// The title stands on the inset alone, or beside the mark once the chat has one.
+    private var titleBesideMark: NSLayoutConstraint?
+    private var titleAlone: NSLayoutConstraint?
+
     private lazy var settingsButton: ThemedButton = {
         let button = ThemedButton(title: L10n.string("Settings…"), target: self, action: #selector(buttonPressed(_:)))
         button.emphasis = .secondary
@@ -221,7 +238,7 @@ final class WorkroomPaneViewController: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        [titleLabel, subtitleLabel, settingsButton].forEach {
+        [markView, titleLabel, subtitleLabel, settingsButton].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -267,6 +284,15 @@ final class WorkroomPaneViewController: NSViewController {
         guard isViewLoaded else { return }
         hasRendered = true
         subtitleLabel.stringValue = presentation.chatTitle
+        if let mark = presentation.chatMark {
+            markView.image = WorkroomChatMarkImage.image(for: mark, name: presentation.chatTitle,
+                                                        style: presentation.markStyle,
+                                                        side: WorkroomPaneDefaults.markSide)
+            markView.setAccessibilityLabel(L10n.format("Mark of %@", presentation.chatTitle))
+        }
+        markView.isHidden = presentation.chatMark == nil
+        titleAlone?.isActive = presentation.chatMark == nil
+        titleBesideMark?.isActive = presentation.chatMark != nil
         let composing = composer.window?.firstResponder.map { responder in
             (responder as? NSView)?.isDescendant(of: composer) ?? false
         } ?? false
@@ -575,11 +601,17 @@ final class WorkroomPaneViewController: NSViewController {
 
     private func setupConstraints() {
         let inset = Design.Spacing.inset
+        titleAlone = titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset)
+        titleBesideMark = titleLabel.leadingAnchor.constraint(equalTo: markView.trailingAnchor, constant: Design.Spacing.small)
+        titleAlone?.isActive = true
         NSLayoutConstraint.activate([
+            markView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+            markView.widthAnchor.constraint(equalToConstant: WorkroomPaneDefaults.markSide),
+            markView.heightAnchor.constraint(equalToConstant: WorkroomPaneDefaults.markSide),
+            markView.topAnchor.constraint(equalTo: titleLabel.topAnchor),
             // The toolbar insets the safe area; pinning to the view's own top slides the header
             // underneath it.
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Design.Spacing.small),
-            titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: settingsButton.leadingAnchor,
                                                  constant: -Design.Spacing.tight),
             settingsButton.centerYAnchor.constraint(equalTo: titleLabel.bottomAnchor),
@@ -645,6 +677,8 @@ extension WorkroomPaneViewController {
 
 enum WorkroomPaneDefaults {
     static let composerHeight: CGFloat = 56
+    /// The chat's mark beside the header's two lines, as tall as they are together.
+    static let markSide: CGFloat = 30
 }
 
 enum WorkroomPaneSymbols {
@@ -657,6 +691,7 @@ enum WorkroomPaneIdentifiers {
     static let pane = "workroom.pane"
     static let list = "workroom.pane.list"
     static let settings = "workroom.pane.settings"
+    static let mark = "workroom.pane.mark"
     static let person = "workroom.pane.person"
     static let room = "workroom.pane.room"
     static let question = "workroom.pane.question"

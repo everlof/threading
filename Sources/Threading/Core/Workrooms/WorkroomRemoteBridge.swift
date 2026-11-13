@@ -41,8 +41,11 @@ enum RemoteWorkroomRefusal: Error {
 /// One `workroom/…` request, parsed — its body decoded too — on the server's queue before
 /// anything is read or the main actor is asked. Anything else is a 404.
 enum WorkroomRemoteRoute: Equatable, Sendable {
-    /// `session`: the owner's list narrowed to the questions that chat asked.
-    case inbox(replies: Int64, open: Int64, recent: Int64, session: SessionID? = nil)
+    /// `session`: the owner's list narrowed to the questions that chat asked. `chat`: a
+    /// participant's narrowed to one asking chat, by its mark's opaque key.
+    case inbox(replies: Int64, open: Int64, recent: Int64, session: SessionID? = nil, chat: String? = nil)
+    /// A participant's questions as the chats that asked them.
+    case chats
     case state(session: SessionID? = nil)
     case question(QuestionID)
     case answer(QuestionID, RemoteWorkroomAnswerRequestDTO)
@@ -68,7 +71,13 @@ enum WorkroomRemoteRoute: Equatable, Sendable {
             }
             guard let replies = cursor(.replies), let open = cursor(.open), let recent = cursor(.recent),
                   let session else { return nil }
-            self = .inbox(replies: replies, open: open, recent: recent, session: session)
+            // A chat key is opaque, but never long or anything but letters and digits.
+            let chat = query(RemoteWorkroomPath.chatQuery)
+            if let chat, chat.isEmpty || chat.utf8.count > 64
+                || !chat.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { return nil }
+            self = .inbox(replies: replies, open: open, recent: recent, session: session, chat: chat)
+        case ("GET", 1) where parts[0] == RemoteWorkroomPath.chats:
+            self = .chats
         case ("GET", 1) where parts[0] == RemoteWorkroomPath.state:
             guard let session else { return nil }
             self = .state(session: session)
@@ -99,7 +108,7 @@ enum WorkroomRemoteRoute: Equatable, Sendable {
     var isMutation: Bool {
         switch self {
         case .answer, .message, .decline: return true
-        case .inbox, .state, .question: return false
+        case .inbox, .chats, .state, .question: return false
         }
     }
 }
@@ -124,14 +133,24 @@ enum WorkroomRemoteBridge {
                 return RemoteRouter.error(401, "Unauthorized")
             }
             switch (route, viewer) {
-            // A participant's list is already one person's; a chat's is the owner's view.
-            case (.inbox(_, _, _, .some), .participant), (.state(.some), .participant):
+            // A participant's list is already one person's; a session's is the owner's view, and
+            // a chat key is the participant's.
+            case (.inbox(_, _, _, .some, _), .participant), (.state(.some), .participant), (.inbox(_, _, _, _, .some), .owner),
+                 (.chats, .owner):
                 return RemoteRouter.error(404, "Not Found")
-            case let (.inbox(replies, open, recent, nil), .participant(person)):
+            case let (.inbox(replies, open, recent, nil, chat), .participant(person)):
+                var asker: MailAddress?
+                if let chat {
+                    // A key this Mac never gave out names nothing, rather than every question.
+                    guard let named = try await store.workroomChatAsker(key: chat) else { throw ControllerError.notFound }
+                    asker = named
+                }
                 return RemoteRouter.json(try await participantInbox(store, person: person,
-                                                                    cursors: (replies, open, recent)))
-            case let (.inbox(_, _, recent, session), .owner):
+                                                                    cursors: (replies, open, recent), asker: asker))
+            case let (.inbox(_, _, recent, session, nil), .owner):
                 return RemoteRouter.json(try await ownerInbox(store, before: recent, session: session))
+            case let (.chats, .participant(person)):
+                return RemoteRouter.json(try await participantChats(store, person: person))
             case let (.state(nil), .participant(person)):
                 return RemoteRouter.json(try await participantState(store, person: person))
             case let (.state(session), .owner):
@@ -235,22 +254,44 @@ enum WorkroomRemoteBridge {
     // MARK: - Reads
 
     private static func participantInbox(_ store: ControllerStore, person: WorkroomPersonID,
-                                         cursors: (Int64, Int64, Int64)) async throws -> RemoteWorkroomInboxDTO {
+                                         cursors: (Int64, Int64, Int64),
+                                         asker: MailAddress? = nil) async throws -> RemoteWorkroomInboxDTO {
         let record = try await store.workroomPerson(person)
         let pages: [(RemoteWorkroomSectionKind, WorkroomInboxFilter, Int64)] = [
             (.replies, .replies, cursors.0), (.open, .open, cursors.1), (.recent, .recent, cursors.2)
         ]
         var sections: [RemoteWorkroomSectionDTO] = []
         for (kind, filter, cursor) in pages {
-            let page = try await store.participantInbox(person: person, filter: filter, cursor: cursor)
+            let page = try await store.participantInbox(person: person, filter: filter, cursor: cursor, asker: asker)
+            let marks = try await store.workroomChatMarks(page.items.map(\.question))
             sections.append(RemoteWorkroomSectionDTO(
                 kind: kind, items: page.items.map { summary($0.question, roomTitle: $0.roomTitle,
-                                                            personName: record.name, unread: $0.reply) },
+                                                            personName: record.name, unread: $0.reply,
+                                                            chat: marks[$0.question.asker].map(mark)) },
                 next: page.next, more: page.more
             ))
         }
         return RemoteWorkroomInboxDTO(viewer: .participant, personName: record.name, language: record.language,
                                       sections: sections, state: try await participantState(store, person: person))
+    }
+
+    /// The participant's questions as the chats that asked them, with the state the badge reads.
+    private static func participantChats(_ store: ControllerStore, person: WorkroomPersonID) async throws
+        -> RemoteWorkroomChatsDTO {
+        let chats = try await store.participantChats(person: person).map { chat in
+            RemoteWorkroomChatDTO(
+                mark: mark(chat.mark), name: chat.name,
+                rooms: chat.rooms.map { RemoteWorkroomChatRoomDTO(title: $0.title, purpose: $0.purpose,
+                                                                   closesAt: $0.expiresAt.map(seconds)) },
+                waiting: chat.waiting, unread: chat.unread
+            )
+        }
+        return RemoteWorkroomChatsDTO(chats: chats, state: try await participantState(store, person: person))
+    }
+
+    static func mark(_ mark: WorkroomChatMark) -> RemoteWorkroomChatMarkDTO {
+        RemoteWorkroomChatMarkDTO(key: mark.key, colour: mark.colour, shape: mark.shape, texture: mark.texture,
+                                  symbol: mark.symbol)
     }
 
     private static func participantState(_ store: ControllerStore, person: WorkroomPersonID) async throws
@@ -297,7 +338,13 @@ enum WorkroomRemoteBridge {
         }
         let owner = try await ownerName(store)
         let writable = await MainActor.run { AppSettings.shared.workroomOwnerMessagesEnabled }
-        return project(detail, viewer: viewer, next: next, ownerName: owner, ownerTakesMessages: writable)
+        var position: (index: Int, count: Int)?
+        if case let .participant(person) = viewer {
+            position = try await store.participantQuestionPosition(person: person, id: id)
+        }
+        let chat = try await store.workroomChatMarks([detail.question])[detail.question.asker].map(mark)
+        return project(detail, viewer: viewer, next: next, ownerName: owner, ownerTakesMessages: writable,
+                       chat: chat, position: position)
     }
 
     // MARK: - Projection
@@ -306,7 +353,8 @@ enum WorkroomRemoteBridge {
     /// writing to the owner only while `ownerTakesMessages`.
     static func project(_ detail: WorkroomQuestionDetail, viewer: WorkroomRemoteViewer,
                         next: QuestionID?, ownerName: String? = nil,
-                        ownerTakesMessages: Bool = false) -> RemoteWorkroomQuestionDTO {
+                        ownerTakesMessages: Bool = false, chat: RemoteWorkroomChatMarkDTO? = nil,
+                        position: (index: Int, count: Int)? = nil) -> RemoteWorkroomQuestionDTO {
         let question = detail.question
         let draft = question.draft
         let writable = question.state == .open || question.state == .answered
@@ -338,7 +386,11 @@ enum WorkroomRemoteBridge {
             canDecline: isParticipant && question.state == .open,
             nextQuestionID: next?.description,
             version: question.pageVersion,
-            ownerName: isParticipant && ownerTakesMessages ? ownerName : nil
+            ownerName: isParticipant && ownerTakesMessages ? ownerName : nil,
+            chat: chat,
+            roomPurpose: detail.room.purpose,
+            position: position?.index,
+            positionCount: position?.count
         )
     }
 
@@ -399,12 +451,13 @@ enum WorkroomRemoteBridge {
     }
 
     private static func summary(_ question: WorkroomQuestion, roomTitle: String, personName: String,
-                                unread: String?) -> RemoteWorkroomQuestionSummaryDTO {
+                                unread: String?, chat: RemoteWorkroomChatMarkDTO? = nil) -> RemoteWorkroomQuestionSummaryDTO {
         RemoteWorkroomQuestionSummaryDTO(
             id: question.id.description, title: question.draft.title, roomTitle: roomTitle,
             askerName: question.askerName, personName: personName,
             state: RemoteWorkroomQuestionState(rawValue: question.state.rawValue),
-            unreadPreview: unread, askedAt: seconds(question.askedAt), updatedAt: seconds(question.updatedAt)
+            unreadPreview: unread, askedAt: seconds(question.askedAt), updatedAt: seconds(question.updatedAt),
+            chat: chat
         )
     }
 

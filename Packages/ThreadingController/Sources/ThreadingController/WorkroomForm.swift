@@ -270,6 +270,8 @@ public enum WorkroomLimits {
     public static let seenLookup = 100
     /// The owner reminds a person at most this often.
     public static let reminderInterval: TimeInterval = 3_600
+    /// How long before a room's time runs out its people are reminded of what waits in it.
+    public static let closingReminderWindow: TimeInterval = 86_400
     /// Open questions examined when a person asks for the next one after an answer.
     public static let nextQuestionScan = 100
     /// A complete review batch fits without a timed quota; inbox reads remain paginated.

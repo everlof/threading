@@ -376,6 +376,63 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         return AppSettings(defaults: defaults)
     }
 
+    // MARK: - Chats
+
+    func testAChatKeyIsParsedOrNoRequestAtAll() {
+        let key: (String) -> String? = { $0 == RemoteWorkroomPath.chatQuery ? "abc123" : nil }
+        XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: key),
+                       .inbox(replies: 0, open: 0, recent: 0, chat: "abc123"))
+        XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.chats, query: { _ in nil }), .chats)
+        for garbled in ["", "../x", "a b", String(repeating: "a", count: 65)] {
+            XCTAssertNil(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: {
+                $0 == RemoteWorkroomPath.chatQuery ? garbled : nil
+            }), garbled)
+        }
+    }
+
+    /// A participant's root lists the chats that asked them, each with the mark the Mac chose;
+    /// one chat's questions come by its key, and a key this Mac never gave out names nothing.
+    func testAParticipantSeesTheirQuestionsAsTheChatsThatAskedThem() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let participant = WorkroomRemoteViewer.participant(fixture.person.id)
+        let listed = await WorkroomRemoteBridge.respond(to: .chats, viewer: participant, store: fixture.store)
+        XCTAssertEqual(listed.status, 200)
+        let chats = try JSONDecoder().decode(RemoteWorkroomChatsDTO.self, from: listed.body)
+        let chat = try XCTUnwrap(chats.chats.first)
+        XCTAssertEqual(chats.chats.count, 1)
+        XCTAssertEqual(chat.name, "Ticket sweep")
+        XCTAssertEqual(chat.waiting, 1)
+        XCTAssertEqual(chat.rooms.map(\.title), ["Sweep"])
+        XCTAssertFalse(chat.mark.key.contains(fixture.session.id.uuidString.lowercased()), "the key gives the chat's id away")
+
+        let mine = await WorkroomRemoteBridge.respond(to: .inbox(replies: 0, open: 0, recent: 0, chat: chat.mark.key),
+                                                      viewer: participant, store: fixture.store)
+        let inbox = try JSONDecoder().decode(RemoteWorkroomInboxDTO.self, from: mine.body)
+        let item = try XCTUnwrap(inbox.sections.first { $0.kind == .open }?.items.first)
+        XCTAssertEqual(item.id, fixture.question.id.description)
+        XCTAssertEqual(item.chat, chat.mark, "a row carries its chat's mark")
+        let unknown = await WorkroomRemoteBridge.respond(to: .inbox(replies: 0, open: 0, recent: 0, chat: "deadbeef"),
+                                                         viewer: participant, store: fixture.store)
+        XCTAssertEqual(unknown.status, 404)
+
+        // A question carries its chat's mark and its room's purpose; where it stands in the room
+        // is the participant's alone (`participantQuestionPosition`, tested with the store).
+        let owner = WorkroomRemoteViewer.owner(canComment: true)
+        let question = await WorkroomRemoteBridge.respond(to: .question(fixture.question.id), viewer: owner,
+                                                          store: fixture.store)
+        let shown = try JSONDecoder().decode(RemoteWorkroomQuestionDTO.self, from: question.body)
+        XCTAssertEqual(shown.chat, chat.mark)
+        XCTAssertEqual(shown.roomPurpose, "")
+        XCTAssertNil(shown.position)
+
+        // The owner's phone has its own list; a participant's chat key is not its to use.
+        for route in [WorkroomRemoteRoute.chats, .inbox(replies: 0, open: 0, recent: 0, chat: chat.mark.key)] {
+            let refused = await WorkroomRemoteBridge.respond(to: route, viewer: owner, store: fixture.store)
+            XCTAssertEqual(refused.status, 404, "\(route)")
+        }
+    }
+
     private struct Fixture {
         let directory: URL
         let store: ControllerStore

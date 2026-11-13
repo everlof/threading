@@ -255,12 +255,32 @@ struct WorkroomQuestionView: View {
 
     private func header(_ question: RemoteWorkroomQuestionDTO) -> some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            HStack(spacing: MobileDesign.Spacing.tight) {
-                Text(MobileL10n.string("From %@", question.askerName))
-                WorkroomTag(text: MobileL10n.string("AI agent"))
+            if let mark = question.chat {
+                // The chat that asked, as the list of chats shows it, and where in its room this
+                // question stands.
+                HStack(spacing: MobileDesign.Spacing.small) {
+                    WorkroomChatMarkView(mark: mark, name: question.askerName, side: WorkroomChatMarkDefaults.chip)
+                    Text(question.askerName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.label)
+                    WorkroomTag(text: MobileL10n.string("AI agent"))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(MobileL10n.string("From %@", question.askerName))
+                if let position = question.position, let count = question.positionCount, count > 1 {
+                    Text(MobileL10n.string("Question %d of %d", position, count))
+                        .font(.caption.weight(.semibold))
+                        .textCase(.uppercase)
+                        .foregroundStyle(theme.secondaryLabel)
+                }
+            } else {
+                HStack(spacing: MobileDesign.Spacing.tight) {
+                    Text(MobileL10n.string("From %@", question.askerName))
+                    WorkroomTag(text: MobileL10n.string("AI agent"))
+                }
+                .font(.footnote)
+                .foregroundStyle(theme.secondaryLabel)
             }
-            .font(.footnote)
-            .foregroundStyle(theme.secondaryLabel)
             if question.viewer == .owner {
                 Text(MobileL10n.string("To %@", question.personName))
                     .font(.footnote)

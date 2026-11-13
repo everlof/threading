@@ -85,6 +85,8 @@ final class WorkroomHost {
                 await WorkroomScopeMigration.run()
                 // A room closed before closing withdrew its questions is settled the same way.
                 self.deliver((try? await MacMailbox.shared.controllerStore().settleClosedWorkrooms()) ?? [])
+                // A room about to run out reminds its people of what still waits in it, once.
+                await WorkroomAppNotifier.remindRoomsClosingSoon()
             }
             let openRooms = enabled ? ((try? await MacMailbox.shared.controllerStore().openWorkroomCount()) ?? 0) : 0
             self.apply(enabled: enabled, openRooms: openRooms)

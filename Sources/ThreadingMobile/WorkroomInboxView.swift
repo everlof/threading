@@ -62,6 +62,12 @@ struct WorkroomInboxPages: Equatable {
 /// A participant's questions, or — pushed from an owner's dashboard — the latest questions on
 /// this Mac, or from a chat's Workspace the ones that chat asked, whoever they went to. The
 /// participant's is their root screen: it is everything a workroom link reaches.
+///
+/// From a Mac that lists chats (`RemoteRESTFeature.workroomChats`), the participant's root is the
+/// chats that asked them — each with its mark, its name, the room it asked in and what waits —
+/// and one chat's questions open under it, headed by the chat and what its room is for. A
+/// question's origin was a grey line on its first row; a person answering for several chats had
+/// to read it to know which they were in.
 struct WorkroomInboxView: View {
     @EnvironmentObject private var model: RemoteAppModel
     @EnvironmentObject private var notifications: RemoteNotificationManager
@@ -75,6 +81,8 @@ struct WorkroomInboxView: View {
     /// Where a row opens its question: the app's own stack unless the list was pushed onto
     /// another, as the Workspace drawer's is.
     var openQuestion: ((String) -> Void)? = nil
+    /// One asking chat's questions, under the participant's list of chats.
+    var chat: RemoteWorkroomChatDTO? = nil
 
     // Loaders (status-integrity review): each spinner is one awaited `RemoteClient` request —
     // the first inbox load, one section's next page, the notification permission prompt — bounded
@@ -83,6 +91,8 @@ struct WorkroomInboxView: View {
     // is restored from cache, so what is shown is always live.
     @State private var inbox: RemoteWorkroomInboxDTO?
     @State private var pages = WorkroomInboxPages()
+    /// The participant's chats, when this root lists them instead of every question.
+    @State private var chats: RemoteWorkroomChatsDTO?
     @State private var failure: String?
     /// The first load was refused because this phone's membership no longer opens the Mac.
     @State private var failureIsRevocation = false
@@ -103,12 +113,23 @@ struct WorkroomInboxView: View {
     @State private var showsNotificationSettings = false
 
     private var viewer: RemoteWorkroomViewer {
-        inbox?.viewer ?? (model.showsWorkroomInbox ? .participant : .owner)
+        // Only a participant has chats to list.
+        inbox?.viewer ?? (model.showsWorkroomInbox || chats != nil || chat != nil ? .participant : .owner)
     }
 
     private var isLeaving: Bool {
         guard let id = model.activeHostID else { return false }
         return model.forgettingHostIDs.contains(id)
+    }
+
+    /// The participant's root lists the chats that asked them, when their Mac can.
+    private var listsChats: Bool {
+        isRoot && chat == nil && model.canListWorkroomChats
+    }
+
+    /// The fingerprint the poll compares: the chats' or the questions'.
+    private var shownVersion: String? {
+        listsChats ? chats?.state.version : inbox?.state.version
     }
 
     /// The membership this screen is the root of.
@@ -129,7 +150,7 @@ struct WorkroomInboxView: View {
                 if viewer == .participant {
                     WorkroomNotificationCard()
                 }
-                if let refreshFailure, inbox != nil {
+                if let refreshFailure, inbox != nil || chats != nil {
                     Label(MobileL10n.string("Couldn’t update: %@", refreshFailure), systemImage: "exclamationmark.triangle")
                         .font(.footnote)
                         .foregroundStyle(theme.warning)
@@ -155,8 +176,8 @@ struct WorkroomInboxView: View {
                     .workroomCard(theme)
             }
         }
-        .navigationTitle(sessionID != nil ? MobileL10n.string("Linked Workroom")
-                         : viewer == .owner ? MobileL10n.string("Linked Workrooms") : MobileL10n.string("Your questions"))
+        .navigationTitle(chat?.name ?? (sessionID != nil ? MobileL10n.string("Linked Workroom")
+                         : viewer == .owner ? MobileL10n.string("Linked Workrooms") : MobileL10n.string("Your questions")))
         .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
         .toolbarBackground(theme.surface, for: .navigationBar)
         .toolbar { toolbar }
@@ -203,37 +224,88 @@ struct WorkroomInboxView: View {
 
     @ViewBuilder
     private var content: some View {
-        if inbox == nil {
-            if membership != nil, failureIsRevocation || model.phase.failure?.cause == .authorizationLost {
-                WorkroomEndedCard(
-                    remove: { leaving = membership },
-                    retry: { Task { await retry() } }
-                )
-            } else if let failure = model.phase.failure?.message ?? failure {
-                WorkroomFailureCard(
-                    title: MobileL10n.string("Couldn’t load the questions"),
-                    message: failure,
-                    retry: { Task { await retry() } }
-                )
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 160)
+        if listsChats {
+            chatsContent
+        } else {
+            if let chat { WorkroomChatHeader(chat: chat) }
+            questionsContent
+        }
+    }
+
+    /// The chats that asked this person: what waits first, then the ones with nothing waiting.
+    @ViewBuilder
+    private var chatsContent: some View {
+        if let chats {
+            let waiting = chats.chats.filter { $0.waiting > 0 }
+            let done = chats.chats.filter { $0.waiting == 0 }
+            if chats.chats.isEmpty {
+                WorkroomEmptyCard(viewer: viewer, notifies: notifications.isAuthorized, inChat: false)
             }
+            ForEach(waiting) { chat in chatRow(chat) }
+            if !done.isEmpty {
+                Text(MobileL10n.string("Nothing waiting"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .padding(.top, MobileDesign.Spacing.small)
+                    .padding(.horizontal, MobileDesign.Spacing.tight)
+                ForEach(done) { chat in chatRow(chat) }
+            }
+            if !chats.chats.isEmpty { seenNotice }
+        } else {
+            loadingOrFailure
+        }
+    }
+
+    private func chatRow(_ chat: RemoteWorkroomChatDTO) -> some View {
+        Button {
+            model.navigationPath.append(.workroomChat(chat))
+        } label: {
+            WorkroomChatRow(chat: chat)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("workroom.chat")
+    }
+
+    /// The Mac keeps when each question was first opened, for its owner; the person answering is
+    /// told so, once, where their questions are.
+    private var seenNotice: some View {
+        Text(MobileL10n.string("The Mac’s owner sees when you first open a question."))
+            .font(.footnote)
+            .foregroundStyle(theme.tertiaryLabel)
+            .padding(.horizontal, MobileDesign.Spacing.tight)
+            .padding(.top, MobileDesign.Spacing.small)
+    }
+
+    @ViewBuilder
+    private var loadingOrFailure: some View {
+        if membership != nil, failureIsRevocation || model.phase.failure?.cause == .authorizationLost {
+            WorkroomEndedCard(
+                remove: { leaving = membership },
+                retry: { Task { await retry() } }
+            )
+        } else if let failure = model.phase.failure?.message ?? failure {
+            WorkroomFailureCard(
+                title: MobileL10n.string("Couldn’t load the questions"),
+                message: failure,
+                retry: { Task { await retry() } }
+            )
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, minHeight: 160)
+        }
+    }
+
+    @ViewBuilder
+    private var questionsContent: some View {
+        if inbox == nil {
+            loadingOrFailure
         } else if pages.isEmpty {
             WorkroomEmptyCard(viewer: viewer, notifies: notifications.isAuthorized, inChat: sessionID != nil)
         } else {
             ForEach(pages.sections.filter { !$0.items.isEmpty }, id: \.kind.rawValue) { section in
                 sectionView(section)
             }
-            if viewer == .participant {
-                // The Mac keeps when each question was first opened, for its owner; the person
-                // answering is told so, once, where their questions are.
-                Text(MobileL10n.string("The Mac’s owner sees when you first open a question."))
-                    .font(.footnote)
-                    .foregroundStyle(theme.tertiaryLabel)
-                    .padding(.horizontal, MobileDesign.Spacing.tight)
-                    .padding(.top, MobileDesign.Spacing.small)
-            }
+            if viewer == .participant { seenNotice }
         }
     }
 
@@ -254,7 +326,10 @@ struct WorkroomInboxView: View {
                     item: item,
                     viewer: viewer,
                     isNew: section.kind == .replies,
-                    showsOrigin: previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true
+                    // Inside one chat the header says who asked, and its open section says that
+                    // every question in it waits.
+                    showsOrigin: chat == nil && (previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true),
+                    showsWaiting: chat == nil || section.kind != .open
                 )
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { open(item) }
@@ -396,7 +471,7 @@ struct WorkroomInboxView: View {
             guard !Task.isCancelled else { return }
             guard UIApplication.shared.applicationState == .active else { continue }
             guard let state = try? await model.fetchWorkroomState(sessionID: sessionID) else { continue }
-            if state.version != inbox?.state.version { await reload() }
+            if state.version != shownVersion { await reload() }
         }
     }
 
@@ -404,8 +479,9 @@ struct WorkroomInboxView: View {
     /// by the next change on the Mac. The pages are fetched again rather than kept, so a question
     /// that moved section or closed is shown where it is now, not where it was.
     private func reload() async {
+        if listsChats { return await reloadChats() }
         do {
-            let fresh = try await model.fetchWorkroomInbox(sessionID: sessionID)
+            let fresh = try await model.fetchWorkroomInbox(sessionID: sessionID, chat: chat?.mark.key)
             var refreshed = WorkroomInboxPages()
             refreshed.replace(with: fresh)
             for section in pages.sections where section.items.count > refreshed.count(of: section.kind) {
@@ -413,7 +489,7 @@ struct WorkroomInboxView: View {
                 while refreshed.hasMore(section.kind), refreshed.count(of: section.kind) < section.items.count,
                       rounds < WorkroomInboxPages.maximumRepagedPages {
                     let page = try await model.fetchWorkroomInbox(cursors: refreshed.cursors(advancing: section.kind),
-                                                                  sessionID: sessionID)
+                                                                  sessionID: sessionID, chat: chat?.mark.key)
                     guard let next = page.sections.first(where: { $0.kind == section.kind }) else { break }
                     refreshed.append(next)
                     rounds += 1
@@ -439,6 +515,25 @@ struct WorkroomInboxView: View {
         }
     }
 
+    /// The chats again: one request, each with its counts.
+    private func reloadChats() async {
+        do {
+            chats = try await model.fetchWorkroomChats()
+            failure = nil
+            failureIsRevocation = false
+            refreshFailure = nil
+        } catch is CancellationError {
+        } catch {
+            if model.phase == .connecting { return }
+            if chats == nil {
+                failure = error.localizedDescription
+                failureIsRevocation = (error as? RemoteClientError)?.isAuthorizationRefusal == true
+            } else {
+                refreshFailure = error.localizedDescription
+            }
+        }
+    }
+
     /// Try Again reaches the Mac again first when the connection is what failed.
     private func retry() async {
         failure = nil
@@ -452,7 +547,8 @@ struct WorkroomInboxView: View {
         loadMoreFailure = nil
         defer { loadingMore = nil }
         do {
-            let page = try await model.fetchWorkroomInbox(cursors: pages.cursors(advancing: kind), sessionID: sessionID)
+            let page = try await model.fetchWorkroomInbox(cursors: pages.cursors(advancing: kind), sessionID: sessionID,
+                                                          chat: chat?.mark.key)
             if let section = page.sections.first(where: { $0.kind == kind }) { pages.append(section) }
         } catch {
             loadMoreFailure = (kind, error.localizedDescription)
@@ -488,6 +584,8 @@ struct WorkroomQuestionRow: View {
     /// Who asked and in which room, said once for a run of rows that share them rather than on
     /// every row of a room where one agent asks everything.
     var showsOrigin = true
+    /// Whether a waiting question says so; a section that is all waiting already does.
+    var showsWaiting = true
 
     static func sameOrigin(_ first: RemoteWorkroomQuestionSummaryDTO, _ second: RemoteWorkroomQuestionSummaryDTO) -> Bool {
         first.askerName == second.askerName && first.roomTitle == second.roomTitle
@@ -505,17 +603,32 @@ struct WorkroomQuestionRow: View {
                 Spacer(minLength: MobileDesign.Spacing.small)
                 if isNew {
                     WorkroomBadge(text: MobileL10n.string("New message"), emphasis: .new)
-                } else {
+                } else if showsWaiting || item.state != .open {
                     WorkroomStateBadge(state: item.state)
                 }
             }
             if showsOrigin {
-                Text(viewer == .owner
-                     ? MobileL10n.string("To %@ · %@", item.personName, item.roomTitle)
-                     : MobileL10n.string("From %@ · %@", item.askerName, item.roomTitle))
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .lineLimit(2)
+                if viewer == .participant, let mark = item.chat {
+                    // The chat's mark and name, as the list of chats shows them, then its room.
+                    HStack(alignment: .firstTextBaseline, spacing: MobileDesign.Spacing.tight) {
+                        WorkroomChatMarkView(mark: mark, name: item.askerName, side: WorkroomChatMarkDefaults.chip)
+                            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                        Text(item.askerName)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(theme.label)
+                    }
+                    Text(item.roomTitle)
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                        .lineLimit(2)
+                } else {
+                    Text(viewer == .owner
+                         ? MobileL10n.string("To %@ · %@", item.personName, item.roomTitle)
+                         : MobileL10n.string("From %@ · %@", item.askerName, item.roomTitle))
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                        .lineLimit(2)
+                }
             }
             if let preview = item.unreadPreview {
                 Text(preview)

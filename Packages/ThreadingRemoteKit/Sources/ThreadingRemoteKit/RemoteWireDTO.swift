@@ -1674,6 +1674,10 @@ public enum RemoteRESTFeature: String, Codable, CaseIterable, Sendable {
     /// asked. A phone paired with a Mac that does not say so offers no such row: an older Mac
     /// ignores the filter and would answer with every question on it.
     case workroomSessions = "workroom-sessions"
+    /// Participant: `workroom/chats` lists their questions as the chats that asked them, each with
+    /// its mark, and `workroom/inbox` takes `chat=<key>` for one chat's questions. A phone paired
+    /// with a Mac that does not say so shows its one list, as before.
+    case workroomChats = "workroom-chats"
 }
 
 /// The size a thumbnail is asked at, and the most a Mac will answer with.

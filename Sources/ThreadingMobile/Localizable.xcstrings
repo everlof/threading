@@ -551,6 +551,17 @@
         }
       }
     },
+    "%d waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d väntar"
+          }
+        }
+      }
+    },
     "%ld waiting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2062,6 +2073,17 @@
         }
       }
     },
+    "All answered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allt besvarat"
+          }
+        }
+      }
+    },
     "Allow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2867,6 +2889,17 @@
         }
       }
     },
+    "Bauhaus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bauhaus"
+          }
+        }
+      }
+    },
     "Between %@ and %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3394,6 +3427,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chattinställningar"
+          }
+        }
+      }
+    },
+    "Chat marks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattmärken"
           }
         }
       }
@@ -8732,6 +8776,17 @@
         }
       }
     },
+    "Monogram" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monogram"
+          }
+        }
+      }
+    },
     "More" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9696,6 +9751,17 @@
         }
       }
     },
+    "Nothing waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inget väntar"
+          }
+        }
+      }
+    },
     "Notice" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10144,6 +10210,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öppna inbjudan på den här iPhonen för att lägga till den här."
+          }
+        }
+      }
+    },
+    "Open until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppet till %@"
           }
         }
       }
@@ -11340,6 +11417,17 @@
         }
       }
     },
+    "Question %d of %d" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fråga %d av %d"
+          }
+        }
+      }
+    },
     "Question %lld of %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12521,6 +12609,17 @@
         }
       }
     },
+    "Room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rummet"
+          }
+        }
+      }
+    },
     "Row" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12781,6 +12880,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gnugga med två fingrar för att ta fram kontrollerna"
+          }
+        }
+      }
+    },
+    "Seal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigill"
           }
         }
       }
