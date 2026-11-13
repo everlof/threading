@@ -372,13 +372,41 @@ from their own phone.
   only for its chat, while `waiting` stays the whole Mac's count the dashboard shows. The phone sends
   the filter only to a Mac advertising `RemoteRESTFeature.workroomSessions`: an older one ignores
   the query and would answer with every question as if this chat had asked them.
-- **Notifications.** `WorkroomAppNotifier` announces a question asked in an open room, the agent's
-  message, the owner's comment, and a room opened with questions waiting, only to that person's
-  memberships and only for a question they can see. Titles come from the portal's vocabulary in the
-  person's language (`WorkroomNotificationText`); the body is the question's title or the message's
-  first 300 bytes, which pass through Apple. The kind is `workroom`, its session slot the question
-  id, and the request carries `badge`: the person's open questions plus unread messages in rooms open
-  to them (`participantWaitingCount`, each counted once, 500 rows of each examined). The hosted
+- **Notifications.** `WorkroomAppNotifier` tells a person's memberships five kinds of news
+  (`RemoteWorkroomNotificationEvent`): a **question** asked in a room open to them, or a room opened
+  to them — with what waits in it, or, empty, its title and purpose; a **message** from the agent or
+  the owner's comment; a **change**, the agent rewriting a question they had not answered; a
+  **closure**, a question withdrawn or a room closed (sent to everyone with a question in the room,
+  read through the room's index at most 500 rows, since its questions leave their app with it; only
+  a room still within its time is announced); and a **reminder**, the owner's or a room's closing
+  (below). Edits used to arrive as an ordinary message, and withdrawals and closures as nothing at
+  all, which left the icon count standing. Titles come from the portal's vocabulary in the person's
+  language (`WorkroomNotificationText`); the body is the question's title or the message's first 300
+  bytes, which pass through Apple. The kind is `workroom`; its session slot is the question id, or
+  `room-<id>` for news about a room, which an older phone cannot parse and so opens to its inbox.
+  The request carries `badge`: the person's open questions plus unread messages in rooms open to
+  them (`participantWaitingCount`, each counted once, 500 rows of each examined), so a withdrawal or
+  a closure lowers it.
+- **Questions asked in a row are one notice.** An agent asks a batch in seconds; a notice each was six
+  buzzes for six questions and 211 for a review. The first is told at once, and whatever follows
+  within `WorkroomAppNotifierDefaults.burstWindow` (60 s) is held and told as one ("5 new questions
+  from …", the first title and how many more); a window that held something stays open for another,
+  so a stream costs one notice a window. Withdrawals are held the same way. The rule is a value,
+  `WorkroomNoticeBursts`, tested without a clock; what is held lives in memory, so a quit inside a
+  window loses a summary, never a question.
+- **The person chooses what reaches each device.** The phone sends the kinds it wants with the
+  membership's registration (`RemoteNotificationRegistrationDTO.workroomEvents`, string tokens, so a
+  newer kind reaches an older Mac as `unknown` instead of failing the registration). The Mac keeps the
+  choice on the subscription record and sends each notice only to devices that chose its kind
+  (`deliverWorkroom(_:person:badge:news:)`); a phone that predates the choice sends none and hears
+  everything. Questions, messages and reminders may sound; a change or a closure never does. The
+  phone's **Settings ▸ Notifications** shows a Linked Workroom section with a switch per kind, and
+  nothing else on a phone whose every pairing is a membership; the inbox's ⋯ menu opens it. Someone
+  who had switched off the old single "Questions for me" starts with every new kind off.
+- **The owner sees what reached them.** Each delivered notice is remembered per person
+  (`workroomNotice`, replaced in place), and `RemoteNotificationService.workroomReach` says how many
+  devices registered, how many a push reaches with the app closed, and which kinds every device
+  turned off. The chat's Workroom pane shows both beside the person. The hosted
   broker learned the kind and the badge in notification protocol 6; a Mac sends neither to an older
   broker, so the phone then hears only while the app is open. The phone registers for them over the
   same walk a mutation takes, hosted tunnel included (`registrationRoutes(for:)`): a membership
@@ -413,10 +441,12 @@ room with its questions; the pilot owner found it hard to grasp. Most visits are
 person in, and the app needs no tunnel. So the page is the switch and where the owner's own
 questions go; people with **Invite to App…**, **Sign Out** and **Remove…**; rooms with **Close**; and one fold,
 **Answer in a browser**, holding the tunnel, its reserved domain and each person's single-use web
-link (Copy Link, Extend Link…). A person's line says where they will see a question — the app, an
-unused app invitation, a browser, or nowhere yet — in the words the chat's Workroom pane uses
-(`WorkroomPaneFeed.personStatus`). Questions are no longer listed under their room here; each
-chat's are in its pane.
+link (Copy Link, Extend Link…). A person's badge says where they will see a question — joined,
+invited, signed in, a browser, or not yet — the badge the chat's Workroom pane shows
+(`WorkroomPaneFeed.standing`), and **Invite to App…** stands beside only a person it would help.
+Each room's state is a badge with its readings a line each, and **Close Room…** asks first, in the
+pane's words (`WorkroomPaneFeed.closing`). Questions are no longer listed under their room here;
+each chat's are in its pane.
 
 ## Beside the chat
 
@@ -427,21 +457,37 @@ the chat's display panel does (`+` ▸ Workroom, View ▸ Panels, the command pa
 `WorkroomPaneFeed` that reads the store and performs what the owner asks.
 
 - **Rooms.** The chat's ties first, then its repository's newest rooms it has not tied; a closed
-  room is listed only if this chat worked in it. Each says whether it is reachable and until when,
-  and how many questions wait. **Close** closes it at once, exactly as Settings does, and withdraws
-  its open questions (`closeWorkroom`): nobody can answer them in a closed room, so they would only
-  wait on the owner's count. Each chat that asked one hears it as mail on the question and asks
+  room is listed only if this chat worked in it. Each is a card built from the settings kit
+  (`SettingsCard`, `FactSheetView`, `ThemedStatusBadge`, a destructive `SettingsUI.actionRow`): its
+  state, who it is open to, when it closes, how many of this chat's questions are answered and
+  opened, and the newest 20 of them, with a badge only once a question has moved on from waiting.
+  **Close Room…** asks first (`ConfirmationPrompt.closeWorkroom`), saying how many questions it
+  withdraws and who is told, then closes exactly as Settings does and withdraws its open questions
+  (`closeWorkroom`): nobody can answer them in a closed room, so they would only wait on the
+  owner's count. Each chat that asked one hears it as mail on the question and asks
   again if it still needs the answer (`WorkroomHost.close` wakes it). Answers and conversations
   stay, and an agent can ask to open the room again. A room closed before closing withdrew its
   questions is settled the same way on the host's refresh (`settleClosedWorkrooms`), withdrawing
   only what was asked before it closed: a question asked in a closed room waits for it to open.
-- **People** stand under their room with where they will see a question: in the app (last seen),
-  an app invitation still unused, a browser, or nothing yet. **Invite to App…** is
-  `WorkroomAppInvitationAlert.invite`, the path Settings uses. The owner is marked as such and is
-  offered no invitation, because their paired iPhone already shows every question.
-- **Questions from this chat**, newest first, open into their conversation in place, projected by
+- **Who answers** comes first: each person the rooms are open to or the chat asked, once. The pilot
+  pane repeated the same person under every room, set their state in grey caption text joined with
+  "·", and offered **Invite to App…** to someone already in the app — the only way the owner learned
+  they had joined was the error that button returned. Now a status badge says where they stand
+  (`WorkroomPaneFeed.Standing`: joined, signed in, invited, browser, not joined, you), facts say
+  when they were last active, how their phone would hear (`workroomReach`) and the last notice, and
+  the one action is a real button only where it helps: **Invite to App…** for someone outside the
+  app, **Show Invitation…** while one waits, **Remind** while questions wait for someone in it. A
+  reminder (`WorkroomAppNotifier.remind`) tells them what waits and opens the first, at most once an
+  hour per person (`workroomReminder`, `admitWorkroomReminder`); the pane says when they have not
+  been active since the questions were asked. Settings ▸ Workrooms shows the same badge and offers
+  the same invitation only while it would help.
+- **Opened.** A participant's first opening of a question, from the app or the browser, is kept
+  (`workroomSeen`, written in `participantQuestion` beside the reply mark, so later openings stay
+  reads). Each room says how many of the chat's questions were opened, and each question when;
+  the person's inbox and the portal's footer say that the owner sees it.
+- **Questions** sit in their room's card and open into their conversation in place, projected by
   `WorkroomRemoteBridge.project` — the owner's phone's projection, so the two cannot disagree
-  about who said what. The owner comments under it through `WorkroomRemoteBridge.ownerComment`,
+  about who said what; one asked in a room the pane does not show is listed under the cards. The owner comments under it through `WorkroomRemoteBridge.ownerComment`,
   the phone's path: stored under the owner's name, mailed to the asking chat, and announced on
   the person's phone, wherever it was typed. A draft survives a refresh and is cleared only once
   the store has the comment.
@@ -488,6 +534,9 @@ work stays on `ControllerStore`'s actor. Settings retains its existing bounded p
 | `workroomTie` | `<mailbox>|<room>`; `parent` mailbox | the session works in that room; see the question guard |
 | `workroomReply` | question id; `parent` person | an agent message the person has not opened; see the conversation |
 | `workroomAccount` | person id; `parent` person | invited (until) → bound to the hosted service's per-host member id; ended by Sign Out and Remove |
+| `workroomNotice` | person id; `parent` person | the newest notification that reached their devices, replaced on each |
+| `workroomSeen` | question id; `parent` person | when its person first opened it, in the app or the browser |
+| `workroomReminder` | person id; `parent` person | the owner's newest reminder; another is refused within the hour |
 
 Tables: `workroom_ask(question, room, asker, person, state, sequence)` with indexes by room, room
 and state, asker, person and state, and person alone; `workroom_access(room, person, state,
@@ -552,7 +601,8 @@ form sizes and the portal's device/join/global rate limits still apply.
 | Owner's question list | tens to hundreds | 20 a page through `record_page`; the poll fingerprints the first page only |
 | Page polls | one per visible tab every 4 s | each a bounded count; the device limit is 120 a minute |
 | Inbox page | 20 shown per section | at most 500 index rows examined per section per request; `more` says it stopped there |
-| A chat's Workroom pane | a room or two, tens of questions | rooms: the chat's ties (100) and 2 pages of 50 of its repository's, 6 shown; questions: 4 pages of 50 examined, the newest 20 shown; one conversation within the per-question bounds above |
+| A chat's Workroom pane | a room or two, tens of questions | rooms: the chat's ties (100) and 2 pages of 50 of its repository's, 6 shown; questions: 4 pages of 50 examined, the newest 20 shown per room; their openings looked up by id, 100 a statement; people: those of the shown rooms and questions, a few store reads each; one conversation within the per-question bounds above |
+| Notices held for a summary | a batch of questions | one entry per person and kind while a 60 s window is open; at most the room's 500 open questions |
 
 No layout, scroll or stream callback reaches the store. The portal decodes a payload only for a
 row it shows. Tool JSON is encoded on a worker. A batch remains a sequence of bounded atomic

@@ -50,6 +50,9 @@ enum PortalKey: CaseIterable {
     case notFoundTitle, notFoundBody, tooManyTitle, tooManyBody, unavailableTitle, unavailableBody
     case privacy
     case pushNewQuestion, pushMessage, pushComment, pushWaitingOne, pushWaitingMany
+    case pushNewQuestions, pushNewQuestionsMixed, pushAndMore, pushChanged, pushWithdrawnOne, pushWithdrawnMany
+    case pushRoomOpened, pushRoomOpenedBody, pushRoomClosed, pushRoomClosedWithdrawnOne, pushRoomClosedWithdrawnMany
+    case pushReminder, pushClosingSoon, pushClosingSoonOne, pushClosingSoonMany
 }
 
 struct PortalText {
@@ -133,12 +136,27 @@ struct PortalText {
         .tooManyBody: "Wait a moment and try again.",
         .unavailableTitle: "Not available",
         .unavailableBody: "This service is not available right now. Try again later.",
-        .privacy: "Your answers are stored on the owner's computer and read by the agent that asked. They are information, not approvals.",
+        .privacy: "Your answers are stored on the owner's computer and read by the agent that asked. They are information, not approvals. The owner sees when you first open a question.",
         .pushNewQuestion: "New question from %@",
         .pushMessage: "%@ wrote",
         .pushComment: "%@ commented",
         .pushWaitingOne: "A question is waiting for you",
-        .pushWaitingMany: "%d questions are waiting for you"
+        .pushWaitingMany: "%d questions are waiting for you",
+        .pushNewQuestions: "%d new questions from %@",
+        .pushNewQuestionsMixed: "%d new questions",
+        .pushAndMore: "%@ – and %d more",
+        .pushChanged: "A question was changed",
+        .pushWithdrawnOne: "A question was withdrawn",
+        .pushWithdrawnMany: "%d questions were withdrawn",
+        .pushRoomOpened: "New room: %@",
+        .pushRoomOpenedBody: "Its questions appear here when they are asked.",
+        .pushRoomClosed: "The room was closed",
+        .pushRoomClosedWithdrawnOne: "%@ – an unanswered question was withdrawn",
+        .pushRoomClosedWithdrawnMany: "%@ – %d unanswered questions were withdrawn",
+        .pushReminder: "A reminder from %@",
+        .pushClosingSoon: "The room closes within a day",
+        .pushClosingSoonOne: "%@ – a question is waiting for you",
+        .pushClosingSoonMany: "%@ – %d questions are waiting for you"
     ]
 
     static let swedish: [PortalKey: String] = [
@@ -211,12 +229,27 @@ struct PortalText {
         .tooManyBody: "Vänta en stund och försök igen.",
         .unavailableTitle: "Inte tillgänglig",
         .unavailableBody: "Tjänsten är inte tillgänglig just nu. Försök igen senare.",
-        .privacy: "Dina svar sparas på ägarens dator och läses av agenten som frågade. De är information, inte godkännanden.",
+        .privacy: "Dina svar sparas på ägarens dator och läses av agenten som frågade. De är information, inte godkännanden. Ägaren ser när du först öppnar en fråga.",
         .pushNewQuestion: "Ny fråga från %@",
         .pushMessage: "%@ skrev",
         .pushComment: "%@ kommenterade",
         .pushWaitingOne: "En fråga väntar på dig",
-        .pushWaitingMany: "%d frågor väntar på dig"
+        .pushWaitingMany: "%d frågor väntar på dig",
+        .pushNewQuestions: "%d nya frågor från %@",
+        .pushNewQuestionsMixed: "%d nya frågor",
+        .pushAndMore: "%@ – och %d till",
+        .pushChanged: "Frågan har ändrats",
+        .pushWithdrawnOne: "Frågan drogs tillbaka",
+        .pushWithdrawnMany: "%d frågor drogs tillbaka",
+        .pushRoomOpened: "Nytt rum: %@",
+        .pushRoomOpenedBody: "Frågorna kommer här när de ställs.",
+        .pushRoomClosed: "Rummet har stängts",
+        .pushRoomClosedWithdrawnOne: "%@ – en obesvarad fråga drogs tillbaka",
+        .pushRoomClosedWithdrawnMany: "%@ – %d obesvarade frågor drogs tillbaka",
+        .pushReminder: "En påminnelse från %@",
+        .pushClosingSoon: "Rummet stänger inom ett dygn",
+        .pushClosingSoonOne: "%@ – en fråga väntar på dig",
+        .pushClosingSoonMany: "%@ – %d frågor väntar på dig"
     ]
 }
 
@@ -237,6 +270,60 @@ public enum WorkroomNotificationText {
 
     public static func waiting(_ count: Int, language: String) -> String {
         count == 1 ? text(language)[.pushWaitingOne] : text(language).format(.pushWaitingMany, count)
+    }
+
+    /// Several questions asked in a row: from one chat when they share it.
+    public static func newQuestions(_ count: Int, from asker: String?, language: String) -> String {
+        guard count > 1 else { return asker.map { newQuestion(from: $0, language: language) } ?? text(language)[.pushNewQuestionsMixed] }
+        return asker.map { text(language).format(.pushNewQuestions, count, $0) }
+            ?? text(language).format(.pushNewQuestionsMixed, count)
+    }
+
+    /// The first of several titles, and how many more there are.
+    public static func andMore(_ first: String, more: Int, language: String) -> String {
+        more > 0 ? text(language).format(.pushAndMore, first, more) : first
+    }
+
+    public static func changed(language: String) -> String {
+        text(language)[.pushChanged]
+    }
+
+    public static func withdrawn(_ count: Int, language: String) -> String {
+        count == 1 ? text(language)[.pushWithdrawnOne] : text(language).format(.pushWithdrawnMany, count)
+    }
+
+    public static func roomOpened(_ room: String, language: String) -> String {
+        text(language).format(.pushRoomOpened, room)
+    }
+
+    public static func roomOpenedBody(language: String) -> String {
+        text(language)[.pushRoomOpenedBody]
+    }
+
+    public static func roomClosed(language: String) -> String {
+        text(language)[.pushRoomClosed]
+    }
+
+    /// The closed room, and how many of the person's unanswered questions closing withdrew.
+    public static func roomClosedBody(_ room: String, withdrawn: Int, language: String) -> String {
+        switch withdrawn {
+        case 0: return room
+        case 1: return text(language).format(.pushRoomClosedWithdrawnOne, room)
+        default: return text(language).format(.pushRoomClosedWithdrawnMany, room, withdrawn)
+        }
+    }
+
+    public static func reminder(from owner: String, language: String) -> String {
+        text(language).format(.pushReminder, owner)
+    }
+
+    public static func closingSoon(language: String) -> String {
+        text(language)[.pushClosingSoon]
+    }
+
+    public static func closingSoonBody(_ room: String, waiting: Int, language: String) -> String {
+        waiting == 1 ? text(language).format(.pushClosingSoonOne, room)
+            : text(language).format(.pushClosingSoonMany, room, waiting)
     }
 
     private static func text(_ language: String) -> PortalText {

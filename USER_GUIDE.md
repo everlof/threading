@@ -4026,12 +4026,22 @@ switch it on in **Settings ▸ Workrooms**.
   also takes them out of Workrooms, after asking: agents can no longer ask them, and their
   questions and answers stay in the rooms.
 - **Beside the chat.** Choose **Workroom** from the **+** menu of a chat's side panel (or View ▸
-  Panels, or the command palette) to see that chat's workrooms: each room, whether it is open and
-  until when, and how many questions wait; its people and where they will see a question — in the
-  app, an unused invitation, a browser, or nowhere yet — with **Invite to App…** beside them; and
-  the questions this chat asked. Click a question to read its conversation and write a comment;
-  the person sees it and the chat gets it as mail. **Close** closes a room at once, as in
-  Settings; its questions and answers stay.
+  Panels, or the command palette) to see that chat's workrooms.
+  - **Who answers** lists each person once. A badge says where they stand: **Joined** (in the
+    app), **Invited**, **Signed in**, **Browser**, **Not joined**, or **You**. Beside it are when
+    they were last active, whether their phone will notify them (**On**, **Off**, **Only while the
+    app is open**, or the kinds of news they turned off), and the last notification they were sent.
+    **Invite to App…** appears only for someone not in the app, and **Show Invitation…** while an
+    invitation waits. When questions wait for someone in the app, **Remind** sends them a
+    notification about what waits, at most once an hour, and the panel says when they have not
+    opened the app since the questions were asked.
+  - **Rooms** are cards: the room's state, who it is open to, when it closes, how many of this
+    chat's questions are answered and how many the person has opened, and the questions
+    themselves — a question's badge says when it was answered, declined or withdrawn, and its
+    second line when the person first opened it.
+  - Click a question to read its conversation and write a comment; the person sees it and the
+    chat gets it as mail. **Close Room…** asks first and says what closing withdraws and who is
+    told; its questions and answers stay.
 - **Extending a link.** In **Settings ▸ Workrooms ▸ Answer in a browser**, choose **Extend Link…** beside a person,
   or use **Extend Workroom Link…** in the command palette. This adds seven days to the existing
   unused invitation, keeping the same URL. An expired unused link gets seven days from now.
@@ -4060,14 +4070,24 @@ switch it on in **Settings ▸ Workrooms**.
   questions without another invitation — on another device, they open the same invitation or add
   your Mac under **Settings → Account** in the app. Threading never sees their name or email.
   Without Hosted Direct, an invitation works once, on one phone, within 24 hours. They never see
-  your chats. Remote Access must be on. A person's line in Settings says whether they are invited
-  to sign in, signed in, or in the app. **Sign Out** ends their app access on every device, their
+  your chats. Remote Access must be on. A badge beside each person, in Settings and in the chat's
+  **Workroom** panel, says whether they joined the app, are invited, signed in or not joined yet;
+  **Invite to App…** is offered only while it would help. **Sign Out** ends their app access on every device, their
   sign-in and their browsers, and you can invite them again; **Remove…** ends the person too. On your own paired iPhone, the
   **Linked Workroom** row at the top of the chats says how many questions wait for an answer and
   lists every question; you can read the conversation and **comment** — the person and the agent
   both see it — but you never answer for the person. A chat's own questions, whoever they went to,
   are under **Linked Workroom** in that chat's Workspace (the drawer from the right edge), with the
   same reading and commenting.
+- **What the person is told.** In the app, the person gets a notification when a room is opened to
+  them or a question is asked (questions asked in a row arrive as one notification), when the agent
+  or you write on one of their questions, when a question they have not answered is changed, when
+  a question is withdrawn or a room is closed, and when you remind them or a room closes within a
+  day while questions wait. Each kind can be turned off on their phone under **Settings ▸
+  Notifications ▸ Linked Workroom**, also reachable from **⋯ ▸ Notifications…** in their inbox; a
+  changed or withdrawn question and a closed room never make a sound. A phone that only answers
+  workroom questions shows only these switches. The app and the web page tell the person that you
+  see when they first open a question.
 - **Answering on the phone.** Above the keyboard, the arrows move between the form's fields and
   **Done** puts the keyboard away; Return in a one-line field goes to the next. If something is
   missing, the form says which field, marks it and takes you there. What you have chosen and typed
@@ -4105,9 +4125,10 @@ switch it on in **Settings ▸ Workrooms**.
   terminates the connection and can read what passes through it. The tunnel runs only while a
   room is open and Threading is running on an awake Mac. **Close All Workrooms** closes every room
   and stops the tunnel at once.
-- **Closing a room.** **Close**, in **Settings ▸ Workrooms** or a chat's **Workroom** tab, takes a
-  room away from everyone at once and withdraws its unanswered questions, since nobody can answer
-  them there. Each chat that asked one is told, and asks again if it still needs the answer.
+- **Closing a room.** **Close Room…**, in **Settings ▸ Workrooms** or a chat's **Workroom** tab,
+  asks first, then takes a room away from everyone at once and withdraws its unanswered questions,
+  since nobody can answer them there. Each chat that asked one is told, and asks again if it still
+  needs the answer; each person with a question in it gets a notification that the room closed.
   Answers stay. The count beside **Linked Workroom** on your iPhone counts only questions in rooms
   that are open.
 

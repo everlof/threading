@@ -521,9 +521,17 @@ extension ControllerStore {
     /// the same not-found, so a person cannot probe for questions that are not theirs.
     public func participantQuestion(person: WorkroomPersonID, id: QuestionID) throws -> WorkroomQuestionDetail {
         let question = try participantOwned(id, person: person)
-        // Opening a question is reading its replies. Written only when there is a mark, so an
-        // ordinary page view stays a read.
-        if try hasReplyMark(id) { try db.transaction { try clearReply(id) } }
+        // Opening a question is reading its replies, and the first opening is kept for the
+        // owner. Written only when there is a mark or no opening yet, so an ordinary page view
+        // stays a read.
+        let marked = try hasReplyMark(id)
+        let seen = try hasSeen(id)
+        if marked || !seen {
+            try db.transaction {
+                if marked { try clearReply(id) }
+                if !seen { try markSeen(question) }
+            }
+        }
         return try detail(question)
     }
 

@@ -94,18 +94,36 @@ final class WorkroomHost {
     }
 
     /// The owner closes one room, from Settings ▸ Workrooms or a chat's Workroom tab: at once,
-    /// withdrawing its open questions.
+    /// withdrawing its open questions. If people could still reach it, the ones with questions in
+    /// it are told on their phones.
     func close(_ room: WorkroomID) async {
-        if let closing = try? await MacMailbox.shared.controllerStore().closeWorkroom(room) { deliver([closing]) }
+        guard let store = try? await MacMailbox.shared.controllerStore() else { return refresh() }
+        let wasReachable = (try? await store.workroomPublication(room))?.isOpen() ?? false
+        if let closing = try? await store.closeWorkroom(room) {
+            deliver([closing])
+            if wasReachable { await WorkroomAppNotifier.roomClosed(closing) }
+        }
         refresh()
     }
 
     /// The owner's "Close All Workrooms": every room closed with its open questions withdrawn, and
-    /// the tunnel down, now.
+    /// the tunnel down, now. A room whose time had already run out disappeared from phones then,
+    /// so only the ones still reachable are announced.
     func closeEverything() async {
-        deliver((try? await MacMailbox.shared.controllerStore().closeAllWorkrooms()) ?? [])
+        let closings = (try? await MacMailbox.shared.controllerStore().closeAllWorkrooms()) ?? []
+        deliver(closings)
         tearDown(to: AppSettings.shared.workroomsEnabled ? .idle : .off)
         refresh()
+        for closing in closings where Self.wasReachable(closing) {
+            await WorkroomAppNotifier.roomClosed(closing)
+        }
+    }
+
+    /// Whether a room just closed was still within its time: no expiry, or one after the close.
+    static func wasReachable(_ closing: WorkroomClosing) -> Bool {
+        guard let expiry = closing.publication.expiresAt.flatMap(ISO8601DateFormatter().date) else { return true }
+        let closed = closing.publication.closedAt.flatMap(ISO8601DateFormatter().date) ?? Date()
+        return expiry > closed
     }
 
     // MARK: - Private

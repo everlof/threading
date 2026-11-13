@@ -264,6 +264,12 @@ public enum WorkroomLimits {
     public static let notes = 60
     /// How much of the agent's newest message a person's inbox row previews.
     public static let replyPreviewBytes = 280
+    /// A remembered notification's title or body; the lock screen shows less than this.
+    public static let noticeBytes = 300
+    /// Question ids one lookup of their first openings binds; the pane asks for at most 200.
+    public static let seenLookup = 100
+    /// The owner reminds a person at most this often.
+    public static let reminderInterval: TimeInterval = 3_600
     /// Open questions examined when a person asks for the next one after an answer.
     public static let nextQuestionScan = 100
     /// A complete review batch fits without a timed quota; inbox reads remain paginated.

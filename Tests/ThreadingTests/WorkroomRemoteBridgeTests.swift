@@ -147,7 +147,7 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         XCTAssertNil(WorkroomRemoteBridge.project(detail, viewer: .owner(canComment: true), next: nil,
                                                   ownerName: "David", ownerTakesMessages: true).ownerName,
                      "the owner does not write to themself")
-        let pane = WorkroomPaneFeed.detail(detail)
+        let pane = WorkroomPaneFeed.detail(detail, seen: nil)
         XCTAssertTrue(pane.entries.first?.heading.hasPrefix(L10n.format("%@ to you", person.name)) == true)
     }
 

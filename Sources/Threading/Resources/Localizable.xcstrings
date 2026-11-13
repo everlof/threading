@@ -1213,6 +1213,17 @@
         }
       }
     },
+    "%@ opened it %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ öppnade den %@"
+          }
+        }
+      }
+    },
     "%@ opens its own secure browser sign-in. Threading never sees the credential." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2283,6 +2294,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%d observerade ändringar"
+          }
+        }
+      }
+    },
+    "%d of %d" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d av %d"
           }
         }
       }
@@ -9629,13 +9651,13 @@
         }
       }
     },
-    "Answered · revision %d" : {
+    "Answers and conversations stay here, and an agent can ask to open the room again." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Besvarad · version %d"
+            "value" : "Svar och konversationer finns kvar här, och en agent kan be att få öppna rummet igen."
           }
         }
       }
@@ -12893,6 +12915,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BrowserViewportClipView"
+          }
+        }
+      }
+    },
+    "Browsers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webbläsare"
           }
         }
       }
@@ -16450,6 +16483,28 @@
         }
       }
     },
+    "Close Room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stäng rummet"
+          }
+        }
+      }
+    },
+    "Close Room…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stäng rummet…"
+          }
+        }
+      }
+    },
     "Close Scenario" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16711,6 +16766,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stängde universalsökningen."
+          }
+        }
+      }
+    },
+    "Closes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stänger"
           }
         }
       }
@@ -29340,6 +29406,17 @@
         }
       }
     },
+    "Handle %@, language %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kortnamn %@, språk %@"
+          }
+        }
+      }
+    },
     "Handled by OpenCode's terminal after launch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -29380,6 +29457,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Har egna inställningar"
+          }
+        }
+      }
+    },
+    "Has not opened the app since these questions were asked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Har inte öppnat appen sedan frågorna ställdes."
           }
         }
       }
@@ -30702,17 +30790,6 @@
         }
       }
     },
-    "In the app · last seen %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I appen · senast sedd %@"
-          }
-        }
-      }
-    },
     "In use — waiting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31965,17 +32042,6 @@
         }
       }
     },
-    "Invited to sign in until %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inbjuden att logga in senast %@"
-          }
-        }
-      }
-    },
     "Isolated browser" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32213,6 +32279,17 @@
         }
       }
     },
+    "Its %d unanswered questions are withdrawn." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rummets %d obesvarade frågor dras tillbaka."
+          }
+        }
+      }
+    },
     "Its %lld stored revisions are removed from this project. Nothing else is affected." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32428,6 +32505,17 @@
         }
       }
     },
+    "Its one unanswered question is withdrawn." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rummets obesvarade fråga dras tillbaka."
+          }
+        }
+      }
+    },
     "Its own workspace keeps that chat out of the checkout you left open. Available for a Git project whose agent has session tools." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32546,6 +32634,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gå med i piloten för värdbaserad åtkomst"
+          }
+        }
+      }
+    },
+    "Joined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Har gått med"
           }
         }
       }
@@ -33067,6 +33166,17 @@
         }
       }
     },
+    "Last active" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senast aktiv"
+          }
+        }
+      }
+    },
     "Last checked: %@. Check again after changing settings." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33091,6 +33201,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Senaste slutkod: %@."
+          }
+        }
+      }
+    },
+    "Last notice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senaste notis"
           }
         }
       }
@@ -38908,6 +39029,17 @@
         }
       }
     },
+    "No end date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inget slutdatum"
+          }
+        }
+      }
+    },
     "No events yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39324,6 +39456,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingen leverantörsvärde: den ursprungliga AppKit underträdet är det fullständiga resultatet."
+          }
+        }
+      }
+    },
+    "No questions from this chat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga frågor från den här chatten."
+          }
+        }
+      }
+    },
+    "No questions or notifications reach them before they join the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga frågor eller notiser når hen innan hen går med i appen."
           }
         }
       }
@@ -39845,6 +39999,17 @@
         }
       }
     },
+    "Nobody sees it until you approve an agent’s request to open it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen ser det förrän du godkänner en agents begäran att öppna det."
+          }
+        }
+      }
+    },
     "Node packages" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39913,6 +40078,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga ännu. Nya chattar följer appens eget val."
+          }
+        }
+      }
+    },
+    "None, a browser cannot receive them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga, en webbläsare kan inte ta emot dem"
           }
         }
       }
@@ -40181,6 +40357,17 @@
         }
       }
     },
+    "Not for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte för %@"
+          }
+        }
+      }
+    },
     "Not found" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40231,17 +40418,6 @@
         }
       }
     },
-    "Not in the app yet" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inte i appen ännu"
-          }
-        }
-      }
-    },
     "Not installed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40275,6 +40451,17 @@
         }
       }
     },
+    "Not joined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte med"
+          }
+        }
+      }
+    },
     "Not measured yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40297,13 +40484,13 @@
         }
       }
     },
-    "Not opened to anyone yet" : {
+    "Not opened" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inte öppnat för någon ännu"
+            "value" : "Inte öppnat"
           }
         }
       }
@@ -40435,6 +40622,17 @@
         }
       }
     },
+    "Not yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte än"
+          }
+        }
+      }
+    },
     "Note %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40508,6 +40706,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inget här än. Använd Spara som baslinje i webbläsarens alternativ för att spara en bild av en sida du bestämt är rätt."
+          }
+        }
+      }
+    },
+    "Nothing in it waits for an answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inget i rummet väntar på svar."
           }
         }
       }
@@ -41029,6 +41238,17 @@
         }
       }
     },
+    "Off for new questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Av för nya frågor"
+          }
+        }
+      }
+    },
     "Off still marks the session in the sidebar, so a silenced bell is seen rather than missed." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41345,6 +41565,17 @@
         }
       }
     },
+    "On, %d devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På, %d enheter"
+          }
+        }
+      }
+    },
     "Once a day, Threading asks GitHub about the app, npm about installed Claude, Codex, Grok and OpenCode tools, and cursor.com about installed Cursor. The app request carries the version you are on and your macOS version, the way any download does. The agent requests include no account, project, session or installed version. Neither carries an identifier or anything about your projects. Turn the check off in General and nothing is asked." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41461,13 +41692,13 @@
         }
       }
     },
-    "One chat's Linked Workrooms in the display panel: its rooms and their people, each with where they will see a question and the app invitation beside them, and the questions the chat asked. Click a question for its conversation and a comment box." : {
+    "One chat's Linked Workrooms in the display panel: who answers its questions, whether they joined the app and how they would hear, and each room as a card with its state, progress and questions, closed only after asking. Click a question for its conversation and a comment box." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En chatts Linked Workrooms i visningspanelen: dess rum och personerna i dem, var och en med var de ser en fråga och appinbjudan bredvid, och frågorna chatten har ställt. Klicka på en fråga för dess konversation och en kommentarsruta."
+            "value" : "En chatts Linked Workrooms i sidopanelen: vem som svarar på dess frågor, om de har gått med i appen och hur de får veta, och varje rum som ett kort med läge, förlopp och frågor, som bara stängs efter en fråga. Klicka på en fråga för dess konversation och en kommentarsruta."
           }
         }
       }
@@ -41958,6 +42189,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bara chattens namn, och bara medan fjärråtkomst är på."
+          }
+        }
+      }
+    },
+    "Only while the app is open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara när appen är öppen"
           }
         }
       }
@@ -42863,17 +43105,6 @@
         }
       }
     },
-    "Open questions: %d" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öppna frågor: %d"
-          }
-        }
-      }
-    },
     "Open shared Device Logs or discover Bluetooth packet tools for a paired iPhone." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43056,13 +43287,13 @@
         }
       }
     },
-    "Open until %@" : {
+    "Open to" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öppet till %@"
+            "value" : "Öppet för"
           }
         }
       }
@@ -43074,17 +43305,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öppna användning, gränser och sparade återställningar"
-          }
-        }
-      }
-    },
-    "Open with no end date" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öppet utan slutdatum"
           }
         }
       }
@@ -43118,6 +43338,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OpenCode"
+          }
+        }
+      }
+    },
+    "Opened" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppnade"
+          }
+        }
+      }
+    },
+    "Opened %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppnad %@"
           }
         }
       }
@@ -43438,6 +43680,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andra personer"
+          }
+        }
+      }
+    },
+    "Other questions from this chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andra frågor från den här chatten"
           }
         }
       }
@@ -47025,17 +47278,6 @@
         }
       }
     },
-    "Questions from this chat" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frågor från den här chatten"
-          }
-        }
-      }
-    },
     "Questions waiting for them: %d" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49098,6 +49340,17 @@
         }
       }
     },
+    "Remind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Påminn"
+          }
+        }
+      }
+    },
     "Remind Me Later" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49105,6 +49358,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Påminn mig senare"
+          }
+        }
+      }
+    },
+    "Reminded %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Påmind %@."
           }
         }
       }
@@ -51803,6 +52067,17 @@
         }
       }
     },
+    "Room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rum"
+          }
+        }
+      }
+    },
     "Room: “%@” in %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -54389,6 +54664,17 @@
         }
       }
     },
+    "Sees the questions as soon as Threading opens on one of their devices." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ser frågorna så fort Threading öppnas på någon av hens enheter."
+          }
+        }
+      }
+    },
     "Select All" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -54811,6 +55097,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skicka"
+          }
+        }
+      }
+    },
+    "Send %@ a notification about what waits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skicka %@ en notis om det som väntar"
           }
         }
       }
@@ -56640,6 +56937,17 @@
         }
       }
     },
+    "Show Invitation…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa inbjudan igen…"
+          }
+        }
+      }
+    },
     "Show Layout Shifts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -57294,6 +57602,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visa git-diffen, inklusive ospårade filer"
+          }
+        }
+      }
+    },
+    "Show the invitation for %@ again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa inbjudan till %@ igen"
           }
         }
       }
@@ -57993,17 +58312,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inloggad på GitHub som %@."
-          }
-        }
-      }
-    },
-    "Signed in, not in the app on any device yet" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inloggad, men inte i appen på någon enhet ännu"
           }
         }
       }
@@ -63387,6 +63695,17 @@
         }
       }
     },
+    "The app tells %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appen meddelar %@."
+          }
+        }
+      }
+    },
     "The app will switch to the %@ theme." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65856,13 +66175,13 @@
         }
       }
     },
-    "The newest %d questions" : {
+    "The newest %d of %d questions" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De %d senaste frågorna"
+            "value" : "De senaste %d av %d frågor"
           }
         }
       }
@@ -69889,17 +70208,6 @@
         }
       }
     },
-    "This chat has not asked anything yet." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Den här chatten har inte frågat något ännu."
-          }
-        }
-      }
-    },
     "This chat is moving to another checkout. The annotations are saved here; send them after the move completes." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -72906,6 +73214,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Till"
+          }
+        }
+      }
+    },
+    "To %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Till %@"
           }
         }
       }
@@ -75930,6 +76249,17 @@
         }
       }
     },
+    "Valid until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gäller till"
+          }
+        }
+      }
+    },
     "Validate patch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77688,6 +78018,17 @@
         }
       }
     },
+    "Who answers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vem svarar"
+          }
+        }
+      }
+    },
     "Who can reach it" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -78768,17 +79109,6 @@
         }
       }
     },
-    "You · your paired iPhone shows every question" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du · din parkopplade iPhone visar alla frågor"
-          }
-        }
-      }
-    },
     "Your GitHub connection, any model API keys you enter, and secrets an extension stores. They never enter Threading's own database." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -79001,6 +79331,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dina egna program"
+          }
+        }
+      }
+    },
+    "Your paired iPhone shows every question." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din parkopplade iPhone visar alla frågor."
           }
         }
       }
@@ -79424,17 +79765,6 @@
         }
       }
     },
-    "app invitation unused until %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "appinbjudan oanvänd till %@"
-          }
-        }
-      }
-    },
     "app theme" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -79838,6 +80168,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ändrade"
+          }
+        }
+      }
+    },
+    "changed questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ändrade frågor"
           }
         }
       }
@@ -81812,6 +82153,17 @@
         }
       }
     },
+    "messages" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meddelanden"
+          }
+        }
+      }
+    },
     "missing models" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -81980,6 +82332,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ny rad"
+          }
+        }
+      }
+    },
+    "new questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nya frågor"
           }
         }
       }
@@ -83042,6 +83405,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ladda om"
+          }
+        }
+      }
+    },
+    "reminders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "påminnelser"
           }
         }
       }
@@ -84586,6 +84960,17 @@
         }
       }
     },
+    "withdrawn questions and closed rooms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tillbakadragna frågor och stängda rum"
+          }
+        }
+      }
+    },
     "workday" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -84714,6 +85099,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "dina inloggade enheter"
+          }
+        }
+      }
+    },
+    "“%@”" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "”%@”"
           }
         }
       }

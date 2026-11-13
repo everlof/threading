@@ -98,6 +98,9 @@ struct WorkroomInboxView: View {
     @State private var declineTarget: RemoteWorkroomQuestionSummaryDTO?
     @State private var declineReason = ""
     @State private var actionError: String?
+    /// Which kinds of workroom news reach this phone, opened from the inbox's own menu: the
+    /// person answering questions should not have to find it in Settings.
+    @State private var showsNotificationSettings = false
 
     private var viewer: RemoteWorkroomViewer {
         inbox?.viewer ?? (model.showsWorkroomInbox ? .participant : .owner)
@@ -174,6 +177,19 @@ struct WorkroomInboxView: View {
             isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } }),
             actions: [ThemedDialogAction("OK")]
         )
+        .sheet(isPresented: $showsNotificationSettings) {
+            NavigationStack {
+                NotificationSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(MobileL10n.string("Done")) { showsNotificationSettings = false }
+                        }
+                    }
+            }
+            .environmentObject(model)
+            .environmentObject(notifications)
+            .mobileTheme(theme)
+        }
         .task(id: model.activeHostID) {
             // As the root, this screen is what a Mac switch lands on. Switching discards the
             // previous Mac's connection, and the sessions dashboard rebuilds it when it appears;
@@ -208,6 +224,15 @@ struct WorkroomInboxView: View {
         } else {
             ForEach(pages.sections.filter { !$0.items.isEmpty }, id: \.kind.rawValue) { section in
                 sectionView(section)
+            }
+            if viewer == .participant {
+                // The Mac keeps when each question was first opened, for its owner; the person
+                // answering is told so, once, where their questions are.
+                Text(MobileL10n.string("The Mac’s owner sees when you first open a question."))
+                    .font(.footnote)
+                    .foregroundStyle(theme.tertiaryLabel)
+                    .padding(.horizontal, MobileDesign.Spacing.tight)
+                    .padding(.top, MobileDesign.Spacing.small)
             }
         }
     }
@@ -333,6 +358,13 @@ struct WorkroomInboxView: View {
                         model.isPairing = true
                     } label: {
                         Label(MobileL10n.string("Add a connection"), systemImage: "qrcode.viewfinder")
+                    }
+                    if viewer == .participant {
+                        Button {
+                            showsNotificationSettings = true
+                        } label: {
+                            Label(MobileL10n.string("Notifications…"), systemImage: "bell.badge")
+                        }
                     }
                     Button(action: openSettings) {
                         Label(MobileL10n.string("Settings"), systemImage: "gearshape")

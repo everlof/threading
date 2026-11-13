@@ -1,4 +1,5 @@
 import XCTest
+import ThreadingController
 import ThreadingRemoteKit
 @testable import Threading
 
@@ -517,6 +518,53 @@ final class RemoteNotificationSubscriptionStoreTests: XCTestCase {
                 soundEnabledKinds: []
             ),
         ]))
+    }
+
+    func testWorkroomChoicesPersistAndSayWhatEveryDeviceTurnedOff() throws {
+        let store = ControllableNotificationSubscriptionStore()
+        let person = WorkroomPersonID()
+        let membership = RemoteAuthorization(shareID: "account-viktor", capability: .interact,
+                                             scope: .workroomPerson(person), boundDeviceID: "phone-1")
+        let service = RemoteNotificationService(subscriptionStore: store)
+        let choosing = RemoteNotificationRegistrationDTO(
+            deviceToken: String(repeating: "ab", count: 32),
+            environment: .sandbox,
+            enabledKinds: [.workroom],
+            soundEnabledKinds: [.workroom],
+            workroomEvents: [.question, .message, .unknown("digest")]
+        )
+
+        XCTAssertEqual(
+            service.register(choosing, deviceID: "phone-1", authorization: membership),
+            .registered(RemoteNotificationRegistrationResponseDTO(delivery: .live))
+        )
+        XCTAssertEqual(store.subscriptions.first?.workroomEvents, [.message, .question],
+                       "a kind this Mac does not know is one it never sends")
+        XCTAssertEqual(service.workroomReach(person: person).devices, 1)
+        XCTAssertEqual(service.workroomReach(person: person).silenced, [.change, .closure, .reminder])
+        XCTAssertEqual(service.workroomReach(person: WorkroomPersonID()).devices, 0, "another person's devices")
+
+        let restarted = RemoteNotificationService(subscriptionStore: store)
+        XCTAssertEqual(restarted.activate(authorizations: [membership]), 1)
+        XCTAssertEqual(restarted.workroomReach(person: person).silenced, [.change, .closure, .reminder],
+                       "the choice is read back from the saved record")
+    }
+
+    func testAPhoneThatPredatesWorkroomChoicesHearsEveryKind() {
+        let store = ControllableNotificationSubscriptionStore()
+        let person = WorkroomPersonID()
+        let membership = RemoteAuthorization(shareID: "account-viktor", capability: .interact,
+                                             scope: .workroomPerson(person), boundDeviceID: "phone-1")
+        let service = RemoteNotificationService(subscriptionStore: store)
+        let older = RemoteNotificationRegistrationDTO(
+            deviceToken: String(repeating: "ab", count: 32),
+            environment: .sandbox,
+            enabledKinds: [.workroom]
+        )
+
+        _ = service.register(older, deviceID: "phone-1", authorization: membership)
+        XCTAssertNil(store.subscriptions.first?.workroomEvents)
+        XCTAssertEqual(service.workroomReach(person: person).silenced, [])
     }
 
     private func ownerAuthorization(

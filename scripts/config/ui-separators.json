@@ -1,6 +1,6 @@
 {
   "catalogs": {
-    "Sources/Threading/Resources/Localizable.xcstrings": 166,
+    "Sources/Threading/Resources/Localizable.xcstrings": 163,
     "Sources/ThreadingMobile/Localizable.xcstrings": 37
   },
   "files": {
@@ -124,13 +124,12 @@
     "Sources/Threading/UI/Views/UsageRingView.swift": 1,
     "Sources/Threading/UI/Views/UsageWindowRow.swift": 1,
     "Sources/Threading/UI/Views/WebExtensionWorkbenchViewController.swift": 3,
-    "Sources/Threading/UI/Views/WorkroomPaneFeed.swift": 4,
     "Sources/Threading/UI/Views/WorkspaceDockController.swift": 1,
     "Sources/Threading/UI/Windows/AgentToolCoordinator+BrowserCommands.swift": 1,
     "Sources/Threading/UI/Windows/AgentToolCoordinator+DisplayCommands.swift": 2,
     "Sources/Threading/UI/Windows/AgentToolCoordinator+ExtensionCommands.swift": 1,
     "Sources/Threading/UI/Windows/AppThemePreviewService.swift": 3,
-    "Sources/Threading/UI/Windows/ComponentGalleryWindowController.swift": 40,
+    "Sources/Threading/UI/Windows/ComponentGalleryWindowController.swift": 39,
     "Sources/Threading/UI/Windows/ImageAnnotationChatHandoff.swift": 1,
     "Sources/Threading/UI/Windows/MainWindowController.swift": 1,
     "Sources/Threading/UI/Windows/MainWindowPermissions.swift": 2,

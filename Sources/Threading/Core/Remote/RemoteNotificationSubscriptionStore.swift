@@ -26,6 +26,9 @@ struct RemoteNotificationSubscriptionRecord: Codable, Equatable, Sendable {
     let capabilities: [RemoteNotificationCapability]
     let includesResponsePreviews: Bool
     let themeSoundNames: [String: String]
+    /// The Linked Workroom news this membership chose to hear on this device; nil for every kind,
+    /// which is what a phone that predates the choice registered.
+    let workroomEvents: [RemoteWorkroomNotificationEvent]?
 
     init(
         shareID: String,
@@ -38,7 +41,8 @@ struct RemoteNotificationSubscriptionRecord: Codable, Equatable, Sendable {
         soundEnabledKinds: [RemoteNotificationKind],
         capabilities: [RemoteNotificationCapability] = [],
         includesResponsePreviews: Bool = false,
-        themeSoundNames: [String: String] = [:]
+        themeSoundNames: [String: String] = [:],
+        workroomEvents: [RemoteWorkroomNotificationEvent]? = nil
     ) {
         self.shareID = shareID
         self.deviceID = deviceID
@@ -51,12 +55,13 @@ struct RemoteNotificationSubscriptionRecord: Codable, Equatable, Sendable {
         self.capabilities = capabilities
         self.includesResponsePreviews = includesResponsePreviews
         self.themeSoundNames = themeSoundNames
+        self.workroomEvents = workroomEvents
     }
 
     private enum CodingKeys: String, CodingKey {
         case shareID, deviceID, deviceToken, hostedRegistrationID, hostedServiceURL
         case environment, enabledKinds, soundEnabledKinds, capabilities
-        case includesResponsePreviews, themeSoundNames
+        case includesResponsePreviews, themeSoundNames, workroomEvents
     }
 
     init(from decoder: Decoder) throws {
@@ -84,6 +89,7 @@ struct RemoteNotificationSubscriptionRecord: Codable, Equatable, Sendable {
             forKey: .includesResponsePreviews
         ) ?? false
         themeSoundNames = try container.decodeIfPresent([String: String].self, forKey: .themeSoundNames) ?? [:]
+        workroomEvents = try container.decodeIfPresent([RemoteWorkroomNotificationEvent].self, forKey: .workroomEvents)
     }
 
     var key: RemoteNotificationSubscriptionKey {

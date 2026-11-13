@@ -104,6 +104,9 @@ enum ConfirmationPrompt: String, CaseIterable {
     /// Ends a Linked Workroom person: their phones and browsers lose access, agents can no
     /// longer address them, and their questions and answers stay as history.
     case removeWorkroomPerson
+    /// Closes a Linked Workroom: its unanswered questions are withdrawn and the room leaves the
+    /// phones of the people in it.
+    case closeWorkroom
 
     // MARK: Security grants
 
@@ -276,6 +279,9 @@ enum ConfirmationPrompt: String, CaseIterable {
              // A removed person's handle stays with their history and cannot be addressed again;
              // the way back is adding them as a new person and inviting them again.
              .removeWorkroomPerson,
+             // Closing withdraws every unanswered question and tells the people in the room. The
+             // way back is an agent asking to open it again and asking each question anew.
+             .closeWorkroom,
              // Not "irreversible" because the person is gone forever — it is that the way back
              // is a *different* action the owner has to know to take. Their invitation was
              // single-use, so the link they hold is spent: letting them back in means sharing

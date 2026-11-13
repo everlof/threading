@@ -182,7 +182,7 @@ final class WorkroomAgentCommandService {
                     return .success("Question \(editing.id) already reads like this; nothing was changed or sent.")
                 }
                 NotificationCenter.default.post(WorkroomStatusDidChange())
-                await WorkroomAppNotifier.notify(.agentMessage(text: editing.message), about: edit.question)
+                await WorkroomAppNotifier.notify(.changed, about: edit.question)
                 return .success("""
                     Edited question \(editing.id) “\(title)”. \(person.name) sees the new version, and your message \
                     as a new one in its conversation; an open page shows both within seconds.
@@ -268,9 +268,11 @@ final class WorkroomAgentCommandService {
                     message; an open page shows it within seconds. Their reply arrives as mail.
                     """)
             case "withdraw":
-                _ = try await store.withdrawWorkroomQuestion(id, asker: caller.address, reason: arguments.text ?? "")
+                let question = try await store.withdrawWorkroomQuestion(id, asker: caller.address,
+                                                                         reason: arguments.text ?? "")
                 NotificationCenter.default.post(WorkroomStatusDidChange())
-                return .success("Withdrew question \(id). The person sees it as withdrawn.")
+                await WorkroomAppNotifier.notify(.withdrawn, about: question)
+                return .success("Withdrew question \(id). The person sees it as withdrawn, and their phone is told.")
             case "owner":
                 guard let text = Self.nonEmpty(arguments.text) else {
                     return .failure("text is required: say what the user should look at.")

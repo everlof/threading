@@ -1525,11 +1525,27 @@ final class RemoteNotificationManager: ObservableObject {
     @Published var secretApprovalSoundsEnabled: Bool {
         didSet { defaults.set(secretApprovalSoundsEnabled, forKey: Keys.secretApprovalSounds) }
     }
-    /// Linked Workroom questions and messages for this person. Registered only with a workroom
-    /// membership, which reaches nothing else, so it is on by default and sounds by default.
+    /// Linked Workroom news for this person, one switch per kind: questions asked and rooms
+    /// opened, messages, rewritten questions, withdrawn questions and closed rooms, reminders.
+    /// Registered only with a workroom membership, which reaches nothing else, so each is on by
+    /// default; the Mac sends a kind only to the devices that chose it.
     @Published var workroomQuestionsEnabled: Bool {
         didSet { defaults.set(workroomQuestionsEnabled, forKey: Keys.workroomQuestions) }
     }
+    @Published var workroomMessagesEnabled: Bool {
+        didSet { defaults.set(workroomMessagesEnabled, forKey: Keys.workroomMessages) }
+    }
+    @Published var workroomChangesEnabled: Bool {
+        didSet { defaults.set(workroomChangesEnabled, forKey: Keys.workroomChanges) }
+    }
+    @Published var workroomClosuresEnabled: Bool {
+        didSet { defaults.set(workroomClosuresEnabled, forKey: Keys.workroomClosures) }
+    }
+    @Published var workroomRemindersEnabled: Bool {
+        didSet { defaults.set(workroomRemindersEnabled, forKey: Keys.workroomReminders) }
+    }
+    /// Sound for the news that waits on the person — questions, messages and reminders. A
+    /// rewritten or withdrawn question and a closed room are always quiet.
     @Published var workroomSoundsEnabled: Bool {
         didSet { defaults.set(workroomSoundsEnabled, forKey: Keys.workroomSounds) }
     }
@@ -1566,6 +1582,10 @@ final class RemoteNotificationManager: ObservableObject {
         static let secretApprovals = "remoteNotificationsSecretApprovals"
         static let secretApprovalSounds = "remoteNotificationSecretApprovalSounds"
         static let workroomQuestions = "remoteNotificationsWorkroomQuestions"
+        static let workroomMessages = "remoteNotificationsWorkroomMessages"
+        static let workroomChanges = "remoteNotificationsWorkroomChanges"
+        static let workroomClosures = "remoteNotificationsWorkroomClosures"
+        static let workroomReminders = "remoteNotificationsWorkroomReminders"
         static let workroomSounds = "remoteNotificationWorkroomSounds"
     }
 
@@ -1591,8 +1611,21 @@ final class RemoteNotificationManager: ObservableObject {
             Keys.secretApprovals: true,
             Keys.secretApprovalSounds: true,
             Keys.workroomQuestions: true,
+            Keys.workroomMessages: true,
+            Keys.workroomChanges: true,
+            Keys.workroomClosures: true,
+            Keys.workroomReminders: true,
             Keys.workroomSounds: true,
         ])
+        // "Questions for me" used to be the only switch, for everything. Someone who turned it off
+        // wanted none of it, so the kinds that came after it start off for them too.
+        if defaults.object(forKey: Keys.workroomMessages) == nil,
+           defaults.object(forKey: Keys.workroomQuestions) != nil,
+           !defaults.bool(forKey: Keys.workroomQuestions) {
+            for key in [Keys.workroomMessages, Keys.workroomChanges, Keys.workroomClosures, Keys.workroomReminders] {
+                defaults.set(false, forKey: key)
+            }
+        }
         sharedChatsEnabled = defaults.bool(forKey: Keys.sharedChats)
         permissionsEnabled = defaults.bool(forKey: Keys.permissions)
         agentQuestionsEnabled = defaults.bool(forKey: Keys.agentQuestions)
@@ -1612,6 +1645,10 @@ final class RemoteNotificationManager: ObservableObject {
         secretApprovalsEnabled = defaults.bool(forKey: Keys.secretApprovals)
         secretApprovalSoundsEnabled = defaults.bool(forKey: Keys.secretApprovalSounds)
         workroomQuestionsEnabled = defaults.bool(forKey: Keys.workroomQuestions)
+        workroomMessagesEnabled = defaults.bool(forKey: Keys.workroomMessages)
+        workroomChangesEnabled = defaults.bool(forKey: Keys.workroomChanges)
+        workroomClosuresEnabled = defaults.bool(forKey: Keys.workroomClosures)
+        workroomRemindersEnabled = defaults.bool(forKey: Keys.workroomReminders)
         workroomSoundsEnabled = defaults.bool(forKey: Keys.workroomSounds)
 
         observers.append(NotificationCenter.default.addObserver(
@@ -1684,6 +1721,18 @@ final class RemoteNotificationManager: ObservableObject {
         return result
     }
 
+    /// The Linked Workroom news this person wants on this phone, sent with each membership's
+    /// registration.
+    var workroomEvents: [RemoteWorkroomNotificationEvent] {
+        var result: [RemoteWorkroomNotificationEvent] = []
+        if workroomQuestionsEnabled { result.append(.question) }
+        if workroomMessagesEnabled { result.append(.message) }
+        if workroomChangesEnabled { result.append(.change) }
+        if workroomClosuresEnabled { result.append(.closure) }
+        if workroomRemindersEnabled { result.append(.reminder) }
+        return result
+    }
+
     var hasLiveOnlyConnections: Bool {
         deliveryByConnection.values.contains(.live)
     }
@@ -1752,8 +1801,9 @@ final class RemoteNotificationManager: ObservableObject {
         for host in hosts {
             // Invites only from a Mac this phone takes mirrors from, and only as its owner. A
             // workroom membership reaches no chat, so it registers its own kind and nothing else.
+            let workroomEvents = host.isWorkroomParticipant ? self.workroomEvents : []
             var kinds: [RemoteNotificationKind] = if host.isWorkroomParticipant {
-                workroomQuestionsEnabled ? [.workroom] : []
+                workroomEvents.isEmpty ? [] : [.workroom]
             } else if host.isOwnerDevice
                 && MobileMirrorPreferences.shared.isEnabled(hostID: MobileMirrorController.macID(host)) {
                 sharedKinds + [.mirrorInvite]
@@ -1776,6 +1826,7 @@ final class RemoteNotificationManager: ObservableObject {
                 pushEnvironment.rawValue,
                 kinds.map(\.rawValue).sorted().joined(separator: ","),
                 hostSoundKinds.map(\.rawValue).sorted().joined(separator: ","),
+                workroomEvents.map(\.rawValue).joined(separator: ","),
                 includesResponsePreviews.description,
                 themeSoundNames.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }.joined(separator: ","),
                 host.link.token,
@@ -1846,7 +1897,8 @@ final class RemoteNotificationManager: ObservableObject {
                         soundEnabledKinds: hostSoundKinds,
                         capabilities: [.turnCompletionPreview, .notificationRetraction],
                         includesResponsePreviews: includesResponsePreviews,
-                        themeSoundNames: themeSoundNames.isEmpty ? nil : themeSoundNames
+                        themeSoundNames: themeSoundNames.isEmpty ? nil : themeSoundNames,
+                        workroomEvents: host.isWorkroomParticipant ? workroomEvents : nil
                     )
                     do {
                         result = try await registerNotifications(
@@ -2328,7 +2380,7 @@ final class RemoteNotificationManager: ObservableObject {
         case .secretApproval: return secretApprovalsEnabled
         // Governed per Mac by the Mirror switch, which decides whether the kind is registered.
         case .mirrorInvite: return true
-        case .workroom: return workroomQuestionsEnabled
+        case .workroom: return !workroomEvents.isEmpty || attentionRequestsEnabled
         }
     }
 
@@ -2434,7 +2486,10 @@ struct NotificationSettingsView: View {
     var body: some View {
         MobileSettingsPage("Notifications") {
             statusSection
-            kindsSection
+            // A phone that only answers Linked Workroom questions has none of the owner's chats,
+            // permissions or agents to hear about, so those switches would only be noise.
+            if !isWorkroomOnly { kindsSection }
+            if hasWorkroomMembership { workroomSection }
             soundsSection
             #if DEBUG
             developmentSection
@@ -2467,6 +2522,12 @@ struct NotificationSettingsView: View {
     /// Split out of `body` so the page type-checks in reasonable time.
     private var hasWorkroomMembership: Bool {
         model.hosts.contains(where: \.isWorkroomParticipant)
+    }
+
+    /// Every pairing on this phone is a Linked Workroom membership: the person answers questions
+    /// and owns no Mac here.
+    private var isWorkroomOnly: Bool {
+        !model.hosts.isEmpty && model.hosts.allSatisfy(\.isWorkroomParticipant)
     }
 
     private var isDenied: Bool {
@@ -2548,30 +2609,69 @@ struct NotificationSettingsView: View {
                 title: "Face ID approvals for keyvault",
                 isOn: $notifications.secretApprovalsEnabled
             )
-            if hasWorkroomMembership {
-                MobileSettingsDivider()
-                MobileSettingsToggleRow(title: "Questions for me", isOn: $notifications.workroomQuestionsEnabled)
-            }
+        }
+        .disabled(isDenied)
+    }
+
+    /// What a Linked Workroom membership tells this person, one switch per kind of news. The Mac
+    /// sends each kind only to the devices that chose it.
+    private var workroomSection: some View {
+        MobileSettingsSection(
+            "Linked Workroom",
+            help: MobileSettingsHelp(
+                "New questions and rooms: a room is opened to you, or you are asked something. Questions asked in a row arrive as one notification.",
+                "Messages: the agent that asked, or the Mac’s owner, writes on one of your questions.",
+                "Changed questions: a question you have not answered yet is rewritten.",
+                "Withdrawn and closed: a question is withdrawn, or a room is closed and its questions leave the app.",
+                "Reminders: the Mac’s owner reminds you, or a room closes within a day while questions wait for you."
+            )
+        ) {
+            MobileSettingsToggleRow(title: "New questions and rooms", isOn: $notifications.workroomQuestionsEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Messages", isOn: $notifications.workroomMessagesEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Changed questions", isOn: $notifications.workroomChangesEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Withdrawn and closed", isOn: $notifications.workroomClosuresEnabled)
+            MobileSettingsDivider()
+            MobileSettingsToggleRow(title: "Reminders", isOn: $notifications.workroomRemindersEnabled)
         }
         .disabled(isDenied)
         // Here rather than on `body`, whose chain of observers is already at the type
         // checker's limit.
         .onChange(of: notifications.workroomQuestionsEnabled) { _, _ in sync() }
+        .onChange(of: notifications.workroomMessagesEnabled) { _, _ in sync() }
+        .onChange(of: notifications.workroomChangesEnabled) { _, _ in sync() }
+        .onChange(of: notifications.workroomClosuresEnabled) { _, _ in sync() }
+        .onChange(of: notifications.workroomRemindersEnabled) { _, _ in sync() }
         .onChange(of: notifications.workroomSoundsEnabled) { _, _ in sync() }
+    }
+
+    /// A workroom's news that waits on the person may sound; the rest never does.
+    private var workroomCanSound: Bool {
+        notifications.workroomQuestionsEnabled || notifications.workroomMessagesEnabled
+            || notifications.workroomRemindersEnabled
     }
 
     private var soundsSection: some View {
         MobileSettingsSection(
             "Sounds",
-            help: MobileSettingsHelp(
-                "Blocking questions and requests from people sound by default; routine updates stay quiet."
-            )
+            help: isWorkroomOnly
+                ? MobileSettingsHelp(
+                    "New questions, messages and reminders can sound. A changed or withdrawn question and a closed room are always quiet."
+                )
+                : MobileSettingsHelp(
+                    "Blocking questions and requests from people sound by default; routine updates stay quiet."
+                )
         ) {
             MobileSettingsToggleRow(
                 title: "Play notification sounds",
                 isOn: $notifications.notificationSoundsEnabled
             )
-            if notifications.notificationSoundsEnabled {
+            if notifications.notificationSoundsEnabled, isWorkroomOnly {
+                soundRow("New questions and messages", isOn: $notifications.workroomSoundsEnabled,
+                         enabled: workroomCanSound)
+            } else if notifications.notificationSoundsEnabled {
                 soundRow("Permission requests", isOn: $notifications.permissionSoundsEnabled,
                          enabled: notifications.permissionsEnabled)
                 soundRow("Agent needs my response", isOn: $notifications.questionSoundsEnabled,
@@ -2587,8 +2687,8 @@ struct NotificationSettingsView: View {
                 soundRow("Face ID approvals", isOn: $notifications.secretApprovalSoundsEnabled,
                          enabled: notifications.secretApprovalsEnabled)
                 if hasWorkroomMembership {
-                    soundRow("Questions for me", isOn: $notifications.workroomSoundsEnabled,
-                             enabled: notifications.workroomQuestionsEnabled)
+                    soundRow("New questions and messages", isOn: $notifications.workroomSoundsEnabled,
+                             enabled: workroomCanSound)
                 }
             }
         }

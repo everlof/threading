@@ -55,6 +55,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
     private var personButtons: [ObjectIdentifier: WorkroomPersonID] = [:]
     private var invitationButtons: [ObjectIdentifier: WorkroomLinkExtension.Target] = [:]
     private var roomButtons: [ObjectIdentifier: WorkroomID] = [:]
+    private var roomClosings: [ObjectIdentifier: WorkroomPanePresentation.Room.Closing] = [:]
     private var copiedPerson: WorkroomPersonID?
     private var addMessage: String?
 
@@ -245,6 +246,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
         personButtons.removeAll()
         invitationButtons.removeAll()
         roomButtons.removeAll()
+        roomClosings.removeAll()
         replaceCard(in: peopleCards, rows: peopleRows())
         replaceCard(in: roomCards, rows: roomRows())
         replaceBrowserCard()
@@ -355,11 +357,20 @@ final class WorkroomsPreferencesViewController: NSViewController {
         ownerPopUp.selectItem(at: snapshot.people.firstIndex { $0.person.handle == owner }.map { $0 + 1 } ?? 0)
         var rows: [NSView] = snapshot.people.map { entry in
             let person = entry.person
-            var controls: [NSView] = []
-            if person.handle != owner {
-                let invite = SettingsUI.button("Invite to App…", target: self, action: #selector(inviteToApp(_:)))
-                personButtons[ObjectIdentifier(invite)] = person.id
-                controls.append(invite)
+            // Where they stand is the badge the chat's Workroom pane shows, and an invitation is
+            // offered only to someone it would help: a person already in the app was offered one
+            // that only failed.
+            let standing = WorkroomPaneFeed.standing(app: entry.app, browsers: entry.devices, account: entry.account,
+                                                     isOwner: person.handle == owner)
+            let badge = ThemedStatusBadge(standing.badge.text, tone: standing.badge.tone)
+            var controls: [NSView] = [badge]
+            switch standing {
+            case .notJoined, .browser:
+                controls.append(inviteButton("Invite to App…", for: person.id))
+            case .invited:
+                controls.append(inviteButton("Show Invitation…", for: person.id))
+            case .owner, .joined, .signedIn:
+                break
             }
             let signOut = SettingsUI.button("Sign Out", target: self, action: #selector(signOut(_:)))
             signOut.isEnabled = !entry.devices.isEmpty || !entry.app.members.isEmpty || !entry.app.links.isEmpty
@@ -386,13 +397,15 @@ final class WorkroomsPreferencesViewController: NSViewController {
         return rows
     }
 
-    /// Who they are to agents, and where they will see a question — the app first, because that
-    /// is where they are told about it.
+    private func inviteButton(_ title: String, for person: WorkroomPersonID) -> ThemedButton {
+        let invite = SettingsUI.button(title, target: self, action: #selector(inviteToApp(_:)))
+        personButtons[ObjectIdentifier(invite)] = person
+        return invite
+    }
+
+    /// Who they are to agents; where they will see a question is the badge beside it.
     private func personLine(_ entry: PersonEntry) -> String {
-        [entry.person.handle, entry.person.language,
-         WorkroomPaneFeed.personStatus(app: entry.app, browsers: entry.devices, account: entry.account,
-                                       isOwner: entry.person.handle == AppSettings.shared.workroomOwnerHandle)]
-            .joined(separator: WorkroomPaneFeedDefaults.separator)
+        L10n.format("Handle %@, language %@", entry.person.handle, entry.person.language)
     }
 
     /// The person's browsers and their web link, for the folded browser section.
@@ -410,7 +423,8 @@ final class WorkroomsPreferencesViewController: NSViewController {
         } else if entry.devices.isEmpty {
             parts.append(L10n.string("no link yet"))
         }
-        return parts.joined(separator: WorkroomPaneFeedDefaults.separator)
+        // One fact a line.
+        return parts.joined(separator: "\n")
     }
 
     private func roomRows() -> [NSView] {
@@ -422,16 +436,22 @@ final class WorkroomsPreferencesViewController: NSViewController {
         }
         var rows: [NSView] = snapshot.rooms.map { entry in
             let summary = entry.summary
-            var parts = [WorkroomPaneFeed.roomStatus(summary)]
-            if !summary.people.isEmpty { parts.append(summary.people.map(\.name).joined(separator: ", ")) }
-            var control: NSView?
-            if summary.publication.state == .open {
-                let close = SettingsUI.button("Close", target: self, action: #selector(closeRoom(_:)))
+            // The chat pane's own reading of a room, so the two say the same thing: its state is the
+            // badge, its readings a line each, and closing asks first.
+            let room = WorkroomPaneFeed.room(summary, questions: [], seen: [:], names: [:],
+                                             ownerHandle: AppSettings.shared.workroomOwnerHandle,
+                                             told: Self.told(summary))
+            var controls: [NSView] = [ThemedStatusBadge(room.badge.text, tone: room.badge.tone)]
+            if let closing = room.closing {
+                let close = SettingsUI.button("Close Room…", target: self, action: #selector(closeRoom(_:)))
                 roomButtons[ObjectIdentifier(close)] = summary.room.id
-                control = close
+                roomClosings[ObjectIdentifier(close)] = closing
+                controls.append(close)
             }
-            return SettingsUI.row(title: summary.room.title, subtitle: parts.joined(separator: WorkroomPaneFeedDefaults.separator),
-                                  control: control, localizes: false)
+            return SettingsUI.row(title: summary.room.title,
+                                  subtitle: room.facts.map { L10n.format("%@: %@", $0.label, $0.value) }.joined(separator: "\n"),
+                                  control: SettingsUI.controlGroup(controls, spacing: Design.Spacing.small),
+                                  localizes: false)
         }
         if snapshot.moreRooms {
             rows.append(SettingsUI.row(title: L10n.format("Showing the newest %d rooms", WorkroomsPageDefaults.rooms),
@@ -579,12 +599,29 @@ final class WorkroomsPreferencesViewController: NSViewController {
         WorkroomLinkExtension.start(target: target, in: view.window)
     }
 
+    /// Closing withdraws what waits in the room and tells the people in it, so it asks first —
+    /// in the words the chat's Workroom pane uses.
     @objc private func closeRoom(_ sender: ThemedButton) {
-        guard let room = roomButtons[ObjectIdentifier(sender)] else { return }
-        Task { [weak self] in
-            await WorkroomHost.shared.close(room)
-            self?.load()
+        guard let room = roomButtons[ObjectIdentifier(sender)],
+              let closing = roomClosings[ObjectIdentifier(sender)] else { return }
+        ConfirmationAlert.ask(ConfirmationRequest(
+            prompt: .closeWorkroom, title: closing.title, message: closing.message,
+            confirmTitle: L10n.string("Close Room")
+        ), in: view.window) { [weak self] confirmed in
+            guard confirmed else { return }
+            Task { [weak self] in
+                await WorkroomHost.shared.close(room)
+                self?.load()
+            }
         }
+    }
+
+    /// The people a closed room's notice reaches on their phones.
+    private static func told(_ summary: WorkroomSummary) -> [String] {
+        summary.people.filter {
+            $0.handle != AppSettings.shared.workroomOwnerHandle
+                && !RemoteAccessCoordinator.shared.workroomAuthorizations(for: $0.id).isEmpty
+        }.map(\.name)
     }
 
     @objc private func closeAll() {

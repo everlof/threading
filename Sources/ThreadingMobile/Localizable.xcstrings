@@ -3343,6 +3343,28 @@
         }
       }
     },
+    "Changed questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändrade frågor"
+          }
+        }
+      }
+    },
+    "Changed questions: a question you have not answered yet is rewritten." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändrade frågor: en fråga som du inte har svarat på än skrivs om."
+          }
+        }
+      }
+    },
     "Changing conversation settings…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8523,6 +8545,28 @@
         }
       }
     },
+    "Messages" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meddelanden"
+          }
+        }
+      }
+    },
+    "Messages: the agent that asked, or the Mac’s owner, writes on one of your questions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meddelanden: agenten som frågade, eller Macens ägare, skriver på en av dina frågor."
+          }
+        }
+      }
+    },
     "Metric" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8904,6 +8948,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nya meddelanden"
+          }
+        }
+      }
+    },
+    "New questions and messages" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nya frågor och meddelanden"
+          }
+        }
+      }
+    },
+    "New questions and rooms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nya frågor och rum"
+          }
+        }
+      }
+    },
+    "New questions and rooms: a room is opened to you, or you are asked something. Questions asked in a row arrive as one notification." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nya frågor och rum: ett rum öppnas för dig, eller du får en fråga. Frågor som ställs i följd kommer som en notis."
+          }
+        }
+      }
+    },
+    "New questions, messages and reminders can sound. A changed or withdrawn question and a closed room are always quiet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nya frågor, meddelanden och påminnelser kan låta. En ändrad eller tillbakadragen fråga och ett stängt rum är alltid tysta."
           }
         }
       }
@@ -9637,6 +9725,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notiserna är avstängda"
+          }
+        }
+      }
+    },
+    "Notifications…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notiser…"
           }
         }
       }
@@ -11302,17 +11401,6 @@
         }
       }
     },
-    "Questions for me" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frågor till mig"
-          }
-        }
-      }
-    },
     "Questions for you" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11728,6 +11816,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ladda om det Macen visar"
+          }
+        }
+      }
+    },
+    "Reminders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Påminnelser"
+          }
+        }
+      }
+    },
+    "Reminders: the Mac’s owner reminds you, or a room closes within a day while questions wait for you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Påminnelser: Macens ägare påminner dig, eller ett rum stänger inom ett dygn medan frågor väntar på dig."
           }
         }
       }
@@ -15378,6 +15488,17 @@
         }
       }
     },
+    "The Mac’s owner sees when you first open a question." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macens ägare ser när du först öppnar en fråga."
+          }
+        }
+      }
+    },
     "The Threading service couldn’t be reached. Try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18537,6 +18658,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Återkallad"
+          }
+        }
+      }
+    },
+    "Withdrawn and closed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillbakadraget och stängt"
+          }
+        }
+      }
+    },
+    "Withdrawn and closed: a question is withdrawn, or a room is closed and its questions leave the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillbakadraget och stängt: en fråga dras tillbaka, eller ett rum stängs och dess frågor försvinner ur appen."
           }
         }
       }

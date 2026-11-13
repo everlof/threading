@@ -72,6 +72,12 @@ final class RemoteNotificationService {
         let capabilities: Set<RemoteNotificationCapability>
         let includesResponsePreviews: Bool
         let themeSoundNames: [String: String]
+        /// Nil hears every kind of workroom news: the phone registered before the choice existed.
+        let workroomEvents: Set<RemoteWorkroomNotificationEvent>?
+
+        func hears(_ event: RemoteWorkroomNotificationEvent) -> Bool {
+            workroomEvents?.contains(event) ?? true
+        }
     }
 
     private struct DeliverySummary {
@@ -335,15 +341,37 @@ final class RemoteNotificationService {
         hostedBadgePushSender = send
     }
 
-    /// A Linked Workroom question or message waits for one person who answers in the app. It
-    /// goes to that person's memberships alone — live to an open phone, and as a push carrying
-    /// their waiting count as the badge otherwise. Returns how many devices it reached.
+    /// Linked Workroom news for one person who answers in the app. It goes to that person's
+    /// memberships alone, and only to the devices where they chose to hear this kind of news —
+    /// live to an open phone, and as a push carrying their waiting count as the badge otherwise.
+    /// Only news that waits on them may sound. Returns how many devices it reached.
     @discardableResult
-    func deliverWorkroom(_ event: RemoteNotificationEventDTO, person: WorkroomPersonID, badge: Int) -> Int {
-        let summary = deliverIndependentEvent(event, badge: badge) {
-            $0.authorization.scope.workroomPerson == person
+    func deliverWorkroom(_ event: RemoteNotificationEventDTO, person: WorkroomPersonID, badge: Int,
+                         news: RemoteWorkroomNotificationEvent) -> Int {
+        let summary = deliverIndependentEvent(event, badge: badge, allowsSound: news.mayPlaySound) {
+            $0.authorization.scope.workroomPerson == person && $0.hears(news)
         }
         return summary.liveRecipients + summary.pushTargets
+    }
+
+    /// How a workroom person's devices would hear their news now: how many registered for it, how
+    /// many of those a push can reach while the app is closed, and which kinds of news at least
+    /// one of them turned off. The chat's Workroom pane says it beside the person.
+    func workroomReach(person: WorkroomPersonID) -> WorkroomNotificationReach {
+        let registered = subscriptions.values.filter {
+            $0.authorization.scope.workroomPerson == person && $0.enabledKinds.contains(.workroom)
+        }
+        let activeHostedServiceURL = RemoteNotificationSubscriptionDefaults
+            .normalizedHostedServiceURL(hostedPushServiceURL?())
+        let pushable = registered.filter {
+            localPushSender != nil || ($0.hostedRegistrationID != nil
+                && Self.hostedRegistration(serviceURL: $0.hostedServiceURL, belongsTo: activeHostedServiceURL))
+        }
+        let silenced = RemoteWorkroomNotificationEvent.known.filter { event in
+            !registered.isEmpty && registered.allSatisfy { !$0.hears(event) }
+        }
+        return WorkroomNotificationReach(devices: registered.count, pushable: supportsPush ? pushable.count : 0,
+                                         silenced: silenced)
     }
 
     /// A Linked Workroom message for the owner — the person wrote to them, or the agent brought
@@ -530,6 +558,10 @@ final class RemoteNotificationService {
         let capabilities = Set(registration.capabilities ?? [])
         let includesResponsePreviews = registration.includesResponsePreviews ?? false
         let themeSoundNames = registration.themeSoundNames ?? [:]
+        // A kind this build does not know is one the phone wants and this Mac never sends.
+        let workroomEvents = registration.workroomEvents.map {
+            Set($0.filter { RemoteWorkroomNotificationEvent.known.contains($0) })
+        }
         let activeHostedServiceURL = RemoteNotificationSubscriptionDefaults
             .normalizedHostedServiceURL(hostedPushServiceURL?())
         let previous = persistedSubscriptions[RemoteNotificationSubscriptionKey(
@@ -582,7 +614,8 @@ final class RemoteNotificationService {
             soundEnabledKinds: soundEnabledKinds.sorted { $0.rawValue < $1.rawValue },
             capabilities: capabilities.sorted { $0.rawValue < $1.rawValue },
             includesResponsePreviews: includesResponsePreviews,
-            themeSoundNames: themeSoundNames
+            themeSoundNames: themeSoundNames,
+            workroomEvents: workroomEvents?.sorted { $0.rawValue < $1.rawValue }
         )
         guard RemoteNotificationSubscriptionDefaults.isValid([record]),
               !persistenceWritesBlocked else {
@@ -616,7 +649,8 @@ final class RemoteNotificationService {
             soundEnabledKinds: soundEnabledKinds,
             capabilities: capabilities,
             includesResponsePreviews: includesResponsePreviews,
-            themeSoundNames: themeSoundNames
+            themeSoundNames: themeSoundNames,
+            workroomEvents: workroomEvents
         )
         subscriptions[record.key] = activeSubscription
         if !wasRegistered, let foreground = foregroundConnections[record.key] {
@@ -1406,6 +1440,7 @@ final class RemoteNotificationService {
     private func deliverIndependentEvent(
         _ event: RemoteNotificationEventDTO,
         badge: Int? = nil,
+        allowsSound: Bool = true,
         matching predicate: @escaping (Subscription) -> Bool
     ) -> DeliverySummary {
         guard event.kind.lifecycle == .independentEvent else {
@@ -1478,6 +1513,7 @@ final class RemoteNotificationService {
         }
         for target in pushTargets {
             let device = Self.diagnosticID(target.deviceID, prefix: "device")
+            let playsSound = allowsSound && target.soundEnabledKinds.contains(event.kind)
             Task {
                 let result: RemoteAPNSDeliveryResult
                 if let localPushSender {
@@ -1485,7 +1521,7 @@ final class RemoteNotificationService {
                         event,
                         deviceToken: target.deviceToken,
                         environment: target.environment,
-                        playsSound: target.soundEnabledKinds.contains(event.kind),
+                        playsSound: playsSound,
                         soundName: self.themeSoundName(for: event.kind, subscription: target)
                     )
                 } else if let badge, let hostedBadgePushSender,
@@ -1493,7 +1529,7 @@ final class RemoteNotificationService {
                     result = await hostedBadgePushSender(
                         event,
                         hostedRegistrationID,
-                        target.soundEnabledKinds.contains(event.kind),
+                        playsSound,
                         badge
                     )
                 } else if let hostedPushSender,
@@ -1501,7 +1537,7 @@ final class RemoteNotificationService {
                     result = await hostedPushSender(
                         event,
                         hostedRegistrationID,
-                        target.soundEnabledKinds.contains(event.kind),
+                        playsSound,
                         self.themeSoundName(for: event.kind, subscription: target)
                     )
                 } else {
@@ -1605,7 +1641,8 @@ final class RemoteNotificationService {
             soundEnabledKinds: Set(record.soundEnabledKinds),
             capabilities: Set(record.capabilities),
             includesResponsePreviews: record.includesResponsePreviews,
-            themeSoundNames: record.themeSoundNames
+            themeSoundNames: record.themeSoundNames,
+            workroomEvents: record.workroomEvents.map(Set.init)
         )
     }
 

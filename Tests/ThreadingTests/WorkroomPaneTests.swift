@@ -45,26 +45,56 @@ final class WorkroomPaneTests: HostedStoreTestCase {
         XCTAssertTrue(texts(in: pane).contains("MOMS"), "the pane does not say which chat it is about")
     }
 
-    func testPeopleCarryTheirInvitationAndOnlyAnOpenRoomCloses() throws {
+    /// Someone already in the app is offered no invitation — the button that only failed — and
+    /// a person outside it is; the states are badges, and the one action each is a real button.
+    func testOnlyAPersonOutsideTheAppIsInvitedAndOneWithQuestionsWaitingCanBeReminded() throws {
         var actions: [WorkroomPaneAction] = []
         let (pane, _) = mounted(Self.overview)
         pane.onAction = { actions.append($0) }
 
+        let badges = pane.view.workroomDescendants(ofType: ThemedStatusBadge.self).map(\.text)
+        XCTAssertTrue(badges.contains(L10n.string("Joined")))
+        XCTAssertTrue(badges.contains(L10n.string("Not joined")))
         let buttons = pane.view.workroomDescendants(ofType: ThemedButton.self)
         let invites = buttons.filter { $0.title == L10n.string("Invite to App…") }
-        XCTAssertEqual(invites.count, 1, "the owner was offered an invitation, or Viktor was not")
-        XCTAssertEqual(invites.first?.toolTip, L10n.format("Invite %@ to the Threading app", "Viktor"))
-        let inviteRow = try XCTUnwrap(pane.rows.first { invites.first?.isDescendant(of: $0) == true })
-        XCTAssertEqual(inviteRow.accessibilityLabel(), "Viktor, Not in the app yet", "VoiceOver cannot tell whose invitation it is")
-        let closes = buttons.filter { $0.title == L10n.string("Close") }
-        XCTAssertEqual(closes.count, 1, "a closed room offered Close")
-        XCTAssertEqual(closes.first?.toolTip, L10n.format("Close “%@” to everyone", "Sonda: beslut"))
+        XCTAssertEqual(invites.count, 1, "Viktor is in the app and was offered an invitation anyway, or Anna was not")
+        XCTAssertEqual(invites.first?.toolTip, L10n.format("Invite %@ to the Threading app", "Anna"))
+        XCTAssertEqual(invites.first?.emphasis, .secondary, "an action has a surface, so it reads as a button")
+        let remind = try XCTUnwrap(buttons.first { $0.title == L10n.string("Remind") })
+        XCTAssertTrue(texts(in: pane).contains(L10n.string("Has not opened the app since these questions were asked.")))
 
         XCTAssertTrue(try XCTUnwrap(invites.first).performPrimaryAction())
-        XCTAssertTrue(try XCTUnwrap(closes.first).performPrimaryAction())
+        XCTAssertTrue(remind.performPrimaryAction())
         let settings = try XCTUnwrap(buttons.first { $0.accessibilityIdentifier() == WorkroomPaneIdentifiers.settings })
         XCTAssertTrue(settings.performPrimaryAction())
-        XCTAssertEqual(actions, [.inviteToApp(person: "viktor-id"), .closeRoom("open-room"), .openSettings])
+        XCTAssertEqual(actions, [.inviteToApp(person: "anna-id"), .remind(person: "viktor-id"), .openSettings])
+    }
+
+    /// Closing withdraws what waits and tells the people in the room, so it asks first, saying
+    /// so; only an open room offers it.
+    func testClosingARoomAsksFirstAndOnlyAnOpenRoomOffersIt() throws {
+        var actions: [WorkroomPaneAction] = []
+        var asked: [ConfirmationRequest] = []
+        var answer = false
+        let (pane, _) = mounted(Self.overview)
+        pane.onAction = { actions.append($0) }
+        pane.confirm = { request in
+            asked.append(request)
+            return answer
+        }
+
+        let closes = pane.view.workroomDescendants(ofType: ThemedButton.self).filter { $0.title == L10n.string("Close Room…") }
+        XCTAssertEqual(closes.count, 1, "a closed room offered closing")
+        let close = try XCTUnwrap(closes.first)
+        XCTAssertTrue(close.performPrimaryAction())
+        XCTAssertEqual(actions, [], "the room closed without asking, or after the owner said no")
+        XCTAssertEqual(asked.first?.prompt, .closeWorkroom)
+        XCTAssertEqual(asked.first?.title, L10n.format("Close “%@”?", "Sonda: beslut"))
+        XCTAssertTrue(asked.first?.message.contains(L10n.format("The app tells %@.", "Viktor")) == true)
+
+        answer = true
+        XCTAssertTrue(close.performPrimaryAction())
+        XCTAssertEqual(actions, [.closeRoom("open-room")])
     }
 
     func testAQuestionOpensItsConversationAndTheWayBack() throws {
@@ -72,8 +102,9 @@ final class WorkroomPaneTests: HostedStoreTestCase {
         let (pane, _) = mounted(Self.overview)
         pane.onAction = { actions.append($0) }
 
-        let row = try XCTUnwrap(pane.view.workroomDescendants(ofType: SearchResultRowView.self).first)
-        XCTAssertEqual(row.accessibilityTitle(), "Hur avrundas momsen? — Viktor · Answered")
+        let rows = pane.view.workroomDescendants(ofType: SearchResultRowView.self)
+        XCTAssertEqual(rows.count, 2, "the room card lists both of its questions")
+        let row = try XCTUnwrap(rows.first)
         XCTAssertTrue(row.performPrimaryAction())
         XCTAssertEqual(actions, [.openQuestion("q1")])
 
@@ -81,7 +112,8 @@ final class WorkroomPaneTests: HostedStoreTestCase {
         let shown = texts(in: pane)
         XCTAssertTrue(shown.contains("Stämmer det? Ja"), "the answer's choice is missing")
         XCTAssertTrue(shown.contains("Avrunda per rad."), "the answer's comment is missing")
-        XCTAssertTrue(shown.contains("Viktor svarade · 7 nov. 2026 14:20"))
+        XCTAssertTrue(shown.contains("Viktor svarade"))
+        XCTAssertTrue(shown.contains("7 nov. 2026 14:20"), "who and when are one line, but two labels")
         let back = try XCTUnwrap(pane.view.workroomDescendants(ofType: ThemedButton.self)
             .first { $0.accessibilityIdentifier() == WorkroomPaneIdentifiers.back })
         XCTAssertTrue(back.performPrimaryAction())
@@ -130,8 +162,8 @@ final class WorkroomPaneTests: HostedStoreTestCase {
     func testAQuestionThatTakesNoCommentHasNoComposer() {
         var closed = Self.conversation()
         closed.detail = WorkroomPanePresentation.Detail(
-            id: "q1", title: "Hur avrundas momsen?", status: "Sonda · Viktor · Declined", prompt: "",
-            entries: [], commentReaders: nil)
+            id: "q1", title: "Hur avrundas momsen?", badge: .init(text: L10n.string("Declined"), tone: .caution),
+            facts: [], prompt: "", entries: [], commentReaders: nil)
         let (pane, _) = mounted(closed)
         XCTAssertTrue(pane.view.workroomDescendants(ofType: PromptView.self).isEmpty)
         XCTAssertTrue(texts(in: pane).contains(L10n.string("No answer yet.")))
@@ -214,15 +246,44 @@ final class WorkroomPaneTests: HostedStoreTestCase {
 
     // MARK: - The feed's words
 
-    func testARoomSaysWhetherItIsReachableAndWhatWaits() async throws {
+    func testARoomSaysWhetherItIsReachableHowFarItsQuestionsCameAndWhatClosingDoes() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
-        let open = WorkroomPaneFeed.roomStatus(try await fixture.store.workroomSummary(fixture.room))
-        XCTAssertEqual(open, [L10n.string("Open with no end date"), L10n.format("Open questions: %d", 1)]
-            .joined(separator: WorkroomPaneFeedDefaults.separator))
+        let summary = try await fixture.store.workroomSummary(fixture.room)
+        let open = WorkroomPaneFeed.room(summary, questions: [fixture.question], seen: [:], names: [:],
+                                         ownerHandle: nil, told: ["Viktor"])
+        XCTAssertEqual(open.badge.text, L10n.string("Open"))
+        XCTAssertEqual(open.facts.map(\.label), [L10n.string("Open to"), L10n.string("Closes"),
+                                                 L10n.string("Answered"), L10n.string("Opened")])
+        XCTAssertEqual(open.facts[1].value, L10n.string("No end date"))
+        XCTAssertEqual(open.facts[2].value, L10n.format("%d of %d", 0, 1))
+        XCTAssertNil(open.questions.first?.badge, "a waiting question repeats what the room already says")
+        XCTAssertEqual(open.closing?.message, [L10n.string("Its one unanswered question is withdrawn."),
+                                                L10n.format("The app tells %@.", "Viktor"),
+                                                L10n.string("Answers and conversations stay here, and an agent can ask to open the room again.")]
+            .joined(separator: " "))
+
         _ = try await fixture.store.closeWorkroom(fixture.room)
-        let closed = WorkroomPaneFeed.roomStatus(try await fixture.store.workroomSummary(fixture.room))
-        XCTAssertEqual(closed, L10n.string("Closed"), "closing withdrew the question nobody could answer any more")
+        let closed = WorkroomPaneFeed.room(try await fixture.store.workroomSummary(fixture.room), questions: [],
+                                           seen: [:], names: [:], ownerHandle: nil, told: [])
+        XCTAssertEqual(closed.badge.text, L10n.string("Closed"))
+        XCTAssertNil(closed.closing, "a closed room offered closing")
+        XCTAssertEqual(closed.note, L10n.string("No questions from this chat."))
+    }
+
+    func testAQuestionSaysWhenItWasFirstOpenedAndToWhomWhenTheRoomHasSeveral() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let names = [fixture.person.id: "Viktor"]
+        let now = Date()
+        let seen = now.addingTimeInterval(-60)
+        XCTAssertNil(WorkroomPaneFeed.question(fixture.question, seen: nil, names: names, manyPeople: false).detail)
+        XCTAssertEqual(WorkroomPaneFeed.question(fixture.question, seen: seen, names: names, manyPeople: false, now: now).detail,
+                       L10n.format("Opened %@", WorkroomPaneFeed.when(seen, now: now)))
+        XCTAssertEqual(WorkroomPaneFeed.question(fixture.question, seen: nil, names: names, manyPeople: true).detail,
+                       L10n.format("To %@", "Viktor"))
+        XCTAssertEqual(WorkroomPaneFeed.question(fixture.question, seen: seen, names: names, manyPeople: true, now: now).detail,
+                       L10n.format("%@ opened it %@", "Viktor", WorkroomPaneFeed.when(seen, now: now)))
     }
 
     func testTheConversationReadsAsTheOwnerSeesIt() async throws {
@@ -234,42 +295,85 @@ final class WorkroomPaneTests: HostedStoreTestCase {
                                               comment: "Per rad.")
         _ = try await store.ownerCommentOnWorkroomQuestion(question.id, ownerName: "David", text: "Tack.")
 
-        let detail = WorkroomPaneFeed.detail(try await store.workroomQuestionDetail(question.id))
+        let detail = WorkroomPaneFeed.detail(try await store.workroomQuestionDetail(question.id), seen: nil)
         XCTAssertEqual(detail.id, question.id.description)
         XCTAssertEqual(detail.entries.count, 2)
-        XCTAssertTrue(detail.entries[0].heading.hasPrefix(L10n.format("%@ answered", "Viktor")))
+        XCTAssertEqual(detail.entries[0].heading, L10n.format("%@ answered", "Viktor"))
+        XCTAssertFalse(detail.entries[0].time.isEmpty)
         XCTAssertEqual(detail.entries[0].lines, ["Stämmer det? Ja"])
         XCTAssertEqual(WorkroomPaneFeed.shownLine(label: "Belopp", value: "120 kr"), "Belopp: 120 kr")
         XCTAssertEqual(detail.entries[0].text, "Per rad.")
         XCTAssertTrue(detail.entries[1].heading.hasPrefix("David"))
         XCTAssertEqual(detail.commentReaders,
                        L10n.format("%@ sees your comment, and this chat gets it as mail.", "Viktor"))
-        XCTAssertTrue(detail.status.hasSuffix(L10n.string("Answered")))
+        XCTAssertEqual(detail.badge.text, L10n.string("Answered"))
+        XCTAssertEqual(detail.facts.map(\.value), ["Sonda", "Viktor", L10n.string("Not yet")])
     }
 
     func testAWithdrawnQuestionTakesNoComment() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
-        let open = WorkroomPaneFeed.detail(try await fixture.store.workroomQuestionDetail(fixture.question.id))
+        let open = WorkroomPaneFeed.detail(try await fixture.store.workroomQuestionDetail(fixture.question.id), seen: nil)
         XCTAssertNotNil(open.commentReaders)
         XCTAssertTrue(open.entries.isEmpty)
+        XCTAssertEqual(open.badge.text, L10n.string("Waiting for an answer"))
         _ = try await fixture.store.withdrawWorkroomQuestion(fixture.question.id, asker: fixture.session, reason: "Löst")
-        let withdrawn = WorkroomPaneFeed.detail(try await fixture.store.workroomQuestionDetail(fixture.question.id))
+        let withdrawn = WorkroomPaneFeed.detail(try await fixture.store.workroomQuestionDetail(fixture.question.id), seen: nil)
         XCTAssertNil(withdrawn.commentReaders, "a withdrawn question still offered a comment")
-        XCTAssertTrue(withdrawn.status.hasSuffix(L10n.string("Withdrawn")))
+        XCTAssertEqual(withdrawn.badge.text, L10n.string("Withdrawn"))
     }
 
-    func testAPersonIsDescribedByWhereTheyWillSeeTheQuestion() {
+    /// Where a person stands decides the badge and the one thing the owner can do: an invitation
+    /// only for someone it would help, a reminder only for someone something waits on.
+    func testAPersonIsDescribedByWhereTheyStandAndWhatTheOwnerCanDo() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let now = Date()
+        let reach = WorkroomNotificationReach(devices: 1, pushable: 1, silenced: [])
+        func person(_ app: RemoteAccessCoordinator.SessionAccess, isOwner: Bool = false,
+                    reminder: WorkroomReminder? = nil, waiting: [WorkroomQuestion] = []) -> WorkroomPanePresentation.Person {
+            WorkroomPaneFeed.person(id: "viktor", name: "Viktor", isOwner: isOwner, app: app, browsers: [], account: nil,
+                                    reach: reach, notice: nil, reminder: reminder, waiting: waiting, now: now)
+        }
         var app = RemoteAccessCoordinator.SessionAccess()
-        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], isOwner: false),
-                       L10n.string("Not in the app yet"))
-        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], isOwner: true),
-                       L10n.string("You · your paired iPhone shows every question"))
-        let seen = Date(timeIntervalSince1970: 1_794_000_000)
+        let outside = person(app)
+        XCTAssertEqual(outside.badge.text, L10n.string("Not joined"))
+        XCTAssertEqual(outside.action, .invite)
+        XCTAssertEqual(person(app, isOwner: true).badge.text, L10n.string("You"))
+        XCTAssertNil(person(app, isOwner: true).action, "the owner was offered an invitation")
+
+        let lastActive = now.addingTimeInterval(-86_400)
         app.members.append(.init(id: "m", displayName: "Viktor", deviceID: "d", capability: .interact,
-                                 canApprovePermissions: false, joinedAt: seen.addingTimeInterval(-60), lastSeenAt: seen))
-        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], isOwner: false),
-                       L10n.format("In the app · last seen %@", seen.formatted(date: .abbreviated, time: .shortened)))
+                                 canApprovePermissions: false, joinedAt: lastActive, lastSeenAt: lastActive))
+        let idle = person(app)
+        XCTAssertEqual(idle.badge.text, L10n.string("Joined"))
+        XCTAssertNil(idle.action, "nothing waits, so there is nothing to invite to or remind about")
+        XCTAssertEqual(idle.facts.map(\.label), [L10n.string("Last active"), L10n.string("Notifications")])
+
+        let waiting = person(app, waiting: [fixture.question])
+        XCTAssertEqual(waiting.action, .remind(enabled: true))
+        XCTAssertEqual(waiting.hint, L10n.string("Has not opened the app since these questions were asked."))
+
+        let reminder = WorkroomReminder(person: fixture.person.id,
+                                        at: ISO8601DateFormatter().string(from: now.addingTimeInterval(-60)))
+        let reminded = person(app, reminder: reminder, waiting: [fixture.question])
+        XCTAssertEqual(reminded.action, .remind(enabled: false), "a second reminder within the hour")
+        XCTAssertTrue(reminded.hint?.hasPrefix(String(L10n.format("Reminded %@.", "").prefix(4))) == true)
+    }
+
+    func testNotificationsSayWhatTheirPhoneChose() {
+        let label = L10n.string("Notifications")
+        XCTAssertEqual(WorkroomPaneFeed.notifications(.init(devices: 0, pushable: 0, silenced: [])),
+                       .init(label: label, value: L10n.string("Off"), caution: true))
+        XCTAssertEqual(WorkroomPaneFeed.notifications(.init(devices: 1, pushable: 0, silenced: [])),
+                       .init(label: label, value: L10n.string("Only while the app is open"), caution: true))
+        XCTAssertEqual(WorkroomPaneFeed.notifications(.init(devices: 1, pushable: 1, silenced: [.question])),
+                       .init(label: label, value: L10n.string("Off for new questions"), caution: true))
+        XCTAssertEqual(WorkroomPaneFeed.notifications(.init(devices: 2, pushable: 2, silenced: [])),
+                       .init(label: label, value: L10n.format("On, %d devices", 2)))
+        let some = WorkroomPaneFeed.notifications(.init(devices: 1, pushable: 1, silenced: [.change]))
+        XCTAssertEqual(some.value, L10n.string("On"))
+        XCTAssertEqual(some.detail, L10n.format("Not for %@", L10n.string("changed questions")))
     }
 
     /// Through the hosted service a person is first invited to sign in, then signed in; once a
@@ -285,49 +389,64 @@ final class WorkroomPaneTests: HostedStoreTestCase {
         let invited = try await store.inviteWorkroomAccount(person, expiresAt: now.addingTimeInterval(3_600))
         let expiry = try XCTUnwrap(invited.invitationExpiresAt.flatMap(ISO8601DateFormatter().date(from:)))
         var app = RemoteAccessCoordinator.SessionAccess()
-        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: invited, isOwner: false, now: now),
-                       L10n.format("Invited to sign in until %@", expiry.formatted(date: .abbreviated, time: .shortened)))
-        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: invited, isOwner: false,
-                                                     now: now.addingTimeInterval(7_200)),
-                       L10n.string("Not in the app yet"), "a lapsed invitation was still described as waiting")
+        XCTAssertEqual(WorkroomPaneFeed.standing(app: app, browsers: [], account: invited, isOwner: false, now: now),
+                       .invited(until: expiry))
+        XCTAssertEqual(WorkroomPaneFeed.standing(app: app, browsers: [], account: invited, isOwner: false,
+                                                 now: now.addingTimeInterval(7_200)),
+                       .notJoined, "a lapsed invitation was still described as waiting")
 
         let bound = try await store.bindWorkroomAccount(person, member: "wm_" + String(repeating: "a", count: 43))
-        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: bound, isOwner: false),
-                       L10n.string("Signed in, not in the app on any device yet"))
+        XCTAssertEqual(WorkroomPaneFeed.standing(app: app, browsers: [], account: bound, isOwner: false), .signedIn)
         let seen = Date(timeIntervalSince1970: 1_794_000_000)
         app.members.append(.init(id: "m", displayName: "Viktor", deviceID: "d", capability: .interact,
                                  canApprovePermissions: false, joinedAt: seen, lastSeenAt: seen))
-        XCTAssertEqual(WorkroomPaneFeed.personStatus(app: app, browsers: [], account: bound, isOwner: false),
-                       L10n.format("In the app · last seen %@", seen.formatted(date: .abbreviated, time: .shortened)))
+        XCTAssertEqual(WorkroomPaneFeed.standing(app: app, browsers: [], account: bound, isOwner: false),
+                       .joined(lastActive: seen))
     }
 
     // MARK: - Fixtures
 
     private static let overview = WorkroomPanePresentation(
         chatTitle: "MOMS",
-        rooms: [
-            .init(id: "open-room", title: "Sonda: beslut", status: "Open until 28 Nov 2026 · Open questions: 1",
-                  canClose: true, people: [
-                    .init(id: "viktor-id", name: "Viktor", status: "Not in the app yet", canInvite: true),
-                    .init(id: "owner-id", name: "David", status: "You · your paired iPhone shows every question",
-                          canInvite: false)
-                  ]),
-            .init(id: "closed-room", title: "Gamla frågor", status: "Closed", canClose: false, people: [])
+        people: [
+            .init(id: "viktor-id", name: "Viktor", badge: .init(text: L10n.string("Joined"), tone: .positive),
+                  facts: [.init(label: L10n.string("Last active"), value: "11 nov. 2026 21:08"),
+                          .init(label: L10n.string("Notifications"), value: L10n.string("On"))],
+                  hint: L10n.string("Has not opened the app since these questions were asked."),
+                  action: .remind(enabled: true)),
+            .init(id: "anna-id", name: "Anna", badge: .init(text: L10n.string("Not joined"), tone: .caution),
+                  facts: [], hint: L10n.string("No questions or notifications reach them before they join the app."),
+                  action: .invite)
         ],
-        questions: [.init(id: "q1", title: "Hur avrundas momsen?", status: "Viktor · Answered")]
+        rooms: [
+            .init(id: "open-room", title: "Sonda: beslut", badge: .init(text: L10n.string("Open"), tone: .positive),
+                  facts: [.init(label: L10n.string("Open to"), value: "Viktor"),
+                          .init(label: L10n.string("Closes"), value: "28 nov. 2026 08:00"),
+                          .init(label: L10n.string("Answered"), value: L10n.format("%d of %d", 1, 2))],
+                  questions: [
+                    .init(id: "q1", title: "Hur avrundas momsen?", badge: .init(text: L10n.string("Answered"), tone: .positive),
+                          detail: L10n.format("Opened %@", "7 nov. 2026 14:02")),
+                    .init(id: "q2", title: "Gäller det kvitton?", badge: nil, detail: nil)
+                  ],
+                  note: nil,
+                  closing: WorkroomPaneFeed.closing("Sonda: beslut", withdraws: 1, told: ["Viktor"])),
+            .init(id: "closed-room", title: "Gamla frågor", badge: .init(text: L10n.string("Closed"), tone: .neutral),
+                  facts: [], questions: [], note: L10n.string("No questions from this chat."), closing: nil)
+        ]
     )
 
     private static func conversation(id: String = "q1", extra: Bool = false) -> WorkroomPanePresentation {
         var entries = [
-            WorkroomPanePresentation.Entry(id: "a1", heading: "Viktor svarade · 7 nov. 2026 14:20",
+            WorkroomPanePresentation.Entry(id: "a1", heading: "Viktor svarade", time: "7 nov. 2026 14:20",
                                            lines: ["Stämmer det? Ja"], text: "Avrunda per rad.")
         ]
         if extra {
-            entries.append(.init(id: "n1", heading: "Viktor · 7 nov. 2026 14:22", lines: [], text: "En sak till."))
+            entries.append(.init(id: "n1", heading: "Viktor", time: "7 nov. 2026 14:22", lines: [], text: "En sak till."))
         }
         var presentation = overview
         presentation.detail = .init(
-            id: id, title: "Hur avrundas momsen?", status: "Sonda: beslut · Viktor · Answered",
+            id: id, title: "Hur avrundas momsen?", badge: .init(text: L10n.string("Answered"), tone: .positive),
+            facts: [.init(label: L10n.string("Room"), value: "Sonda: beslut"), .init(label: L10n.string("To"), value: "Viktor")],
             prompt: "Avrundas momsen per rad eller på totalen?", entries: entries,
             commentReaders: "Viktor sees your comment, and this chat gets it as mail.")
         return presentation

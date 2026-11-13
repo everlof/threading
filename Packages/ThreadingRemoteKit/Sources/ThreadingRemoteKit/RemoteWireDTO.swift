@@ -3978,6 +3978,58 @@ public enum RemoteNotificationKind: String, Codable, CaseIterable, Sendable {
     case workroom
 }
 
+/// One kind of Linked Workroom news a person can choose to hear about on a device. The phone sends
+/// the ones it wants with its registration (`RemoteNotificationRegistrationDTO.workroomEvents`); a
+/// phone that sends none hears every kind, as it did before the choice existed. A string token, so
+/// a newer phone's kind reaches an older Mac as `unknown`, which it ignores, rather than failing
+/// the whole registration.
+public enum RemoteWorkroomNotificationEvent: RemoteLosslessStringToken {
+    /// A question asked of them, or a room opened to them.
+    case question
+    /// The asking agent's message, or the owner's comment, on one of their questions.
+    case message
+    /// The agent rewrote a question they had not answered yet.
+    case change
+    /// A question withdrawn, or a room closed.
+    case closure
+    /// The owner's reminder, or a room about to close while questions wait.
+    case reminder
+    case unknown(String)
+
+    /// Every kind this build knows, in the order the phone lists them.
+    public static let known: [RemoteWorkroomNotificationEvent] = [.question, .message, .change, .closure, .reminder]
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "question": self = .question
+        case "message": self = .message
+        case "change": self = .change
+        case "closure": self = .closure
+        case "reminder": self = .reminder
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .question: return "question"
+        case .message: return "message"
+        case .change: return "change"
+        case .closure: return "closure"
+        case .reminder: return "reminder"
+        case .unknown(let value): return value
+        }
+    }
+
+    /// News that waits on the person sounds; news that only tells them something is quiet.
+    public var mayPlaySound: Bool {
+        switch self {
+        case .question, .message, .reminder: return true
+        case .change, .closure, .unknown: return false
+        }
+    }
+}
+
 /// The authenticated in-app destination a notification opens.
 ///
 /// This is deliberately a closed host vocabulary rather than a URL supplied by an agent or an
@@ -4188,6 +4240,9 @@ public struct RemoteNotificationRegistrationDTO: Codable, Equatable, Sendable {
     /// Only files verified and installed in this phone's Library/Sounds. The host rechecks
     /// current theme admission and consent before using a receipt.
     public let themeSoundNames: [String: String]?
+    /// The Linked Workroom news a person's membership wants on this device, when it registers
+    /// `.workroom`. Nil, from a phone that predates the choice, means every kind.
+    public let workroomEvents: [RemoteWorkroomNotificationEvent]?
 
     public init(
         deviceToken: String,
@@ -4198,7 +4253,8 @@ public struct RemoteNotificationRegistrationDTO: Codable, Equatable, Sendable {
         soundEnabledKinds: [RemoteNotificationKind]? = nil,
         capabilities: [RemoteNotificationCapability]? = nil,
         includesResponsePreviews: Bool? = nil,
-        themeSoundNames: [String: String]? = nil
+        themeSoundNames: [String: String]? = nil,
+        workroomEvents: [RemoteWorkroomNotificationEvent]? = nil
     ) {
         self.deviceToken = deviceToken
         self.hostedRegistrationID = hostedRegistrationID
@@ -4209,6 +4265,7 @@ public struct RemoteNotificationRegistrationDTO: Codable, Equatable, Sendable {
         self.capabilities = capabilities
         self.includesResponsePreviews = includesResponsePreviews
         self.themeSoundNames = themeSoundNames
+        self.workroomEvents = workroomEvents
     }
 }
 

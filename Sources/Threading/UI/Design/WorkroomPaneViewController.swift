@@ -4,9 +4,8 @@ import AppKit
 
 /// What the Workroom pane shows for one chat, already in words.
 ///
-/// Built by `WorkroomPaneFeed` off the main actor from bounded reads, so the pane never sizes
-/// itself from the store: the rooms and questions arrive capped, and an equal value is not drawn
-/// again.
+/// Built by `WorkroomPaneFeed` from bounded reads, so the pane never sizes itself from the store:
+/// the people, rooms and questions arrive capped, and an equal value is not drawn again.
 struct WorkroomPanePresentation: Equatable {
     enum Notice: Equatable {
         /// The first read has not come back. Nothing is drawn: it takes a frame or two, and a
@@ -19,32 +18,80 @@ struct WorkroomPanePresentation: Equatable {
         case failure(String)
     }
 
-    struct Room: Equatable {
-        let id: String
-        let title: String
-        let status: String
-        let canClose: Bool
-        let people: [Person]
+    /// A state in one or two words, set as a status badge.
+    struct Badge: Equatable {
+        let text: String
+        let tone: ThemedStatusBadge.Tone
     }
 
+    /// One labelled reading, as a fact sheet sets it.
+    struct Fact: Equatable {
+        let label: String
+        let value: String
+        var detail: String?
+        /// A reading the owner should not skim past: notifications that will not reach them.
+        var caution = false
+
+        var sheetFact: FactSheetView.Fact {
+            FactSheetView.Fact(label: label, value: value, detail: detail, tone: caution ? .caution : .normal)
+        }
+    }
+
+    /// Someone this chat's questions go to: whether they are in the app, how they would hear,
+    /// what they were last told, and the one thing the owner can do for them now.
     struct Person: Equatable {
+        enum Action: Equatable {
+            case invite
+            case showInvitation
+            /// Reminds them of what waits; off while a reminder sent within the hour stands.
+            case remind(enabled: Bool)
+        }
+
         let id: String
         let name: String
-        let status: String
-        /// False for the owner, whose own paired iPhone already shows every question.
-        let canInvite: Bool
+        let badge: Badge
+        let facts: [Fact]
+        /// What the facts do not say: that nothing was opened since they were asked, or what
+        /// joining takes.
+        let hint: String?
+        let action: Action?
+    }
+
+    /// One room this chat works in: whether it is reachable, who it is open to, how far its
+    /// questions from this chat have come, the questions themselves, and closing it.
+    struct Room: Equatable {
+        /// The question closing asks first, with what it does.
+        struct Closing: Equatable {
+            let title: String
+            let message: String
+        }
+
+        let id: String
+        let title: String
+        let badge: Badge
+        let facts: [Fact]
+        let questions: [Question]
+        /// Said in place of the questions when this chat asked nothing here, or under them
+        /// when only the newest are shown.
+        let note: String?
+        let closing: Closing?
     }
 
     struct Question: Equatable {
         let id: String
         let title: String
-        let status: String
+        /// Nil while it waits for an answer, which is where every question starts: the room's
+        /// facts already say how many wait.
+        let badge: Badge?
+        /// When its person first opened it, or whom it went to.
+        let detail: String?
     }
 
     struct Detail: Equatable {
         let id: String
         let title: String
-        let status: String
+        let badge: Badge
+        let facts: [Fact]
         let prompt: String
         let entries: [Entry]
         /// Who reads a comment, for the line under the composer; nil when the question no longer
@@ -53,10 +100,11 @@ struct WorkroomPanePresentation: Equatable {
         var failure: String?
     }
 
-    /// One step of a question's conversation: who and when, what they chose, what they wrote.
+    /// One step of a question's conversation: who, when, what they chose, what they wrote.
     struct Entry: Equatable {
         let id: String
         let heading: String
+        let time: String
         let lines: [String]
         let text: String
         /// The agent's and the owner's words are Markdown; the person's are shown as typed.
@@ -65,31 +113,37 @@ struct WorkroomPanePresentation: Equatable {
 
     var chatTitle = ""
     var notice: Notice?
+    var people: [Person] = []
     var rooms: [Room] = []
-    var questions: [Question] = []
-    var moreQuestions = false
+    /// Questions this chat asked in rooms the pane does not show.
+    var otherQuestions: [Question] = []
     var detail: Detail?
 }
 
-/// What the owner asked the pane for. The feed performs it; the pane only reports it.
+/// What the owner asked the pane for. The feed performs it; the pane only reports it, once the
+/// owner confirmed what needs confirming.
 enum WorkroomPaneAction: Equatable {
     case openQuestion(String)
     case showQuestions
     case closeRoom(String)
     case inviteToApp(person: String)
+    case remind(person: String)
     case comment(question: String, text: String)
     case openSettings
 }
 
 // MARK: - Workroom Pane
 
-/// One chat's Linked Workrooms, beside the chat: the rooms it works in and who is in them, the
-/// questions it asked, and one question's conversation with a place for the owner to comment.
+/// One chat's Linked Workrooms, beside the chat: who answers its questions and whether they can
+/// be reached, each room it works in with its own questions, and one question's conversation
+/// with a place for the owner to comment.
 ///
 /// Settings ▸ Workrooms answers what this Mac publishes and to whom. Nothing answered what *this*
 /// chat is waiting for, from whom, and whether that person can even see the question — which is
-/// the thing the owner wants while working in the chat. So the room's people carry their app
-/// status and the invitation beside it, and the questions open into their conversation in place.
+/// the thing the owner wants while working in the chat. The pane is built from the settings kit's
+/// pieces so it says it in the app's one vocabulary: a state is a status badge, a reading is a
+/// fact, an action is a button with a surface, and closing a room — which withdraws what waits
+/// in it — is a destructive action row that asks first.
 ///
 /// A presentation in, actions out: the pane reads nothing. A rebuild is bounded by the capped
 /// presentation and happens only when the value changed, so a refresh that found nothing new
@@ -109,9 +163,13 @@ final class WorkroomPaneViewController: NSViewController {
     /// renderer; without it the text is shown as written.
     var makeMarkdownView: ((String) -> NSView)?
 
+    /// Asks before a room is closed; a test answers for the owner.
+    var confirm: (ConfirmationRequest) -> Bool = { ConfirmationAlert.ask($0) }
+
     private(set) var presentation = WorkroomPanePresentation(notice: .loading)
     private var hasRendered = false
     private var buttonActions: [ObjectIdentifier: WorkroomPaneAction] = [:]
+    private var closings: [ObjectIdentifier: (room: String, closing: WorkroomPanePresentation.Room.Closing)] = [:]
 
     private lazy var titleLabel: NSTextField = {
         let label = NSTextField(labelWithString: L10n.string("Workroom"))
@@ -131,7 +189,7 @@ final class WorkroomPaneViewController: NSViewController {
 
     private lazy var settingsButton: ThemedButton = {
         let button = ThemedButton(title: L10n.string("Settings…"), target: self, action: #selector(buttonPressed(_:)))
-        button.emphasis = .tertiary
+        button.emphasis = .secondary
         button.toolTip = L10n.string("People, links and the public address, in Settings ▸ Workrooms")
         button.setAccessibilityIdentifier(WorkroomPaneIdentifiers.settings)
         return button
@@ -214,6 +272,7 @@ final class WorkroomPaneViewController: NSViewController {
         } ?? false
         list.clear()
         buttonActions = [ObjectIdentifier(settingsButton): .openSettings]
+        closings = [:]
         if let notice = presentation.notice {
             addNotice(notice)
         } else if let detail = presentation.detail {
@@ -241,46 +300,23 @@ final class WorkroomPaneViewController: NSViewController {
     }
 
     private func addOverview() {
-        if presentation.rooms.isEmpty, presentation.questions.isEmpty {
+        if presentation.rooms.isEmpty, presentation.otherQuestions.isEmpty {
             list.addNote(L10n.string(
                 "This chat has no workroom yet. Ask the agent to create one, for example “Make a workroom and ask our accountant how VAT is rounded.” Nobody outside this Mac sees anything until you approve opening it."
             ))
             return
         }
+        if !presentation.people.isEmpty {
+            list.addSection(L10n.string("Who answers"))
+            list.addRow(SettingsCard(rows: presentation.people.map(personRow)))
+        }
         if !presentation.rooms.isEmpty {
             list.addSection(L10n.string("Rooms"))
-            for room in presentation.rooms {
-                var actions: [(String, String, WorkroomPaneAction)] = []
-                if room.canClose {
-                    actions.append((L10n.string("Close"), L10n.format("Close “%@” to everyone", room.title),
-                                    .closeRoom(room.id)))
-                }
-                list.addRow(itemRow(symbol: WorkroomPaneSymbols.room, title: room.title, detail: room.status,
-                                    indent: 0, actions: actions))
-                for person in room.people {
-                    let invite = (L10n.string("Invite to App…"), L10n.format("Invite %@ to the Threading app", person.name),
-                                  WorkroomPaneAction.inviteToApp(person: person.id))
-                    list.addRow(itemRow(symbol: WorkroomPaneSymbols.person, title: person.name, detail: person.status,
-                                        indent: WorkroomPaneDefaults.textColumn,
-                                        actions: person.canInvite ? [invite] : []))
-                }
-            }
+            for room in presentation.rooms { list.addRow(roomCard(room)) }
         }
-        list.addSection(L10n.string("Questions from this chat"))
-        guard !presentation.questions.isEmpty else {
-            list.addNote(L10n.string("This chat has not asked anything yet."))
-            return
-        }
-        for question in presentation.questions {
-            // Titles start on the rooms' title column, so the pane reads as one column of names.
-            let row = SearchResultRowView(title: question.title, path: question.status, matching: "",
-                                          leadingInset: WorkroomPaneDefaults.textColumn, inkSource: .chrome)
-            row.onSelect = { [weak self] in self?.onAction?(.openQuestion(question.id)) }
-            row.setAccessibilityIdentifier(WorkroomPaneIdentifiers.question)
-            list.addRow(row)
-        }
-        if presentation.moreQuestions {
-            list.addFootnote(L10n.format("The newest %d questions", presentation.questions.count))
+        if !presentation.otherQuestions.isEmpty {
+            list.addSection(L10n.string("Other questions from this chat"))
+            list.addRow(SettingsCard(rows: [questionList(presentation.otherQuestions)]))
         }
     }
 
@@ -295,8 +331,8 @@ final class WorkroomPaneViewController: NSViewController {
 
         let title = wrapping(detail.title, role: .heading, color: Design.Text.label)
         title.isSelectable = true
-        list.addRow(title)
-        list.addRow(wrapping(detail.status, role: .caption, color: Design.Text.tertiary))
+        list.addRow(headline(title, badge: detail.badge, wraps: true))
+        if !detail.facts.isEmpty { list.addRow(FactSheetView(facts: detail.facts.map(\.sheetFact))) }
         if !detail.prompt.isEmpty {
             list.addRow(markdown(detail.prompt) ?? selectableWrapping(detail.prompt, color: Design.Text.secondary))
         }
@@ -304,7 +340,7 @@ final class WorkroomPaneViewController: NSViewController {
         list.addSection(L10n.string("Conversation"))
         if detail.entries.isEmpty { list.addNote(L10n.string("No answer yet.")) }
         for entry in detail.entries {
-            list.addRow(wrapping(entry.heading, role: .detail(), color: Design.Text.tertiary))
+            list.addRow(entryHeading(entry))
             for line in entry.lines {
                 let shown = wrapping(line, role: .subheading, color: Design.Text.label)
                 shown.isSelectable = true
@@ -327,61 +363,183 @@ final class WorkroomPaneViewController: NSViewController {
         list.addFootnote(detail.failure ?? readers)
     }
 
-    // MARK: - Rows
+    // MARK: - Cards
 
-    /// A glyph, a name over one line of state, and the row's own verbs at the end. The words give
-    /// way to the buttons: they truncate rather than push the verbs out of the pane.
-    private func itemRow(symbol: String, title: String, detail: String, indent: CGFloat,
-                         actions: [(title: String, accessibility: String, action: WorkroomPaneAction)]) -> NSView {
-        let glyph = GlyphView()
-        glyph.setSymbol(symbol, slot: WorkroomPaneDefaults.glyphSlot)
-        glyph.tint = Design.Text.tertiary
-        glyph.translatesAutoresizingMaskIntoConstraints = false
-
-        let name = NSTextField(labelWithString: title)
-        name.applyFont(.subheading)
+    /// A person: their name and state, their readings, and what waits on the owner to do.
+    private func personRow(_ person: WorkroomPanePresentation.Person) -> NSView {
+        let name = NSTextField(labelWithString: person.name)
+        name.applyFont(.emphasizedBody)
         name.textColor = Design.Text.label
-        let state = NSTextField(labelWithString: detail)
-        state.applyFont(.caption)
-        state.textColor = Design.Text.tertiary
-        for label in [name, state] {
-            label.lineBreakMode = .byTruncatingTail
-            label.setContentCompressionResistancePriority(Design.Priority.belowFittingSize, for: .horizontal)
+        name.lineBreakMode = .byTruncatingTail
+        var views: [NSView] = [headline(name, badge: person.badge)]
+        if !person.facts.isEmpty { views.append(FactSheetView(facts: person.facts.map(\.sheetFact))) }
+        if person.hint != nil || person.action != nil {
+            views.append(footer(hint: person.hint, button: person.action.map { personButton($0, person: person) }))
         }
-        let words = NSStackView(views: [name, state])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = Design.Spacing.hairline
-        // The words take the row's slack, which is what puts the verbs at the trailing edge
-        // however short the name before them.
-        words.setHuggingPriority(.defaultLow, for: .horizontal)
+        let content = column(views)
+        content.setAccessibilityIdentifier(WorkroomPaneIdentifiers.person)
+        return SettingsUI.fullRow(content)
+    }
 
-        let buttons: [NSView] = actions.map { action in
-            let button = ThemedButton(title: action.title, target: self, action: #selector(buttonPressed(_:)))
-            button.emphasis = .tertiary
-            // A titled button speaks its title; the row's own label says whose it is, and the
-            // help tag says the whole thing for a pointer.
-            button.toolTip = action.accessibility
+    private func personButton(_ action: WorkroomPanePresentation.Person.Action,
+                              person: WorkroomPanePresentation.Person) -> ThemedButton {
+        let title: String
+        let help: String
+        var enabled = true
+        let performed: WorkroomPaneAction
+        switch action {
+        case .invite:
+            title = L10n.string("Invite to App…")
+            help = L10n.format("Invite %@ to the Threading app", person.name)
+            performed = .inviteToApp(person: person.id)
+        case .showInvitation:
+            title = L10n.string("Show Invitation…")
+            help = L10n.format("Show the invitation for %@ again", person.name)
+            performed = .inviteToApp(person: person.id)
+        case .remind(let isEnabled):
+            title = L10n.string("Remind")
+            help = L10n.format("Send %@ a notification about what waits", person.name)
+            enabled = isEnabled
+            performed = .remind(person: person.id)
+        }
+        let button = ThemedButton(title: title, target: self, action: #selector(buttonPressed(_:)))
+        button.emphasis = .secondary
+        button.toolTip = help
+        button.setAccessibilityHelp(help)
+        button.isEnabled = enabled
+        buttonActions[ObjectIdentifier(button)] = performed
+        return button
+    }
+
+    /// A room: its title and state, its readings, its questions from this chat, and
+    /// closing it at the foot.
+    private func roomCard(_ room: WorkroomPanePresentation.Room) -> NSView {
+        let title = wrapping(room.title, role: .emphasizedBody, color: Design.Text.label)
+        var head: [NSView] = [headline(title, badge: room.badge, wraps: true)]
+        if !room.facts.isEmpty { head.append(FactSheetView(facts: room.facts.map(\.sheetFact))) }
+        var rows: [NSView] = [SettingsUI.fullRow(column(head))]
+        if !room.questions.isEmpty {
+            rows.append(questionList(room.questions, note: room.note))
+        } else if let note = room.note {
+            rows.append(SettingsUI.fullRow(wrapping(note, role: .subheading, color: Design.Text.tertiary)))
+        }
+        if let closing = room.closing {
+            let close = ThemedButton(title: L10n.string("Close Room…"), target: self, action: #selector(closePressed(_:)))
+            close.toolTip = L10n.format("Close “%@” to everyone", room.title)
+            close.setAccessibilityHelp(close.toolTip)
+            closings[ObjectIdentifier(close)] = (room.id, closing)
+            rows.append(SettingsUI.actionRow(button: close, tone: .destructive))
+        }
+        let card = SettingsCard(rows: rows)
+        card.setAccessibilityIdentifier(WorkroomPaneIdentifiers.room)
+        return card
+    }
+
+    /// Questions as rows that open their conversation, each with its state when it has moved on
+    /// from waiting.
+    private func questionList(_ questions: [WorkroomPanePresentation.Question], note: String? = nil) -> NSView {
+        var views: [NSView] = questions.map { question in
+            let row = SearchResultRowView(title: question.title, path: question.detail, matching: "",
+                                          leadingInset: Design.Spacing.small, inkSource: .chrome)
+            row.onSelect = { [weak self] in self?.onAction?(.openQuestion(question.id)) }
+            row.setAccessibilityIdentifier(WorkroomPaneIdentifiers.question)
+            guard let badge = question.badge else { return row }
+            row.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            let line = NSStackView(views: [row, statusBadge(badge)])
+            line.orientation = .horizontal
+            line.alignment = .centerY
+            line.distribution = .fill
+            line.spacing = Design.Spacing.small
+            return line
+        }
+        if let note { views.append(wrapping(note, role: .detail(), color: Design.Text.tertiary)) }
+        let stack = column(views, spacing: 0)
+        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        return SettingsUI.fullRow(stack)
+    }
+
+    // MARK: - Pieces
+
+    /// A name or a title leading and its state trailing; the words give way to the badge. The
+    /// badge has no baseline to share, so it is centred on a one-line name and stands at the
+    /// top of a title that may wrap.
+    private func headline(_ words: NSTextField, badge: WorkroomPanePresentation.Badge, wraps: Bool = false) -> NSView {
+        words.setContentCompressionResistancePriority(Design.Priority.belowFittingSize, for: .horizontal)
+        words.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let line = NSStackView(views: [words, statusBadge(badge)])
+        line.orientation = .horizontal
+        line.alignment = wraps ? .top : .centerY
+        line.distribution = .fill
+        line.spacing = Design.Spacing.small
+        line.translatesAutoresizingMaskIntoConstraints = false
+        return line
+    }
+
+    private func statusBadge(_ badge: WorkroomPanePresentation.Badge) -> ThemedStatusBadge {
+        let view = ThemedStatusBadge(badge.text, tone: badge.tone)
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }
+
+    /// A sentence leading and a button trailing, the sentence wrapping to leave the button whole.
+    private func footer(hint: String?, button: ThemedButton?) -> NSView {
+        var views: [NSView] = []
+        if let hint {
+            let label = wrapping(hint, role: .subheading, color: Design.Text.secondary)
+            label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            views.append(label)
+        } else {
+            let spacer = NSView()
+            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            views.append(spacer)
+        }
+        if let button {
             button.setContentHuggingPriority(.required, for: .horizontal)
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
-            buttonActions[ObjectIdentifier(button)] = action.action
-            return button
+            views.append(button)
         }
-        let row = NSStackView(views: [glyph, words] + buttons)
-        row.orientation = .horizontal
-        row.distribution = .fill
-        row.alignment = .centerY
-        row.spacing = Design.Spacing.small
-        row.edgeInsets = NSEdgeInsets(top: 0, left: indent, bottom: 0, right: 0)
-        NSLayoutConstraint.activate([
-            glyph.widthAnchor.constraint(equalToConstant: WorkroomPaneDefaults.glyphSlot),
-            glyph.heightAnchor.constraint(equalToConstant: WorkroomPaneDefaults.glyphSlot)
-        ])
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.setAccessibilityElement(true)
-        row.setAccessibilityRole(.group)
-        row.setAccessibilityLabel([title, detail].filter { !$0.isEmpty }.joined(separator: ", "))
-        return row
+        let line = NSStackView(views: views)
+        line.orientation = .horizontal
+        line.alignment = .centerY
+        line.distribution = .fill
+        line.spacing = Design.Spacing.medium
+        line.translatesAutoresizingMaskIntoConstraints = false
+        return line
+    }
+
+    /// One conversation step's heading: who did what, and when, on one line.
+    private func entryHeading(_ entry: WorkroomPanePresentation.Entry) -> NSView {
+        let who = NSTextField(labelWithString: entry.heading)
+        who.applyFont(.detail())
+        who.textColor = Design.Text.secondary
+        who.lineBreakMode = .byTruncatingTail
+        who.setContentCompressionResistancePriority(Design.Priority.belowFittingSize, for: .horizontal)
+        who.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let when = NSTextField(labelWithString: entry.time)
+        when.applyFont(.detail())
+        when.textColor = Design.Text.tertiary
+        when.setContentHuggingPriority(.required, for: .horizontal)
+        let line = NSStackView(views: [who, when])
+        line.orientation = .horizontal
+        line.alignment = .firstBaseline
+        line.distribution = .fill
+        line.spacing = Design.Spacing.small
+        line.translatesAutoresizingMaskIntoConstraints = false
+        return line
+    }
+
+    /// Views stacked at the card's full width, a small step apart.
+    private func column(_ views: [NSView], spacing: CGFloat = Design.Spacing.small) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        for view in views {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        return stack
     }
 
     private func markdown(_ text: String) -> NSView? {
@@ -405,7 +563,7 @@ final class WorkroomPaneViewController: NSViewController {
         return row
     }
 
-    /// Wraps at the pane's width, and never sets that width: its fitting size is the list's.
+    /// Wraps at the width it is given, and never sets that width: its fitting size is the list's.
     private func wrapping(_ text: String, role: Design.FontRole, color: NSColor) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
         label.applyFont(role)
@@ -424,11 +582,12 @@ final class WorkroomPaneViewController: NSViewController {
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: settingsButton.leadingAnchor,
                                                  constant: -Design.Spacing.tight),
-            settingsButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            settingsButton.centerYAnchor.constraint(equalTo: titleLabel.bottomAnchor),
             settingsButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: Design.Spacing.hairline),
             subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
+            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: settingsButton.leadingAnchor,
+                                                    constant: -Design.Spacing.tight),
             list.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: Design.Spacing.small),
             list.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             list.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -441,6 +600,15 @@ final class WorkroomPaneViewController: NSViewController {
     @objc private func buttonPressed(_ sender: ThemedButton) {
         guard let action = buttonActions[ObjectIdentifier(sender)] else { return }
         onAction?(action)
+    }
+
+    /// Closing withdraws what waits in the room and tells the people in it, so it asks first.
+    @objc private func closePressed(_ sender: ThemedButton) {
+        guard let (room, closing) = closings[ObjectIdentifier(sender)] else { return }
+        let request = ConfirmationRequest(prompt: .closeWorkroom, title: closing.title, message: closing.message,
+                                          confirmTitle: L10n.string("Close Room"))
+        guard confirm(request) else { return }
+        onAction?(.closeRoom(room))
     }
 
     private func submitComment(_ text: String) {
@@ -476,17 +644,12 @@ extension WorkroomPaneViewController {
 // MARK: - Defaults
 
 enum WorkroomPaneDefaults {
-    static let glyphSlot: CGFloat = 14
-    /// Where a room's title starts: its people stand on this column, and so do the questions.
-    static let textColumn: CGFloat = glyphSlot + Design.Spacing.small
     static let composerHeight: CGFloat = 56
 }
 
 enum WorkroomPaneSymbols {
     /// The tab, the `+` menu and the command: a conversation with someone outside this Mac.
     static let tab = "bubble.left.and.bubble.right"
-    static let room = "door.left.hand.open"
-    static let person = "person"
     static let back = "chevron.left"
 }
 
@@ -494,6 +657,8 @@ enum WorkroomPaneIdentifiers {
     static let pane = "workroom.pane"
     static let list = "workroom.pane.list"
     static let settings = "workroom.pane.settings"
+    static let person = "workroom.pane.person"
+    static let room = "workroom.pane.room"
     static let question = "workroom.pane.question"
     static let back = "workroom.pane.back"
     static let composer = "workroom.pane.composer"
