@@ -220,6 +220,11 @@ struct WorkroomInboxView: View {
             if membership != nil { model.restoreWorkroomRouteIfPossible() }
             await poll()
         }
+        // The Mac's features can arrive after the first read: the list of chats is then read at
+        // once rather than at the next poll that finds nothing changed.
+        .onChange(of: listsChats) { _, lists in
+            if lists, chats == nil { Task { await reload() } }
+        }
     }
 
     @ViewBuilder
