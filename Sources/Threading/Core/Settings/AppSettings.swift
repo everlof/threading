@@ -221,6 +221,14 @@ final class AppSettings {
         }
     }
 
+    /// Whether pinned sessions are kept running: started at every launch whatever
+    /// `sessionRestorePolicy` says, never retired as idle, and started again when their agent
+    /// exits without Threading having stopped it. See `SessionKeepAwakeCoordinator`.
+    var keepsPinnedSessionsAwake: Bool {
+        get { AppSettingDefinitions.keepsPinnedSessionsAwake.read(from: defaults) ?? false }
+        set { AppSettingDefinitions.keepsPinnedSessionsAwake.write(newValue, to: defaults) }
+    }
+
     /// Whether launch brings anything back at all, which is what the window-restoration
     /// observers ask before arming themselves.
     var restoresSessionsAtLaunch: Bool {

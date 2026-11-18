@@ -319,6 +319,32 @@ final class GeneralSettingsRenderTests: XCTestCase {
     }
 
     @MainActor
+    func testKeepPinnedSessionsRunningIsReachableAndSaysWhatLeavesOneStopped() throws {
+        let controller = GeneralPreferencesViewController()
+        laidOut(controller.view, width: SettingsUIDefaults.pageWidth)
+
+        let toggle = try XCTUnwrap(
+            Self.view(
+                in: controller.view,
+                identifiedBy: "settings.general.keep-pinned-awake"
+            ) as? ThemedToggle
+        )
+        XCTAssertEqual(toggle.state == .on, AppSettings.shared.keepsPinnedSessionsAwake)
+
+        XCTAssertTrue(
+            Self.labels(in: controller.view).contains(L10n.string("Keep pinned sessions running"))
+        )
+        let stopped = L10n.string(
+            "Closing a session from its menu leaves it stopped until you open it or Threading "
+                + "opens again. A curfew or a failed launch also leaves it stopped."
+        )
+        XCTAssertTrue(
+            Self.helpText(in: controller.view).contains { $0.contains(stopped) },
+            "a setting that restarts agents must say how one stays stopped"
+        )
+    }
+
+    @MainActor
     private static func labels(in view: NSView) -> Set<String> {
         var found: Set<String> = []
         if let field = view as? NSTextField { found.insert(field.stringValue) }

@@ -74,9 +74,11 @@ final class SessionProcessRetentionCoordinator {
             self?.projectsChanged(event)
         }
         observations.observe(AppSettingsDidChange.self) { [weak self] event in
+            // Switching keep-awake off returns every pinned session to the idle pool at once.
             guard event.affects(
                 AppSettingIdentity.sessionRestoreWindowDays.rawValue,
-                AppSettingIdentity.sessionRestoreLimit.rawValue
+                AppSettingIdentity.sessionRestoreLimit.rawValue,
+                AppSettingIdentity.keepsPinnedSessionsAwake.rawValue
             ) else { return }
             self?.reconcile()
         }

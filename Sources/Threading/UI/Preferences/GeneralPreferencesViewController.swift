@@ -21,6 +21,7 @@ final class GeneralPreferencesViewController: NSViewController {
     private let restorePolicyPopUp = ThemedPopUp()
     private let restoreWindowPopUp = ThemedPopUp()
     private let restoreLimitPopUp = ThemedPopUp()
+    private let keepPinnedAwakeToggle = ThemedToggle()
     private let automaticUpdateToggle = ThemedToggle()
     private let updateChannelPopUp = ThemedPopUp()
     private let preventIdleSleepToggle = ThemedToggle()
@@ -58,6 +59,10 @@ final class GeneralPreferencesViewController: NSViewController {
     private func setupControls() {
         configure(restoreSessionToggle, isOn: AppSettings.shared.restoresLastSession, action: #selector(restoreSessionChanged))
         configureRestoreControls()
+        configure(keepPinnedAwakeToggle,
+                  isOn: AppSettings.shared.keepsPinnedSessionsAwake,
+                  action: #selector(keepPinnedAwakeChanged))
+        keepPinnedAwakeToggle.setAccessibilityIdentifier("settings.general.keep-pinned-awake")
         for (prompt, toggle) in confirmationToggles {
             configure(toggle,
                       isOn: AppSettings.shared.asks(before: prompt),
@@ -184,7 +189,8 @@ final class GeneralPreferencesViewController: NSViewController {
         )
         let controls = GeneralSettingsPageStructure.Controls(
             startup: .init(restoresSession: restoreSessionToggle, policy: restorePolicyPopUp),
-            idleAgents: .init(window: restoreWindowPopUp, limit: restoreLimitPopUp),
+            idleAgents: .init(window: restoreWindowPopUp, limit: restoreLimitPopUp,
+                              keepsPinnedAwake: keepPinnedAwakeToggle),
             confirmations: confirmationCard(),
             softwareUpdates: .init(channel: updateChannelPopUp,
                                    automaticChecks: automaticUpdateToggle),
@@ -300,6 +306,12 @@ final class GeneralPreferencesViewController: NSViewController {
     @objc private func restoreLimitChanged() {
         guard let limit = restoreLimitPopUp.selectedItem?.representedValue as? Int else { return }
         AppSettings.shared.sessionRestoreLimit = limit
+    }
+
+    @objc private func keepPinnedAwakeChanged() {
+        // The setter's notification is the whole effect: the keep-awake coordinator starts the
+        // pinned sessions, and idle retention re-plans without them.
+        AppSettings.shared.keepsPinnedSessionsAwake = keepPinnedAwakeToggle.state == .on
     }
 
     @objc private func confirmationChanged(_ sender: ThemedToggle) {

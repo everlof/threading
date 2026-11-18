@@ -1698,6 +1698,70 @@ Everything else is deliberately the ordinary machinery: the background launch us
 handling and the eventual attach (`show` finds the surface cached and only attaches) cannot
 drift from the selected path.
 
+### Pinned sessions kept awake
+
+`AppSettings.keepsPinnedSessionsAwake` (Settings ▸ General ▸ Idle Agents, **Keep pinned sessions
+running**, off by default) keeps every pinned, unarchived session's agent running for as long as
+the app is: started at launch, never retired as idle, and started again when it drops. It exists
+for a chat that has to be reachable — the one that owns a Linked Workroom, whose answers arrive as
+mail to the session that asked — and for the developer whose Threading is relaunched from Xcode
+all day. `SessionKeepAwakePolicy` holds the answers and `SessionKeepAwakeCoordinator` (Core) the
+edges and the one timer; `SessionCoordinator+KeepAwake` performs a start the way the mail wake does.
+
+- **Pinning is the switch, behind a global setting.** Pinning is already how a person says one
+  conversation matters more than the rest, from the Mac and the phone alike, so a second per-chat
+  flag would be a second word for it. The setting is off by default because it turns every pinned
+  row into a live CLI, and pinning shipped as sorting.
+- **Edges, never dormancy.** A session closed from its menu is dormant because somebody decided
+  so, and the store cannot tell that apart from one whose agent died; a reconciler that started
+  every dormant kept session would undo Close Session a second later. So a start happens on four
+  edges only: the launch, the setting switched on, a session entering the kept set (pinned, or
+  unarchived while pinned — computed per named session from `ProjectsDidChange`, by a store scan
+  only for a project- or graph-wide change), and a drop.
+- **A drop is `TerminalSessionDidEnd`, by construction.** Every way Threading ends a session on
+  purpose — Close Session, archive, idle retirement, Restart Terminal, a surface switch, an
+  account move — discards the surface first, and the container's exit handlers ignore an exit
+  from a surface the runtime no longer owns. So the event is posted only for an agent that ended
+  without being asked, including `/exit` typed into it. Exit status is deliberately not consulted:
+  `SessionLaunchFailure.looksLikeLaunchFailure` already records that a quit can be non-zero and a
+  Ctrl-C a signal, so a status rule would restart some quits and not others.
+- **The launch edge ignores the restore's two decisions.** It starts after `PTYHostReattach` has
+  answered (so a session the daemon still holds is not started twice) and runs whatever
+  `sessionRestorePolicy` says and after an unclean exit too — which is what every stop from Xcode's
+  debugger looks like, so `LaunchRestorationPlan`'s held-back workspace must not hold these back.
+  Recovery never reaches it: the coordinator is built from `relaunchSessionsFromLastQuit`'s
+  completion, which hangs off the restore gate recovery never passes, and `launchInBackground`
+  refuses in recovery anyway. Its first start waits a full stagger interval, the restored
+  selection's head start; the start re-checks `hasAgentRunningOrStarting` at fire time, so the
+  selection's own launch is never doubled. It is a queue of its own beside `StartupSessionRelaunch`
+  rather than part of that plan, so two launches can share a second while both drain; both are
+  bounded by the pinned set and the restore limit.
+- **What it will not argue with.** A curfew holding the session is the user's line about that
+  conversation, and a recorded launch failure would only fail again — looking at a failed session
+  does not retry it either (`SessionLaunchFailure.refusingReopen`). Both leave it stopped and say so
+  in the journal.
+- **Backoff, then stop.** `restartDelays` is 2 s, 10 s, 30 s, 2 min, 5 min; an exit counts against
+  the streak only when Threading started the run it ends and that run lasted under
+  `healthyRunDuration` (two minutes). After the fifth such restart it stops, journalled as
+  "Stopped restarting a pinned session", and the row stays dormant until something starts it. There
+  is no attention alert for that yet: adding one is an `AttentionAlert` case with its own sound row
+  and ledger, and the journal is the first evidence to collect.
+- **On screen, the restart is the pane's own Resume.** For the selected session
+  `resumeCurrentSession` replaces the dormant placeholder, or the conversation kept after its agent
+  exited, in place; a background launch would leave the placeholder standing over a live agent.
+- **An ended conversation is told apart from a launching one.** `AgentRuntime` keeps a native
+  conversation after its agent exits, and a just-launched one is not running yet either; replacing
+  the second would cost that launch whatever it carried (a mail notice, a scheduled message).
+  `endedConversationSessionIDs` is recorded at the owned surface's own exit and cleared by any
+  registration or discard, so `hasEndedConversation` names exactly the first.
+- **Retention leaves it alone.** `SessionProcessRetentionCandidate.isKeptAwake` takes it out of the
+  idle pool, so it is never retired and takes no warm slot; the setting is one of the retention
+  coordinator's wake edges, so switching it off returns the pinned sessions to the pool at once.
+  The quit therefore gives a host-backed kept session no idle deadline, so with the background PTY
+  host on it outlives the app as protected work does.
+- **The quit stops it first** (`stopKeepingSessionsAwake`, ahead of retention and `terminateAll`):
+  a restart due during the quit would start an agent the teardown had already passed.
+
 ### The launch after a crash asks before it opens anything
 
 `EventLog.beginLaunch` has always known that the previous launch died — its marker was still

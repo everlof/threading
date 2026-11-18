@@ -14,6 +14,10 @@ import Foundation
 /// deliberately **not** part of this decision. It is already crash-safe by construction: the
 /// record is consumed on read by the launch that then crashed, so after a crash there is
 /// nothing left to relaunch. See [`sessions.md`](../../../../docs/architecture/sessions.md).
+///
+/// Nor are the pinned sessions kept awake (`SessionKeepAwakeCoordinator`), which start from that
+/// path's completion after an unclean exit too: a stop from Xcode's debugger is one, and keeping
+/// them awake through it is the point of the setting.
 enum LaunchRestorationPlan: Equatable {
 
     /// Everything the settings ask for, in the order they have always run in.

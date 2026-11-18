@@ -17,6 +17,9 @@ struct SessionProcessRetentionCandidate: Equatable {
     let hasRemoteViewers: Bool
     let hasPendingInput: Bool
     let hasPendingCheckoutMove: Bool
+    /// A pinned session kept awake by `SessionKeepAwakeCoordinator`. Defaulted because only the
+    /// macOS host keeps sessions awake; every other host's candidates are never kept.
+    var isKeptAwake = false
 }
 
 struct SessionProcessRetentionPlan: Equatable {
@@ -34,7 +37,10 @@ struct SessionProcessRetentionPlan: Equatable {
 
 enum SessionProcessRetentionPolicy {
     /// Keeps the most recently used settled conversations inside the age window and retires the
-    /// rest. Anything whose safety cannot be proved is outside the idle pool and is kept.
+    /// rest. Anything whose safety cannot be proved is outside the idle pool and is kept, and so
+    /// is a session the user asked to keep awake. Retirement discards, which announces no exit,
+    /// so nothing would bring that one back before the next launch; and it takes no warm slot
+    /// from the sessions that do age.
     ///
     /// A terminal that only infers turns is deliberately protected. Silence is not proof that a
     /// command finished, and killing one long-running quiet command would be worse than retaining
@@ -59,7 +65,8 @@ enum SessionProcessRetentionPolicy {
                   candidate.runtime.blocker != .awaitingUser,
                   !candidate.hasRemoteViewers,
                   !candidate.hasPendingInput,
-                  !candidate.hasPendingCheckoutMove
+                  !candidate.hasPendingCheckoutMove,
+                  !candidate.isKeptAwake
             else {
                 return false
             }

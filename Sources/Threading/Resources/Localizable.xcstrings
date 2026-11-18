@@ -16836,6 +16836,17 @@
         }
       }
     },
+    "Closing a session from its menu leaves it stopped until you open it or Threading opens again. A curfew or a failed launch also leaves it stopped." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En session som du stänger från dess meny förblir stoppad tills du öppnar den eller Threading öppnas igen. En spärrtid eller en misslyckad start lämnar den också stoppad."
+          }
+        }
+      }
+    },
     "Closing ends the agent and keeps the session in the sidebar to resume." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32825,6 +32836,17 @@
         }
       }
     },
+    "Keep pinned sessions running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Håll fästa sessioner igång"
+          }
+        }
+      }
+    },
     "Keep successful runs visible" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44948,6 +44970,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fästa chattar ligger kvar överst."
+          }
+        }
+      }
+    },
+    "Pinned sessions start when Threading opens, whatever Bring back at launch says and even after Threading quit unexpectedly. The idle limits above never stop them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fästa sessioner startar när Threading öppnas, oavsett vad Ta tillbaka vid start säger och även efter att Threading avslutats oväntat. Gränserna för inaktiva agenter ovan stoppar dem aldrig."
           }
         }
       }
@@ -60229,6 +60262,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Startade en chatt i ”%@”."
+          }
+        }
+      }
+    },
+    "Started at launch and restarted if their agent exits." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startar när Threading öppnas och startar om när agenten avslutas."
           }
         }
       }
@@ -77849,6 +77893,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "När en konversation blir klar…"
+          }
+        }
+      }
+    },
+    "When a pinned session's agent exits on its own, it starts again. Each quick exit waits longer before the next restart, and after five Threading stops trying." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När agenten i en fäst session avslutas av sig själv startar den igen. Varje snabbt avslut ger en längre väntan före nästa omstart, och efter fem slutar Threading försöka."
           }
         }
       }

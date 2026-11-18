@@ -1403,7 +1403,8 @@ choice for them. Everything else about Cursor is its own CLI and your own Cursor
 Whatever comes back resumes in the background: the last session you had selected opens on screen
 as before, and the rest come up behind it, one per second. Their sidebar rows show them idle and
 ready, and opening one attaches a session that is already running instead of resuming it on the
-click. Archived sessions never come back, and after a crash nothing relaunches automatically.
+click. Archived sessions never come back, and after a crash nothing relaunches automatically,
+except the pinned sessions you asked to keep running (below).
 
 **Settled agents do not stay running forever.** By default, Threading keeps the four idle agents
 you most recently worked in or opened warm and stops one after a day without either. The
@@ -1414,6 +1415,18 @@ read. A process is never stopped by this housekeeping while a turn or continuati
 it is awaiting you, it cannot be resumed safely, it has unsent input, it is visible, or somebody
 is viewing it remotely. Protected work can therefore make the live process count exceed four
 until it becomes safe.
+
+**Pinned sessions can stay awake.** Turn on **Keep pinned sessions running** (Settings ▸ General ▸
+Idle Agents, off by default) and every pinned session's agent starts when Threading opens —
+whatever **Bring back at launch** says, and even after Threading quit unexpectedly — and the idle
+housekeeping above never stops it, nor counts it against its four. Pinning a session, or switching
+the setting on, starts it straight away. If its agent exits on its own, Threading starts it again
+two seconds later; if it keeps exiting soon after each restart, the waits grow (10 seconds, 30, two
+minutes, five) and after five restarts Threading stops trying and leaves the row dormant. Closing
+a session from its menu leaves it stopped until you open it or Threading opens again, and
+unpinning it stops keeping it awake. A curfew or a failed launch also leaves it stopped. A pinned
+session is a good home for a chat that has to be reachable, such as one that owns a workroom: its
+answers arrive as mail to a chat that is running.
 
 **A dormant session says why it is dormant.** Hovering a greyed-out row shows the usual card,
 and under **Dormant · resumable** it names the reason this launch did not bring that session

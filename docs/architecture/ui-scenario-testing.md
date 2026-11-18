@@ -593,6 +593,16 @@ unchanged, the composer becomes ready again, and a second prompt completes in th
 This is the user promise behind cancellation: Stop neither becomes a silent local reset nor leaves
 the retained conversation stranded.
 
+### Pinned session kept awake through a kill
+
+`KeepAwakeJourneyUITests` seeds the terminal fixture pinned (`THREADING_UI_SCENARIO_PINNED`) with
+**Keep pinned sessions running** on, waits for the restored selection's launch in
+`terminal-launches.txt`, then sends Threading SIGKILL — exactly what Xcode's Stop does, so no quit
+path runs. The relaunch must show the unclean-exit band's **Restore**, which proves the selection
+was held back, and still record a second launch of the same conversation with nothing clicked: the
+only thing left that can start it is keep-awake. The killed process is found as the owner of the
+fixture agent's pid, never by bundle identifier, because a developer's own Threading shares it.
+
 ### Move chat between checkouts
 
 `CheckoutMoveJourneyUITests` starts a Codex turn in one synthetic worktree, uses the shipping

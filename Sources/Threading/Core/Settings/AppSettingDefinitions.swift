@@ -14,6 +14,7 @@ enum AppSettingIdentity: String, CaseIterable, Sendable {
     case sessionRestorePolicy
     case sessionRestoreWindowDays
     case sessionRestoreLimit
+    case keepsPinnedSessionsAwake
     case newChatOpeningPrefix
     case newChatOpeningSuffix
     case legacyClosingConfirmation
@@ -757,6 +758,16 @@ enum AppSettingDefinitions {
         presentations: [row("general", 3, "Idle Agents", "Keep idle agents running",
                             ["restore limit", "process limit", "warm agents"])]
     )
+    /// Off by default: each pinned session becomes an agent process for as long as Threading
+    /// runs. See `SessionKeepAwakeCoordinator`.
+    static let keepsPinnedSessionsAwake = AppSettingDescriptor<Bool>(
+        identity: .keepsPinnedSessionsAwake,
+        persistenceKey: "keepsPinnedSessionsAwake",
+        absence: .registered(false),
+        presentations: [row("general", 4, "Idle Agents", "Keep pinned sessions running",
+                            ["pinned", "pin", "awake", "keep alive", "always running",
+                             "restart", "relaunch", "startup"])]
+    )
     static let newChatOpeningPrefix = AppSettingDescriptor<String>(
         identity: .newChatOpeningPrefix,
         persistenceKey: NewChatDefaults.openingPrefixPersistenceKey,
@@ -797,7 +808,7 @@ enum AppSettingDefinitions {
         identity: .hiddenNotices,
         persistenceKey: "hiddenNotices",
         absence: .emptyCollection,
-        presentations: [row("general", 4, "Confirmations", "Hidden extension messages",
+        presentations: [row("general", 5, "Confirmations", "Hidden extension messages",
                             ["notices"])]
     )
     static let closingConfirmationMigration = AppSettingDescriptor<Bool>(
@@ -1602,14 +1613,14 @@ enum AppSettingDefinitions {
         validation: .allowedStrings(
             Set(UpdateChannelSubscription.allCases.map(\.rawValue)).union([""])
         ),
-        presentations: [row("general", 5, "Software Updates", "Updates you receive",
+        presentations: [row("general", 6, "Software Updates", "Updates you receive",
                             ["beta", "channel", "prerelease", "nightly", "updates"])]
     )
     static let automaticUpdateChecksEnabled = AppSettingDescriptor<Bool>(
         identity: .automaticUpdateChecksEnabled,
         persistenceKey: "automaticUpdateChecksEnabled",
         absence: .registered(true),
-        presentations: [row("general", 6, "Software Updates",
+        presentations: [row("general", 7, "Software Updates",
                             "Check for updates automatically", [
                                 "updates", "Sparkle", "agent", "CLI", "Claude", "Codex",
                                 "Grok", "OpenCode", "Cursor"
@@ -1620,7 +1631,7 @@ enum AppSettingDefinitions {
         persistenceKey: "preventsIdleSystemSleepWhileAgentsWork",
         absence: .registered(false),
         presentations: [row(
-            "general", 8, "This Mac", "Keep this Mac awake while agents work",
+            "general", 9, "This Mac", "Keep this Mac awake while agents work",
             ["sleep", "awake", "lid", "battery", "energy", "active turn"]
         )]
     )
@@ -1711,6 +1722,7 @@ enum AppSettingDefinitions {
         .init(defaultAgentKind), .init(githubAppClientID), .init(restoresLastSession),
         .init(restoresRunningSessions), .init(sessionRestorePolicy),
         .init(sessionRestoreWindowDays), .init(sessionRestoreLimit),
+        .init(keepsPinnedSessionsAwake),
         .init(newChatOpeningPrefix), .init(newChatOpeningSuffix),
         .init(legacyClosingConfirmation),
         .init(suppressedConfirmations), .init(hiddenNotices),
@@ -1793,7 +1805,7 @@ enum AppSettingDefinitions {
         surfaced("tools.network.responseBody", pageID: "tools", order: 6,
                   section: "Browser Network Capture", title: "Capture response bodies",
                   "browser", "network", "headers", "bodies", "capture", "development"),
-        surfaced("general.agentTools", pageID: "general", order: 7,
+        surfaced("general.agentTools", pageID: "general", order: 8,
                   section: "Agent Tools", title: "Check for Agent Updates",
                   "install", "update", "CLI", "TUI", "Claude", "Codex", "model", "version",
                   "agent tools"),

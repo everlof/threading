@@ -171,6 +171,7 @@ final class AppSettingDefinitionTests: XCTestCase {
             .sessionRestorePolicy: .init(key: "sessionRestorePolicy", valueType: .string),
             .sessionRestoreWindowDays: .init(key: "sessionRestoreWindowDays", valueType: .integer),
             .sessionRestoreLimit: .init(key: "sessionRestoreLimit", valueType: .integer),
+            .keepsPinnedSessionsAwake: .init(key: "keepsPinnedSessionsAwake", valueType: .boolean),
             .newChatOpeningPrefix: .init(key: "newChatOpeningPrefix", valueType: .string),
             // The suffix shipped first and keeps its original key.
             .newChatOpeningSuffix: .init(key: "newChatOpeningMessage", valueType: .string),
@@ -545,6 +546,7 @@ final class AppSettingDefinitionTests: XCTestCase {
         XCTAssertNil(defaults["didMigrateRemoteAccessDoors"])
         XCTAssertNil(defaults["didClearRemoteAccessForPublicChannel"])
         XCTAssertEqual(defaults["preventsIdleSystemSleepWhileAgentsWork"] as? Bool, false)
+        XCTAssertEqual(defaults["keepsPinnedSessionsAwake"] as? Bool, false)
         XCTAssertEqual(defaults["appTextSize"] as? String, AppTextSize.standard.rawValue)
 
         XCTAssertNil(defaults["sessionRestorePolicy"])
@@ -557,9 +559,9 @@ final class AppSettingDefinitionTests: XCTestCase {
     func testNavigationAndRemoteCatalogueRowsProjectFromDefinitions() {
         let authoredRows = AppSettingDefinitions.all.flatMap(\.presentations)
 #if DEBUG || THREADING_INTERNAL
-        XCTAssertEqual(authoredRows.count, 118)
+        XCTAssertEqual(authoredRows.count, 119)
 #else
-        XCTAssertEqual(authoredRows.count, 117)
+        XCTAssertEqual(authoredRows.count, 118)
 #endif
         // Markdown associations are OS-owned actions, not persisted AppSettings: General states
         // them after its projected rows, and they are the only rows not projected.
@@ -598,7 +600,8 @@ final class AppSettingDefinitionTests: XCTestCase {
         }
         XCTAssertEqual(actual["general"], [
             "Reopen the last session at launch", "Bring back at launch",
-            "Stop idle agents after", "Keep idle agents running", "Hidden extension messages",
+            "Stop idle agents after", "Keep idle agents running", "Keep pinned sessions running",
+            "Hidden extension messages",
             "Updates you receive", "Check for updates automatically",
             "Check for Agent Updates", "Keep this Mac awake while agents work"
         ])

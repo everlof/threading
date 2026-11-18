@@ -801,9 +801,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
             let retention = SessionProcessRetentionCoordinator(
                 candidates: {
-                    runtime.processRetentionCandidates { sessionID in
-                        projectStore.session(withID: sessionID)
-                    }
+                    let keepsPinnedAwake = settings.keepsPinnedSessionsAwake
+                    return runtime.processRetentionCandidates(
+                        session: { projectStore.session(withID: $0) },
+                        isKeptAwake: {
+                            SessionKeepAwakePolicy.keepsAwake($0, isEnabled: keepsPinnedAwake)
+                        }
+                    )
                 },
                 configuration: {
                     SessionProcessRetentionCoordinator.Configuration(
@@ -1158,6 +1162,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             ? .leaveRunning
             : confirmQuitIfAgentsRunning()
         guard quitAnswer.quits else { return .terminateCancel }
+
+        // Before anything is torn down: a restart due during the quit would start an agent the
+        // teardown below has already passed, and nothing would ever end it.
+        mainWindowController?.stopKeepingSessionsAwake()
 
         let retentionDisposition: SessionProcessRetentionCoordinator.QuitDisposition
         if quitAnswer == .stopEverything {
@@ -4522,6 +4530,7 @@ private enum UIScenarioBootstrap {
         static let resumeTape = "THREADING_UI_SCENARIO_RESUME_TAPE"
         static let title = "THREADING_UI_SCENARIO_TITLE"
         static let terminal = "THREADING_UI_SCENARIO_TERMINAL"
+        static let pinned = "THREADING_UI_SCENARIO_PINNED"
         static let stallHUD = "THREADING_UI_SCENARIO_STALL_HUD"
     }
 
@@ -4691,6 +4700,11 @@ private enum UIScenarioBootstrap {
             guard ProjectStore.shared.update(sessionID: sessionID, { stored in
                 stored.resumeState = .resumable(TranscriptID("00000000-0000-0000-0000-000000000102"))
             }).succeeded else { return .refused("could not persist the terminal fixture identity") }
+        }
+        // Pinned before the window restores anything, so keep-awake's launch edge sees it.
+        if environment[Key.pinned] == "1",
+           !ProjectStore.shared.setPinned(true, for: sessionID).succeeded {
+            return .refused("could not pin the fixture conversation")
         }
         ProjectStore.shared.selectedSessionID = sessionID
         let rootPath = root.path

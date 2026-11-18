@@ -379,6 +379,10 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
     /// Retained for the stagger's duration; it retires its own timer when the plan is spent.
     private var startupRelauncher: StartupSessionRelauncher?
 
+    /// Keeps pinned sessions running when Settings ▸ General asks for it. Built once the launch
+    /// has asked the background host what it still holds, and stopped by the quit.
+    private var keepAwake: SessionKeepAwakeCoordinator?
+
     /// How closing the window asks the application to quit. See `windowShouldClose`.
     ///
     /// Injectable because the real request ends the process: a hosted test that exercised the
@@ -2546,9 +2550,61 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
             },
             completion: { [weak self] heldByHost in
                 self?.planRelaunchFromLastQuit(recorded: recorded, heldByHost: heldByHost)
+                // Here rather than behind the restore's own decision, because this runs after an
+                // unclean exit too — and an unclean exit is what every stop from Xcode looks like.
+                self?.startKeepingSessionsAwake()
                 completion()
             }
         )
+    }
+
+    /// Starts keeping pinned sessions awake, once per launch. The walkthrough re-run from
+    /// Settings ▸ Advanced passes the restore gate a second time; it finds this already running.
+    private func startKeepingSessionsAwake() {
+        guard keepAwake == nil else { return }
+        let environment = environment
+        let coordinator = SessionKeepAwakeCoordinator(dependencies: .init(
+            keptSessionIDs: {
+                SessionKeepAwakePolicy.keptSessionIDs(
+                    in: environment.projectStore.projects.flatMap(\.sessions),
+                    isEnabled: environment.settings.keepsPinnedSessionsAwake
+                )
+            },
+            isKept: { sessionID in
+                guard let session = environment.projectStore.session(withID: sessionID) else {
+                    return false
+                }
+                return SessionKeepAwakePolicy.keepsAwake(
+                    session,
+                    isEnabled: environment.settings.keepsPinnedSessionsAwake
+                )
+            },
+            isAwake: { environment.agentRuntime.hasAgentRunningOrStarting(sessionID: $0) },
+            hold: { sessionID in
+                if CurfewHoldPolicy.isHeld(sessionID: sessionID, in: environment.projectStore) {
+                    return .curfew
+                }
+                if environment.projectStore.session(withID: sessionID)?.lastLaunchFailure != nil {
+                    return .launchFailure
+                }
+                return nil
+            },
+            start: { [weak self] sessionID in
+                self?.sessionCoordinator.performKeepAwakeStart(sessionID) ?? false
+            },
+            now: Date.init,
+            journal: { message, fields in
+                environment.eventLog.record(.session, message, fields)
+            }
+        ))
+        keepAwake = coordinator
+        coordinator.start()
+    }
+
+    /// The quit's half: nothing may be started once teardown has begun.
+    func stopKeepingSessionsAwake() {
+        keepAwake?.stop()
+        keepAwake = nil
     }
 
     /// The launch band, once per launch, and the two answers it can carry.

@@ -238,6 +238,15 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
     private var conversations: [SessionID: any AgentConversationRuntimeSurface] = [:]
     private var runtimeSnapshots: [SessionID: SessionRuntimeSnapshot] = [:]
 
+    /// Conversations kept on screen after their agent exited.
+    ///
+    /// A conversation that is allocated but not running is one of two things — kept for reading
+    /// after its agent exited, or launched and not yet streaming — and a wake that replaces the
+    /// second costs that launch whatever it was carrying. Recorded at the owned surface's own exit
+    /// and cleared by any replacement, so it names exactly the first. A terminal has no such
+    /// state: the container discards it when its agent exits.
+    private var endedConversationSessionIDs: Set<SessionID> = []
+
     /// Local selection is residency use, not conversation work. Keeping the clocks separate lets
     /// the warm-process policy honor chats somebody reads often without feeding sidebar order,
     /// search recency, or the next launch's Recently Used plan.
@@ -361,6 +370,7 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
         surface.onAttention = { [weak self] in
             self?.noteSessionAttention(sessionID)
         }
+        endedConversationSessionIDs.remove(sessionID)
         conversations[sessionID] = surface
         runtimeSnapshots[sessionID] = surface.runtimeSnapshot
         return true
@@ -421,6 +431,18 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
     /// Whether the session's agent process is currently running.
     func isRunning(sessionID: SessionID) -> Bool {
         controllers[sessionID]?.isRunning ?? conversations[sessionID]?.isRunning ?? false
+    }
+
+    /// Whether the session's conversation is the one kept on screen after its agent exited.
+    func hasEndedConversation(sessionID: SessionID) -> Bool {
+        endedConversationSessionIDs.contains(sessionID)
+    }
+
+    /// Whether the session has an agent running or on its way up: a surface allocated for it that
+    /// is not a conversation kept after its agent exited.
+    func hasAgentRunningOrStarting(sessionID: SessionID) -> Bool {
+        isRunning(sessionID: sessionID)
+            || (hasTerminal(sessionID: sessionID) && !hasEndedConversation(sessionID: sessionID))
     }
 
     /// Every session holding a live agent, from either renderer.
@@ -591,7 +613,8 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
     /// provider outboxes and remote viewers are not facts a settings or app coordinator should
     /// rediscover through concrete controllers.
     func processRetentionCandidates(
-        session: (SessionID) -> AgentSession?
+        session: (SessionID) -> AgentSession?,
+        isKeptAwake: (AgentSession) -> Bool = { _ in false }
     ) -> [SessionProcessRetentionCandidate] {
         let running = runningSessionIDs
         let hosted = hostBackedSessionIDs
@@ -612,7 +635,8 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
                 isLocallyVisible: visibleSessionID == sessionID,
                 hasRemoteViewers: !remotelyViewingParticipantIDs(sessionID).isEmpty,
                 hasPendingInput: hasPendingInput,
-                hasPendingCheckoutMove: session.pendingCheckoutMove != nil
+                hasPendingCheckoutMove: session.pendingCheckoutMove != nil,
+                isKeptAwake: isKeptAwake(session)
             )
         }
     }
@@ -1244,6 +1268,7 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
         sessionID: SessionID
     ) {
         guard conversations[sessionID] === surface else { return }
+        endedConversationSessionIDs.insert(sessionID)
         RemoteSessionMirrorRegistry.shared.sessionDiscarded(sessionID)
     }
 
@@ -1269,6 +1294,7 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
 
     private func discardRuntime(sessionID: SessionID, preservingViewport: Bool) {
         processResidencyRecency.forget(sessionID)
+        endedConversationSessionIDs.remove(sessionID)
         terminalOwnerships.removeValue(forKey: sessionID)
         ClaudeTranscriptLocations.shared.forget(sessionID)
 #if DEBUG

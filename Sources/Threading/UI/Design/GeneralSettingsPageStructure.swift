@@ -29,6 +29,8 @@ enum GeneralSettingsPageStructure {
     struct IdleAgents {
         let window: NSView
         let limit: NSView
+        /// Only a host that keeps pinned sessions awake supplies this row.
+        var keepsPinnedAwake: NSView? = nil
     }
 
     struct SoftwareUpdates {
@@ -77,7 +79,7 @@ enum GeneralSettingsPageStructure {
         }
 
         if let idle = controls.idleAgents {
-            result.append(section("Idle Agents", nil, card([
+            var idleRows = [
                 (Row("Stop idle agents after", "Counted from your latest turn or visit.",
                      help: Help(title: "Stop idle agents after", paragraphs: [
                         "Counts from the latest submitted turn or local view. Opening a dormant "
@@ -88,7 +90,23 @@ enum GeneralSettingsPageStructure {
                         "Most recent first. Unfinished, non-resumable, visible, or remotely viewed "
                             + "work is never stopped by this limit."
                      ])), idle.limit)
-            ])))
+            ]
+            if let keepsPinnedAwake = idle.keepsPinnedAwake {
+                idleRows.append((Row("Keep pinned sessions running",
+                                     "Started at launch and restarted if their agent exits.",
+                                     help: Help(title: "Keep pinned sessions running", paragraphs: [
+                                        "Pinned sessions start when Threading opens, whatever Bring "
+                                            + "back at launch says and even after Threading quit "
+                                            + "unexpectedly. The idle limits above never stop them.",
+                                        "When a pinned session's agent exits on its own, it starts "
+                                            + "again. Each quick exit waits longer before the next "
+                                            + "restart, and after five Threading stops trying.",
+                                        "Closing a session from its menu leaves it stopped until "
+                                            + "you open it or Threading opens again. A curfew or a "
+                                            + "failed launch also leaves it stopped."
+                                     ])), keepsPinnedAwake))
+            }
+            result.append(section("Idle Agents", nil, card(idleRows)))
         }
 
         result.append(section("Confirmations", Help(title: "Confirmations", paragraphs: [
