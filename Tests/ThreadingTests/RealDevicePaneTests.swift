@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import os
 import XCTest
 @testable import Threading
 
@@ -583,6 +584,165 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 
+    // MARK: - Live video
+
+    func testLiveVideoReplacesScreenshotsAndStopsWhenThePaneHides() async throws {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(live: [.live(feed.screen)])
+        let controller = RealDevicePaneViewController(control: control)
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { await control.counts().liveOpenings == 1 }
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.frameImageForTesting?.size == NSSize(width: 6, height: 13) }
+        XCTAssertTrue(controller.statusForTesting.contains("Live video"))
+        XCTAssertFalse(controller.statusForTesting.contains("Preview fallback"))
+        feed.send(width: 6, height: 13)
+        feed.send(width: 6, height: 13)
+        let screenshots = await control.counts().screenshots
+        XCTAssertEqual(screenshots, 0, "A live phone is never also polled for screenshots")
+
+        controller.setPresented(false)
+        try await eventually { feed.isStopped }
+    }
+
+    func testEndedLiveVideoFallsBackToScreenshotsAndSaysWhy() async throws {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(live: [.live(feed.screen)])
+        let controller = RealDevicePaneViewController(control: control)
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { await control.counts().liveOpenings == 1 }
+        feed.send(width: 1, height: 1)
+        try await eventually { controller.statusForTesting.contains("Live video") }
+        feed.end()
+        try await eventually { await control.counts().screenshots > 0 }
+        try await eventually { controller.statusForTesting.contains("Live video stopped") }
+        XCTAssertTrue(controller.statusForTesting.contains("Preview fallback"))
+        XCTAssertNotNil(controller.frameImageForTesting)
+    }
+
+    func testRefusedLiveVideoKeepsScreenshotsWithTheReason() async throws {
+        let control = RealDeviceControlFake(live: [.unavailable(.ambiguous)])
+        let controller = RealDevicePaneViewController(control: control)
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { controller.frameImageForTesting != nil }
+        XCTAssertTrue(controller.statusForTesting.contains("Preview fallback · Live video needs one iPhone on USB"))
+        let counts = await control.counts()
+        XCTAssertEqual(counts.liveOpenings, 1)
+        XCTAssertGreaterThan(counts.screenshots, 0)
+    }
+
+    func testLiveVideoIsRetriedWhileThePhoneIsStillReconnecting() async throws {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(live: [.unavailable(.noCaptureDevice), .live(feed.screen)])
+        let controller = RealDevicePaneViewController(control: control, liveRetryInterval: .milliseconds(50))
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { controller.statusForTesting.contains("Preview fallback · Waiting for live video") }
+        try await eventually { await control.counts().liveOpenings == 2 }
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.statusForTesting.contains("Live video") && !controller.statusForTesting.contains("Waiting") }
+        let screenshots = await control.counts().screenshots
+        feed.send(width: 6, height: 13)
+        try await Task.sleep(for: .milliseconds(100))
+        let later = await control.counts().screenshots
+        XCTAssertEqual(screenshots, later, "Screenshots stop once live video takes over")
+    }
+
+    func testLiveVideoNeedsNoToolingAndReplacesTheSetupPrompt() async throws {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(
+            support: .unknown(.probeToolUnavailable),
+            screenshotFailure: .screenshotToolUnavailable,
+            live: [.unavailable(.noCaptureDevice), .live(feed.screen)]
+        )
+        let controller = RealDevicePaneViewController(control: control, liveRetryInterval: .milliseconds(50))
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { controller.statusForTesting.contains("Setup required") }
+        try await eventually { await control.counts().liveOpenings == 2 }
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.statusForTesting.contains("Live video") }
+        XCTAssertNotNil(controller.frameImageForTesting)
+        XCTAssertEqual(controller.toolingButtonForTesting.title, "Install iPhone Tooling…",
+                       "Control still needs the tooling; only the preview does not")
+    }
+
+    func testARefusalThatNeedsThePersonIsNotRetried() async throws {
+        let control = RealDeviceControlFake(live: [.unavailable(.cameraAccessDenied)])
+        let controller = RealDevicePaneViewController(control: control, liveRetryInterval: .milliseconds(20))
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { controller.statusForTesting.contains("Live video needs Camera access") }
+        try await Task.sleep(for: .milliseconds(150))
+        let openings = await control.counts().liveOpenings
+        XCTAssertEqual(openings, 1)
+    }
+
+    func testSwitchingToLiveVideoAtAnotherSizeKeepsTheControlGrant() async throws {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(
+            support: .available(supportedMediaFeatures: 140), liveTouch: true,
+            live: [.unavailable(.noCaptureDevice), .live(feed.screen)]
+        )
+        let controller = RealDevicePaneViewController(
+            control: control, inputAuthorizer: PhysicalDeviceInputAuthorizerFake(approval: true),
+            liveRetryInterval: .milliseconds(200)
+        )
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { controller.frameImageForTesting?.size == NSSize(width: 1, height: 1) }
+        try await eventually { controller.controlSupportForTesting != nil }
+        XCTAssertTrue(controller.controlButtonForTesting.performPrimaryAction())
+        try await eventually { controller.screenInteractionStateForTesting == .ready(touch: true, keyboard: false) }
+        try await eventually { await control.counts().liveOpenings == 2 }
+        feed.send(width: 2, height: 2)
+        try await eventually { controller.statusForTesting.contains("Live video") }
+        XCTAssertEqual(controller.screenInteractionStateForTesting, .ready(touch: true, keyboard: false),
+                       "The same screen at another size moves no normalized touch")
+    }
+
+    func testLiveRotationEndsTheRecordingInsteadOfSplicingGeometry() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("live-rotation-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let feed = LiveScreenFeed()
+        let controller = RealDevicePaneViewController(
+            control: RealDeviceControlFake(live: [.live(feed.screen)]),
+            captureDirectory: directory,
+            revealCapture: { _ in }
+        )
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        feed.send(width: 48, height: 64)
+        try await eventually { controller.frameImageForTesting?.size == NSSize(width: 48, height: 64) }
+        controller.toggleRecording()
+        try await eventually { controller.recordingHasStartedForTesting }
+        feed.send(width: 64, height: 48)
+        try await eventually { controller.frameImageForTesting?.size == NSSize(width: 64, height: 48) }
+        try await eventually { controller.recordingHasFinishedForTesting }
+        XCTAssertFalse(feed.isStopped, "Rotating keeps the live stream; only the movie ends")
+    }
+
     private func eventually(
         timeout: Duration = .seconds(3),
         _ condition: @MainActor () async -> Bool
@@ -610,6 +770,40 @@ private let physicalDeviceTestFixture = PhysicalDevice(
     developerServicesAvailable: true
 )
 
+/// A live stream the test drives: frames it sends, an end it chooses, and whether the pane
+/// stopped it.
+private final class LiveScreenFeed: Sendable {
+    let screen: PhysicalDeviceLiveScreen
+    private let continuation: AsyncStream<CGImage>.Continuation
+    private let stopped = OSAllocatedUnfairLock(initialState: false)
+
+    init() {
+        let (frames, continuation) = AsyncStream.makeStream(of: CGImage.self, bufferingPolicy: .bufferingNewest(1))
+        self.continuation = continuation
+        let stopped = stopped
+        screen = PhysicalDeviceLiveScreen(frames: frames, stop: {
+            stopped.withLock { $0 = true }
+            continuation.finish()
+        })
+    }
+
+    var isStopped: Bool { stopped.withLock { $0 } }
+
+    func send(width: Int, height: Int) {
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+        )!
+        context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        continuation.yield(context.makeImage()!)
+    }
+
+    /// The cable came out: the stream finishes without the pane asking.
+    func end() { continuation.finish() }
+}
+
 private actor RealDeviceControlFake: PhysicalDeviceControlling {
     nonisolated let frameInterval: Duration
     private var frame: Data?
@@ -619,6 +813,7 @@ private actor RealDeviceControlFake: PhysicalDeviceControlling {
         var available = 0
         var screenshots = 0
         var preparations = 0
+        var liveOpenings = 0
     }
 
     private let failure: PhysicalDeviceControlError?
@@ -628,6 +823,7 @@ private actor RealDeviceControlFake: PhysicalDeviceControlling {
     private let preparationFailure: PhysicalDeviceControlError?
     private var callCounts = Counts()
     private var sentInputs: [PhysicalDeviceInput] = []
+    private var liveOpenings: [PhysicalDeviceLiveScreenOpening]
 
     init(
         failure: PhysicalDeviceControlError? = nil,
@@ -638,8 +834,10 @@ private actor RealDeviceControlFake: PhysicalDeviceControlling {
         liveTouch: Bool = false,
         keyboardInput: Bool = false,
         frame: Data? = nil,
-        interval: Duration = .seconds(1)
+        interval: Duration = .seconds(1),
+        live: [PhysicalDeviceLiveScreenOpening] = []
     ) {
+        liveOpenings = live
         self.frame = frame
         frameInterval = interval
         self.failure = failure
@@ -681,6 +879,17 @@ private actor RealDeviceControlFake: PhysicalDeviceControlling {
 
     func sendInput(_ input: PhysicalDeviceInput, to device: PhysicalDevice) async throws {
         sentInputs.append(input)
+    }
+
+    func openLiveScreen(of device: PhysicalDevice, among catalogue: [PhysicalDevice]) async
+        -> PhysicalDeviceLiveScreenOpening {
+        callCounts.liveOpenings += 1
+        // Each scripted outcome is used once; a control scripted for live video then finds no
+        // live route, as a pulled cable would, and one never scripted has none at all.
+        guard !liveOpenings.isEmpty else {
+            return callCounts.liveOpenings == 1 ? .unavailable(.unsupported) : .unavailable(.notUSB)
+        }
+        return liveOpenings.removeFirst()
     }
 
     func screenshot(of device: PhysicalDevice) async throws -> Data {

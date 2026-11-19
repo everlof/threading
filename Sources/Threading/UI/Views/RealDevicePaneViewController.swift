@@ -40,11 +40,14 @@ final class RealDevicePaneViewController: NSViewController {
         static let menuWidth: CGFloat = 220
         static let touchFramesPerSecond = 30.0
         static let confirmationDuration = 1.8
+        /// How often a cabled phone on screenshots asks again for its live video.
+        static let liveRetryInterval: Duration = .seconds(5)
     }
 
     private enum RecordingState { case idle, starting, recording, finishing }
     private let touchPreferences: SimulatorTouchPreferences
     private let captureDirectory: URL?
+    private let liveRetryInterval: Duration
     private let revealCapture: @MainActor (URL) -> Void
     private let showPresenter: @MainActor (SimulatorPresenterWindowController) -> Void
     private var touchPreferencesObserver: NSObjectProtocol?
@@ -102,6 +105,14 @@ final class RealDevicePaneViewController: NSViewController {
     private var isPresented = false
     private var captureState: CaptureState = .idle {
         didSet { renderState() }
+    }
+    /// Whether the pictures come from the phone's live video rather than screenshots.
+    private var showsLiveVideo = false {
+        didSet { if showsLiveVideo != oldValue { renderState() } }
+    }
+    /// Why the current preview is screenshots, when live video was tried and refused or ended.
+    private var liveScreenRefusal: PhysicalDeviceLiveScreenRefusal? {
+        didSet { if liveScreenRefusal != oldValue { renderState() } }
     }
     private var controlSupportState: ControlSupportState = .idle {
         didSet { renderState() }
@@ -352,10 +363,12 @@ final class RealDevicePaneViewController: NSViewController {
         touchPreferences: SimulatorTouchPreferences? = nil,
         captureDirectory: URL? = nil,
         revealCapture: (@MainActor (URL) -> Void)? = nil,
-        showPresenter: (@MainActor (SimulatorPresenterWindowController) -> Void)? = nil
+        showPresenter: (@MainActor (SimulatorPresenterWindowController) -> Void)? = nil,
+        liveRetryInterval: Duration? = nil
     ) {
         self.touchPreferences = touchPreferences ?? .shared
         self.captureDirectory = captureDirectory
+        self.liveRetryInterval = liveRetryInterval ?? Timing.liveRetryInterval
         self.revealCapture = revealCapture ?? SimulatorCaptureSaver.reveal
         self.showPresenter = showPresenter ?? { $0.showWindow(nil) }
         self.preferredDeviceID = preferredDeviceID
@@ -826,9 +839,46 @@ final class RealDevicePaneViewController: NSViewController {
         captureGeneration += 1
         let generation = captureGeneration
         let control = control
+        let catalogue = devices
+        let retryInterval = liveRetryInterval
+        liveScreenRefusal = nil
         captureState = .capturing
         captureTask = Task { [weak self] in
+            // Live video when it opens; screenshots otherwise, so pulling the cable leaves a Wi-Fi
+            // phone on screen. A refusal that clears by itself (a phone still reconnecting after
+            // another process's capture, a stream that just ended) is retried while screenshots
+            // run, and even after they fail, since live video needs no iPhone tooling.
+            var liveAttempt: ContinuousClock.Instant? = .now
+            var screenshotsFailed = false
             while !Task.isCancelled {
+                if let due = liveAttempt, ContinuousClock.now >= due {
+                    liveAttempt = nil
+                    switch await control.openLiveScreen(of: device, among: catalogue) {
+                    case .live(let screen):
+                        defer { screen.stop() }
+                        // The screenshot session has nothing left to do while video runs.
+                        control.stopPreview()
+                        for await frame in screen.frames {
+                            guard let self, self.isCurrentCapture(generation, of: device) else { return }
+                            self.presentCapturedFrame(frame, live: true)
+                        }
+                        guard let self, !Task.isCancelled, self.captureGeneration == generation else { return }
+                        self.showsLiveVideo = false
+                        self.liveScreenRefusal = .ended
+                        self.captureState = .capturing
+                        screenshotsFailed = false
+                        liveAttempt = .now.advanced(by: retryInterval)
+                    case .unavailable(let refusal):
+                        guard let self, !Task.isCancelled, self.captureGeneration == generation else { return }
+                        self.liveScreenRefusal = refusal
+                        if refusal.clearsByItself { liveAttempt = .now.advanced(by: retryInterval) }
+                    }
+                }
+                if screenshotsFailed {
+                    guard let due = liveAttempt else { return }
+                    do { try await Task.sleep(until: due, clock: .continuous) } catch { return }
+                    continue
+                }
                 do {
                     let started = ContinuousClock.now
                     if self?.captureState == .capturing { try await control.preparePreview(of: device) }
@@ -837,17 +887,8 @@ final class RealDevicePaneViewController: NSViewController {
                     guard let cgImage = await Self.decodedCGImage(from: data) else {
                         throw PhysicalDeviceControlError.invalidScreenshot
                     }
-                    guard let self,
-                          self.wantsPreview,
-                          self.captureGeneration == generation,
-                          self.selectedDevice?.id == device.id else { return }
-                    if let previous = self.screenView.image,
-                       previous.size != NSSize(width: cgImage.width, height: cgImage.height) {
-                        self.stopRecording()
-                        self.revokeControl()
-                    }
-                    self.showFrame(cgImage)
-                    if self.captureState != .live { self.captureState = .live }
+                    guard let self, self.isCurrentCapture(generation, of: device) else { return }
+                    self.presentCapturedFrame(cgImage, live: false)
                     try await Task.sleep(until: started.advanced(by: control.frameInterval), clock: .continuous)
                 } catch is CancellationError {
                     return
@@ -857,17 +898,39 @@ final class RealDevicePaneViewController: NSViewController {
                           self.captureGeneration == generation else { return }
                     self.stopRecording()
                     self.revokeControl()
-                    self.captureTask = nil
                     control.stopPreview()
                     if error as? PhysicalDeviceControlError == .screenshotToolUnavailable {
                         self.captureState = .toolingRequired
                     } else {
                         self.captureState = .failed(error.localizedDescription)
                     }
-                    return
+                    guard liveAttempt != nil else {
+                        self.captureTask = nil
+                        return
+                    }
+                    screenshotsFailed = true
                 }
             }
         }
+    }
+
+    private func isCurrentCapture(_ generation: Int, of device: PhysicalDevice) -> Bool {
+        wantsPreview && captureGeneration == generation && selectedDevice?.id == device.id
+    }
+
+    /// One picture from either route. A movie has one size, so any new size ends it. Only a new
+    /// shape (a rotation) ends the control grant: the two routes may deliver the same screen at
+    /// different sizes, and touch coordinates are normalized, so a scale change moves no touch.
+    private func presentCapturedFrame(_ image: CGImage, live: Bool) {
+        if let previous = screenView.image,
+           previous.size != NSSize(width: image.width, height: image.height) {
+            stopRecording()
+            let wasPortrait = previous.size.height >= previous.size.width
+            if wasPortrait != (image.height >= image.width) { revokeControl() }
+        }
+        showFrame(image)
+        showsLiveVideo = live
+        if captureState != .live { captureState = .live }
     }
 
     private func stopCapture() {
@@ -875,6 +938,7 @@ final class RealDevicePaneViewController: NSViewController {
         captureTask?.cancel()
         captureTask = nil
         control.stopPreview()
+        showsLiveVideo = false
         if captureState == .capturing { captureState = .idle }
     }
 
@@ -913,7 +977,10 @@ final class RealDevicePaneViewController: NSViewController {
             switch captureState {
             case .idle: break
             case .capturing: deviceParts.append(L10n.string("Capturing…"))
-            case .live: deviceParts.append(L10n.string("Preview fallback"))
+            case .live where showsLiveVideo: deviceParts.append(L10n.string("Live video"))
+            case .live:
+                deviceParts.append(L10n.string("Preview fallback"))
+                if let reason = liveScreenRefusal?.summary { deviceParts.append(reason) }
             case .toolingRequired: deviceParts.append(L10n.string("Setup required"))
             case .failed(let message): deviceParts.append(message)
             }

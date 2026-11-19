@@ -2,8 +2,9 @@
 
 **Status:** Active prototype. The preview shipped on 2026-09-28; direct capability probing and the
 first user-controlled tap/drag slice were implemented on 2026-09-30. Focused user keyboard input
-followed on 2026-10-01. Persistent DisplayService streaming, hardware buttons and agent control
-are not implemented.
+followed on 2026-10-01. Live video over USB, through QuickTime's CoreMediaIO route, followed on
+2026-11-19. DisplayService streaming for Wi-Fi, sharing the screen beyond this Mac, hardware
+buttons and agent control are not implemented.
 
 The durable contract for the shipping preview is in
 [`../architecture/physical-iphone-pane.md`](../architecture/physical-iphone-pane.md). This draft
@@ -58,6 +59,11 @@ This fallback is a proof of the product path, not the eventual transport. It req
 developer image/services to be available and may be visibly slow over Wi-Fi.
 
 ## Persistent media backend still required
+
+**Over USB this is settled.** CoreMediaIO's screen-capture device gives about 60 fps at native
+size through public API, with no developer image or tooling; see
+[live video over USB](../architecture/physical-iphone-pane.md#live-video-over-usb). What follows
+still applies to a phone on Wi-Fi, which that route cannot reach.
 
 The reference implementation that motivated this work, [omarchy-iphone-mirror
 v0.1.3](https://github.com/DanielLemky/omarchy-iphone-mirror/releases/tag/v0.1.3), uses Apple's

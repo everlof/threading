@@ -5,7 +5,8 @@ import os
 /// One demand-driven preview pipe and one consent-driven input pipe. Frames never queue:
 /// the caller requests its next frame only after publishing the last one. Input has its own
 /// worker, so a capture cannot delay a release. No network listener exists; keyboard reports
-/// cross the private pipe as bounded HID usages rather than typed text.
+/// cross the private pipe as bounded HID usages rather than typed text. A cabled phone is
+/// previewed through live video instead when its capture device can be identified.
 final class PersistentPhysicalDeviceControl: PhysicalDeviceControlling, @unchecked Sendable {
     private let fallback: any PhysicalDeviceControlling
     private let preview: PhysicalDeviceSessionPipe
@@ -29,6 +30,10 @@ final class PersistentPhysicalDeviceControl: PhysicalDeviceControlling, @uncheck
     func prepareControl(of device: PhysicalDevice) async throws { try await fallback.prepareControl(of: device) }
     func preparePreview(of device: PhysicalDevice) async throws { try await fallback.preparePreview(of: device) }
     func beginInput(of device: PhysicalDevice) async throws { _ = try await input.request("ready", device: device.id) }
+    func openLiveScreen(of device: PhysicalDevice, among catalogue: [PhysicalDevice]) async
+        -> PhysicalDeviceLiveScreenOpening {
+        await PhysicalDeviceScreenCapture.open(device, among: catalogue)
+    }
 
     func screenshot(of device: PhysicalDevice) async throws -> Data {
         if (Int(device.osVersion.split(separator: ".").first ?? "0") ?? 0) < 17 {

@@ -14,6 +14,10 @@ protocol PhysicalDeviceControlling: Sendable {
     func stopInput()
     func preparePreview(of device: PhysicalDevice) async throws
     func beginInput(of device: PhysicalDevice) async throws
+    /// QuickTime's live route to the phone's screen, when this Mac can tell which capture device
+    /// is the selected phone. `.unavailable` is not a failure: the pane keeps screenshots.
+    func openLiveScreen(of device: PhysicalDevice, among catalogue: [PhysicalDevice]) async
+        -> PhysicalDeviceLiveScreenOpening
 }
 
 extension PhysicalDeviceControlling {
@@ -24,6 +28,8 @@ extension PhysicalDeviceControlling {
     func stopInput() {}
     func preparePreview(of device: PhysicalDevice) async throws {}
     func beginInput(of device: PhysicalDevice) async throws {}
+    func openLiveScreen(of device: PhysicalDevice, among catalogue: [PhysicalDevice]) async
+        -> PhysicalDeviceLiveScreenOpening { .unavailable(.unsupported) }
 }
 
 enum PhysicalDeviceControlError: LocalizedError, Equatable, Sendable {

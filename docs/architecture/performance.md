@@ -7437,6 +7437,21 @@ case. `RealDevicePaneTests` checks actual snapshot/movie output, immediate stop,
 disconnect, hidden recording demand and presenter/input revocation. The physical-iPhone evidence
 entry renders the toolbar, device menu and recording state in the product shell.
 
+## Physical iPhone live video — 2026-11-19
+
+A cabled phone's preview moved from screenshots to CoreMediaIO's screen-capture device, the route
+QuickTime uses ([`physical-iphone-pane.md`](physical-iphone-pane.md#live-video-over-usb)). On the
+iPhone 16 Pro over USB the matched before/after is **about 6 fps** (the 2026-09-30 DVT screenshot
+median, 0.166 s a frame) against **54.7–60.8 fps** at the same 1206 × 2622, across five captures in
+three processes. The work is bounded the same way as the Simulator's live stream: one session per
+pane, one newest frame buffered (`AsyncStream.bufferingNewest(1)`), conversion on the capture
+queue at the phone's own rate, and an image swap plus redraw on main. A standalone harness around
+the production capture file measured 1.89 s user + 1.52 s system CPU for about 8 s of streaming
+(roughly 0.4 core) and a 76 MB peak footprint. That covers capture and `CGImage` conversion, not
+the pane's drawing; the in-app main-thread cost is not yet measured on hardware. The next reduction
+is drawing the pixel buffers without the `CGImage` copy. Reopening inside one process takes
+40–75 ms to open and 0.17–0.22 s to the first frame.
+
 ## Linux project navigator read, measured 2026-09-25
 
 The experimental Linux project window used a background `ProjectDatabase.load()` for startup,

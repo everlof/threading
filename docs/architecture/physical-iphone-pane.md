@@ -2,11 +2,12 @@
 
 Threading has one physical-iPhone pane per session. It lives in the ordinary display panel and
 shares the design-layer device framebuffer with the Simulator, but it does not share the
-Simulator's lease or input authority. The pane provides a bounded screenshot preview and, after
-an explicit grant for the exact selected phone, user-driven taps, drags and keyboard input through
-CoreDevice's DisplayService-authenticated Universal HID route. This note is the shipping contract
-for that control slice. A persistent low-latency media stream, hardware-button input and agent
-input remain in
+Simulator's lease or input authority. A cabled phone is shown as live video through the public
+route QuickTime uses ([below](#live-video-over-usb)); otherwise the pane provides a bounded
+screenshot preview. After an explicit grant for the exact selected phone, the pane sends
+user-driven taps, drags and keyboard input through CoreDevice's DisplayService-authenticated
+Universal HID route. This note is the shipping contract for that slice. Sharing the screen beyond
+this Mac, hardware-button input and agent input remain in
 [`../feature-drafts/physical-iphone-pane.md`](../feature-drafts/physical-iphone-pane.md).
 
 ## Identity and discovery
@@ -54,16 +55,73 @@ read and cannot cancel a newer generation's child.
 open presenter window. `setPresented(_:)` remains the input-consent boundary:
 
 - no discovery or capture starts for a restored or background-session tab;
-- presenting discovers the selected device and starts at most one screenshot loop;
-- the persistent preview requests at most ten frames per second, with one request/decode in
-  flight and only the latest local frame retained; the command fallback keeps its one-fps cap;
-  both are screenshot preview, not video, so actual cadence remains capture-limited;
+- presenting discovers the selected device and starts at most one capture loop, which tries live
+  video first and otherwise runs screenshots;
+- the persistent screenshot preview requests at most ten frames per second, with one
+  request/decode in flight and only the latest local frame retained; the command fallback keeps
+  its one-fps cap; both are screenshot preview, not video, so actual cadence remains
+  capture-limited;
 - hiding or switching away cancels discovery and input; capture stops when no presenter or
   recording remains. Closing/terminating finishes recording, closes the presenter and cancels capture;
 - selecting a hardware identity while hidden only records that preference.
 
 A hidden controller may retain its last `NSImage` for immediate local redisplay. That is not a
 capture lease and performs no device work.
+
+## Live video over USB
+
+A cabled, unlocked phone that trusts this Mac is published by CoreMediaIO as a muxed video device
+once a process sets `kCMIOHardwarePropertyAllowScreenCaptureDevices`; QuickTime's movie recording
+reads the same device. The phone encodes in hardware, so this is real video, not polling: about
+60 fps at the phone's native size, against about six for the screenshot route. It needs no
+developer disk image, no `pymobiledevice3` and no Developer Mode, so a cabled phone has a live
+picture before iPhone Tooling is installed. Control still needs the tooling.
+
+`PhysicalDeviceScreenCapture` (`Core/Device/PhysicalDeviceLiveScreen.swift`) makes the opt-in
+once per process on first use, never at launch. It finds `.external` muxed devices
+(`.externalUnknown` on macOS 13) and runs one `AVCaptureSession` with a BGRA video output on
+private queues. Each sample buffer becomes a `CGImage` on the video queue, the way the Simulator's
+decoder hands frames on, and enters an `AsyncStream` that buffers only the newest frame. The pane
+consumes it through the same `presentCapturedFrame` as screenshots, so the presenter window,
+recording, snapshot, rotation and revocation rules are unchanged.
+
+**Identity.** CoreMediaIO's unique ID for the phone (`F07A0FBA-…` for the measured iPhone 16 Pro)
+matches neither the hardware UDID nor CoreDevice's identifier, and neither the CoreMediaIO nor
+CoreAudio objects carry either. QuickTime persists that ID as its selected device, so it is stable,
+but nothing maps it to a UDID. `PhysicalDeviceLiveScreenBinding` therefore binds only when nothing
+else could be the phone streaming: the selected phone is on USB, it is the only USB iPhone in the
+CoreDevice catalogue, exactly one capture device exists, and that device's name equals the
+selected phone's. The name can only refuse; it never finds a phone. Any doubt is a screenshot
+preview, never another device's picture.
+
+**Fallback and retry.** `openLiveScreen` answers `.live` or `.unavailable(refusal)`; a refusal is
+not a failure. Wi-Fi keeps screenshots silently. A missing capture device and an ended stream
+clear by themselves, so the pane asks again every five seconds while screenshots run, and keeps
+asking even after the screenshot route has failed for missing tooling. A denied Camera
+authorization and an ambiguous set of phones need the person and are not retried; Refresh asks
+again. The status line says **Live video**, or **Preview fallback** with the reason.
+
+The capture device appears about 0.4 s after the opt-in. A stop and reopen inside one process is
+immediate: 40–75 ms to open and 0.17–0.22 s to the first frame. Across processes it is not. When a
+capturing process exits, the phone reconnects over USB and a new process may see no capture device
+for a minute or more. Threading relaunches on every autoinstall, which is why the refusal is
+retried rather than shown as a dead end.
+
+**Authorization.** macOS treats the phone's screen as a video device, so the first open asks for
+Camera access, once, from a presented pane with a USB phone. A hosted test never reaches
+CoreMediaIO (`StateManager.isHostedTest`). See [`permissions.md`](permissions.md).
+
+**What the phone shows.** While it streams, iOS replaces the status bar with its clean one: 9:41,
+full signal and battery. QuickTime has the same effect. Recordings and snapshots therefore show
+9:41.
+
+Scaling contract: one session per pane that wants a preview, one newest frame buffered, conversion
+bounded by the phone's own rate (≤ 60 fps) and the existing 16-megapixel ceiling. Main does the
+same per-frame work as the Simulator's live stream, an image swap and a redraw. Recording keeps
+its 30 fps submission cap. Measured in a standalone harness around the production capture file on
+the iPhone 16 Pro, at 1206 × 2622 and 59 fps: about 0.4 of one core for capture and conversion,
+with a 76 MB peak footprint. Handing the pixel buffers to the view without a `CGImage` copy is the
+next reduction; audio is not captured yet.
 
 The toolbar's Device Logs button carries the selected hardware UDID to the window-owned tab
 router. That router moves the session's one bundled Device Logs plugin into the bottom drawer and
@@ -192,8 +250,11 @@ acknowledgement. Drag down/move/up
 phases are delivered while dragging, not replayed at mouse-up. Only adjacent unsent moves may
 coalesce; tap and contact boundaries keep their ordering. The pending queue is capped at 32 and
 overflow visibly revokes control rather than silently dropping a click. Each operation rechecks
-the visible pane, exact device, grant and generation. A preview failure or frame-size change also
-revokes control. EOF/cancellation releases any held contact and closes the session.
+the visible pane, exact device, grant and generation. A preview failure or a change of frame
+shape (a rotation) also revokes control. A size change with the same shape does not, because
+touches are normalized and the live and screenshot routes may deliver one screen at different
+sizes; it still ends a recording, whose size is fixed. EOF/cancellation releases any held contact
+and closes the session.
 
 Keyboard characters are translated in the app to bounded USB HID usages, so typed text does not
 become part of the helper's command protocol. The first slice covers the standard US printable
@@ -227,6 +288,9 @@ the user's visible grant for authority to operate the phone.
 ## Verification
 
 `PhysicalDeviceCatalogTests` owns filtering, ordering, identity validation and catalogue bounds.
+`PhysicalDeviceLiveScreenTests` owns the live-video identity rule and proves a hosted test never
+reaches CoreMediaIO; `RealDevicePaneTests` drives a scripted live stream through takeover,
+retry, fallback, tooling-free preview and rotation.
 `PhysicalDeviceControlTests` owns exact-UDID screenshot backend selection and caching, direct
 operation probes, tool-version refusal, media/touchscreen gates, preparation, coordinate
 validation and exact tap/drag command mapping. `Pymobiledevice3InstallationTests` owns the managed
@@ -238,6 +302,16 @@ conversation/window/display-panel shell.
 The persistent stream slice must retain the same identity and grant boundary, then add a measured
 lease lifecycle, latest-frame replacement, hard frame/byte budget and rotation coverage before it
 can replace the screenshot fallback.
+
+### November 19, 2026 live-video probe
+
+On the USB iPhone 16 Pro (iOS 27.2.1), a probe and then a harness compiled around the production
+`PhysicalDeviceLiveScreen.swift` measured 54.7–60.8 fps at 1206 × 2622 across five captures in
+three processes. The first
+frame arrived 1.3–3.2 s after a fresh process opened the device and 0.17–0.22 s after a reopen in
+the same process. Back-to-back processes repeatedly saw no capture device for 12 s, and one waited
+over 60 s; the cause, the phone reconnecting or sleeping, was not isolated. The app was not
+relaunched for this probe, so live behaviour inside Threading still needs an on-device check.
 
 ### September 30, 2026 latency probe
 

@@ -24,10 +24,10 @@ the investigation is the value, and an idea deleted without a record comes back.
 
 ## Active prototype
 
-- [Physical iPhone pane](physical-iphone-pane.md) — paired-device discovery, a visibility-bounded
-  screenshot preview, explicit developer-image preparation and user-driven taps and drags after
-  a per-device grant now live in the display panel. Persistent streaming, keyboard and hardware
-  buttons, and agent input remain future work.
+- [Physical iPhone pane](physical-iphone-pane.md) — paired-device discovery, live USB video with a
+  visibility-bounded screenshot fallback, explicit developer-image preparation, and user-driven
+  taps, drags and keyboard input after a per-device grant now live in the display panel. Wi-Fi
+  streaming, hardware buttons and agent input remain future work.
 
 ## Drafts, by priority
 
@@ -37,6 +37,12 @@ The tier boundaries are the durable part; the order inside a tier is a proposal,
 reshuffling it is a line move.
 
 ### Now — in active design
+
+- [Screen sharing](screen-sharing.md) — **Share Screen…** from an iPhone or Simulator pane, with
+  the audience chosen at start: anyone with the link (browser or app) or the people of one
+  Workroom. View only, time-limited and approved on the Mac. H.264 over Hosted Direct rather than
+  JPEG, because the delay is what a Workroom feels. Phase 1, live USB video in the pane,
+  **implemented** 2026-11-19.
 
 - [Threading accounts](threading-accounts.md) — invite a person, not a link: Sign in with Apple
   on the iPhone and through the web on the Mac, workroom memberships that belong to an account

@@ -34720,6 +34720,50 @@
         }
       }
     },
+    "Live video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livevideo"
+          }
+        }
+      }
+    },
+    "Live video needs Camera access" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livevideo behöver kameraåtkomst"
+          }
+        }
+      }
+    },
+    "Live video needs one iPhone on USB" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livevideo behöver en enda iPhone via USB"
+          }
+        }
+      }
+    },
+    "Live video stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livevideon stoppades"
+          }
+        }
+      }
+    },
     "Load Extension" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77049,6 +77093,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Väntar på iPhone"
+          }
+        }
+      }
+    },
+    "Waiting for live video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väntar på livevideo"
           }
         }
       }

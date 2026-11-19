@@ -17,7 +17,7 @@ accepts that combination, but taskgated kills it before `main`.
 |---|---|---|
 | `com.apple.security.cs.disable-library-validation` | Extension bundles are signed by other identities | both |
 | `com.apple.security.cs.allow-unsigned-executable-memory` | JIT for the in-process WASM extension runtime | both |
-| `com.apple.security.device.camera` | Camera capture requested by websites in the browser | both |
+| `com.apple.security.device.camera` | Camera capture requested by websites in the browser, and a cabled iPhone's live screen ([`physical-iphone-pane.md`](physical-iphone-pane.md#live-video-over-usb)) | both |
 | `com.apple.security.device.audio-input` | Microphone capture requested by websites in the browser | both |
 | `com.apple.security.get-task-allow` | Lets a debugger attach | **Debug only** |
 
@@ -27,6 +27,10 @@ WebKit can hide `navigator.mediaDevices` even on a secure origin. The entitlemen
 capability; they do not grant a website access. The browser leaves media capture decisions to
 WebKit's default permission prompt, with macOS device authorization still required. An agent's
 website-access grant is independent of camera and microphone permission.
+
+macOS treats a cabled iPhone's screen as a video device, so the iPhone pane's live video asks for
+the same Camera authorization, once, when a presented pane first opens a USB phone. The usage
+string names both reasons. A denial keeps the pane on its screenshot preview and says why.
 
 The Markdown Quick Look extension is the one sandboxed bundle the app embeds under `PlugIns`. Its
 whole declaration is `com.apple.security.app-sandbox` plus

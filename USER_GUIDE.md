@@ -4519,9 +4519,19 @@ included.
 ### Physical iPhone in the panel
 
 Choose **+ → iPhone Device** to keep a paired physical iPhone beside the current conversation.
-Threading shows a screenshot preview. Capture stops when the tab is hidden unless a recording or
-presenter window is still using it. Pairing, trusting this Mac or detecting developer services does
-not grant control.
+Connected with a cable, the phone appears as **Live video**, about 60 frames per second at its
+own resolution, the same picture QuickTime records. It needs no iPhone Tooling. Over Wi-Fi, or
+when Threading cannot be certain which phone is streaming, it shows a screenshot preview instead.
+The status line says **Preview fallback** and why. Capture stops when the tab is hidden unless a
+recording or presenter window is still using it. Pairing, trusting this Mac or detecting developer
+services does not grant control.
+
+The first live picture asks for **Camera** access, because macOS treats a phone's screen as a
+video device; if you decline, the pane stays on screenshots. Live video needs exactly one iPhone
+on USB, unlocked and trusting this Mac. Right after another app (or a previous Threading) stopped
+capturing it, a phone can take a minute to offer live video again. The pane shows **Waiting for
+live video** and switches by itself. While it streams, the phone shows a clean status bar (9:41,
+full signal and battery), as it does in QuickTime.
 
 The toolbar offers the same capture and presentation controls as the Simulator:
 
@@ -4550,13 +4560,13 @@ asked again on every screen click; press the crossed-out pointer button to retry
 control version does not send Home, Lock or volume-button presses, and agents cannot use your
 visible-pane grant to operate the phone.
 
-Modern iPhones keep their preview connection open rather than launching a command for every
-frame. The preview requests at most ten frames per second but remains limited by full-resolution
-screenshot capture (about six frames per second on the measured iPhone), not full-motion video;
-initial connection setup can still take several seconds. Control has its own persistent connection, and the pane
+Without a cable, modern iPhones keep their preview connection open rather than launching a
+command for every frame. That preview requests at most ten frames per second but remains limited by
+full-resolution screenshot capture (about six frames per second on the measured iPhone), not
+full-motion video; initial connection setup can still take several seconds. Control has its own persistent connection, and the pane
 waits for it before accepting input. Drags follow pointer movement instead of replaying after
-release. A disconnect or a change in image dimensions revokes control; approve it again after
-the preview recovers.
+release. A disconnect or rotating the phone revokes control; approve it again after the
+preview recovers.
 
 The second status line explains what Threading found. **Media streaming unavailable** means the
 developer service reports no usable media features; because its media session authenticates
