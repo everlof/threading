@@ -17,6 +17,12 @@ admits only paired, currently reachable iOS phones. CoreDevice keeps historical 
 record whose tunnel is `unavailable` is not a selectable device; a reachable Wi-Fi phone may still
 report a `disconnected` tunnel and remains selectable.
 
+Since Xcode 27, CoreDevice lists Simulators in the same catalogue. Each is a paired iPhone with
+transport `sameMachine`, a `connected` tunnel for a booted one, and `hardwareProperties.reality`
+`simulated`. The decoder refuses `simulated` records. A Simulator belongs to the Simulator pane,
+which drives it directly. In this pane it showed as a "Paired" iPhone that neither capture route
+could reach.
+
 Two identities are kept deliberately separate:
 
 - CoreDevice's UUID-shaped identifier describes its catalogue record.

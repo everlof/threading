@@ -16,6 +16,17 @@ final class PhysicalDeviceCatalogTests: XCTestCase {
         XCTAssertEqual(devices[1].id.rawValue, "00008140-000C208C1108801C")
     }
 
+    /// Xcode 27's CoreDevice lists Simulators beside phones, paired and connected. A Simulator
+    /// has its own pane; offered here, it was a "Paired" iPhone no capture could reach.
+    func testLeavesSimulatorsToTheSimulatorPane() throws {
+        let devices = try PhysicalDeviceCatalog.decodeAvailableIPhones(
+            from: Data(Self.catalogJSON.utf8)
+        )
+
+        XCTAssertFalse(devices.contains { $0.name == "iPhone 17" })
+        XCTAssertFalse(devices.contains { $0.id.rawValue == "4F2C9A1E-8B3D-4E6F-A7C5-1D2E3F4A5B6C" })
+    }
+
     func testRejectsAnUnboundedCoreDeviceCatalogue() {
         XCTAssertThrowsError(
             try PhysicalDeviceCatalog.decodeAvailableIPhones(
@@ -113,6 +124,28 @@ final class PhysicalDeviceCatalogTests: XCTestCase {
               "platform": "watchOS",
               "udid": "00008130-001A2B3C4D5E601E"
             }
+          },
+          {
+            "identifier": "B1E5A0C2-6D4F-4E37-9A8B-2C1D0E9F8A7B",
+            "connectionProperties": {
+              "pairingState": "paired",
+              "transportType": "sameMachine",
+              "tunnelState": "connected"
+            },
+            "deviceProperties": {
+              "name": "iPhone 17",
+              "osVersionNumber": "27.2",
+              "developerModeStatus": "enabled",
+              "ddiServicesAvailable": true
+            },
+            "hardwareProperties": {
+              "deviceType": "iPhone",
+              "platform": "iOS",
+              "productType": "iPhone18,3",
+              "reality": "simulated",
+              "udid": "4F2C9A1E-8B3D-4E6F-A7C5-1D2E3F4A5B6C"
+            },
+            "visibilityClass": "simulators"
           }
         ]
       }

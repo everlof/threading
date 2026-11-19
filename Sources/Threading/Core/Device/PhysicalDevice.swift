@@ -81,7 +81,8 @@ struct PhysicalDevice: Equatable, Sendable, Identifiable {
 /// The bounded translation from `xcrun devicectl list devices --json-output` into app-owned
 /// values. CoreDevice retains old pairings, so only currently reachable, paired iPhones enter the
 /// pane. Today a reachable network device is reported with a disconnected tunnel; unavailable is
-/// the historical/offline state.
+/// the historical/offline state. Since Xcode 27 the catalogue also lists Simulators as paired,
+/// connected iPhones; their `reality` is `simulated`, and they belong to the Simulator pane.
 enum PhysicalDeviceCatalog {
     private struct Envelope: Decodable {
         let result: Result
@@ -115,6 +116,7 @@ enum PhysicalDeviceCatalog {
         let deviceType: String?
         let platform: String?
         let productType: String?
+        let reality: String?
         let udid: String
     }
 
@@ -140,6 +142,7 @@ enum PhysicalDeviceCatalog {
         for wire in envelope.result.devices {
             guard wire.hardwareProperties.deviceType?.lowercased() == "iphone",
                   wire.hardwareProperties.platform?.lowercased() == "ios",
+                  wire.hardwareProperties.reality?.lowercased() != "simulated",
                   wire.connectionProperties.pairingState?.lowercased() == "paired",
                   wire.connectionProperties.tunnelState?.lowercased() != "unavailable"
             else { continue }
