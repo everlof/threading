@@ -530,6 +530,8 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
     var surfaceToggleToolbarButton: ThemedIconButton?
     var openInToolbarButton: ThemedIconButton?
     var openInMenuToolbarButton: ThemedIconButton?
+    /// The header's iPhone button, refreshed with the pane toggles. See `PaneHeaderIPhoneControl`.
+    var iPhoneHeaderControl: PaneHeaderIPhoneControl?
     /// The plate those two are halves of, retained because what hides with no checkout is the
     /// whole control rather than either half of it.
     var openInSplitControl: SplitIconButtonView?
@@ -4634,6 +4636,8 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
     private func updatePaneToggleSelection() {
         sidebarToolbarButton?.isSelected = !sidebarItem.isCollapsed
         displayPaneToolbarButton?.isSelected = !displayItem.isCollapsed
+        // Filled while the phone is on screen, so it follows the panel the same way.
+        iPhoneHeaderControl?.update()
 
         // **The panel's toggle moves to the open panel's corner — it is one view, not two.**
         // The corner is where the control lives while the panel is open: the same glyph the same
@@ -4660,6 +4664,12 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         } else {
             displayPaneController.adoptPanelToggle(toggle)
         }
+    }
+
+    /// The iPhone pane on screen in the visible chat: the panel is open and its active tab is the
+    /// phone.
+    var visibleIPhonePane: RealDevicePaneViewController? {
+        displayItem.isCollapsed ? nil : displayPaneController.currentRealDevice
     }
 
     /// Keeps toolbar controls semantic: a filled pane button means the pane is actually visible,

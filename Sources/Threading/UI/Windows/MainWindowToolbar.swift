@@ -130,6 +130,7 @@ extension MainWindowController: NSToolbarDelegate {
             settingsModeHeaderView,
             spacer,
             openIn,
+            makeIPhoneControl(),
             makeSessionActionsGroup(),
             settingsModeDoneButton
         ]
@@ -236,6 +237,25 @@ extension MainWindowController: NSToolbarDelegate {
         return control
     }
 
+    /// The iPhone button, shown while a trusted iPhone is on a cable or on screen. See
+    /// `PaneHeaderIPhoneControl`.
+    private func makeIPhoneControl() -> ToolbarButtonGroupView {
+        let control = PaneHeaderIPhoneControl()
+        control.hasSession = { [weak self] in
+            guard let self else { return false }
+            return self.currentSessionID != nil && !self.containerViewController.isShowingSettings
+        }
+        control.visiblePhone = { [weak self] in self?.visibleIPhonePane }
+        control.onShow = { [weak self] in self?.showIPhone($0) }
+        control.onClose = { [weak self] in self?.closeIPhonePane() }
+        // Choosing or closing a tab in the side panel changes whether the phone is on screen,
+        // and the side panel reports that to nobody else.
+        displayPaneController.onTabsChanged = { [weak control] in control?.update() }
+        iPhoneHeaderControl = control
+        control.update()
+        return control.view
+    }
+
     /// The pane's four surface controls, as one group.
     ///
     /// They belong together: each one decides what this pane shows — which renderer, and which
@@ -323,6 +343,28 @@ extension MainWindowController: NSToolbarDelegate {
 
         ExternalAppLauncher.shared.openInPreferredApp(.folder(folder))
         updateOpenInControls()
+    }
+
+    /// The iPhone button's press: this chat's panel, open on that phone. It takes the same route
+    /// as the panel's **iPhone Device** command, and names the phone the button offered.
+    func showIPhone(_ deviceID: PhysicalDeviceID) {
+        guard let sessionID = currentSessionID else {
+            SystemAlert.refuse()
+            return
+        }
+        displayPaneController.showSessionTabs(sessionID)
+        setDisplayPaneVisible(true)
+        displayPaneController.activateRealDevice(for: sessionID, deviceID: deviceID)
+        iPhoneHeaderControl?.update()
+    }
+
+    /// Closes this chat's iPhone tab, which stops its capture, as the tab's own close does.
+    func closeIPhonePane() {
+        guard let sessionID = currentSessionID,
+              let tab = displayPaneController.tabs(for: sessionID).first(where: { $0.realDevice != nil })
+        else { return }
+        displayPaneController.closeTab(id: tab.id, for: sessionID)
+        iPhoneHeaderControl?.update()
     }
 
     /// The dropdown of installed apps, opened from the chevron.

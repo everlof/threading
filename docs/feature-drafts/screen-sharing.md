@@ -18,6 +18,14 @@ Simulator. The sheet asks who may watch, and the answer is part of the share:
 | **People in a Workroom** | Only the people of the chosen room | Their Threading app first; their browser later |
 | My own devices | Already today, without a share | The paired iPhone's Workspace |
 
+**The entry point is the header's iPhone button**, built ahead of sharing (see
+[`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#the-headers-iphone-button)).
+It appears when a trusted phone is plugged in. One press shows it live, and while it is on screen
+the button's menu holds the screen's actions. Sharing adds **Share Screen…** to that menu, and a
+fourth state in which the button itself shows **SHARING** and the number watching. Its menu then
+offers **Copy Link**, **Watching now** with a revoke for each viewer, and **Stop Sharing**. The
+person always sees, in the one place they started it, that they are sharing.
+
 A share is view-only. It has a lifetime chosen at start: 30 minutes by default, 2 hours, or until
 stopped, and never more than 24 hours. It ends early when the pane closes, the device changes, the session
 ends or the person presses **Stop Sharing**. While it is live, the pane and its presenter window
@@ -117,6 +125,8 @@ changes small state, as the Simulator stream already does.
 ## Phases
 
 1. **Live USB video in the pane.** Shipped.
+1b. **The header's iPhone button.** Shipped: Ready when a trusted phone is plugged in, Showing
+   while it is on screen.
 2. **The physical phone as a share source**, to the owner's own iPhone, reusing today's JPEG stage.
    Proves the source, the viewer demand term and the device-ID generalisation with no new
    authority.

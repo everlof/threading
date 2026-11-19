@@ -138,6 +138,43 @@ The toolbar's Device Logs button carries the selected hardware UDID to the windo
 router. That router moves the session's one bundled Device Logs plugin into the bottom drawer and
 retargets it, so the preview stays visible beside the log stream and no second reader is created.
 
+## The header's iPhone button
+
+A trusted iPhone on a cable puts an iPhone button in the pane header, between **Open in** and the
+session's surface group (`PaneHeaderIPhoneControl`). Pressed, it opens this chat's panel on that
+phone through the same route as **+ → iPhone Device**, naming the phone. While the phone is on
+screen the button is filled, as a pane toggle is, and a press opens the pane's own
+`screenMenuEntries()` followed by **Close iPhone**. It does not build a second copy of that menu,
+so the two cannot drift. With two phones on cables, the Ready press asks which one, and the menu
+lists both to switch between. Without a chat (Settings, the start page) there is no button,
+because there is no panel to open. A phone on screen outranks the cable, so pulling the cable
+while the pane falls back to Wi-Fi screenshots keeps the menu reachable. Sharing is meant to join
+this menu; see [`../feature-drafts/screen-sharing.md`](../feature-drafts/screen-sharing.md).
+
+**Presence costs nothing while idle** (`CabledIPhonePresence`). `USBIPhoneWatcher` registers
+IOKit first-match and terminated notifications for `IOUSBHostDevice` on a utility queue, so the
+work is driven by plug and unplug events and nothing polls. A phone's `USB Serial Number` is its
+hardware UDID without the hyphen, so a plug names the exact phone before CoreDevice has answered;
+`PhysicalDeviceID.usbSerialNumber` is that mapping. The vendor filter has to go through
+`IOPropertyMatch`. As a top-level `idVendor` key it matched nothing, even with a phone plugged in,
+because the USB host family matches a vendor ID only together with a product ID. The match is then
+narrowed to devices whose `USB Product Name` is `iPhone`, so a keyboard, trackpad or display never
+starts a question.
+
+The plug alone does not make a phone ready. Whether it trusts this Mac, and its name, come from
+CoreDevice, so each change of the plugged set asks `devicectl` once. Only a USB record counts,
+and only for a serial that was plugged here. While a plugged phone is still missing, the question
+repeats after 0, 1, 2, 4, 8, 15 and 30 seconds. CoreDevice lags a plug by a few seconds, and by
+longer while the person answers the phone's Trust prompt. That is at most seven runs per plug, and
+a newer change cancels the schedule. An unplug asks nothing. Presence never opens the screen:
+camera access and CoreMediaIO wait for the press.
+
+Scaling: 0–2 cabled phones expected, a hub's worth at most; events arrive at human rate; each
+discovery is the catalogue's existing bounded decode; the menu has one row per cabled phone.
+`update()` compares one small value per chrome pass, so the per-tick divider-drag path stays
+O(1). Hosted tests get no watcher: the shared presence is built without one under XCTest, and
+tests drive `serialsChanged` directly.
+
 ## Capture and presentation controls
 
 The physical pane reuses `SimulatorScreenView`, `SimulatorRecordingBadge`, the presenter window,
@@ -302,6 +339,11 @@ the user's visible grant for authority to operate the phone.
 `PhysicalDeviceLiveScreenTests` owns the live-video identity rule and proves a hosted test never
 reaches CoreMediaIO; `RealDevicePaneTests` drives a scripted live stream through takeover,
 retry, fallback, tooling-free preview and rotation.
+`CabledIPhonePresenceTests` owns plug confirmation, the bounded retry schedule, unplug without a
+question and the USB-only rule. `PaneHeaderIPhoneControlTests` owns the button's three states, its
+one-press and which-phone paths, reuse of the pane's screen menu, Close iPhone and the accessible
+names. The USB match itself was verified against a cabled phone, because hosted tests do not
+watch the registry.
 `PhysicalDeviceControlTests` owns exact-UDID screenshot backend selection and caching, direct
 operation probes, tool-version refusal, media/touchscreen gates, preparation, coordinate
 validation and exact tap/drag command mapping. `Pymobiledevice3InstallationTests` owns the managed

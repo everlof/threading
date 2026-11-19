@@ -1,0 +1,153 @@
+import AppKit
+import XCTest
+@testable import Threading
+
+@MainActor
+final class PaneHeaderIPhoneControlTests: XCTestCase {
+    private let phone = CabledIPhonePresenceTests.cabled
+    private let secondPhone = CabledIPhonePresenceTests.device(
+        "00008101-000F0A1B2C3D401E", name: "Test iPhone", connection: .usb
+    )
+
+    // MARK: - Presentation
+
+    func testNothingPluggedInAndNothingOnScreenHasNoButton() {
+        XCTAssertEqual(PaneHeaderIPhoneControl.presentation(cabled: [], showing: false, hasSession: true), .hidden)
+    }
+
+    func testAPhoneOnACableIsReady() {
+        XCTAssertEqual(
+            PaneHeaderIPhoneControl.presentation(cabled: [phone], showing: false, hasSession: true),
+            .ready([phone])
+        )
+    }
+
+    /// Settings and the start page have no chat whose panel the phone could open in.
+    func testWithoutAChatThereIsNoButton() {
+        XCTAssertEqual(
+            PaneHeaderIPhoneControl.presentation(cabled: [phone], showing: true, hasSession: false),
+            .hidden
+        )
+    }
+
+    /// Pulling the cable while the pane shows the phone over Wi-Fi keeps its menu reachable.
+    func testAPhoneOnScreenOutranksTheCable() {
+        XCTAssertEqual(PaneHeaderIPhoneControl.presentation(cabled: [], showing: true, hasSession: true), .showing)
+    }
+
+    // MARK: - Behaviour
+
+    func testTheButtonAppearsWhenAPhoneIsPluggedInAndLeavesWhenItIsUnplugged() async {
+        let (control, presence) = await makeControl(plugged: [phone])
+        XCTAssertFalse(control.view.isHidden)
+        XCTAssertFalse(control.button.isSelected)
+
+        presence.serialsChanged([])
+
+        XCTAssertTrue(control.view.isHidden)
+    }
+
+    func testOnePhoneOpensOnPressWithoutAMenu() async {
+        let (control, _) = await makeControl(plugged: [phone])
+        var shown: [PhysicalDeviceID] = []
+        control.onShow = { shown.append($0) }
+
+        XCTAssertNil(control.menuEntries())
+        XCTAssertFalse(control.button.presentsMenu)
+        control.button.onPress?()
+
+        XCTAssertEqual(shown, [phone.id])
+    }
+
+    func testTwoPhonesAskWhichOne() async throws {
+        let (control, _) = await makeControl(plugged: [phone, secondPhone])
+        var shown: [PhysicalDeviceID] = []
+        control.onShow = { shown.append($0) }
+
+        let entries = try XCTUnwrap(control.menuEntries())
+        XCTAssertTrue(control.button.presentsMenu)
+        XCTAssertEqual(entries.compactMap(\.item?.title), [phone.name, secondPhone.name])
+        entries.last?.item?.onChoose?()
+
+        XCTAssertEqual(shown, [secondPhone.id])
+    }
+
+    func testAPhoneOnScreenFillsTheButtonAndOffersItsScreenMenuAndClose() async throws {
+        let (control, _) = await makeControl(plugged: [phone])
+        let pane = RealDevicePaneViewController(preferredDeviceID: phone.id, control: InertPhoneControl())
+        var closed = 0
+        control.onClose = { closed += 1 }
+        control.visiblePhone = { pane }
+        control.update()
+
+        XCTAssertTrue(control.button.isSelected)
+        XCTAssertTrue(control.button.presentsMenu)
+        let entries = try XCTUnwrap(control.menuEntries())
+        let titles = entries.compactMap(\.item?.title)
+        XCTAssertEqual(
+            Array(titles.dropLast()),
+            pane.screenMenuEntries().compactMap(\.item?.title),
+            "The header offers the pane's own screen menu, not a copy of it"
+        )
+        XCTAssertEqual(titles.last, L10n.string("Close iPhone"))
+        entries.last?.item?.onChoose?()
+        XCTAssertEqual(closed, 1)
+    }
+
+    func testWithTwoPhonesTheScreenMenuSwitchesBetweenThem() async throws {
+        let (control, _) = await makeControl(plugged: [phone, secondPhone])
+        let pane = RealDevicePaneViewController(preferredDeviceID: phone.id, control: InertPhoneControl())
+        control.visiblePhone = { pane }
+        control.update()
+
+        let entries = try XCTUnwrap(control.menuEntries())
+        let phones = entries.compactMap(\.item).filter { [phone.name, secondPhone.name].contains($0.title) }
+        XCTAssertEqual(phones.map(\.title), [phone.name, secondPhone.name])
+        XCTAssertEqual(phones.map(\.isSelected), [true, false])
+    }
+
+    // MARK: - Accessibility
+
+    func testTheButtonNamesWhatAPressDoes() async {
+        let (control, presence) = await makeControl(plugged: [phone], known: [phone, secondPhone])
+        XCTAssertEqual(control.button.accessibilityTitle(), L10n.format("Show %@", phone.name))
+        XCTAssertEqual(control.button.toolTip, L10n.format("Show %@", phone.name))
+
+        presence.serialsChanged([phone.id.usbSerialNumber, secondPhone.id.usbSerialNumber])
+        await presence.confirmationForTesting()
+        XCTAssertEqual(control.button.accessibilityTitle(), L10n.string("Show iPhone"))
+
+        let pane = RealDevicePaneViewController(preferredDeviceID: phone.id, control: InertPhoneControl())
+        control.visiblePhone = { pane }
+        control.update()
+        XCTAssertEqual(control.button.accessibilityTitle(), L10n.string("iPhone Options"))
+    }
+
+    // MARK: - Fixture
+
+    /// A control whose presence has seen `devices` plugged in. CoreDevice reports `known`, which
+    /// defaults to exactly those phones.
+    private func makeControl(
+        plugged devices: [PhysicalDevice],
+        known: [PhysicalDevice]? = nil
+    ) async -> (PaneHeaderIPhoneControl, CabledIPhonePresence) {
+        let catalogue = known ?? devices
+        let presence = CabledIPhonePresence(watcher: nil, discover: { catalogue }, schedule: [.zero])
+        let control = PaneHeaderIPhoneControl(presence: presence)
+        control.hasSession = { true }
+        presence.serialsChanged(Set(devices.map(\.id.usbSerialNumber)))
+        await presence.confirmationForTesting()
+        return (control, presence)
+    }
+}
+
+/// A phone control the pane never gets to use: these panes are never presented.
+private final class InertPhoneControl: PhysicalDeviceControlling {
+    func availableDevices() async throws -> [PhysicalDevice] { [] }
+    func controlSupport(of device: PhysicalDevice) async throws -> PhysicalDeviceControlSupport {
+        throw PhysicalDeviceControlError.noAvailableIPhones
+    }
+    func prepareControl(of device: PhysicalDevice) async throws {}
+    func sendInput(_ input: PhysicalDeviceInput, to device: PhysicalDevice) async throws {}
+    func screenshot(of device: PhysicalDevice) async throws -> Data { Data() }
+}

@@ -16643,6 +16643,17 @@
         }
       }
     },
+    "Close iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stäng iPhone"
+          }
+        }
+      }
+    },
     "Close inspector" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56919,6 +56930,17 @@
         }
       }
     },
+    "Show %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa %@"
+          }
+        }
+      }
+    },
     "Show %lld more" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -57442,6 +57464,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visa dolda modeller (%d)"
+          }
+        }
+      }
+    },
+    "Show iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa iPhone"
           }
         }
       }
@@ -81576,6 +81609,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone-enhet"
+          }
+        }
+      }
+    },
+    "iPhone Options" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone-alternativ"
           }
         }
       }

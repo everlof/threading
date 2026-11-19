@@ -464,6 +464,12 @@ sheet's commit button left behind in a header, floating a third of the way acros
 empty strip. The two views are one state: `setSettingsModeChrome(visible:)` shows and hides both,
 because a caller that remembered only one would leave a Done button over a session's name.
 
+Between **Open in** and those actions, an iPhone button appears while a trusted iPhone is on a
+cable or on screen in this chat's panel. It is its own group because it brings a device into the
+panel rather than showing or hiding part of this pane. It is absent the rest of the time, so the
+header carries no control for hardware that is not there. See
+[`physical-iphone-pane.md`](physical-iphone-pane.md#the-headers-iphone-button).
+
 Before those actions sits a second, smaller group: **Open in** — the visible checkout handed to
 the editor, terminal or Finder used last, with a chevron that picks another. It is a separate
 group on purpose. The four buttons after it act on *this pane*; this one leaves for another app,
