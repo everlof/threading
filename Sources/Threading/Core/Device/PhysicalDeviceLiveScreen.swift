@@ -1,8 +1,9 @@
 import AVFoundation
-import CoreImage
 import CoreMediaIO
 import Foundation
+import IOSurface
 import os
+import VideoToolbox
 
 // MARK: - Opening
 
@@ -44,14 +45,22 @@ enum PhysicalDeviceLiveScreenOpening: Sendable {
     case unavailable(PhysicalDeviceLiveScreenRefusal)
 }
 
+/// One live picture. `image` is what everything that reads pixels uses (snapshots, recordings,
+/// sharing); `surface` is the same memory as the window server's own buffer, which a screen
+/// view can show without a copy. Neither is ever written again while a frame holds it.
+struct PhysicalDeviceLiveFrame: @unchecked Sendable {
+    let image: CGImage
+    let surface: IOSurface?
+}
+
 /// A running live stream of one phone's screen. Frames are newest-only: a consumer that falls
 /// behind sees the latest picture, never a queue. `stop()` is idempotent and safe from any
 /// thread, and a consumer that stops iterating stops the stream too.
 final class PhysicalDeviceLiveScreen: Sendable {
-    let frames: AsyncStream<CGImage>
+    let frames: AsyncStream<PhysicalDeviceLiveFrame>
     private let stopHandler: @Sendable () -> Void
 
-    init(frames: AsyncStream<CGImage>, stop: @escaping @Sendable () -> Void) {
+    init(frames: AsyncStream<PhysicalDeviceLiveFrame>, stop: @escaping @Sendable () -> Void) {
         self.frames = frames
         stopHandler = stop
     }
@@ -86,6 +95,85 @@ enum PhysicalDeviceLiveScreenBinding {
             return .failure(.ambiguous)
         }
         return .success(candidates[0].uniqueID)
+    }
+}
+
+// MARK: - Frame copies
+
+/// Moves each capture buffer into one of a few reused, IOSurface-backed buffers of its own.
+///
+/// A frame on screen, in a recording or waiting for the pane must not hold AVFoundation's
+/// capture pool, which then stops delivering. And converting a frame must not allocate:
+/// `CIContext.createCGImage` rendered and read back a new 12.6 MB bitmap per frame, about a third
+/// of a core at 60 fps. A row copy into a recycled buffer costs a memory copy; the `CGImage` and
+/// the surface handed on are views of that buffer, not further copies. When every buffer is still
+/// held the frame is dropped, so the bound is memory, never a queue.
+///
+/// Not thread-safe: one copier belongs to one capture queue.
+final class PhysicalDeviceFrameCopier {
+    /// Pending, on screen (with the window server's hold while it swaps), presenter and recording,
+    /// plus one being filled.
+    static let maximumBuffers = 6
+
+    private var pool: CVPixelBufferPool?
+    private var poolWidth = 0
+    private var poolHeight = 0
+
+    func copy(_ source: CVPixelBuffer) -> PhysicalDeviceLiveFrame? {
+        let width = CVPixelBufferGetWidth(source)
+        let height = CVPixelBufferGetHeight(source)
+        guard CVPixelBufferGetPixelFormatType(source) == kCVPixelFormatType_32BGRA,
+              width > 0, height > 0,
+              width <= PhysicalDeviceDefaults.maximumScreenshotPixels / height,
+              let destination = makeBuffer(width: width, height: height) else { return nil }
+        guard CVPixelBufferLockBaseAddress(source, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(source, .readOnly) }
+        guard CVPixelBufferLockBaseAddress(destination, []) == kCVReturnSuccess else { return nil }
+        if let from = CVPixelBufferGetBaseAddress(source), let to = CVPixelBufferGetBaseAddress(destination) {
+            let fromRow = CVPixelBufferGetBytesPerRow(source)
+            let toRow = CVPixelBufferGetBytesPerRow(destination)
+            if fromRow == toRow {
+                memcpy(to, from, fromRow * height)
+            } else {
+                let rowBytes = min(fromRow, toRow, width * 4)
+                for row in 0..<height {
+                    memcpy(to + row * toRow, from + row * fromRow, rowBytes)
+                }
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(destination, [])
+        var image: CGImage?
+        guard VTCreateCGImageFromCVPixelBuffer(destination, options: nil, imageOut: &image) == noErr,
+              let image else { return nil }
+        let surface = CVPixelBufferGetIOSurface(destination)?.takeUnretainedValue()
+        return PhysicalDeviceLiveFrame(image: image, surface: surface)
+    }
+
+    private func makeBuffer(width: Int, height: Int) -> CVPixelBuffer? {
+        if pool == nil || poolWidth != width || poolHeight != height {
+            // A rotation is a new size; buffers of the old one drain as their frames are released.
+            pool = nil
+            let attributes: [CFString: Any] = [
+                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey: width,
+                kCVPixelBufferHeightKey: height,
+                kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
+                kCVPixelBufferCGImageCompatibilityKey: true,
+            ]
+            var made: CVPixelBufferPool?
+            guard CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &made) == kCVReturnSuccess,
+                  let made else { return nil }
+            pool = made
+            poolWidth = width
+            poolHeight = height
+        }
+        guard let pool else { return nil }
+        var buffer: CVPixelBuffer?
+        let limit = [kCVPixelBufferPoolAllocationThresholdKey: Self.maximumBuffers] as CFDictionary
+        guard CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, limit, &buffer) == kCVReturnSuccess else {
+            return nil
+        }
+        return buffer
     }
 }
 
@@ -168,25 +256,27 @@ enum PhysicalDeviceScreenCapture {
     }
 }
 
-/// One `AVCaptureSession` on its own queues. Sample buffers are converted to `CGImage` on the
-/// video queue, the way the Simulator's decoder hands frames on, and yielded newest-only.
+/// One `AVCaptureSession` on its own queues. Sample buffers are copied out of AVFoundation's
+/// pool on the video queue and yielded newest-only.
 private final class ScreenCaptureStream: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                                          @unchecked Sendable {
-    let frames: AsyncStream<CGImage>
-    private let continuation: AsyncStream<CGImage>.Continuation
+    let frames: AsyncStream<PhysicalDeviceLiveFrame>
+    private let continuation: AsyncStream<PhysicalDeviceLiveFrame>.Continuation
     private let session = AVCaptureSession()
     private let device: AVCaptureDevice
     private let sessionQueue = DispatchQueue(label: "codes.threading.physical-device.live-screen", qos: .userInitiated)
     private let videoQueue = DispatchQueue(label: "codes.threading.physical-device.live-frames", qos: .userInitiated)
     /// Touched only on `videoQueue`.
-    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let copier = PhysicalDeviceFrameCopier()
     /// Notification tokens are opaque and only ever removed; nil once the stream has stopped.
     private struct Observers: @unchecked Sendable { var tokens: [NSObjectProtocol] }
     private let observers = OSAllocatedUnfairLock<Observers?>(initialState: Observers(tokens: []))
 
     init?(device: AVCaptureDevice) {
         self.device = device
-        let (frames, continuation) = AsyncStream.makeStream(of: CGImage.self, bufferingPolicy: .bufferingNewest(1))
+        let (frames, continuation) = AsyncStream.makeStream(
+            of: PhysicalDeviceLiveFrame.self, bufferingPolicy: .bufferingNewest(1)
+        )
         self.frames = frames
         self.continuation = continuation
         super.init()
@@ -240,12 +330,8 @@ private final class ScreenCaptureStream: NSObject, AVCaptureVideoDataOutputSampl
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-        guard width > 0, height > 0, width <= PhysicalDeviceDefaults.maximumScreenshotPixels / height else { return }
-        let image = CIImage(cvPixelBuffer: pixelBuffer)
-        guard let frame = context.createCGImage(image, from: image.extent) else { return }
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+              let frame = copier.copy(pixelBuffer) else { return }
         continuation.yield(frame)
     }
 }

@@ -7447,10 +7447,21 @@ three processes. The work is bounded the same way as the Simulator's live stream
 pane, one newest frame buffered (`AsyncStream.bufferingNewest(1)`), conversion on the capture
 queue at the phone's own rate, and an image swap plus redraw on main. A standalone harness around
 the production capture file measured 1.89 s user + 1.52 s system CPU for about 8 s of streaming
-(roughly 0.4 core) and a 76 MB peak footprint. That covers capture and `CGImage` conversion, not
-the pane's drawing; the in-app main-thread cost is not yet measured on hardware. The next reduction
-is drawing the pixel buffers without the `CGImage` copy. Reopening inside one process takes
-40–75 ms to open and 0.17–0.22 s to the first frame.
+(roughly 0.4 core) and a 76 MB peak footprint. Reopening inside one process takes 40–75 ms to
+open and 0.17–0.22 s to the first frame.
+
+Installed, the same build streamed at about 80% of one core. `sample` attributed 665 of the frame
+queue's 679 samples to `CIContext.createCGImage`. The main thread was busy about half the time,
+mostly in Core Animation commits that included redrawing the full-size frame. The fix removes
+both. The capture queue copies rows into six recycled IOSurface-backed buffers
+(`PhysicalDeviceFrameCopier`). `SimulatorScreenView` shows a frame as layer contents, not a
+drawing, with overlays in a layer above that redraws only when they change. Opt-in
+`DeviceFramePresentationStressTests` (`THREADING_STRESS=1`) drives 180 frames at 1206 × 2622 after
+20 warm-up frames, with the same fixture for both versions. Conversion went from 6.55 ms median
+(p95 7.60) to 0.39 ms (p95 0.53) a frame. Presentation in a parked borderless 420 × 900 window
+went from 4.98 ms median (p95 5.22) to 0.03 ms (p95 0.04) of main-thread time. The Simulator's
+ordinary-image frames take the same layer path, at 0.02 ms. These figures cover Threading's
+process; compositing in the window server is not included, before or after.
 
 ## Linux project navigator read, measured 2026-09-25
 

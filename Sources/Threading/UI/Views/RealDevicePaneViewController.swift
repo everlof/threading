@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import IOSurface
 
 /// A paired physical iPhone inside the display panel.
 ///
@@ -860,7 +861,7 @@ final class RealDevicePaneViewController: NSViewController {
                         control.stopPreview()
                         for await frame in screen.frames {
                             guard let self, self.isCurrentCapture(generation, of: device) else { return }
-                            self.presentCapturedFrame(frame, live: true)
+                            self.presentCapturedFrame(frame.image, surface: frame.surface, live: true)
                         }
                         guard let self, !Task.isCancelled, self.captureGeneration == generation else { return }
                         self.showsLiveVideo = false
@@ -888,7 +889,7 @@ final class RealDevicePaneViewController: NSViewController {
                         throw PhysicalDeviceControlError.invalidScreenshot
                     }
                     guard let self, self.isCurrentCapture(generation, of: device) else { return }
-                    self.presentCapturedFrame(cgImage, live: false)
+                    self.presentCapturedFrame(cgImage, surface: nil, live: false)
                     try await Task.sleep(until: started.advanced(by: control.frameInterval), clock: .continuous)
                 } catch is CancellationError {
                     return
@@ -921,14 +922,14 @@ final class RealDevicePaneViewController: NSViewController {
     /// One picture from either route. A movie has one size, so any new size ends it. Only a new
     /// shape (a rotation) ends the control grant: the two routes may deliver the same screen at
     /// different sizes, and touch coordinates are normalized, so a scale change moves no touch.
-    private func presentCapturedFrame(_ image: CGImage, live: Bool) {
+    private func presentCapturedFrame(_ image: CGImage, surface: IOSurface?, live: Bool) {
         if let previous = screenView.image,
            previous.size != NSSize(width: image.width, height: image.height) {
             stopRecording()
             let wasPortrait = previous.size.height >= previous.size.width
             if wasPortrait != (image.height >= image.width) { revokeControl() }
         }
-        showFrame(image)
+        showFrame(image, surface: surface)
         showsLiveVideo = live
         if captureState != .live { captureState = .live }
     }
@@ -1175,14 +1176,19 @@ final class RealDevicePaneViewController: NSViewController {
     private func clearFrame() {
         latestFrame = nil
         screenView.image = nil
+        screenView.surface = nil
         presenter?.screenView.image = nil
+        presenter?.screenView.surface = nil
     }
 
-    private func showFrame(_ image: CGImage) {
+    /// `surface` is the live frame's own buffer, shown without a copy; a screenshot has none.
+    private func showFrame(_ image: CGImage, surface: IOSurface?) {
         latestFrame = image
         let frame = NSImage(cgImage: image, size: .zero)
         screenView.image = frame
+        screenView.surface = surface
         presenter?.screenView.image = frame
+        presenter?.screenView.surface = surface
         presenter?.adoptFrameSize(frame.size)
         appendRecordingFrame(image)
     }
@@ -1346,6 +1352,7 @@ final class RealDevicePaneViewController: NSViewController {
         let mirror = controller.screenView
         mirror.setAccessibilityLabel(L10n.string("iPhone screen"))
         mirror.image = screenView.image
+        mirror.surface = screenView.surface
         mirror.touchStyle = touchPreferences.style
         mirror.touchIndicators = screenView.touchIndicators
         mirror.interactionState = screenView.interactionState

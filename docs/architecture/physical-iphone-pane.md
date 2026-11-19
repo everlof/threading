@@ -80,9 +80,12 @@ picture before iPhone Tooling is installed. Control still needs the tooling.
 `PhysicalDeviceScreenCapture` (`Core/Device/PhysicalDeviceLiveScreen.swift`) makes the opt-in
 once per process on first use, never at launch. It finds `.external` muxed devices
 (`.externalUnknown` on macOS 13) and runs one `AVCaptureSession` with a BGRA video output on
-private queues. Each sample buffer becomes a `CGImage` on the video queue, the way the Simulator's
-decoder hands frames on, and enters an `AsyncStream` that buffers only the newest frame. The pane
-consumes it through the same `presentCapturedFrame` as screenshots, so the presenter window,
+private queues. `PhysicalDeviceFrameCopier` copies each sample buffer into one of at most six
+reused, IOSurface-backed buffers. A frame that is on screen, being recorded or still waiting
+therefore never holds AVFoundation's capture pool, and no frame allocates. When all six are held,
+the frame is dropped. A frame is a `CGImage` view of that buffer plus its IOSurface, which the
+screen view shows without a copy. Frames enter an `AsyncStream` that buffers only the newest. The
+pane consumes it through the same `presentCapturedFrame` as screenshots, so the presenter window,
 recording, snapshot, rotation and revocation rules are unchanged.
 
 **Identity.** CoreMediaIO's unique ID for the phone (`F07A0FBA-…` for the measured iPhone 16 Pro)
@@ -115,13 +118,15 @@ CoreMediaIO (`StateManager.isHostedTest`). See [`permissions.md`](permissions.md
 full signal and battery. QuickTime has the same effect. Recordings and snapshots therefore show
 9:41.
 
-Scaling contract: one session per pane that wants a preview, one newest frame buffered, conversion
-bounded by the phone's own rate (≤ 60 fps) and the existing 16-megapixel ceiling. Main does the
-same per-frame work as the Simulator's live stream, an image swap and a redraw. Recording keeps
-its 30 fps submission cap. Measured in a standalone harness around the production capture file on
-the iPhone 16 Pro, at 1206 × 2622 and 59 fps: about 0.4 of one core for capture and conversion,
-with a 76 MB peak footprint. Handing the pixel buffers to the view without a `CGImage` copy is the
-next reduction; audio is not captured yet.
+Scaling contract: one session per pane that wants a preview, one newest frame buffered, at most
+six frame buffers (about 76 MB at 1206 × 2622), a row copy per frame bounded by the phone's own
+rate (≤ 60 fps), and the existing 16-megapixel ceiling. Main swaps the screen view's frame layer
+and nothing else. Recording keeps its 30 fps submission cap. The first version made a new
+`CGImage` per frame with `CIContext` and redrew the screen through `NSImage`. In the installed app
+that measured about 80% of one core while streaming. A third of a core went to the conversion,
+with the main thread busy in Core Animation commits about half the sampled time. Per frame,
+`DeviceFramePresentationStressTests` measures conversion at 6.55 → 0.39 ms and presentation at
+4.98 → 0.03 ms on the main thread. Audio is not captured yet.
 
 The toolbar's Device Logs button carries the selected hardware UDID to the window-owned tab
 router. That router moves the session's one bundled Device Logs plugin into the bottom drawer and

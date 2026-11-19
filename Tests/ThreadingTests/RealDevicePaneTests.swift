@@ -774,11 +774,13 @@ private let physicalDeviceTestFixture = PhysicalDevice(
 /// stopped it.
 private final class LiveScreenFeed: Sendable {
     let screen: PhysicalDeviceLiveScreen
-    private let continuation: AsyncStream<CGImage>.Continuation
+    private let continuation: AsyncStream<PhysicalDeviceLiveFrame>.Continuation
     private let stopped = OSAllocatedUnfairLock(initialState: false)
 
     init() {
-        let (frames, continuation) = AsyncStream.makeStream(of: CGImage.self, bufferingPolicy: .bufferingNewest(1))
+        let (frames, continuation) = AsyncStream.makeStream(
+            of: PhysicalDeviceLiveFrame.self, bufferingPolicy: .bufferingNewest(1)
+        )
         self.continuation = continuation
         let stopped = stopped
         screen = PhysicalDeviceLiveScreen(frames: frames, stop: {
@@ -797,7 +799,7 @@ private final class LiveScreenFeed: Sendable {
         )!
         context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        continuation.yield(context.makeImage()!)
+        continuation.yield(PhysicalDeviceLiveFrame(image: context.makeImage()!, surface: nil))
     }
 
     /// The cable came out: the stream finishes without the pane asking.

@@ -18,8 +18,8 @@ Simulator. The sheet asks who may watch, and the answer is part of the share:
 | **People in a Workroom** | Only the people of the chosen room | Their Threading app first; their browser later |
 | My own devices | Already today, without a share | The paired iPhone's Workspace |
 
-A share is view-only. It has a lifetime chosen at start (30 minutes, 2 hours, or until stopped,
-never more than 24 hours) and ends early when the pane closes, the device changes, the session
+A share is view-only. It has a lifetime chosen at start: 30 minutes by default, 2 hours, or until
+stopped, and never more than 24 hours. It ends early when the pane closes, the device changes, the session
 ends or the person presses **Stop Sharing**. While it is live, the pane and its presenter window
 carry a **SHARING** badge beside REC, and the session's Sharing pane lists who is watching now.
 
@@ -42,7 +42,7 @@ them the conversation.
 - **Record.** `RemoteGuestShareRecord.TargetKind.deviceScreen` holds the device, its session,
   the audience, the lifetime and the frame budget, and lives in the same Keychain store. Revocation
   reuses `revoke(_:)`, which already closes connections by share ID.
-- **Audience at redemption.** A link share admits up to four viewers. Each viewer's device is
+- **Audience at redemption.** A link share admits up to ten viewers. Each viewer's device is
   bound on first use, as a chat member's is, and each appears by name in **Watching now** with its
   own revoke. A Workroom share has no open link. It is offered to the room's people through their
   existing `workroomPerson` memberships, and redemption checks that the person is still in the
@@ -106,7 +106,7 @@ the link audience uses, never through the tunnel.
 | Quantity | Expected | Stress | Rule |
 |---|---|---|---|
 | Live shares | 1 | 4 per Mac | Refused past the bound |
-| Viewers | 1–2 | 4 per share, 8 per Mac (Simulator sharing's bound) | `tooManyViewers` |
+| Viewers | 1–2 | 10 per share; the per-Mac bound rises from Simulator sharing's 8 to match | `tooManyViewers` |
 | Encoders | 1 per share and size | 2 sizes per share | Created on first viewer, released on last |
 | Frames | about 0 while still, up to 60/s while moving | A 60 fps source | Newest only; byte credit; drop to keyframe |
 | Bitrate | 1.5–3 Mbps | Full size over LAN, about 6 Mbps | Set per route at join |
@@ -131,11 +131,13 @@ changes small state, as the Simulator stream already does.
 Before phase 4 ships, measure the end-to-end delay over Hosted Direct. The phone-to-Mac leg is
 not measured yet.
 
-## Open questions for the owner
+## Decided by the owner (2026-11-19)
 
-- Should a link admit several viewers (the draft says up to four, each listed and revocable), or
-  one person, as chat links do?
-- Default lifetime: 30 minutes or 2 hours?
+- A link admits up to ten viewers, each listed and revocable. It is not one person per link, as
+  chat links are.
+- A share lasts 30 minutes unless the person chooses otherwise at start.
+- Still open: whether phase 2, showing the screen in the owner's own paired iPhone Workspace,
+  comes first or the link audience does.
 
 ## Tests
 

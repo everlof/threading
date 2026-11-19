@@ -415,6 +415,17 @@ components. A future public extension component may embed a semantic device stat
 remote surface, but it cannot replace the host-owned lifecycle or consent rules. The deliberate
 host-only decision is recorded in `docs/extensions/CUSTOMIZATION_SURFACE_AUDIT.md`.
 
+**A frame is a layer's contents, not a drawing.** `SimulatorScreenView` shows each frame as the
+contents of a frame layer. It draws its overlays in a layer above, only when they change: focus,
+inspector outlines, notes, touch marks and the recording ring. Redrawing every frame through
+`NSImage` cost the main thread about 5 ms per full-size frame. As layer contents it costs
+0.02–0.03 ms (`DeviceFramePresentationStressTests`, 1206 × 2622 into a 420 × 900 pane). A
+same-size frame swaps the frame layer only, with no overlay redraw and no cursor-rect rebuild. A
+live iPhone frame also carries its IOSurface, which the window server shows without a copy.
+`draw(_:)` still paints everything for an offscreen render (`cacheDisplay`, snapshots), so the
+rendered-state tests keep seeing the whole picture. `SimulatorScreenViewLayerTests` pins the
+on-screen half, which no `cacheDisplay` render sees.
+
 **The status line is quiet by default.** The device chip already names the device and a live
 stream under granted control is the expected state, so the line then carries only the runtime, in
 tertiary text. It adds a word only for something that needs the person — a permission hint,

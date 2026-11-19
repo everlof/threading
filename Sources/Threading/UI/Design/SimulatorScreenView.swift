@@ -1,10 +1,19 @@
 import AppKit
+import IOSurface
+import QuartzCore
 
 /// A live device framebuffer that remains a native Threading control.
 ///
 /// The screen owns only presentation and input geometry. The Simulator feature owns the device,
 /// consent decision and transport; keeping those out of this design component means a theme or
 /// accessibility change cannot accidentally become another authority for device input.
+///
+/// On screen the picture is a layer's contents, not a drawing. A device sends up to 60 frames a
+/// second at full size, and redrawing each one through `NSImage` cost the main thread about 5 ms
+/// a frame. The frame layer takes the image (or, from a live phone, the window server's own
+/// surface, without a copy), and the overlays (focus, inspector, notes, touches, the recording
+/// ring) are drawn in a layer above it only when they change. `draw(_:)` still paints the whole
+/// screen for an offscreen render, which is how the rendered-state tests and snapshots see it.
 final class SimulatorScreenView: ThemedControl {
     /// Whether the visible frame can accept input now or can safely use an input attempt to
     /// recover its direct transport. Recovery is deliberately distinct from `ready`: the pane
@@ -35,10 +44,28 @@ final class SimulatorScreenView: ThemedControl {
     var image: NSImage? {
         didSet {
             guard image !== oldValue else { return }
-            window?.invalidateCursorRects(for: self)
-            needsDisplay = true
+            // A new frame of the same size moves no overlay, cursor region or input geometry.
+            if image?.size != oldValue?.size {
+                window?.invalidateCursorRects(for: self)
+                needsDisplay = true
+            }
+            showFrameContents()
         }
     }
+
+    /// The window server's own buffer for the current `image`, when the source has one. The screen
+    /// shows it without copying; `image` stays the frame for size, input geometry and offscreen
+    /// renders. A source sets both, image first, for every frame.
+    var surface: IOSurface? {
+        didSet {
+            guard surface !== oldValue else { return }
+            showFrameContents()
+        }
+    }
+
+    private let frameLayer = CALayer()
+    private let overlayLayer = CALayer()
+    private lazy var overlayPainter = OverlayPainter(screen: self)
 
     /// An iOS Simulator is named a Simulator; an Android emulator or phone, a device.
     var namesDevice = false {
@@ -218,6 +245,7 @@ final class SimulatorScreenView: ThemedControl {
         setAccessibilityRole(.image)
         setAccessibilityLabel(L10n.string("Simulator screen"))
         updateAccessibilityContract()
+        configureLayers()
     }
 
     @available(*, unavailable)
@@ -246,6 +274,65 @@ final class SimulatorScreenView: ThemedControl {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    // MARK: - Presentation
+
+    /// On screen the layers present everything, so AppKit asks for `updateLayer`, not `draw(_:)`.
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layoutFrameLayers()
+        overlayLayer.setNeedsDisplay()
+    }
+
+    override func layout() {
+        super.layout()
+        layoutFrameLayers()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        overlayLayer.contentsScale = window?.backingScaleFactor ?? overlayLayer.contentsScale
+        overlayLayer.setNeedsDisplay()
+    }
+
+    private func configureLayers() {
+        guard let layer else { return }
+        // Frames replace each other; nothing here may cross-fade or slide.
+        let still: [String: CAAction] = [
+            "contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "frame": NSNull(),
+        ]
+        frameLayer.actions = still
+        frameLayer.cornerRadius = Design.Radius.control
+        frameLayer.cornerCurve = .continuous
+        frameLayer.masksToBounds = true
+        frameLayer.minificationFilter = .trilinear
+        overlayLayer.actions = still
+        overlayLayer.delegate = overlayPainter
+        overlayLayer.needsDisplayOnBoundsChange = true
+        layer.addSublayer(frameLayer)
+        layer.addSublayer(overlayLayer)
+    }
+
+    private func layoutFrameLayers() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        frameLayer.frame = imageRect
+        overlayLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    /// Swaps the frame layer's contents only: a new frame redraws no overlay.
+    private func showFrameContents() {
+        let contents: Any? = surface ?? image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        frameLayer.contents = contents
+        frameLayer.isHidden = contents == nil
+        CATransaction.commit()
+    }
+
+    /// Paints the whole screen for an offscreen render (`cacheDisplay`, snapshots, the
+    /// rendered-state tests). On screen, the layers above show the same picture.
     override func draw(_ dirtyRect: NSRect) {
         guard let image else { return }
         let target = imageRect
@@ -263,6 +350,15 @@ final class SimulatorScreenView: ThemedControl {
             hints: [.interpolation: NSImageInterpolation.high]
         )
         NSGraphicsContext.restoreGraphicsState()
+        drawOverlays()
+    }
+
+    /// Everything over the device's picture, in the order it is stacked.
+    fileprivate func drawOverlays() {
+        guard image != nil else { return }
+        let target = imageRect
+        guard !target.isEmpty else { return }
+        let shape = ThemedSurface.Shape(rect: target, radius: Design.Radius.control)
 
         // No hover wash over a live device — it read as an odd white overlay on the real screen.
         // Keyboard focus is still indicated (subtle, and only while typing).
@@ -817,4 +913,29 @@ final class SimulatorScreenView: ThemedControl {
         setAccessibilityHelp(help)
         setAccessibilityEnabled(interactionState != .unavailable)
     }
+
+    var frameLayerForTesting: CALayer { frameLayer }
+    var overlayLayerForTesting: CALayer { overlayLayer }
+}
+
+/// Draws the screen's overlays into their own layer, with the screen's appearance, so they follow
+/// a theme or light/dark change exactly as the view's own drawing would.
+private final class OverlayPainter: NSObject, CALayerDelegate {
+    private weak var screen: SimulatorScreenView?
+
+    init(screen: SimulatorScreenView) {
+        self.screen = screen
+    }
+
+    func draw(_ layer: CALayer, in context: CGContext) {
+        MainActor.assumeIsolated {
+            guard let screen else { return }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            screen.effectiveAppearance.performAsCurrentDrawingAppearance { screen.drawOverlays() }
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
+
+    func action(for layer: CALayer, forKey event: String) -> CAAction? { NSNull() }
 }
