@@ -9519,17 +9519,6 @@
         }
       }
     },
-    "None available" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inga tillgängliga"
-          }
-        }
-      }
-    },
     "Normal speed and usage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9846,17 +9835,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Observerat vid"
-          }
-        }
-      }
-    },
-    "Observed reset boundaries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Observerade återställningsgränser"
           }
         }
       }

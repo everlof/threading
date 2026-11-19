@@ -41282,17 +41282,6 @@
         }
       }
     },
-    "Observed reset boundaries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Observerade återställningsgränser"
-          }
-        }
-      }
-    },
     "Observed work" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -46597,17 +46586,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prognos vid återställning"
-          }
-        }
-      }
-    },
-    "Projected at the scheduled reset" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prognos vid planerad återställning"
           }
         }
       }

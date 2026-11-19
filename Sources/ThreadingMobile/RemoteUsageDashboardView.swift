@@ -1684,7 +1684,7 @@ struct RemoteUsageDashboardView: View {
              String(detail.recordedResetCount),
              detail.restoredPaceFraction > 0
                  ? MobileL10n.string("%@ restored pace", percent(detail.restoredPaceFraction))
-                 : MobileL10n.string("Observed reset boundaries"),
+                 : nil,
              false),
             (MobileL10n.string("Banked resets"),
              banked.value,
@@ -1838,7 +1838,7 @@ struct RemoteUsageDashboardView: View {
 
     private func bankedResetPresentation(
         _ series: RemoteUsageLimitSeriesSummaryDTO
-    ) -> (value: String, detail: String) {
+    ) -> (value: String, detail: String?) {
         guard let count = series.bankedResetCount else {
             return (
                 MobileL10n.string("Unavailable"),
@@ -1846,7 +1846,7 @@ struct RemoteUsageDashboardView: View {
             )
         }
         guard count > 0 else {
-            return ("0", MobileL10n.string("None available"))
+            return ("0", nil)
         }
         if let expiry = series.nextBankedResetExpiresAt {
             return (String(count), MobileL10n.string("Next expiry %@", relativeDate(expiry)))

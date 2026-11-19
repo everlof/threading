@@ -881,7 +881,7 @@ final class UsageDashboardView: NSView, ThemedComponent {
                     L10n.string("Current"), L10n.string("Projected 100%"),
                     L10n.string("Recorded resets"), L10n.string("Banked resets")
                 ]
-                card.show(title: titles[index], value: "—", detail: "")
+                card.show(title: titles[index], value: "—")
             }
             let detail = L10n.string("Claude and Codex publish authoritative windows")
             let title = L10n.string("No authoritative limit history yet")
@@ -1016,9 +1016,11 @@ final class UsageDashboardView: NSView, ThemedComponent {
             showsLegend: true
         ), animated: animated)
 
+        // A card's detail line says what its title and value cannot. One that restated the title
+        // ("Recorded resets" over "Observed reset boundaries") is left empty instead.
         let projectedTitle: String
         let projected: String
-        let projectedDetail: String
+        let projectedDetail: String?
         if let exhaustion = selected.projection?.projectedExhaustionAt {
             projectedTitle = L10n.string("Projected 100%")
             projected = relative(exhaustion)
@@ -1026,7 +1028,7 @@ final class UsageDashboardView: NSView, ThemedComponent {
         } else if let fraction = selected.projection?.projectedFractionAtReset {
             projectedTitle = L10n.string("Projected at reset")
             projected = percent(fraction)
-            projectedDetail = L10n.string("Projected at the scheduled reset")
+            projectedDetail = nil
         } else {
             // Only a measured weekly window is projected; a five-hour window has no weekly pace
             // to extrapolate, and asking its reader to wait for more observations would be
@@ -1063,14 +1065,14 @@ final class UsageDashboardView: NSView, ThemedComponent {
             value: range.resetCount.formatted(),
             detail: range.restoredPaceFraction > 0
                 ? L10n.format("%@ pace restored", percent(range.restoredPaceFraction))
-                : L10n.string("Observed reset boundaries")
+                : nil
         )
-        let banked: (value: String, detail: String)
+        let banked: (value: String, detail: String?)
         switch selected.resetCreditCount {
         case nil:
             banked = (L10n.string("Unavailable"), L10n.string("Reset-credit count was not reported"))
         case 0:
-            banked = ("0", L10n.string("None available"))
+            banked = ("0", nil)
         case let count?:
             let detail = selected.nextResetCreditExpiresAt.map {
                 L10n.format("Next expires %@", relative($0))
@@ -1400,12 +1402,13 @@ private final class UsageMetricCardView: NSView, ThemedComponent {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func show(title: String, value: String, detail: String) {
+    /// A card without a detail keeps its empty line, so the values of a row of cards stay level.
+    func show(title: String, value: String, detail: String? = nil) {
         titleField.stringValue = title
         valueField.stringValue = value
-        detailField.stringValue = detail
+        detailField.stringValue = detail ?? ""
         setAccessibilityLabel(title)
-        setAccessibilityValue("\(value), \(detail)")
+        setAccessibilityValue([value, detail].compactMap { $0 }.joined(separator: ", "))
     }
 
     override func viewDidChangeEffectiveAppearance() {
