@@ -1,41 +1,114 @@
 # Screen sharing
 
-**Status:** Draft, in active design (2026-11-19). The first slice, live USB video in the physical
-iPhone pane, shipped the same day; see
-[`../architecture/physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#live-video-over-usb).
-This draft builds on [Simulator sharing](../architecture/simulator-sharing.md), which is itself
-still uncommitted work in this checkout. Commit that first: everything below extends its wire,
-core and socket rather than adding a second path.
+**Status:** Draft, in active design (2026-11-20). The first slices are shipped: live USB video in
+the physical iPhone pane
+([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#live-video-over-usb)) and
+the header's iPhone button
+([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#the-headers-iphone-button)).
+This draft builds on [Simulator sharing](../architecture/simulator-sharing.md), which is still
+uncommitted work in this checkout. Commit that first: everything below extends its wire, core and
+socket rather than adding a second path.
 
 ## The user contract
 
 The person at the Mac starts **Share Screen…** from a device pane: a physical iPhone or a
 Simulator. The sheet asks who may watch, and the answer is part of the share:
 
-| Audience | Who can open it | Where it opens |
-|---|---|---|
-| **Anyone with the link** | Whoever the person sends the link to | Any browser, or the Threading iPhone app |
-| **People in a Workroom** | Only the people of the chosen room | Their Threading app first; their browser later |
-| My own devices | Already today, without a share | The paired iPhone's Workspace |
+| Audience | Who can open it | Where it opens | How they get in |
+|---|---|---|---|
+| **My own devices** | The owner's paired iPhones | The paired iPhone's Workspace | Already today, without a share |
+| **Paired people** | People who accepted **Invite to App…** and signed in, Workroom people among them | Their Threading app | Trusted people directly; others ask |
+| **Anyone at my address** | Whoever opens the address | Any browser, or the Threading app | **Ask to watch** (default) or **Open while sharing** |
 
-**The entry point is the header's iPhone button**, built ahead of sharing (see
-[`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#the-headers-iphone-button)).
-It appears when a trusted phone is plugged in. One press shows it live, and while it is on screen
-the button's menu holds the screen's actions. Sharing adds **Share Screen…** to that menu, and a
-fourth state in which the button itself shows **SHARING** and the number watching. Its menu then
-offers **Copy Link**, **Watching now** with a revoke for each viewer, and **Stop Sharing**. The
-person always sees, in the one place they started it, that they are sharing.
+**The entry point is the header's iPhone button.** It appears when a trusted phone is plugged in.
+One press shows the phone live, and while it is on screen the button's menu holds the screen's
+actions. Sharing adds **Share Screen…** to that menu, and a fourth state in which the button
+itself shows **SHARING** and the number watching. Its menu then offers **Copy Address**, **Watching
+now** with a revoke for each viewer, and **Stop Sharing**. The person always sees, in the one place
+they started it, that they are sharing.
 
 A share is view-only. It has a lifetime chosen at start: 30 minutes by default, 2 hours, or until
-stopped, and never more than 24 hours. It ends early when the pane closes, the device changes, the session
-ends or the person presses **Stop Sharing**. While it is live, the pane and its presenter window
-carry a **SHARING** badge beside REC, and the session's Sharing pane lists who is watching now.
+stopped, and never more than 24 hours. It ends early when the pane closes, the device changes, the
+session ends or the person presses **Stop Sharing**. While it is live, the pane and its presenter
+window carry a **SHARING** badge beside REC, and the session's Sharing pane lists who is watching
+now.
 
 Nothing is reachable until the person approves the sheet on the Mac. The approval names the
 device, the audience, the lifetime and, for a physical phone, that everything on its screen is
-shared, notifications included. Agents cannot start, widen or extend a share. The approval goes
-through the native confirmation prompt, like a Workroom opening, because an agent can click a web
-page.
+shared, notifications included. Agents cannot start, widen or extend a share, and cannot admit a
+viewer. Approvals go through the native confirmation prompt, like a Workroom opening, because an
+agent can click a web page.
+
+## Who gets in
+
+An address is not a secret. It is printed on slides and sent in chats, so it never admits anyone
+by itself. Possession of a link was the key in the first version of this draft; a person's
+identity is now the stronger key wherever one exists.
+
+- **Paired people** are proven by their account. The Mac already binds each person who accepted
+  **Invite to App…** to their account (`redeemMemberClaim`, `ControllerStore.bindWorkroomAccount`),
+  and their app reaches the Mac over Hosted Direct with a credential only that account holds. A
+  standing per-person setting on the Mac, **Can watch my screen without asking**, off by default,
+  lets that person in without a prompt. A paired person without it asks, like anyone else.
+  Removing the person revokes the access at once.
+- **Ask to watch.** A visitor at the address gives a name. The Mac shows "Anna wants to watch" with
+  Allow and Deny, through the native prompt. Allowed viewers appear in **Watching now**.
+- **Open while sharing.** Anyone who opens the address during the share watches, up to the viewer
+  bound. Meant for a demo on a call; the sheet says that anyone with the address can watch.
+- A trusted paired person who opens the address from the Threading app skips Ask to watch.
+
+## Addresses
+
+Shares live on their own domain, never under `threading.codes`. The recommendation is
+**`threading.live`**. It names the product, so a viewer handed the link can look it up; a generic
+name such as `remotedevice.live` reads like the remote-access tools that tech-support scams use,
+and `yourdevice.here` like a scam pop-up, while also telling the viewer that someone else's phone
+is theirs.
+It is also shorter, and it still fits once the address shows Simulators and Mirror pages rather
+than devices. The rest of this section uses it.
+
+- **It is its own registrable domain.** A name someone chooses, showing whatever their phone shows,
+  is phishing bait (`apple-support.threading.live` playing a fake support screen). If a browser's
+  malware list ever flags the share domain, `remote.threading.codes`, which every paired phone
+  depends on, must not go with it. It also gets Cloudflare's free first-level wildcard certificate
+  (`*.threading.live`). A second-level name such as `*.share.threading.codes` would need a paid
+  certificate add-on.
+- **Each subdomain is its own site.** List `threading.live` on the Public Suffix List, so one
+  person's page cannot read or set another's cookies or storage. Until it is listed, the viewer
+  keeps nothing in cookies.
+- **Free:** a random, stable address (`amber-fox-7k2.threading.live`) with **New Address** to
+  rotate it.
+- **Subscribers** (see [`ios-hosted-subscription.md`](ios-hosted-subscription.md)) choose a name
+  (`david.threading.live`), or point their own domain at it (`iphone.david.com`). An own domain is
+  one CNAME to the share zone plus a TXT record proving ownership. Cloudflare for SaaS issues its
+  certificate.
+- **A name belongs to the Threading account, not to a Mac.** It points at whichever of the
+  account's linked Macs is sharing. One name per account. Lowercase letters, digits and hyphens,
+  3–30 characters. Reserved and brand names are refused.
+- **A name that has been used is never reassigned.** If a lapsed `david` went to someone else,
+  every old link to it would show a stranger's screen. When a subscription lapses, the address says
+  it is unavailable, and the account's random address keeps working.
+- **Proposed: one address per person, a stage rather than a device.** The address shows whatever
+  the person is sharing now: the iPhone, a Simulator, later a Mirror page. When two things are live
+  it lists both. Device-specific names become unnecessary, and every future kind of share gets an
+  address without new naming. Paired people see the same list in their app. Admission applies to
+  the stage; each share keeps its own lifetime and Stop Sharing.
+
+## What it costs to run
+
+| | Cost |
+|---|---|
+| Hosted page and signalling | Ordinary Worker requests |
+| Video between Mac and viewer, direct | Nothing: it does not touch the service |
+| Video relayed through TURN | $0.05/GB egress after 1,000 GB a month. About 1.1 GB per viewer-hour at 2.5 Mbps. Ten relayed viewers for 30 minutes is about 5.6 GB, or $0.28 |
+| `*.threading.live` | One wildcard DNS record and Worker route; nothing per name |
+| Own domains | $0.10 a month each after the first 100 |
+
+Traffic is the variable cost, not names, and a random address costs the same traffic as a chosen
+one. So names and own domains are subscriber features, and the free tier carries a monthly
+allowance of relayed traffic. A direct connection costs the service only the handshake, so free
+use that connects directly is effectively free to run. Prices are Cloudflare's as published in
+November 2026; check them again before launch.
 
 ## Why a share is its own record
 
@@ -48,13 +121,12 @@ them the conversation.
   It reaches only `/api/me`, with an empty catalogue that advertises `screenShare`, and the screen
   socket for its own share. Every other route already refuses a guest.
 - **Record.** `RemoteGuestShareRecord.TargetKind.deviceScreen` holds the device, its session,
-  the audience, the lifetime and the frame budget, and lives in the same Keychain store. Revocation
-  reuses `revoke(_:)`, which already closes connections by share ID.
-- **Audience at redemption.** A link share admits up to ten viewers. Each viewer's device is
+  the audience, the admission mode, the lifetime and the frame budget, and lives in the same
+  Keychain store. Revocation reuses `revoke(_:)`, which already closes connections by share ID.
+- **Audience at redemption.** A share admits up to ten viewers. An address viewer's device is
   bound on first use, as a chat member's is, and each appears by name in **Watching now** with its
-  own revoke. A Workroom share has no open link. It is offered to the room's people through their
-  existing `workroomPerson` memberships, and redemption checks that the person is still in the
-  room and the room is still open.
+  own revoke. A paired person is admitted through their existing account-bound membership; the
+  check is that the binding still stands and, without a prompt, that the person is trusted.
 - **View only.** A screen guest never drives. A Simulator shares the Mac's network, so a guest's
   touch could reach the Mac's localhost. A physical phone's touch is a person's phone. A future
   control grant needs its own reviewed authority surface; widening this one is not a substitute.
@@ -101,13 +173,17 @@ a browser JPEG viewer that would then be replaced.
   stalls the stream for one round trip. Measure first. If it shows, add a second, unordered data
   channel with no retransmits for video only. A WebRTC media track would need the codec factories
   that `WebRTCPeerTransport` creates as nil today, and is the larger step.
+- **Each viewer is its own peer connection**, so the Mac uploads one stream per viewer: about
+  25 Mbps for ten at 2.5 Mbps. That is fine for ten. A larger audience would send one stream to
+  Cloudflare's SFU and let it fan out; TURN is free alongside the SFU, but the SFU bills every
+  viewer's bytes, where a direct connection costs nothing.
 
 **Workrooms take the fast route, not the portal.** The participant portal polls every four seconds
 through a third-party tunnel and answers one request per connection; the
 [tunnel decision](../decisions/workroom-participant-tunnel.md) admits only participant pages there.
 A live screen for Workroom people therefore goes over Hosted Direct, through the membership their
-app already holds. Browser-only Workroom people come later, through the same browser guest client
-the link audience uses, never through the tunnel.
+app already holds. Browser-only people come later, through the same browser client the address
+uses, never through the tunnel.
 
 ## Scaling contract
 
@@ -115,6 +191,7 @@ the link audience uses, never through the tunnel.
 |---|---|---|---|
 | Live shares | 1 | 4 per Mac | Refused past the bound |
 | Viewers | 1–2 | 10 per share; the per-Mac bound rises from Simulator sharing's 8 to match | `tooManyViewers` |
+| Pending Ask-to-watch requests | 0–1 | 10 per share | Older requests expire after two minutes; past the bound, refused |
 | Encoders | 1 per share and size | 2 sizes per share | Created on first viewer, released on last |
 | Frames | about 0 while still, up to 60/s while moving | A 60 fps source | Newest only; byte credit; drop to keyframe |
 | Bitrate | 1.5–3 Mbps | Full size over LAN, about 6 Mbps | Set per route at join |
@@ -124,41 +201,69 @@ changes small state, as the Simulator stream already does.
 
 ## Phases
 
+Each phase is useful on its own, and the public pieces come last.
+
 1. **Live USB video in the pane.** Shipped.
-1b. **The header's iPhone button.** Shipped: Ready when a trusted phone is plugged in, Showing
+2. **The header's iPhone button.** Shipped: Ready when a trusted phone is plugged in, Showing
    while it is on screen.
-2. **The physical phone as a share source**, to the owner's own iPhone, reusing today's JPEG stage.
+3. **The physical phone as a share source**, to the owner's own iPhone, reusing today's JPEG stage.
    Proves the source, the viewer demand term and the device-ID generalisation with no new
    authority.
-3. **Video on the share route.** VideoToolbox encoder, byte credit and keyframe rules. The owner's
+4. **Video on the share route.** VideoToolbox encoder, byte credit and keyframe rules. The owner's
    iPhone decodes it, and the JPEG path stays for older phones.
-4. **Anyone with the link.** The `deviceScreen` scope and record, the sheet with its audience and
-   lifetime, the SHARING badge, Watching now, and the browser viewer (WebCodecs to a canvas) in the
-   hosted guest client.
-5. **People in a Workroom**, in the Threading app.
-6. **Workroom people in a browser**, through the link-audience client bound to their person.
+5. **Paired people, in the Threading app.** The `deviceScreen` scope and record, the sheet, the
+   SHARING badge, Watching now, the per-person trust setting and Ask to watch for the rest. Their
+   app already reaches the Mac and already shows a device picture, so this needs neither a public
+   address nor a browser viewer.
+6. **Anyone at my address.** The random `threading.live` address, Ask to watch and Open while
+   sharing, and the browser viewer (WebCodecs to a canvas) in the hosted client.
+7. **Chosen names and own domains**, for subscribers, with the subscription itself.
+8. **Paired people in a browser**, through the address client bound to their person.
 
-Before phase 4 ships, measure the end-to-end delay over Hosted Direct. The phone-to-Mac leg is
-not measured yet.
+Before phase 6 ships, measure the end-to-end delay over Hosted Direct, and the share of viewers
+that need TURN. The phone-to-Mac leg is not measured yet.
 
-## Decided by the owner (2026-11-19)
+## Decided by the owner
 
-- A link admits up to ten viewers, each listed and revocable. It is not one person per link, as
+2026-11-19:
+
+- A share admits up to ten viewers, each listed and revocable. It is not one person per link, as
   chat links are.
 - A share lasts 30 minutes unless the person chooses otherwise at start.
-- Still open: whether phase 2, showing the screen in the owner's own paired iPhone Workspace,
-  comes first or the link audience does.
+
+2026-11-20:
+
+- Admission modes: Ask to watch and Open while sharing, plus paired people who may watch without
+  asking.
+- The owner's own iPhone comes first, then paired people, then the public address.
+- Chosen names and own domains are for paying users. Others get a random address.
+
+Still open:
+
+- The share domain: `threading.live` (recommended) or `device.here`, with `remotedevice.live` and
+  `yourdevice.here` set aside for the reasons under Addresses. `david.device.here` is short and
+  reads as a sentence, but it names no product a viewer could look up, so reserved names matter
+  more there, and a short dictionary name on a new TLD may carry a premium price. None is
+  registered.
+- One address per person (the stage) or per device.
+- The free tier's monthly allowance of relayed traffic.
+- Whether a paired person without the trust setting is offered the share at all, or only sees it
+  once they ask.
 
 ## Tests
 
-- Kit: the `deviceScreen` scope and share record round trips, the new frame tags, byte-credit
-  arithmetic against the 2 MiB backlog, and older peers decoding the workspace without the field.
+- Kit: the `deviceScreen` scope and share record round trips, the admission mode, the new frame
+  tags, byte-credit arithmetic against the 2 MiB backlog, and older peers decoding the workspace
+  without the field.
 - Core: the share center refuses a screen guest every route but its own socket, refuses one input
-  message, ends on expiry, pane close, device change and revocation, and admits a Workroom viewer
-  only while the person is in an open room.
+  message, and ends on expiry, pane close, device change and revocation. It admits a paired person
+  directly only while their binding stands and they are trusted. It holds an Ask-to-watch viewer
+  until the native approval, never admits one from an agent, and expires stale requests.
 - Encoder: keyframe on join and on request, drop-to-keyframe under exhausted credit, and no
   replaced delta frames.
 - Pane: a viewer keeps a hidden pane capturing; the last viewer leaving releases it; the badge
   follows the share.
+- Service: a name is refused when reserved or already used, never reassigned after a lapse, and
+  resolves only to the account's linked Macs. An own domain is served only after its TXT proof.
 - Browser: decoder framing and reconnect tests in `web/*.test.mjs`, plus one real-browser proof
   through `scripts/browser-native-proof.mjs`.
