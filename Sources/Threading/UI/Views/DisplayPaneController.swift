@@ -1729,6 +1729,11 @@ final class DisplayPaneController: NSViewController {
     (tabs(for: sessionID) + (peerTabs?(sessionID) ?? [])).compactMap(\.simulatorWorkspace).first
   }
 
+  /// The chat's iPhone tab, restored if the chat has not been shown since launch.
+  func realDevice(for sessionID: SessionID) -> RealDevicePaneViewController? {
+    (tabs(for: sessionID) + (peerTabs?(sessionID) ?? [])).compactMap(\.realDevice).first
+  }
+
   /// Creation is the proof of authority. Adopting or booting an existing device never grants it.
   func createSimulatorForAgent(_ request: SimulatorDeviceCreationRequest) async throws -> SimulatorDevice {
     let device = try await simulatorControl.createDevice(request)
@@ -1809,6 +1814,8 @@ final class DisplayPaneController: NSViewController {
     activeTabIDBySession[sessionID] = tab.id
     persist(sessionID)
     if sessionID == currentSessionID { render() }
+    // A phone's Workspace lists the chat's iPhone beside its simulators.
+    SimulatorShareCenter.shared.simulatorsChanged(in: sessionID)
     return controller
   }
 
@@ -1824,6 +1831,7 @@ final class DisplayPaneController: NSViewController {
     addChild(controller)
     controller.onSelectedDeviceChange = { [weak self] _ in
       self?.persist(sessionID)
+      SimulatorShareCenter.shared.simulatorsChanged(in: sessionID)
     }
     controller.onOpenDeviceLogs = { [weak self] deviceID in
       self?.onOpenDeviceLogs?(sessionID, deviceID.rawValue)
@@ -2644,6 +2652,9 @@ final class DisplayPaneController: NSViewController {
     tab.simulatorWorkspace?.terminate()
     if let sharedSession { SimulatorShareCenter.shared.simulatorsChanged(in: sharedSession) }
     tab.realDevice?.terminate()
+    if tab.realDevice != nil, let owner = tab.owningSessionID {
+      SimulatorShareCenter.shared.simulatorsChanged(in: owner)
+    }
     if presentedSimulator === tab.simulatorWorkspace { presentedSimulator = nil }
     if presentedRealDevice === tab.realDevice { presentedRealDevice = nil }
 

@@ -58129,6 +58129,17 @@
         }
       }
     },
+    "Shown on paired iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visas på parkopplad iPhone"
+          }
+        }
+      }
+    },
     "Shown only with its own themes; a duplicated copy doesn’t carry them" : {
       "extractionState" : "manual",
       "localizations" : {

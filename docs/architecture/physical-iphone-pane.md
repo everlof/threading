@@ -57,10 +57,12 @@ is written to disk by the persistent path. The legacy path retains its mode-`070
 The process deadline and generation guard apply to every request; revocation interrupts a blocked
 read and cannot cancel a newer generation's child.
 
-`RealDevicePaneViewController` owns preview demand: the visible pane, an explicit recording or an
-open presenter window. `setPresented(_:)` remains the input-consent boundary:
+`RealDevicePaneViewController` owns preview demand: the visible pane, an explicit recording, an
+open presenter window, or a paired phone watching it (below). `setPresented(_:)` remains the
+input-consent boundary:
 
-- no discovery or capture starts for a restored or background-session tab;
+- no discovery or capture starts for a restored or background-session tab unless a paired phone
+  watches it;
 - presenting discovers the selected device and starts at most one capture loop, which tries live
   video first and otherwise runs screenshots;
 - the persistent screenshot preview requests at most ten frames per second, with one
@@ -174,6 +176,28 @@ discovery is the catalogue's existing bounded decode; the menu has one row per c
 `update()` compares one small value per chrome pass, so the per-tick divider-drag path stays
 O(1). Hosted tests get no watcher: the shared presence is built without one under XCTest, and
 tests drive `serialsChanged` directly.
+
+## Watched from a paired iPhone
+
+The owner's paired iPhone can watch the chat's cabled iPhone from its session **Workspace**, beside
+the chat's Simulators. The pane is a second `SimulatorShareSource`, and everything about who may
+watch, the socket, the frames and their flow control is
+[Simulator sharing](simulator-sharing.md#physical-iphones)'s. What is particular to this pane:
+
+- **A watching phone is preview demand**, beside the pane, the presenter and a recording. A hidden
+  or never-shown tab finds its phone and keeps capturing while a phone watches, and stops when the
+  last one leaves. Control support, input and consent stay tied to `setPresented(_:)`, so a phone
+  watching never makes the Mac's pane drivable.
+- **Every picture reaches the phone through `showFrame`**, live video and screenshots alike, and an
+  arriving phone gets the picture already on screen.
+- **It is only watched.** `shareTap` and `shareTouch` refuse with `viewOnly`, and the center lists
+  the device as `view` for every credential. Touching someone's physical phone from another phone
+  needs its own approved authority; the pane's own visible-pane consent is not that.
+- **Switching phones or closing the tab ends the viewer** with `removed`; the status line says
+  **Shown on paired iPhone** while one watches.
+- The tab is listed only while it exists in that chat, as Simulators are listed only while they are
+  workspace members. Opening it, choosing another phone and closing it call
+  `SimulatorShareCenter.simulatorsChanged(in:)`, so the phone's Workspace refreshes.
 
 ## Capture and presentation controls
 

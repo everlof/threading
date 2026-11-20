@@ -159,6 +159,32 @@ final class MobileSimulatorStageModelTests: XCTestCase {
         XCTAssertEqual(model.notice, MobileSimulatorStageText.refusal(.touchHeld))
     }
 
+    /// A cabled iPhone on the Mac is only watched: the stage never calls it a Simulator and never
+    /// suggests allowing control on the Mac, since nothing there can.
+    func testAnIPhoneStageSpeaksOfTheIPhone() {
+        let model = MobileSimulatorStageModel(
+            deviceName: "David’s 16 Pro", macName: nil, access: .view, isIPhone: true, showsGestureHint: false
+        )
+        model.flash(.deliveryFailed)
+        XCTAssertEqual(model.notice, MobileL10n.string("You can only watch this iPhone"))
+        XCTAssertEqual(MobileSimulatorStageText.ended(.removed, isIPhone: true),
+                       MobileL10n.string("The iPhone was closed on the Mac."))
+        XCTAssertEqual(MobileSimulatorStageText.paused(.deviceUnavailable, isIPhone: true),
+                       MobileL10n.string("The iPhone isn’t connected to the Mac"))
+        XCTAssertEqual(MobileSimulatorStageText.ended(.removed),
+                       MobileL10n.string("The Simulator was closed on the Mac."))
+    }
+
+    func testAnOlderMacsDevicesAreSimulators() throws {
+        let json = #"{"id":"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA","name":"iPhone 17 Pro","access":"view"}"#
+        let listed = try JSONDecoder().decode(RemoteSimulatorDTO.self, from: Data(json.utf8))
+        XCTAssertNil(listed.kind)
+        XCTAssertFalse(listed.isIPhone)
+        let phone = RemoteSimulatorDTO(id: "iphone:00008140-000C208C1108801C", name: "David’s 16 Pro",
+                                       access: .view, kind: .iPhone)
+        XCTAssertTrue(try JSONDecoder().decode(RemoteSimulatorDTO.self, from: JSONEncoder().encode(phone)).isIPhone)
+    }
+
     func testTheArrivalHintIsShownAFewTimesPerPhone() throws {
         let suite = "MobileSimulatorStageHints.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

@@ -49,13 +49,14 @@ protocol SimulatorShareChannel: AnyObject, Sendable {
     func sendClose(code: UInt16, reason: String)
 }
 
-/// A device a chat shows, which viewers may watch and, when allowed, touch. The simulator pane is
-/// the one source: it already owns the stream, the consent and the one finger, so a viewer is a
-/// presenter that happens to be on a phone — it holds frames flowing and never owns the device.
+/// A device a chat shows, which viewers may watch and, when allowed, touch. The simulator pane and
+/// the iPhone pane are the sources: each already owns its stream, its consent and its one finger,
+/// so a viewer is a presenter that happens to be on a phone — it holds frames flowing and never
+/// owns the device.
 @MainActor
 protocol SimulatorShareSource: AnyObject {
     /// The exact device this source shows, adopted or about to be.
-    var shareDeviceID: SimulatorDeviceID? { get }
+    var shareDeviceID: SharedDeviceID? { get }
     var shareDeviceName: String { get }
     var shareRuntimeName: String? { get }
     var shareStatus: SimulatorShareSourceStatus { get }
@@ -168,6 +169,13 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
 
     // MARK: Access
 
+    /// What a viewer may do with a shared device. A physical iPhone is only watched: touching
+    /// one from another phone would need an authority of its own, and nothing grants it yet.
+    func access(to deviceID: SharedDeviceID, canDrive: Bool) -> RemoteSimulatorAccess {
+        guard let simulatorID = deviceID.simulatorID else { return .view }
+        return access(to: simulatorID, canDrive: canDrive)
+    }
+
     /// What a viewer may do with a device. `canDrive` is the credential's half: an interactive
     /// owner device. The rest is the Mac's.
     func access(to deviceID: SimulatorDeviceID, canDrive: Bool) -> RemoteSimulatorAccess {
@@ -186,17 +194,18 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
 
     func simulators(for sessionID: SessionID, canDrive: Bool) -> [RemoteSimulatorDTO] {
         guard isSessionVisible(sessionID), let resolver else { return [] }
-        var seen: Set<SimulatorDeviceID> = []
+        var seen: Set<SharedDeviceID> = []
         var listed: [RemoteSimulatorDTO] = []
         for source in resolver.simulatorShareSources(for: sessionID) {
             guard let deviceID = source.shareDeviceID,
-                  deviceID.platform == .iOSSimulator,
+                  let kind = deviceID.listedKind,
                   seen.insert(deviceID).inserted else { continue }
             listed.append(RemoteSimulatorDTO(
                 id: deviceID.rawValue,
                 name: source.shareDeviceName,
                 runtime: source.shareRuntimeName,
-                access: access(to: deviceID, canDrive: canDrive)
+                access: access(to: deviceID, canDrive: canDrive),
+                kind: kind
             ))
             if listed.count == RemoteSimulatorShare.maximumListedSimulators { break }
         }
@@ -207,7 +216,7 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
     func attachSimulatorViewer(
         _ channel: any SimulatorShareChannel,
         sessionID: SessionID,
-        deviceID: SimulatorDeviceID,
+        deviceID: SharedDeviceID,
         canDrive: Bool,
         pixelLongSide: Int
     ) -> Bool {
@@ -347,7 +356,7 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
 
     private func controlDidChange(for deviceID: SimulatorDeviceID) {
         var sessions: Set<SessionID> = []
-        for viewer in viewers.values where viewer.deviceID == deviceID {
+        for viewer in viewers.values where viewer.deviceID == .simulator(deviceID) {
             sessions.insert(viewer.sessionID)
             if access(to: deviceID, canDrive: viewer.canDrive) != .control,
                viewer.source?.shareTouchOwner == .viewer(viewer.id) {
@@ -404,7 +413,7 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
     }
 
     /// Every viewer of the device sees who holds its finger.
-    private func notifyViewersChanged(_ deviceID: SimulatorDeviceID) {
+    private func notifyViewersChanged(_ deviceID: SharedDeviceID) {
         for viewer in viewers.values where viewer.deviceID == deviceID {
             publishState(of: viewer)
         }
@@ -427,7 +436,7 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
         detachSimulatorViewer(channel)
     }
 
-    private func refuse(_ channel: any SimulatorShareChannel, deviceID: SimulatorDeviceID, reason: RemoteSimulatorReason) {
+    private func refuse(_ channel: any SimulatorShareChannel, deviceID: SharedDeviceID, reason: RemoteSimulatorReason) {
         let state = RemoteSimulatorStateDTO(
             deviceID: deviceID.rawValue,
             deviceName: "",
@@ -484,6 +493,17 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
     }
 }
 
+private extension SharedDeviceID {
+    /// How a phone's Workspace names the device, or nil for one it does not list: an Android
+    /// device has no viewer on the phone yet.
+    var listedKind: RemoteSimulatorDeviceKind? {
+        switch self {
+        case .simulator(let id): return id.platform == .iOSSimulator ? .simulator : nil
+        case .iPhone: return .iPhone
+        }
+    }
+}
+
 /// The close codes a simulator socket ends with, beside the remote door's own (4001 unauthorized,
 /// 4003 forbidden, 4004 unknown).
 enum RemoteSimulatorShareClose {
@@ -497,7 +517,7 @@ enum RemoteSimulatorShareClose {
 private final class Viewer: SimulatorShareSourceObserver {
     let id: SimulatorShareViewerID
     let sessionID: SessionID
-    let deviceID: SimulatorDeviceID
+    let deviceID: SharedDeviceID
     weak var source: (any SimulatorShareSource)?
     let channel: any SimulatorShareChannel
     let stream: SimulatorShareViewerStream
@@ -511,7 +531,7 @@ private final class Viewer: SimulatorShareSourceObserver {
     init(
         id: SimulatorShareViewerID,
         sessionID: SessionID,
-        deviceID: SimulatorDeviceID,
+        deviceID: SharedDeviceID,
         source: any SimulatorShareSource,
         channel: any SimulatorShareChannel,
         stream: SimulatorShareViewerStream,

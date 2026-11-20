@@ -376,7 +376,7 @@ private struct SessionWorkspaceItemRow: View {
             )
         case .simulator:
             itemCopy(
-                title: Text("Simulator"),
+                title: simulatorTitle,
                 description: Text(simulatorDescription)
             )
         case .review:
@@ -402,11 +402,20 @@ private struct SessionWorkspaceItemRow: View {
         }
     }
 
+    /// Simulators, the Mac's cabled iPhone, or both: the row names what it opens.
+    private var simulatorTitle: Text {
+        let simulators = workspace?.simulators ?? []
+        guard simulators.contains(where: \.isIPhone) else { return Text("Simulator") }
+        return simulators.allSatisfy(\.isIPhone) ? Text("iPhone") : Text("Devices")
+    }
+
     /// The one device by name, or how many there are. What a device allows is its own badge.
     private var simulatorDescription: String {
         let simulators = workspace?.simulators ?? []
         if let only = simulators.onlyElement { return only.name }
-        return MobileL10n.string("%lld simulators", Int64(simulators.count))
+        return simulators.contains(where: \.isIPhone)
+            ? MobileL10n.string("%lld devices", Int64(simulators.count))
+            : MobileL10n.string("%lld simulators", Int64(simulators.count))
     }
 
     private var browserDescription: String {
@@ -508,7 +517,9 @@ private struct SessionWorkspaceSimulatorList: View {
         }
         .listStyle(.plain)
         .themedSettingsPage(theme)
-        .navigationTitle("Simulators")
+        .navigationTitle(simulators.contains(where: \.isIPhone)
+            ? MobileL10n.string("Devices")
+            : MobileL10n.string("Simulators"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

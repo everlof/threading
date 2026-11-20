@@ -229,7 +229,7 @@ protocol RemoteSimulatorSharing: AnyObject {
     func attachSimulatorViewer(
         _ channel: any SimulatorShareChannel,
         sessionID: SessionID,
-        deviceID: SimulatorDeviceID,
+        deviceID: SharedDeviceID,
         canDrive: Bool,
         pixelLongSide: Int
     ) -> Bool

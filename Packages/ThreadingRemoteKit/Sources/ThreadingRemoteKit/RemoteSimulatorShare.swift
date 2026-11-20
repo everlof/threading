@@ -37,8 +37,9 @@ public enum RemoteSimulatorShare {
     public static let touchIdleLimit: TimeInterval = 10
     /// The longest device name either side keeps, in bytes.
     public static let maximumNameBytes = 160
-    /// The most simulators one session lists. A Simulator workspace holds four.
-    public static let maximumListedSimulators = 4
+    /// The most devices one session lists: a Simulator workspace holds four, and the chat's
+    /// iPhone pane adds one.
+    public static let maximumListedSimulators = 5
     /// The largest message a phone sends on a simulator socket: an acknowledgement or a touch.
     public static let maximumClientMessageBytes = 1_024
     /// A phone sends moves no faster than this; the Mac drops what arrives faster.
@@ -99,7 +100,33 @@ public enum RemoteSimulatorAccess: RemoteLosslessStringToken {
     }
 }
 
-/// One simulator a chat shows, as the phone's Workspace lists it.
+/// What kind of device a shared screen is. The socket, the frames and the rules are the same for
+/// both; only what the phone calls the device differs.
+public enum RemoteSimulatorDeviceKind: RemoteLosslessStringToken {
+    /// An iOS Simulator on the Mac.
+    case simulator
+    /// A physical iPhone on the Mac's cable. A viewer only watches it.
+    case iPhone
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "simulator": self = .simulator
+        case "iPhone": self = .iPhone
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .simulator: return "simulator"
+        case .iPhone: return "iPhone"
+        case let .unknown(value): return value
+        }
+    }
+}
+
+/// One shared device a chat shows, as the phone's Workspace lists it.
 public struct RemoteSimulatorDTO: Codable, Equatable, Identifiable, Sendable {
     /// The exact device, as the Mac names it. It addresses the socket.
     public let id: String
@@ -108,12 +135,28 @@ public struct RemoteSimulatorDTO: Codable, Equatable, Identifiable, Sendable {
     public let runtime: String?
     /// What this viewer may do, decided for the authorization that asked.
     public let access: RemoteSimulatorAccess
+    /// Absent from a Mac that shares only Simulators.
+    public let kind: RemoteSimulatorDeviceKind?
 
-    public init(id: String, name: String, runtime: String? = nil, access: RemoteSimulatorAccess) {
+    public init(
+        id: String,
+        name: String,
+        runtime: String? = nil,
+        access: RemoteSimulatorAccess,
+        kind: RemoteSimulatorDeviceKind? = nil
+    ) {
         self.id = id
         self.name = RemoteSimulatorShare.boundedName(name)
         self.runtime = runtime.map(RemoteSimulatorShare.boundedName)
         self.access = access
+        self.kind = kind
+    }
+
+    /// A physical iPhone; anything else, including a kind this build does not know, is shown as
+    /// a Simulator.
+    public var isIPhone: Bool {
+        if case .iPhone = kind { return true }
+        return false
     }
 }
 

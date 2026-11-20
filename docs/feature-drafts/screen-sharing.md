@@ -2,12 +2,13 @@
 
 **Status:** Draft, in active design (2026-11-20). The first slices are shipped: live USB video in
 the physical iPhone pane
-([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#live-video-over-usb)) and
-the header's iPhone button
-([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#the-headers-iphone-button)).
-This draft builds on [Simulator sharing](../architecture/simulator-sharing.md), which is still
-uncommitted work in this checkout. Commit that first: everything below extends its wire, core and
-socket rather than adding a second path.
+([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#live-video-over-usb)), the
+header's iPhone button
+([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#the-headers-iphone-button)),
+and the cabled iPhone watched from the owner's own paired iPhone
+([`simulator-sharing.md`](../architecture/simulator-sharing.md#physical-iphones)). Everything below
+extends [Simulator sharing](../architecture/simulator-sharing.md)'s wire, core and socket rather
+than adding a second path.
 
 ## The user contract
 
@@ -144,13 +145,14 @@ them the conversation.
 
 ## The source
 
-`RealDevicePaneViewController` becomes a `SimulatorShareSource` beside the Simulator pane, and the
-share core is renamed for what it shares: devices, not only Simulators. The physical phone's wire
-ID is `iphone:<hardware UDID>`, parsed by a typed device ID that accepts the existing Simulator
-forms too. A viewer is a term in the pane's `wantsPreview`, beside the pane, the presenter and a
-recording. A hidden pane keeps capturing while someone watches, and lets the device go when the
-last viewer leaves. Every picture already passes through `presentCapturedFrame`, so the pane, its
-presenter, a recording and the viewers never disagree about what the device shows.
+Shipped in phase 3. `RealDevicePaneViewController` is a `SimulatorShareSource` beside the
+Simulator pane, keyed by `SharedDeviceID`, whose iPhone form on the wire is
+`iphone:<hardware UDID>`. A viewer is a term in the pane's `wantsPreview`, beside the pane, the
+presenter and a recording. A hidden pane keeps capturing while someone watches, and lets the device
+go when the last viewer leaves. Every picture passes through `showFrame`, so the pane, its
+presenter, a recording and the viewers never disagree about what the device shows. The share
+core's types still say Simulator; renaming them for what they share is left until a guest share
+needs to touch them anyway.
 
 ## The pixel path, and why speed decides it
 
@@ -218,8 +220,8 @@ Each phase is useful on its own, and the public pieces come last.
 2. **The header's iPhone button.** Shipped: Ready when a trusted phone is plugged in, Showing
    while it is on screen.
 3. **The physical phone as a share source**, to the owner's own iPhone, reusing today's JPEG stage.
-   Proves the source, the viewer demand term and the device-ID generalisation with no new
-   authority.
+   Shipped, watch-only: [Simulator sharing](../architecture/simulator-sharing.md#physical-iphones)
+   and [the iPhone pane](../architecture/physical-iphone-pane.md#watched-from-a-paired-iphone).
 4. **Video on the share route.** VideoToolbox encoder, byte credit and keyframe rules. The owner's
    iPhone decodes it, and the JPEG path stays for older phones.
 5. **Paired people, in the Threading app.** The `deviceScreen` scope and record, the sheet, the

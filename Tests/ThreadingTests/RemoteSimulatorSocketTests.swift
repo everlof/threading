@@ -247,7 +247,7 @@ private final class SocketTestResolver: SimulatorShareSourceResolving {
 /// A device that is live and shows one grey picture to every viewer that arrives.
 @MainActor
 private final class SocketTestSource: SimulatorShareSource {
-    let shareDeviceID: SimulatorDeviceID?
+    let shareDeviceID: SharedDeviceID?
     let shareDeviceName = "iPhone 17 Pro"
     let shareRuntimeName: String? = "iOS 26.5"
     let shareStatus: SimulatorShareSourceStatus = .live
@@ -256,7 +256,7 @@ private final class SocketTestSource: SimulatorShareSource {
     var taps: [CGPoint] = []
 
     init(deviceID: SimulatorDeviceID) {
-        shareDeviceID = deviceID
+        shareDeviceID = .simulator(deviceID)
     }
 
     func addShareViewer(_ viewer: SimulatorShareViewerID, observer: any SimulatorShareSourceObserver) {

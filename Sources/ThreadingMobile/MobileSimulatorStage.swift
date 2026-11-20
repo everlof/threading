@@ -35,6 +35,7 @@ final class MobileSimulatorStagePresenter {
             deviceName: simulator.name,
             macName: macName,
             access: simulator.access,
+            isIPhone: simulator.isIPhone,
             showsGestureHint: MobileSimulatorStageHints.shared.takeArrivalHint()
         )
         let connection = MobileSimulatorConnection(
@@ -198,6 +199,8 @@ final class MobileSimulatorStageModel: ObservableObject {
     @Published var deviceName: String
     @Published var macName: String?
     @Published var access: RemoteSimulatorAccess
+    /// A physical iPhone on the Mac's cable rather than a Simulator. It is only ever watched.
+    let isIPhone: Bool
     @Published var phase: Phase = .connecting
     @Published var touchHolder: RemoteSimulatorTouchHolder = .nobody
     @Published var hasPicture = false
@@ -211,10 +214,17 @@ final class MobileSimulatorStageModel: ObservableObject {
     private var noticeTask: Task<Void, Never>?
     private var hintTask: Task<Void, Never>?
 
-    init(deviceName: String, macName: String?, access: RemoteSimulatorAccess, showsGestureHint: Bool) {
+    init(
+        deviceName: String,
+        macName: String?,
+        access: RemoteSimulatorAccess,
+        isIPhone: Bool = false,
+        showsGestureHint: Bool
+    ) {
         self.deviceName = deviceName
         self.macName = macName
         self.access = access
+        self.isIPhone = isIPhone
         self.showsGestureHint = showsGestureHint
         if showsGestureHint { scheduleHintHide() }
     }
@@ -248,7 +258,7 @@ final class MobileSimulatorStageModel: ObservableObject {
     }
 
     func flash(_ refusal: RemoteSimulatorRefusal) {
-        notice = MobileSimulatorStageText.refusal(refusal)
+        notice = MobileSimulatorStageText.refusal(refusal, isIPhone: isIPhone)
         noticeTask?.cancel()
         noticeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(MobileSimulatorStageText.noticeDwell))

@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import os
+import ThreadingRemoteKit
 import XCTest
 @testable import Threading
 
@@ -743,6 +744,81 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         XCTAssertFalse(feed.isStopped, "Rotating keeps the live stream; only the movie ends")
     }
 
+    // MARK: - Sharing
+
+    /// A restored tab nobody has opened yet: a paired phone watching it finds the iPhone, keeps
+    /// its video coming while the tab stays hidden, and lets it go when it leaves.
+    func testAWatchingPhoneKeepsAHiddenTabsVideoUntilItLeaves() async throws {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(live: [.live(feed.screen)])
+        let controller = RealDevicePaneViewController(
+            preferredDeviceID: physicalDeviceTestFixture.id, control: control
+        )
+        _ = controller.view
+        defer { controller.terminate() }
+        let watcher = ShareObserverFake()
+        let viewer = SimulatorShareViewerID()
+        XCTAssertEqual(controller.shareDeviceID, .iPhone(physicalDeviceTestFixture.id))
+
+        controller.addShareViewer(viewer, observer: watcher)
+        try await eventually { await control.counts().liveOpenings == 1 }
+        feed.send(width: 6, height: 13)
+        try await eventually { watcher.pictures.count == 1 }
+
+        XCTAssertFalse(controller.isPresentedForTesting)
+        XCTAssertEqual(controller.shareStatus, .live)
+        XCTAssertEqual(controller.shareDeviceName, physicalDeviceTestFixture.name)
+        XCTAssertEqual(controller.shareRuntimeName, physicalDeviceTestFixture.runtimeName)
+        XCTAssertTrue(controller.statusForTesting.contains("Shown on paired iPhone"))
+        XCTAssertGreaterThan(watcher.changes, 0, "the phone heard the tab go from connecting to live")
+
+        controller.removeShareViewer(viewer)
+        try await eventually { feed.isStopped }
+        XCTAssertFalse(controller.statusForTesting.contains("Shown on paired iPhone"))
+    }
+
+    func testAPhoneArrivingGetsThePictureOnScreenAndCannotTouchThePhone() async throws {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(live: [.live(feed.screen)])
+        let controller = RealDevicePaneViewController(control: control)
+        _ = controller.view
+        defer { controller.terminate() }
+        controller.setPresented(true)
+        try await eventually { await control.counts().liveOpenings == 1 }
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.frameImageForTesting != nil }
+
+        let watcher = ShareObserverFake()
+        let viewer = SimulatorShareViewerID()
+        controller.addShareViewer(viewer, observer: watcher)
+        XCTAssertEqual(watcher.pictures.count, 1, "the phone does not wait for the screen to change")
+
+        var tapOutcome: SimulatorShareInputOutcome?
+        controller.shareTap(at: CGPoint(x: 0.5, y: 0.5), from: viewer) { tapOutcome = $0 }
+        XCTAssertEqual(tapOutcome, .refused(.viewOnly))
+        XCTAssertEqual(controller.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: viewer), .refused(.viewOnly))
+        XCTAssertNil(controller.shareTouchOwner)
+        let inputs = await control.inputs()
+        XCTAssertTrue(inputs.isEmpty)
+
+        controller.removeShareViewer(viewer)
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.frameImageForTesting != nil }
+        XCTAssertFalse(feed.isStopped, "the tab is still on screen, so its video stays")
+    }
+
+    func testClosingTheTabEndsEveryWatchingPhone() {
+        let controller = RealDevicePaneViewController(
+            preferredDeviceID: physicalDeviceTestFixture.id, control: RealDeviceControlFake()
+        )
+        let watcher = ShareObserverFake()
+        controller.addShareViewer(SimulatorShareViewerID(), observer: watcher)
+
+        controller.terminate()
+
+        XCTAssertEqual(watcher.wentAway, 1)
+    }
+
     private func eventually(
         timeout: Duration = .seconds(3),
         _ condition: @MainActor () async -> Bool
@@ -769,6 +845,18 @@ private let physicalDeviceTestFixture = PhysicalDevice(
     developerModeEnabled: true,
     developerServicesAvailable: true
 )
+
+/// A paired phone's viewer as the pane sees it.
+@MainActor
+private final class ShareObserverFake: SimulatorShareSourceObserver {
+    var pictures: [CGImage] = []
+    var changes = 0
+    var wentAway = 0
+
+    func shareSource(_ source: any SimulatorShareSource, didShow image: CGImage) { pictures.append(image) }
+    func shareSourceDidChange(_ source: any SimulatorShareSource) { changes += 1 }
+    func shareSourceDidGoAway(_ source: any SimulatorShareSource) { wentAway += 1 }
+}
 
 /// A live stream the test drives: frames it sends, an end it chooses, and whether the pane
 /// stopped it.

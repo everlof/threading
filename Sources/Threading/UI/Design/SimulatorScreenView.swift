@@ -920,7 +920,12 @@ final class SimulatorScreenView: ThemedControl {
 
 /// Draws the screen's overlays into their own layer, with the screen's appearance, so they follow
 /// a theme or light/dark change exactly as the view's own drawing would.
-private final class OverlayPainter: NSObject, CALayerDelegate {
+///
+/// The layer is a view's and draws synchronously on the main thread, so the delegate is
+/// main-actor isolated outright. Wrapping the drawing in `MainActor.assumeIsolated` instead sent
+/// the layer's context into that closure, which Swift 6 reports as a data race.
+@MainActor
+private final class OverlayPainter: NSObject, @preconcurrency CALayerDelegate {
     private weak var screen: SimulatorScreenView?
 
     init(screen: SimulatorScreenView) {
@@ -928,13 +933,11 @@ private final class OverlayPainter: NSObject, CALayerDelegate {
     }
 
     func draw(_ layer: CALayer, in context: CGContext) {
-        MainActor.assumeIsolated {
-            guard let screen else { return }
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-            screen.effectiveAppearance.performAsCurrentDrawingAppearance { screen.drawOverlays() }
-            NSGraphicsContext.restoreGraphicsState()
-        }
+        guard let screen else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        screen.effectiveAppearance.performAsCurrentDrawingAppearance { screen.drawOverlays() }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     func action(for layer: CALayer, forKey event: String) -> CAAction? { NSNull() }

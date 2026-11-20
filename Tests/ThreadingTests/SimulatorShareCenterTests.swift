@@ -62,7 +62,7 @@ final class SimulatorShareCenterTests: XCTestCase {
         XCTAssertTrue(center.simulators(for: sessionID, canDrive: true).isEmpty)
     }
 
-    func testOnlyIOSSimulatorsAreListedAndAtMostFour() {
+    func testAndroidDevicesAreNotListedAndTheListIsBounded() {
         for index in 0..<6 {
             _ = resolver.add(SimulatorDeviceID(String(format: "AAAAAAAA-AAAA-AAAA-AAAA-%012d", index))!, to: sessionID)
         }
@@ -70,6 +70,51 @@ final class SimulatorShareCenterTests: XCTestCase {
         let listed = center.simulators(for: sessionID, canDrive: true)
         XCTAssertEqual(listed.count, RemoteSimulatorShare.maximumListedSimulators)
         XCTAssertFalse(listed.contains { $0.id.hasPrefix("android") })
+    }
+
+    // MARK: Physical iPhones
+
+    private let cabledPhone = SharedDeviceID.iPhone(PhysicalDeviceID("00008140-000C208C1108801C")!)
+
+    func testSharedDeviceIDsKeepTheSimulatorWireFormAndPrefixAnIPhone() {
+        XCTAssertEqual(SharedDeviceID(device.rawValue), .simulator(device),
+                       "a phone built before iPhones were shared still addresses its Simulator")
+        XCTAssertEqual(SharedDeviceID("android-avd:Pixel_8"), .simulator(SimulatorDeviceID("android-avd:Pixel_8")!))
+        XCTAssertEqual(cabledPhone.rawValue, "iphone:00008140-000C208C1108801C")
+        XCTAssertEqual(SharedDeviceID(cabledPhone.rawValue), cabledPhone)
+        XCTAssertNil(SharedDeviceID("iphone:"))
+        XCTAssertNil(SharedDeviceID("iphone:../../etc"))
+        XCTAssertNil(SharedDeviceID("00008140-000C208C1108801C"), "a bare UDID is neither form")
+    }
+
+    func testACabledIPhoneIsListedAsAnIPhoneThatIsOnlyWatched() {
+        _ = resolver.add(device, to: sessionID)
+        _ = resolver.add(cabledPhone, to: sessionID)
+        grants.setPhoneControl(true, for: device)
+
+        let listed = center.simulators(for: sessionID, canDrive: true)
+
+        XCTAssertEqual(listed.map(\.id), [device.rawValue, cabledPhone.rawValue])
+        XCTAssertEqual(listed.map(\.kind), [.simulator, .iPhone])
+        XCTAssertEqual(listed.map(\.access), [.control, .view],
+                       "no grant, consent or credential lets a phone drive a physical iPhone")
+    }
+
+    func testAnIPhoneViewerWatchesAndEveryTouchIsRefused() throws {
+        let source = resolver.add(cabledPhone, to: sessionID)
+        let channel = FakeShareChannel()
+        XCTAssertTrue(attach(channel, to: cabledPhone, canDrive: true))
+        source.show(try picture(width: 60, height: 120, shade: 0.4))
+        try waitUntil { channel.frames.count == 1 }
+
+        center.receiveSimulatorMessage(.tap(x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.receiveSimulatorMessage(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.drainMessagesForTesting()
+
+        XCTAssertEqual(channel.states.last?.access, .view)
+        XCTAssertEqual(channel.refusals, [.viewOnly, .viewOnly])
+        XCTAssertTrue(source.taps.isEmpty)
+        XCTAssertTrue(source.touches.isEmpty)
     }
 
     // MARK: Viewing
@@ -127,7 +172,7 @@ final class SimulatorShareCenterTests: XCTestCase {
         let source = resolver.add(device, to: sessionID)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        source.shareDeviceID = SimulatorDeviceID("BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")
+        source.shareDeviceID = SimulatorDeviceID("BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB").map(SharedDeviceID.simulator)
         source.changed()
         center.drainMessagesForTesting()
         XCTAssertEqual(channel.states.last?.reason, .removed)
@@ -283,9 +328,10 @@ final class SimulatorShareCenterTests: XCTestCase {
     // MARK: Helpers
 
     @discardableResult
-    private func attach(_ channel: FakeShareChannel, canDrive: Bool) -> Bool {
+    private func attach(_ channel: FakeShareChannel, to deviceID: SharedDeviceID? = nil, canDrive: Bool) -> Bool {
         center.attachSimulatorViewer(
-            channel, sessionID: sessionID, deviceID: device, canDrive: canDrive, pixelLongSide: 400
+            channel, sessionID: sessionID, deviceID: deviceID ?? .simulator(device),
+            canDrive: canDrive, pixelLongSide: 400
         )
     }
 
@@ -305,6 +351,10 @@ private final class FakeShareResolver: SimulatorShareSourceResolving {
     private var sources: [SessionID: [FakeShareSource]] = [:]
 
     func add(_ deviceID: SimulatorDeviceID, to sessionID: SessionID) -> FakeShareSource {
+        add(SharedDeviceID.simulator(deviceID), to: sessionID)
+    }
+
+    func add(_ deviceID: SharedDeviceID, to sessionID: SessionID) -> FakeShareSource {
         let source = FakeShareSource(deviceID: deviceID)
         sources[sessionID, default: []].append(source)
         return source
@@ -317,7 +367,7 @@ private final class FakeShareResolver: SimulatorShareSourceResolving {
 
 @MainActor
 private final class FakeShareSource: SimulatorShareSource {
-    var shareDeviceID: SimulatorDeviceID?
+    var shareDeviceID: SharedDeviceID?
     var shareDeviceName = "iPhone 17 Pro"
     var shareRuntimeName: String? = "iOS 26.5"
     var shareStatus: SimulatorShareSourceStatus = .live
@@ -326,7 +376,7 @@ private final class FakeShareSource: SimulatorShareSource {
     var taps: [CGPoint] = []
     var touches: [(phase: RemoteSimulatorTouchPhase, point: CGPoint)] = []
 
-    init(deviceID: SimulatorDeviceID) {
+    init(deviceID: SharedDeviceID) {
         shareDeviceID = deviceID
     }
 

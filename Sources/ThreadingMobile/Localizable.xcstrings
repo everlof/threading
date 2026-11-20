@@ -711,6 +711,17 @@
         }
       }
     },
+    "%lld devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld enheter"
+          }
+        }
+      }
+    },
     "%lld edits" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15990,6 +16001,39 @@
         }
       }
     },
+    "The iPhone isn’t connected to the Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhonen är inte ansluten till Macen"
+          }
+        }
+      }
+    },
+    "The iPhone view ended." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visningen av iPhonen avslutades."
+          }
+        }
+      }
+    },
+    "The iPhone was closed on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhonen stängdes på Macen."
+          }
+        }
+      }
+    },
     "The image could not be decoded." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17670,6 +17714,17 @@
         }
       }
     },
+    "Too many devices are already watching this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För många enheter tittar redan på iPhonen."
+          }
+        }
+      }
+    },
     "Too many tries. Wait a moment and try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19279,6 +19334,17 @@
         }
       }
     },
+    "You can only watch this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan bara titta på den här iPhonen"
+          }
+        }
+      }
+    },
     "You can still start any chat on these by choosing the login yourself." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19636,6 +19702,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iOS ber om bekräftelse när du ändrar appikonen. Threading ändrar den aldrig automatiskt."
+          }
+        }
+      }
+    },
+    "iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone"
           }
         }
       }

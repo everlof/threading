@@ -3879,7 +3879,7 @@ extension SimulatorPaneViewController: SimulatorScenarioTarget {
 /// window and a recording: it keeps frames flowing while the pane is hidden, never owns the
 /// device, and reaches it only through the pane's own consent, orientation and touch path.
 extension SimulatorPaneViewController: SimulatorShareSource {
-    var shareDeviceID: SimulatorDeviceID? { selectedDeviceID }
+    var shareDeviceID: SharedDeviceID? { selectedDeviceID.map(SharedDeviceID.simulator) }
     var shareDeviceName: String { workspaceDeviceName }
 
     var shareRuntimeName: String? {

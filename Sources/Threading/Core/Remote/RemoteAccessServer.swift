@@ -4520,7 +4520,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         rawDevice: String?
     ) {
         guard let sessionID = SessionID(uuidString: target.sessionID),
-              let deviceID = SimulatorDeviceID(target.deviceID) else {
+              let deviceID = SharedDeviceID(target.deviceID) else {
             connection.sendClose(code: 4004, reason: "Unknown simulator")
             return
         }

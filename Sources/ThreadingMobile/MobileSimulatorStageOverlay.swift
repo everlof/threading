@@ -47,7 +47,7 @@ struct MobileSimulatorStageOverlay: View {
             )
             .padding(.horizontal, 32)
         case .ended(let reason):
-            statusCard(MobileSimulatorStageText.ended(reason))
+            statusCard(MobileSimulatorStageText.ended(reason, isIPhone: model.isIPhone))
         case .connecting, .live, .paused:
             EmptyView()
         }
@@ -57,7 +57,7 @@ struct MobileSimulatorStageOverlay: View {
     private var topLine: String? {
         if let notice = model.notice { return notice }
         switch model.phase {
-        case .paused(let reason): return MobileSimulatorStageText.paused(reason)
+        case .paused(let reason): return MobileSimulatorStageText.paused(reason, isIPhone: model.isIPhone)
         case .connecting where model.hasPicture: return MobileL10n.string("Reconnecting…")
         default: break
         }
@@ -157,7 +157,8 @@ private struct MobileSimulatorStageControls: View {
                 }
             }
 
-            if !model.access.allowsInput {
+            // Nothing on the Mac lets a phone touch a physical iPhone, so there is nothing to allow.
+            if !model.access.allowsInput, !model.isIPhone {
                 Text("Allow control from iPhone on the Mac to tap and swipe here.")
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.6))
@@ -181,32 +182,46 @@ enum MobileSimulatorStageText {
     /// Moves leave no faster than the display draws.
     static let minimumMoveInterval: TimeInterval = 1.0 / 60
 
-    static func paused(_ reason: RemoteSimulatorReason?) -> String {
+    static func paused(_ reason: RemoteSimulatorReason?, isIPhone: Bool = false) -> String {
         switch reason {
         case .deviceBusy?: MobileL10n.string("The Mac is installing or opening an app")
         case .reconnecting?: MobileL10n.string("Reconnecting…")
-        case .deviceUnavailable?: MobileL10n.string("The Simulator isn’t available on the Mac")
+        case .deviceUnavailable?: unavailable(isIPhone: isIPhone)
         default: MobileL10n.string("Paused on the Mac")
         }
     }
 
-    static func ended(_ reason: RemoteSimulatorReason?) -> String {
+    static func ended(_ reason: RemoteSimulatorReason?, isIPhone: Bool = false) -> String {
         switch reason {
-        case .removed?: MobileL10n.string("The Simulator was closed on the Mac.")
+        case .removed?: isIPhone
+            ? MobileL10n.string("The iPhone was closed on the Mac.")
+            : MobileL10n.string("The Simulator was closed on the Mac.")
         case .sessionUnavailable?: MobileL10n.string("This chat is no longer available.")
         case .revoked?: MobileL10n.string("This iPhone can no longer reach the Mac.")
-        case .tooManyViewers?: MobileL10n.string("Too many devices are already watching this Simulator.")
-        case .deviceUnavailable?: MobileL10n.string("The Simulator isn’t available on the Mac")
-        default: MobileL10n.string("The Simulator view ended.")
+        case .tooManyViewers?: isIPhone
+            ? MobileL10n.string("Too many devices are already watching this iPhone.")
+            : MobileL10n.string("Too many devices are already watching this Simulator.")
+        case .deviceUnavailable?: unavailable(isIPhone: isIPhone)
+        default: isIPhone
+            ? MobileL10n.string("The iPhone view ended.")
+            : MobileL10n.string("The Simulator view ended.")
         }
     }
 
-    static func refusal(_ refusal: RemoteSimulatorRefusal) -> String {
-        switch refusal {
+    /// A physical iPhone is only watched, so every touch the Mac refuses has the one reason.
+    static func refusal(_ refusal: RemoteSimulatorRefusal, isIPhone: Bool = false) -> String {
+        if isIPhone { return MobileL10n.string("You can only watch this iPhone") }
+        return switch refusal {
         case .viewOnly: MobileL10n.string("You can only watch this Simulator")
         case .touchHeld: MobileL10n.string("Someone else is touching the Simulator")
         case .controlNotAllowed: MobileL10n.string("Control isn’t allowed on the Mac")
         case .deliveryFailed, .unknown: MobileL10n.string("The touch didn’t reach the Simulator")
         }
+    }
+
+    private static func unavailable(isIPhone: Bool) -> String {
+        isIPhone
+            ? MobileL10n.string("The iPhone isn’t connected to the Mac")
+            : MobileL10n.string("The Simulator isn’t available on the Mac")
     }
 }

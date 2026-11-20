@@ -4554,6 +4554,12 @@ capturing it, a phone can take a minute to offer live video again. The pane show
 live video** and switches by itself. While it streams, the phone shows a clean status bar (9:41,
 full signal and battery), as it does in QuickTime.
 
+**On your paired iPhone.** Your own paired iPhone can watch this phone from the chat's
+**Workspace**: the row says **iPhone**, or **Devices** when the chat also shows Simulators, and
+opens the phone full screen, live. It is view only, and nothing on the Mac changes that. Watching
+keeps the picture coming even while the tab is hidden, and the status line says **Shown on paired
+iPhone**. Choosing another phone or closing the tab ends the view on your iPhone.
+
 The toolbar offers the same capture and presentation controls as the Simulator:
 
 - **Camera** saves the displayed frame to **Pictures → Threading** and reveals it in Finder.

@@ -48,7 +48,9 @@ Taking control back lifts a finger that is down and sends every watching phone i
 | Core | `SimulatorShareFrameEncoder.swift`, `SimulatorShareViewerStream.swift` | Scaling, change detection, JPEG, the in-flight window |
 | Core | `SimulatorPhoneControlGrants.swift` | Which devices phones may drive |
 | Source | `SimulatorPaneViewController` (`// MARK: - Simulator sharing`) | Frames, status, input through the pane's own path, the one finger |
-| Resolver | `MainWindowController+SimulatorSharing.swift` | A chat's devices, from its Simulator workspace |
+| Source | `RealDevicePaneViewController` (`// MARK: - Sharing`) | A cabled physical iPhone's frames and status; never input |
+| Identity | `SharedDeviceID.swift` | A Simulator or a physical iPhone, and its wire form |
+| Resolver | `MainWindowController+SimulatorSharing.swift` | A chat's devices: its Simulator workspace, then its iPhone tab |
 | Door | `RemoteAccessServer` (`authenticateSimulatorViewer`, `handleSimulatorMessage`) | Upgrade, authentication, forwarding — nothing else |
 | Phone | `MobileSimulatorConnection.swift`, `MobileSimulatorStage*.swift`, `MobileSimulatorTouchClassifier.swift` | Socket, stage, touches |
 | Phone | `SessionWorkspaceView` (`.simulator` row) | The first place that shows a shared device |
@@ -122,12 +124,34 @@ and media chrome over device content rather than the app palette. It follows the
 orientation. It shares `MobileMirrorChrome`, `MobileMirrorPassthroughView` and Mirror's gesture
 timings rather than copying them.
 
+## Physical iPhones
+
+A chat's iPhone tab is shared the same way, to the same owner devices: the pane is a
+`SimulatorShareSource`, and the socket, frames, credit and endings are the ones above. Three things
+differ.
+
+- **Identity.** The center keys devices by `SharedDeviceID`: `.simulator(SimulatorDeviceID)` or
+  `.iPhone(PhysicalDeviceID)`. A Simulator keeps its wire id, so older phones still address one;
+  an iPhone is `iphone:<hardware UDID>`, a form no Simulator or Android id can take. It is a
+  sharing identity only. A physical iPhone never becomes a `SimulatorDeviceID`, because that type
+  reaches workspace membership, `simctl` and the agent's simulator tools.
+- **Watch only.** `access(to:canDrive:)` answers `view` for an iPhone whatever the grant, consent
+  or credential, and the pane refuses input as well. Phone control and the Mac's control consent
+  stay per Simulator.
+- **The phone names it.** `RemoteSimulatorDTO.kind` is `iPhone` or `simulator`, absent from a Mac
+  that shares only Simulators and read as a Simulator when unknown. The Workspace row says
+  **iPhone**, **Devices** when both are listed, or **Simulator**, and the stage's words follow,
+  without the hint to allow control on the Mac. Android devices are still not listed.
+
+`maximumListedSimulators` is five: a workspace's four Simulators and the chat's iPhone. An older
+phone keeps its own bound of four and drops the iPhone only beside four Simulators.
+
 ## Scaling contract
 
 | Quantity | Expected | Stress | Rule |
 |---|---|---|---|
 | Viewers | 1 | 4 per device, 8 per Mac | Refused past the bound with `tooManyViewers` |
-| Listed simulators | 1 | 4 (a workspace's members) | `maximumListedSimulators` |
+| Listed devices | 1 | 5 (a workspace's members and the chat's iPhone) | `maximumListedSimulators` |
 | Pictures | ~0 while still, ≤ 15/s while moving | Helper at 60 fps | Two in flight, newest waits, identical skipped |
 | Touch messages | ≤ 60/s | A flooding client | Thinned on the Mac; 1 KiB each |
 
@@ -143,14 +167,21 @@ small state. The phone decodes JPEG and JSON off the main actor and acknowledges
   a simulator shares the Mac's network, so a guest who can touch can reach the Mac's localhost.
 - **Mirror.** The same stage, opened from the Mac onto an idle phone.
 - **Hardware buttons, rotation, more fingers, recording what a person did.**
+- **Driving a physical iPhone from another phone**, which needs an authority of its own.
+- **A share record** for people other than the owner, from
+  [`../feature-drafts/screen-sharing.md`](../feature-drafts/screen-sharing.md).
 
 ## Tests
 
 - `RemoteSimulatorShareTests` (kit): frame bytes, reserved keys, newer tokens, workspace
   compatibility, bounds. `RemoteRouteVocabularyTests` and `RemoteRouteRoundTripTests`: the route.
 - `SimulatorShareCenterTests`: access per message and credential, refusals, one finger, watchdog,
-  revocation, endings, acknowledgements. `SimulatorShareCoreTests`: encoder, stream window, grants.
+  revocation, endings, acknowledgements; the shared id's wire forms and a physical iPhone listed
+  and served as watch-only. `SimulatorShareCoreTests`: encoder, stream window, grants.
 - `SimulatorPaneSharingTests`: the real pane as a source — hidden stream kept, pictures delivered,
   agents and other phones refused while a finger is down, a leaving phone lifts its finger.
+- `RealDevicePaneTests` (`// MARK: - Sharing`): a never-shown iPhone tab found and kept live for a
+  watching phone and released when it leaves, the picture on screen delivered at once, input
+  refused, and closing the tab ending the viewer.
 - `MobileSimulatorShareTests`: classifier, picture geometry, message decoding, reconnect policy,
-  stage model, the Workspace refresh signal.
+  stage model, the Workspace refresh signal, an iPhone stage's words and an older Mac's records.
