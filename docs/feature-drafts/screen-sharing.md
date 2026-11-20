@@ -59,27 +59,38 @@ identity is now the stronger key wherever one exists.
 
 ## Addresses
 
-Shares live on their own domain, never under `threading.codes`. The recommendation is
-**`threading.live`**. It names the product, so a viewer handed the link can look it up; a generic
-name such as `remotedevice.live` reads like the remote-access tools that tech-support scams use,
-and `yourdevice.here` like a scam pop-up, while also telling the viewer that someone else's phone
-is theirs.
-It is also shorter, and it still fits once the address shows Simulators and Mirror pages rather
-than devices. The rest of this section uses it.
+Shares live on their own domain, **`device.here`**, never under `threading.codes`.
+`david.device.here` reads as a sentence and describes device sharing generally, not one product's
+feature. It costs $100 a year from the first year, against `threading.live`'s $2.50 and then $31.
+`threading.live` named the product a viewer could look up. On `device.here` the viewer page does
+that instead (below). `remotedevice.live` was set aside because it reads like the remote-access
+tools that tech-support scams use. `yourdevice.here` was set aside because it reads like a scam
+pop-up, and because it tells the viewer that someone else's phone is theirs.
+
+- **The page says who is behind it.** A generic domain names no product, so every viewer page
+  carries a small **Shared with Threading** line linking to what that is, the sharer's display
+  name, and **Report**. Reserved names (`apple`, `support`, `login`, brands) matter more here than
+  on a branded domain.
+- **Until the app goes public, use a domain the project already owns.** Development and TestFlight
+  use an interim hostname. A path form such as `share.threading.codes/amber-fox-7k2` needs no
+  wildcard certificate and no per-person subdomain. `device.here` is bought at launch. The share
+  domain and the address shape are therefore one service setting and one app setting, never
+  written into code or the wire, so the switch is configuration. Interim addresses stop working at
+  the switch, which is acceptable before launch, when no stranger holds one.
 
 - **It is its own registrable domain.** A name someone chooses, showing whatever their phone shows,
-  is phishing bait (`apple-support.threading.live` playing a fake support screen). If a browser's
+  is phishing bait (`apple-support.device.here` playing a fake support screen). If a browser's
   malware list ever flags the share domain, `remote.threading.codes`, which every paired phone
   depends on, must not go with it. It also gets Cloudflare's free first-level wildcard certificate
-  (`*.threading.live`). A second-level name such as `*.share.threading.codes` would need a paid
+  (`*.device.here`). A second-level name such as `*.share.threading.codes` would need a paid
   certificate add-on.
-- **Each subdomain is its own site.** List `threading.live` on the Public Suffix List, so one
+- **Each subdomain is its own site.** List `device.here` on the Public Suffix List, so one
   person's page cannot read or set another's cookies or storage. Until it is listed, the viewer
   keeps nothing in cookies.
-- **Free:** a random, stable address (`amber-fox-7k2.threading.live`) with **New Address** to
+- **Free:** a random, stable address (`amber-fox-7k2.device.here`) with **New Address** to
   rotate it.
 - **Subscribers** (see [`ios-hosted-subscription.md`](ios-hosted-subscription.md)) choose a name
-  (`david.threading.live`), or point their own domain at it (`iphone.david.com`). An own domain is
+  (`david.device.here`), or point their own domain at it (`iphone.david.com`). An own domain is
   one CNAME to the share zone plus a TXT record proving ownership. Cloudflare for SaaS issues its
   certificate.
 - **A name belongs to the Threading account, not to a Mac.** It points at whichever of the
@@ -101,7 +112,7 @@ than devices. The rest of this section uses it.
 | Hosted page and signalling | Ordinary Worker requests |
 | Video between Mac and viewer, direct | Nothing: it does not touch the service |
 | Video relayed through TURN | $0.05/GB egress after 1,000 GB a month. About 1.1 GB per viewer-hour at 2.5 Mbps. Ten relayed viewers for 30 minutes is about 5.6 GB, or $0.28 |
-| `*.threading.live` | One wildcard DNS record and Worker route; nothing per name |
+| `device.here` | $100 a year; one wildcard DNS record and Worker route, nothing per name |
 | Own domains | $0.10 a month each after the first 100 |
 
 Traffic is the variable cost, not names, and a random address costs the same traffic as a chosen
@@ -215,7 +226,7 @@ Each phase is useful on its own, and the public pieces come last.
    SHARING badge, Watching now, the per-person trust setting and Ask to watch for the rest. Their
    app already reaches the Mac and already shows a device picture, so this needs neither a public
    address nor a browser viewer.
-6. **Anyone at my address.** The random `threading.live` address, Ask to watch and Open while
+6. **Anyone at my address.** The random `device.here` address, Ask to watch and Open while
    sharing, and the browser viewer (WebCodecs to a canvas) in the hosted client.
 7. **Chosen names and own domains**, for subscribers, with the subscription itself.
 8. **Paired people in a browser**, through the address client bound to their person.
@@ -237,14 +248,12 @@ that need TURN. The phone-to-Mac leg is not measured yet.
   asking.
 - The owner's own iPhone comes first, then paired people, then the public address.
 - Chosen names and own domains are for paying users. Others get a random address.
+- The share domain is `device.here`, bought when the app goes public; until then an interim
+  hostname on a domain the project already owns. Recorded as the choice for now, open to change
+  before launch.
 
 Still open:
 
-- The share domain: `threading.live` (recommended) or `device.here`, with `remotedevice.live` and
-  `yourdevice.here` set aside for the reasons under Addresses. `david.device.here` is short and
-  reads as a sentence, but it names no product a viewer could look up, so reserved names matter
-  more there, and a short dictionary name on a new TLD may carry a premium price. None is
-  registered.
 - One address per person (the stage) or per device.
 - The free tier's monthly allowance of relayed traffic.
 - Whether a paired person without the trust setting is offered the share at all, or only sees it
@@ -265,5 +274,8 @@ Still open:
   follows the share.
 - Service: a name is refused when reserved or already used, never reassigned after a lapse, and
   resolves only to the account's linked Macs. An own domain is served only after its TXT proof.
+  The share domain and address shape come from one setting: the interim path form and the
+  `device.here` subdomain form resolve to the same address, and no client hard-codes either.
+- Viewer page: every page shows Shared with Threading, the sharer's name and Report.
 - Browser: decoder framing and reconnect tests in `web/*.test.mjs`, plus one real-browser proof
   through `scripts/browser-native-proof.mjs`.

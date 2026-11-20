@@ -40,7 +40,7 @@ reshuffling it is a line move.
 
 - [Screen sharing](screen-sharing.md) — **Share Screen…** from an iPhone or Simulator pane, with
   the audience chosen at start: paired people in their app (trusted ones without asking), or anyone
-  at the owner's `threading.live` address, admitted by Ask to watch or Open while sharing. Chosen
+  at the owner's `device.here` address, admitted by Ask to watch or Open while sharing. Chosen
   names and own domains for subscribers. View only, time-limited and approved on the Mac. H.264
   over Hosted Direct rather than JPEG, because the delay is what a Workroom feels. Live USB video
   in the pane and the header's iPhone button are **implemented** (2026-11-19).
