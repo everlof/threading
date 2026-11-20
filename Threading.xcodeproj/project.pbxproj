@@ -121,6 +121,7 @@
 		A6F0A0C10000000000000101 /* MobileWorkroomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F0A0C10000000000000102 /* MobileWorkroomTests.swift */; };
 		61A0CE010000000000000018 /* MobileUsageWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A0CE010000000000000019 /* MobileUsageWidgetTests.swift */; };
 		4D1220A00000000000000001 /* MobileMirrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1220A00000000000000002 /* MobileMirrorPolicyTests.swift */; };
+		5E1A0C000000000000000001 /* MobileSimulatorShareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A0C000000000000000002 /* MobileSimulatorShareTests.swift */; };
 		A63100010000000000000201 /* ShareChatFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63100010000000000000202 /* ShareChatFlowTests.swift */; };
 		A63200010000000000000001 /* RemoteHostCandidateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63200010000000000000002 /* RemoteHostCandidateTests.swift */; };
 		A63300010000000000000001 /* MobileLocalNetworkPermissionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63300010000000000000002 /* MobileLocalNetworkPermissionTests.swift */; };
@@ -476,6 +477,7 @@
 		A6F0A0C10000000000000102 /* MobileWorkroomTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileWorkroomTests.swift; sourceTree = "<group>"; };
 		61A0CE010000000000000019 /* MobileUsageWidgetTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileUsageWidgetTests.swift; sourceTree = "<group>"; };
 		4D1220A00000000000000002 /* MobileMirrorPolicyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileMirrorPolicyTests.swift; sourceTree = "<group>"; };
+		5E1A0C000000000000000002 /* MobileSimulatorShareTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileSimulatorShareTests.swift; sourceTree = "<group>"; };
 		A63100010000000000000202 /* ShareChatFlowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareChatFlowTests.swift; sourceTree = "<group>"; };
 		A63200010000000000000002 /* RemoteHostCandidateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RemoteHostCandidateTests.swift; sourceTree = "<group>"; };
 		A63300010000000000000002 /* MobileLocalNetworkPermissionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileLocalNetworkPermissionTests.swift; sourceTree = "<group>"; };
@@ -572,6 +574,10 @@
 				ThreadingMobile/MobileMirrorPolicy.swift,
 				ThreadingMobile/MobileMirrorStage.swift,
 				ThreadingMobile/MobileMirrorStageOverlay.swift,
+				ThreadingMobile/MobileSimulatorConnection.swift,
+				ThreadingMobile/MobileSimulatorStage.swift,
+				ThreadingMobile/MobileSimulatorStageOverlay.swift,
+				ThreadingMobile/MobileSimulatorTouchClassifier.swift,
 				ThreadingMobile/MobileProjectDisclosureStore.swift,
 				ThreadingMobile/MobileProjectChatPreview.swift,
 				ThreadingMobile/MobileProjectDefaultAccounts.swift,
@@ -967,6 +973,7 @@
 				A6F0A0C10000000000000102 /* MobileWorkroomTests.swift */,
 				61A0CE010000000000000019 /* MobileUsageWidgetTests.swift */,
 				4D1220A00000000000000002 /* MobileMirrorPolicyTests.swift */,
+				5E1A0C000000000000000002 /* MobileSimulatorShareTests.swift */,
 				A63100010000000000000202 /* ShareChatFlowTests.swift */,
 				A63500010000000000000002 /* MobileSettingsIdentityTests.swift */,
 				A63200010000000000000002 /* RemoteHostCandidateTests.swift */,
@@ -1990,6 +1997,7 @@
 				A6F0A0C10000000000000101 /* MobileWorkroomTests.swift in Sources */,
 				61A0CE010000000000000018 /* MobileUsageWidgetTests.swift in Sources */,
 				4D1220A00000000000000001 /* MobileMirrorPolicyTests.swift in Sources */,
+				5E1A0C000000000000000001 /* MobileSimulatorShareTests.swift in Sources */,
 				A63100010000000000000201 /* ShareChatFlowTests.swift in Sources */,
 				A63500010000000000000001 /* MobileSettingsIdentityTests.swift in Sources */,
 				A63200010000000000000001 /* RemoteHostCandidateTests.swift in Sources */,

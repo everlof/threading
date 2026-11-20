@@ -8393,6 +8393,17 @@
         }
       }
     },
+    "Allow Control from iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillåt styrning från iPhone"
+          }
+        }
+      }
+    },
     "Allow Keychain Access for Claude Logins" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8571,6 +8582,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tillåt åtkomst till nyckelringen för väntande inloggningar"
+          }
+        }
+      }
+    },
+    "Allow or Stop iPhone Control of Simulator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillåt eller stoppa styrning av simulatorn från iPhone"
           }
         }
       }
@@ -34048,6 +34070,17 @@
         }
       }
     },
+    "Lets your paired iPhone tap, swipe and type in the Simulator. It can always watch." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Låter din parade iPhone trycka, svepa och skriva i simulatorn. Den kan alltid titta."
+          }
+        }
+      }
+    },
     "Lifecycle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41587,6 +41620,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "På batteri drar det laddning medan datorn står oanvänd. Att stänga locket försätter den ändå i viloläge, om inte en extern skärm är ansluten."
+          }
+        }
+      }
+    },
+    "On iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visas på iPhone"
           }
         }
       }
@@ -57259,6 +57303,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visa en ansluten simulator först."
+          }
+        }
+      }
+    },
+    "Show an adopted iOS Simulator first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa en ansluten iOS-simulator först."
           }
         }
       }
@@ -81670,6 +81725,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone registrerad"
+          }
+        }
+      }
+    },
+    "iPhone is touching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone rör skärmen"
           }
         }
       }

@@ -701,11 +701,15 @@ public enum RemoteSocketRoute: String, CaseIterable, Sendable {
     case events = "ws/events"
     case session = "ws/session"
     case terminal = "ws/terminal"
+    /// One simulator a session shows: `/ws/simulator/<session>?device=<id>`. Its binary frames
+    /// are tagged pictures (`RemoteSimulatorFrame`), never terminal bytes, which is why it is a
+    /// route of its own.
+    case simulator = "ws/simulator"
 
     /// The rooted path a host matches an incoming upgrade against.
     public var absolutePath: String { "/" + rawValue }
 
-    /// The rooted path plus its separator, for the two routes that address an id underneath.
+    /// The rooted path plus its separator, for the routes that address an id underneath.
     public var prefix: String { absolutePath + "/" }
 
     /// The component form a client builds with, since `URL.appendingPathComponent` takes one

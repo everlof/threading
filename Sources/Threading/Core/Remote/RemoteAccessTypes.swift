@@ -201,6 +201,17 @@ struct RemoteAuthorization: Equatable, Sendable {
         principal == .ownerDevice && scope == .allSessions
     }
 
+    /// A chat's simulators are pixels of the Mac's own devices, beside its browser tabs: an owner
+    /// read, which a view-only owner device has too. A chat guest is not a device viewer.
+    var canViewSimulators: Bool {
+        principal == .ownerDevice && scope == .allSessions
+    }
+
+    /// The credential's half of driving a simulator. The Mac's per-device grants are the other.
+    var canDriveSimulators: Bool {
+        canViewSimulators && capability == .interact
+    }
+
     var isExpired: Bool {
         expiresAt.map { $0 <= Date() } ?? false
     }
@@ -318,6 +329,16 @@ enum RemoteRouteDecision: Sendable {
     case upgrade(sessionID: String)
     /// Upgrade to a WebSocket bound to one standalone project terminal.
     case upgradeTerminal(terminalID: String)
+    /// Upgrade to a WebSocket showing one simulator of one session.
+    case upgradeSimulator(RemoteSimulatorSocketTarget)
+}
+
+/// What a `/ws/simulator/…` upgrade addresses, parsed before authentication. Nothing in it is
+/// trusted until the first frame authenticates and the Mac finds the device in that chat.
+struct RemoteSimulatorSocketTarget: Equatable, Sendable {
+    let sessionID: String
+    let deviceID: String
+    let pixelLongSide: Int
 }
 
 /// Validation that runs on the remote server queue before anything is retained on or enqueued

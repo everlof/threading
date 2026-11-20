@@ -1,0 +1,156 @@
+# Simulator sharing
+
+A session's iOS Simulator, seen from somewhere other than the Mac — and driven from there when the
+Mac allows it. The capability is isolated: it knows the devices, who may watch, who may touch, and
+the pictures in between, and nothing about the places that show a shared device. The paired
+iPhone's session **Workspace** is the first such place. A Linked Workroom person and Mirror's
+full-screen stage are the next ones; both reuse the same core, wire and phone stage.
+
+Part of the [CLAUDE.md](../../CLAUDE.md) index. Read [`simulator-pane.md`](simulator-pane.md) for
+the pane this builds on (stream, consent, orientation, leases), and
+[`REMOTE_ACCESS.md`](../REMOTE_ACCESS.md) for the door it travels through. The ideas this started
+from are in [`../feature-drafts/mirror.md`](../feature-drafts/mirror.md) §5.4 (the pixel path).
+
+## The two modes
+
+| | View (`RemoteSimulatorAccess.view`) | Control (`.control`) |
+|---|---|---|
+| Sees the device live | Yes | Yes |
+| Taps, drags, long presses (and the device's own keyboard through them) | Refused on the Mac, every message | Yes, one finger at a time |
+| Hardware buttons | No | No (not yet) |
+
+**An owner's phone always watches.** Decided by the owner on 2026-11-14: a paired owner device
+(`RemoteAuthorization.canViewSimulators`, owner and all-sessions scope, view-only or interactive)
+sees every simulator in a chat it can see, as it follows the chat's browser tabs. Nothing is
+started on the Mac first.
+
+**Driving is the share.** A phone may touch a device only when all three hold, checked on the Mac
+for every message (`SimulatorShareCenter.access(to:canDrive:)`):
+
+1. the person at the Mac allowed it for that exact device — **Allow Control from iPhone** in the
+   device's menus, or the command palette (`SimulatorPhoneControlGrants`, durable per UDID,
+   bounded at 64, kept across launches because Threading relaunches on every install);
+2. the Mac's own control consent for that device has been given
+   (`SimulatorInputConsentController`). Allowing iPhone control asks for it there, where the person
+   is — an explicit choice like the Control button, so it may ask again after a denial;
+3. the phone's credential is interactive (`canDriveSimulators`). A device paired view-only never
+   drives.
+
+The phone can never raise its mode; it renders what the Mac says and the Mac refuses the rest.
+Taking control back lifts a finger that is down and sends every watching phone its new mode.
+
+## Seams
+
+| Piece | Where | Owns |
+|---|---|---|
+| Wire | `Packages/ThreadingRemoteKit/…/RemoteSimulatorShare.swift` | Modes, states, reasons, refusals, the binary frame, the client messages, every bound |
+| Core | `Core/Simulator/Sharing/SimulatorShareCenter.swift` | Viewers, access per message, the touch watchdog, state fan-out |
+| Core | `SimulatorShareFrameEncoder.swift`, `SimulatorShareViewerStream.swift` | Scaling, change detection, JPEG, the in-flight window |
+| Core | `SimulatorPhoneControlGrants.swift` | Which devices phones may drive |
+| Source | `SimulatorPaneViewController` (`// MARK: - Simulator sharing`) | Frames, status, input through the pane's own path, the one finger |
+| Resolver | `MainWindowController+SimulatorSharing.swift` | A chat's devices, from its Simulator workspace |
+| Door | `RemoteAccessServer` (`authenticateSimulatorViewer`, `handleSimulatorMessage`) | Upgrade, authentication, forwarding — nothing else |
+| Phone | `MobileSimulatorConnection.swift`, `MobileSimulatorStage*.swift`, `MobileSimulatorTouchClassifier.swift` | Socket, stage, touches |
+| Phone | `SessionWorkspaceView` (`.simulator` row) | The first place that shows a shared device |
+
+Core never reaches a pane: the window installs a `SimulatorShareSourceResolving`, and the Mac's
+consent decision is handed in at that install (`check_dependency_boundaries.py` refuses Core
+naming a UI controller). The server reaches the center only through
+`RemoteAccessServerServices.simulatorSharing` (`RemoteSimulatorSharing`), never a singleton.
+
+## Rules
+
+**A phone is a viewer of the pane's stream, never an owner of the device.** It is a term in the
+pane's `wantsFrames`, beside the pane, its presenter window and a recording, so a hidden pane keeps
+capturing while a phone watches and gives its helper back (the fifteen-second grace) when the last
+phone leaves. A restored pane that was never shown adopts its device when a phone opens it, as
+showing it would. Public `simctl` transactions pause every phone (`deviceBusy`) and resume them.
+
+**Every picture goes through `showFrame`.** Live frames, the one-a-second fallback and a captured
+screenshot all reach the pane, its presenter and the phones from one place, upright, so nobody
+disagrees about what the device shows. The phone's first picture is the one already on screen.
+
+**At most two pictures in flight, and only the newest waits.** The remote server closes a socket
+whose send backlog passes 2 MiB, and Hosted Direct is one ordered data channel with 256 KiB stream
+windows, so a slow route must lower the frame rate rather than build a queue. Each viewer has its
+own serial queue (`SimulatorShareViewerStream`): a frame is encoded only when the viewer has
+acknowledged enough (`maximumUnacknowledgedFrames` = 2), the frame interval has passed (15 fps at
+most), and the picture changed. A frame is at most 768 KiB, so two in flight stay well under the
+backlog (`RemoteSimulatorShareTests` pins the arithmetic).
+
+**A still screen costs nothing.** The helper captures at its own rate whether or not anything
+moved. The encoder scales into reused vImage buffers, compares with the last picture it encoded and
+skips identical ones, so a phone watching a static app receives nothing after the first picture.
+vImage, not a bitmap context: `check_ui_structure.py` counts `CGContext` outside `UI/Design` as
+drawing, and scaling for the wire is not drawing.
+
+**The device has one finger.** `SimulatorShareTouchOwner` names who holds it: the person at the Mac
+(the pane or its presenter) or one phone. A touch that begins while someone else holds it is
+refused — a phone gets `touchHeld`, a click on the Mac flashes *iPhone is touching* — and an
+agent's input is refused with the reason instead of lifting the finger, which is what an agent tap
+used to do to a person's drag. A finger that stops moving for `touchIdleLimit` (10 s) is lifted by
+the Mac, because its phone has most likely lost its route; a phone that leaves with a finger down
+lifts it. Moves are thinned to 120 a second on the Mac and 60 on the phone.
+
+**A phone sends what the Mac's pane sends.** `MobileSimulatorTouchClassifier` applies the rule
+`SimulatorScreenView` applies to a mouse, with a finger's larger allowance (8 points): a still,
+quick touch is one acknowledged tap; movement or a half-second hold becomes began, moved, ended.
+Points are 0…1 from the picture's top-left corner, in the upright frame's axes, so the pane's own
+orientation re-basing applies unchanged. Two fingers never reach the device: they open the
+controls.
+
+**The socket is its own route.** `/ws/simulator/<session>?device=<id>&px=<long side>`. Binary on the
+session socket is terminal bytes, so pictures could not share it, and the events socket carries no
+binary at all. Authentication is the ordinary first `auth` frame; after it the socket speaks only
+`RemoteSimulatorClientMessage` (`simulatorAck`, `simulatorTap`, `simulatorTouch`, at most 1 KiB
+each). The Mac answers with `simulatorState` (the whole state: mode, status, reason, who holds the
+finger) and `simulatorRefused`, and closes with 4010 after an ended state (a device the chat does
+not show included), 4003 when the credential may not watch, and 4004 when the address is not a
+session and device id at all. The phone reconnects only after a lost route, never after one of
+those codes.
+
+**Older peers ignore all of it.** The workspace lists `simulators` only from a Mac advertising
+`RemoteRESTFeature.simulatorSharing` (owner devices only); a phone that predates it decodes the
+workspace without the field. `workspaceChanged` gained the kind `simulator`, which an older phone
+fails to decode and drops — it is never sent on the events socket, whose envelope drops the socket
+on a bad frame. Tokens are lossless, and an access a build does not know is treated as view.
+
+**The stage is Mirror's, not the Workspace's.** The owner chose full screen (2026-11-14): the stage
+is its own window above the app, status bar and home indicator hidden, edge gestures deferred, the
+idle timer off until fifteen quiet minutes, controls behind a two-finger hold (a tap in view mode),
+and media chrome over device content rather than the app palette. It follows the simulator's
+orientation. It shares `MobileMirrorChrome`, `MobileMirrorPassthroughView` and Mirror's gesture
+timings rather than copying them.
+
+## Scaling contract
+
+| Quantity | Expected | Stress | Rule |
+|---|---|---|---|
+| Viewers | 1 | 4 per device, 8 per Mac | Refused past the bound with `tooManyViewers` |
+| Listed simulators | 1 | 4 (a workspace's members) | `maximumListedSimulators` |
+| Pictures | ~0 while still, ≤ 15/s while moving | Helper at 60 fps | Two in flight, newest waits, identical skipped |
+| Touch messages | ≤ 60/s | A flooding client | Thinned on the Mac; 1 KiB each |
+
+Encoding, scaling and JSON run on workers; the main actor hands an image reference on and mutates
+small state. The phone decodes JPEG and JSON off the main actor and acknowledges after drawing.
+
+## Not yet
+
+- **Video.** H.264 from the Mac's own encoder instead of JPEG stills; the frame tag leaves room
+  (`RemoteSimulatorFrameTag`), and Mirror's draft has the credit and keyframe rules.
+- **Guests.** A Linked Workroom person reaches no session, so a share for them will be an explicit
+  record with an audience and a lifetime, approved on the Mac, ideally on a fresh empty device —
+  a simulator shares the Mac's network, so a guest who can touch can reach the Mac's localhost.
+- **Mirror.** The same stage, opened from the Mac onto an idle phone.
+- **Hardware buttons, rotation, more fingers, recording what a person did.**
+
+## Tests
+
+- `RemoteSimulatorShareTests` (kit): frame bytes, reserved keys, newer tokens, workspace
+  compatibility, bounds. `RemoteRouteVocabularyTests` and `RemoteRouteRoundTripTests`: the route.
+- `SimulatorShareCenterTests`: access per message and credential, refusals, one finger, watchdog,
+  revocation, endings, acknowledgements. `SimulatorShareCoreTests`: encoder, stream window, grants.
+- `SimulatorPaneSharingTests`: the real pane as a source — hidden stream kept, pictures delivered,
+  agents and other phones refused while a finger is down, a leaving phone lifts its finger.
+- `MobileSimulatorShareTests`: classifier, picture geometry, message decoding, reconnect policy,
+  stage model, the Workspace refresh signal.

@@ -356,6 +356,9 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         capacity.didChange = { [weak mirrors = RemoteSessionMirrorRegistry.shared] change in
             mirrors?.broadcastUsageCapacityChanged(change)
         }
+        SimulatorShareCenter.shared.onSimulatorsChanged = { [weak mirrors = RemoteSessionMirrorRegistry.shared] sessionID in
+            mirrors?.workspaceSimulatorsChanged(sessionID)
+        }
 
         return RemoteAccessServerServices(
             sessionQueries: sessionStore,
@@ -371,6 +374,7 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
             extensions: .shared,
             mobileDiagnosticsCaptures: .shared,
             phoneMirror: PhoneMirrorCoordinator.shared,
+            simulatorSharing: SimulatorShareCenter.shared,
             usageDashboard: { offset, count in
                 let now = Date()
                 transcriptUsage.refresh()

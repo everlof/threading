@@ -932,6 +932,17 @@
         }
       }
     },
+    "%lld simulators" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld simulatorer"
+          }
+        }
+      }
+    },
     "%lld tool actions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2197,6 +2208,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tillåt samarbete"
+          }
+        }
+      }
+    },
+    "Allow control from iPhone on the Mac to tap and swipe here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillåt styrning från iPhone på Macen för att kunna trycka och svepa här."
           }
         }
       }
@@ -4607,6 +4629,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kontroll"
+          }
+        }
+      }
+    },
+    "Control isn’t allowed on the Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Styrning är inte tillåten på Macen"
           }
         }
       }
@@ -7226,6 +7259,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hålltider"
+          }
+        }
+      }
+    },
+    "Hold two fingers for the controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Håll två fingrar för att visa kontrollerna"
           }
         }
       }
@@ -10624,6 +10668,17 @@
         }
       }
     },
+    "Paused on the Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausad på Macen"
+          }
+        }
+      }
+    },
     "Peak per %lld days" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14010,6 +14065,28 @@
         }
       }
     },
+    "Simulator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulator"
+          }
+        }
+      }
+    },
+    "Simulators" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulatorer"
+          }
+        }
+      }
+    },
     "Since metrics reset" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14116,6 +14193,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snoozade sessioner"
+          }
+        }
+      }
+    },
+    "Someone else is touching the Simulator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Någon annan rör simulatorn just nu"
           }
         }
       }
@@ -14651,6 +14739,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ta bild"
+          }
+        }
+      }
+    },
+    "Tap for the controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tryck för att visa kontrollerna"
           }
         }
       }
@@ -15438,6 +15537,17 @@
         }
       }
     },
+    "The Mac is installing or opening an app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen installerar eller öppnar en app"
+          }
+        }
+      }
+    },
     "The Mac is out of storage space. Free up space on the Mac, then try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15583,6 +15693,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macens ägare ser när du först öppnar en fråga."
+          }
+        }
+      }
+    },
+    "The Simulator isn’t available on the Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulatorn är inte tillgänglig på Macen"
+          }
+        }
+      }
+    },
+    "The Simulator view ended." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visningen av simulatorn avslutades."
+          }
+        }
+      }
+    },
+    "The Simulator was closed on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulatorn stängdes på Macen."
           }
         }
       }
@@ -16145,6 +16288,17 @@
         }
       }
     },
+    "The touch didn’t reach the Simulator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trycket nådde inte simulatorn"
+          }
+        }
+      }
+    },
     "The widget cache could not be reset. Update Threading or try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16564,6 +16718,17 @@
         }
       }
     },
+    "This chat is no longer available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatten är inte längre tillgänglig."
+          }
+        }
+      }
+    },
     "This chat no longer exists." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16709,6 +16874,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den här iPhonen"
+          }
+        }
+      }
+    },
+    "This iPhone can no longer reach the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här iPhonen når inte längre Macen."
           }
         }
       }
@@ -17479,6 +17655,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I morgon bitti"
+          }
+        }
+      }
+    },
+    "Too many devices are already watching this Simulator." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För många enheter tittar redan på simulatorn."
           }
         }
       }
@@ -19066,6 +19253,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du kan svara medan arbetet fortsätter."
+          }
+        }
+      }
+    },
+    "You can control" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan styra"
+          }
+        }
+      }
+    },
+    "You can only watch this Simulator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan bara titta på den här simulatorn"
           }
         }
       }

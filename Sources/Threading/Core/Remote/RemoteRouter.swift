@@ -126,6 +126,23 @@ struct RemoteRouter {
         return id.isEmpty || id.contains("/") ? nil : id
     }
 
+    /// The session, device and asked-for size of a `/ws/simulator/<session>?device=<id>&px=<n>`
+    /// upgrade, else nil. `rawPath` is the request target with its query.
+    static func webSocketSimulatorTarget(forPath path: String, rawPath: String) -> RemoteSimulatorSocketTarget? {
+        let prefix = RemoteSocketRoute.simulator.prefix
+        guard path.hasPrefix(prefix) else { return nil }
+        let sessionID = String(path.dropFirst(prefix.count))
+        guard !sessionID.isEmpty, !sessionID.contains("/"),
+              let deviceID = queryValue(named: RemoteSimulatorShare.deviceQueryName, in: rawPath),
+              !deviceID.isEmpty else { return nil }
+        let pixels = queryValue(named: RemoteSimulatorShare.pixelLongSideQueryName, in: rawPath).flatMap { Int($0) }
+        return RemoteSimulatorSocketTarget(
+            sessionID: sessionID,
+            deviceID: deviceID,
+            pixelLongSide: RemoteSimulatorShare.clampedPixelLongSide(pixels)
+        )
+    }
+
     // Spelled once, in `ThreadingRemoteKit`: the client appends the same `RemoteRoute` raw
     // values onto its base URL, so a rename cannot move one end without the other.
     static let apiSessionsPath = RemoteRoute.me.absolutePath

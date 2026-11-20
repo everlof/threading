@@ -65,13 +65,16 @@ final class RemoteRouteVocabularyTests: XCTestCase {
             case .terminal:
                 expected = "ws/terminal"
                 expectedComponents = ["ws", "terminal"]
+            case .simulator:
+                expected = "ws/simulator"
+                expectedComponents = ["ws", "simulator"]
             }
             XCTAssertEqual(route.rawValue, expected)
             XCTAssertEqual(route.absolutePath, "/" + expected)
             XCTAssertEqual(route.prefix, "/" + expected + "/")
             XCTAssertEqual(route.pathComponents, expectedComponents)
         }
-        XCTAssertEqual(RemoteSocketRoute.allCases.count, 3)
+        XCTAssertEqual(RemoteSocketRoute.allCases.count, 4)
     }
 
     func testHeaderNamesAreTheLowercasedFormBothEndsCompare() {
@@ -216,6 +219,9 @@ final class RemoteRouteVocabularyTests: XCTestCase {
             case .terminal:
                 built = link.terminalWebSocketURL(terminalID: "terminal-1")
                 expected = "\(socketOrigin)/ws/terminal/terminal-1"
+            case .simulator:
+                built = link.simulatorWebSocketURL(sessionID: "abc", deviceID: "UDID-1", pixelLongSide: 1_179)
+                expected = "\(socketOrigin)/ws/simulator/abc?device=UDID-1&px=1179"
             }
             XCTAssertEqual(built?.absoluteString, expected, "socket route \(route.rawValue)")
         }

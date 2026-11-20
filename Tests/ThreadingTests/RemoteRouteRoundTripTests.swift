@@ -373,8 +373,31 @@ final class RemoteRouteRoundTripTests: XCTestCase {
                     terminalID,
                     "the host did not recognise the terminal upgrade path the client opens: \(built)"
                 )
+            case .simulator:
+                let url = try XCTUnwrap(
+                    link.simulatorWebSocketURL(sessionID: sessionID, deviceID: "8F2C-UDID", pixelLongSide: 9_000)
+                )
+                let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+                let path = try wirePath(url)
+                let target = try XCTUnwrap(
+                    RemoteRouter.webSocketSimulatorTarget(
+                        forPath: path,
+                        rawPath: components.percentEncodedPath + "?" + (components.percentEncodedQuery ?? "")
+                    ),
+                    "the host did not recognise the simulator upgrade the client opens: \(url)"
+                )
+                XCTAssertEqual(target.sessionID, sessionID)
+                XCTAssertEqual(target.deviceID, "8F2C-UDID")
+                XCTAssertEqual(target.pixelLongSide, RemoteSimulatorShare.maximumPixelLongSide,
+                               "an oversized request is clamped on both ends")
             }
         }
+    }
+
+    func testASimulatorUpgradeWithoutADeviceIsNotASimulatorSocket() {
+        let path = RemoteSocketRoute.simulator.prefix + sessionID
+        XCTAssertNil(RemoteRouter.webSocketSimulatorTarget(forPath: path, rawPath: path))
+        XCTAssertNil(RemoteRouter.webSocketSimulatorTarget(forPath: path + "/x", rawPath: path + "/x?device=A"))
     }
 
     // MARK: - Git review modes

@@ -46,9 +46,12 @@ enum RemoteWorkspaceBridge {
         self.provider = provider
     }
 
+    /// `simulators` is the sharing service's answer for the credential that asked; it is listed
+    /// as given, and an empty list still says the Mac shares simulators.
     static func workspace(
         for sessionID: SessionID,
-        latestActivityID: String?
+        latestActivityID: String?,
+        simulators: [RemoteSimulatorDTO] = []
     ) -> RemoteWorkspaceDTO? {
         guard RemoteSessionAccess.isVisible(
                 ProjectStore.shared.session(withID: sessionID)
@@ -56,11 +59,12 @@ enum RemoteWorkspaceBridge {
             return nil
         }
         let permission = BrowserPermissionRequests.shared.pending(for: sessionID)
-        guard provider != nil || permission != nil else { return nil }
+        guard provider != nil || permission != nil || !simulators.isEmpty else { return nil }
         return RemoteWorkspaceDTO(
             browserTabs: provider?.remoteBrowserTabs(for: sessionID) ?? [],
             latestActivityID: latestActivityID,
-            browserPermission: permission
+            browserPermission: permission,
+            simulators: simulators
         )
     }
 

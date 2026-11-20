@@ -73,6 +73,10 @@ enum MobileDemoScene: Equatable {
     /// One attachment preview. The kind is whatever followed `attachment-detail-`.
     case attachmentDetail(kind: RemoteAttachmentKind)
     case workspace
+    /// The Workspace listing two Mac simulators, without a Mac.
+    case workspaceSimulator
+    /// The Simulator stage over a drawn device, as it controls or only watches.
+    case simulatorStage(viewOnly: Bool)
     /// A Linked Workroom participant's inbox, and one question in it, from canned data.
     case workroomInbox
     case workroomQuestion
@@ -177,6 +181,9 @@ extension MobileDemoScene {
                 )
             )
         case "workspace": return .workspace
+        case "workspace-simulator": return .workspaceSimulator
+        case "simulator-stage": return .simulatorStage(viewOnly: false)
+        case "simulator-stage-view-only": return .simulatorStage(viewOnly: true)
         case "workroom-inbox": return .workroomInbox
         case "workroom-question", "workroom-conversation": return .workroomQuestion
         default:
@@ -332,6 +339,9 @@ enum MobileDemoFixture: String, CaseIterable {
 
     /// The session workspace and what it opens.
     case workspace = "workspace"
+    case workspaceSimulator = "workspace-simulator"
+    case simulatorStage = "simulator-stage"
+    case simulatorStageViewOnly = "simulator-stage-view-only"
     case workroomInbox = "workroom-inbox"
     case workroomQuestion = "workroom-question"
     case workroomConversation = "workroom-conversation"
@@ -748,6 +758,23 @@ struct RootView: View {
                     activityID: UUID().uuidString
                 ))
             }
+        case .workspaceSimulator:
+            SessionWorkspaceView(
+                session: Self.workspaceDemoSession,
+                client: Self.workspaceDemoClient,
+                activity: workspaceDemoActivity,
+                initialWorkspace: Self.simulatorWorkspaceDemoSnapshot,
+                offersSimulators: true,
+                macName: "MacBook Pro",
+                loadsRemotely: false
+            )
+        case .simulatorStage(let viewOnly):
+            // The stage is met from inside the app, over the screen beneath.
+            standardRoot
+                .task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    MobileSimulatorStagePresenter.shared.showDemo(viewOnly: viewOnly)
+                }
         case .workroomInbox, .workroomQuestion:
             WorkroomDemoHost(opensQuestion: MobileDemoScene.current == .workroomQuestion)
         case .shippingRoot:
@@ -961,6 +988,14 @@ struct RootView: View {
             ),
         ],
         latestActivityID: "workspace-demo-browser"
+    )
+
+    private static let simulatorWorkspaceDemoSnapshot = RemoteWorkspaceDTO(
+        browserTabs: [],
+        simulators: [
+            RemoteSimulatorDTO(id: "SIM-DEMO-1", name: "iPhone 17 Pro", runtime: "iOS 26.5", access: .control),
+            RemoteSimulatorDTO(id: "SIM-DEMO-2", name: "iPad Air", runtime: "iOS 26.5", access: .view),
+        ]
     )
 
     private static let browserPreviewDemoSnapshot = RemoteWorkspaceDTO(browserTabs: [

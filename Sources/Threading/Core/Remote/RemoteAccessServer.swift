@@ -542,6 +542,12 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             respond(.upgradeTerminal(terminalID: terminalID))
             return
         }
+        if request.method == "GET",
+           let target = RemoteRouter.webSocketSimulatorTarget(forPath: path, rawPath: request.path)
+        {
+            respond(.upgradeSimulator(target))
+            return
+        }
 
         if request.method == "GET", path.hasPrefix(RemoteThemeAsset.routePrefix) {
             guard let authorization = authorizeREST(request, respond: respond) else { return }
@@ -1050,11 +1056,17 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
     }
 
     func handleMessage(_ message: RemoteWebSocket.Message, from connection: RemoteConnection) {
+        if connection.routedSimulator != nil, connection.authorization != nil {
+            handleSimulatorMessage(message, from: connection)
+            return
+        }
         guard case let .text(data) = message,
               let parsed = try? JSONDecoder().decode(RemoteClientMessage.self, from: data)
         else {
             return
         }
+        // Before it authenticates, a simulator socket may only authenticate.
+        if connection.routedSimulator != nil, parsed.type != "auth" { return }
 
         switch parsed.type {
         case "auth":
@@ -1222,8 +1234,14 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         // The admission limit is concurrent, not lifetime. Keeping closed connections here
         // permanently made the 33rd browser visit fail even when every earlier tab was gone.
         connectionsByID.removeValue(forKey: ObjectIdentifier(connection))
+        let servedSimulator = connection.routedSimulator != nil
         DispatchQueue.main.async {
             self.services.mirrors.detach(connection)
+            if servedSimulator {
+                MainActor.assumeIsolated {
+                    self.services.simulatorSharing.detachSimulatorViewer(connection)
+                }
+            }
         }
         services.mobileDiagnosticsCaptures.unregister(connection)
     }
@@ -3718,17 +3736,24 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         sessionID rawSessionID: String,
         respond: @escaping @Sendable (RemoteRouteDecision) -> Void
     ) {
-        guard let sessionID = authorizeOwnerSessionRead(
+        guard let (sessionID, authorization) = authorizedOwnerSessionRead(
             request,
             rawSessionID: rawSessionID,
             respond: respond
         ) else { return }
 
         DispatchQueue.main.async {
+            let simulators = MainActor.assumeIsolated {
+                self.services.simulatorSharing.simulators(
+                    for: sessionID,
+                    canDrive: authorization.canDriveSimulators
+                )
+            }
             guard let workspace = RemoteWorkspaceBridge.workspace(
                 for: sessionID,
                 latestActivityID: self.services.mirrors
-                    .latestWorkspaceActivityID(for: sessionID)
+                    .latestWorkspaceActivityID(for: sessionID),
+                simulators: simulators
             ) else {
                 respond(.respond(RemoteRouter.error(404, "Not Found")))
                 return
@@ -4255,6 +4280,15 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         rawSessionID: String,
         respond: @escaping @Sendable (RemoteRouteDecision) -> Void
     ) -> SessionID? {
+        authorizedOwnerSessionRead(request, rawSessionID: rawSessionID, respond: respond)?.sessionID
+    }
+
+    /// `authorizeOwnerSessionRead`, keeping the credential for an answer that depends on it.
+    private func authorizedOwnerSessionRead(
+        _ request: HTTPRequest,
+        rawSessionID: String,
+        respond: @escaping @Sendable (RemoteRouteDecision) -> Void
+    ) -> (sessionID: SessionID, authorization: RemoteAuthorization)? {
         guard let authorization = authorizeREST(request, respond: respond) else { return nil }
         guard authorization.principal == .ownerDevice,
               authorization.scope == .allSessions
@@ -4268,7 +4302,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             respond(.respond(RemoteRouter.error(404, "Not Found")))
             return nil
         }
-        return sessionID
+        return (sessionID, authorization)
     }
 
     private func authorizeSessionManagement(
@@ -4354,6 +4388,18 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         if let update = protocolUpdateNeeded(version: message.protocolVersion, minimum: message.protocolMinimum) {
             connection.sendText(encode(RemoteEndedDTO(reason: "protocolMismatch", update: update)))
             connection.sendClose(code: 4002, reason: "Protocol mismatch")
+            return
+        }
+
+        if let target = connection.routedSimulator {
+            authenticateSimulatorViewer(
+                connection,
+                target: target,
+                authorization: authorization,
+                device: device,
+                deviceName: deviceName,
+                rawDevice: rawDevice
+            )
             return
         }
 
@@ -4459,6 +4505,77 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             guard let refusal = attach.refusal else { return }
             connection.sendText(self.encode(RemoteEndedDTO(reason: refusal.reason)))
             connection.sendClose(code: 4004, reason: refusal.close)
+        }
+    }
+
+    /// A simulator socket reaches one device of one chat, for an owner device only: a chat guest
+    /// is not a device viewer (see `RemoteAuthorization.canViewSimulators`). Whether the chat
+    /// shows that device, and what this viewer may do with it, is the sharing service's answer.
+    private func authenticateSimulatorViewer(
+        _ connection: RemoteConnection,
+        target: RemoteSimulatorSocketTarget,
+        authorization: RemoteAuthorization,
+        device: String?,
+        deviceName: String?,
+        rawDevice: String?
+    ) {
+        guard let sessionID = SessionID(uuidString: target.sessionID),
+              let deviceID = SimulatorDeviceID(target.deviceID) else {
+            connection.sendClose(code: 4004, reason: "Unknown simulator")
+            return
+        }
+        guard authorization.canViewSimulators, authorization.scope.covers(sessionID) else {
+            recordFailedAuth(reason: "scope", device: rawDevice)
+            connection.sendClose(code: 4003, reason: "Forbidden")
+            return
+        }
+        guard connection.authenticate(
+            authorization: authorization,
+            deviceID: device,
+            deviceName: deviceName,
+            terminalReplayBudget: nil
+        ) else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard self.authorizer?.isCurrent(authorization) == true else {
+                    connection.sendClose(code: 4003, reason: "Share revoked")
+                    return
+                }
+                let attached = self.services.simulatorSharing.attachSimulatorViewer(
+                    connection,
+                    sessionID: sessionID,
+                    deviceID: deviceID,
+                    canDrive: authorization.canDriveSimulators,
+                    pixelLongSide: target.pixelLongSide
+                )
+                guard attached else { return }
+                self.services.eventLog.recordRemoteEvent("Remote simulator viewer connected", [
+                    .capability: authorization.capability.rawValue,
+                    .device: device ?? "unknown",
+                ])
+            }
+        }
+    }
+
+    /// After authentication a simulator socket carries acknowledgements and touches, each checked
+    /// against the credential it arrived on; what the device may receive is decided behind
+    /// `RemoteSimulatorSharing`.
+    private func handleSimulatorMessage(_ message: RemoteWebSocket.Message, from connection: RemoteConnection) {
+        guard case let .text(data) = message,
+              data.count <= RemoteSimulatorShare.maximumClientMessageBytes,
+              let parsed = try? JSONDecoder().decode(RemoteSimulatorClientMessage.self, from: data),
+              let authorization = connection.authorization
+        else { return }
+        let canDrive = authorization.canDriveSimulators
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard self.authorizer?.isCurrent(authorization) == true else { return }
+                self.services.simulatorSharing.receiveSimulatorMessage(
+                    parsed,
+                    from: connection,
+                    canDrive: canDrive
+                )
+            }
         }
     }
 

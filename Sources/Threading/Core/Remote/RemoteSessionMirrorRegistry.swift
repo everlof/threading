@@ -864,6 +864,9 @@ final class RemoteSessionMirrorRegistry {
         if authorization.scope.workroomPerson != nil {
             features.append(RemoteRESTFeature.workroomChats.rawValue)
         }
+        if authorization.canViewSimulators {
+            features.append(RemoteRESTFeature.simulatorSharing.rawValue)
+        }
         if authorization.canManageHost {
             features.append(RemoteRESTFeature.projectVisibility.rawValue)
             features.append(RemoteRESTFeature.reportSessionOpening.rawValue)
@@ -3588,6 +3591,20 @@ final class RemoteSessionMirrorRegistry {
 
     func latestWorkspaceActivityID(for sessionID: SessionID) -> String? {
         latestWorkspaceActivity[sessionID]?.activityID
+    }
+
+    /// The chat's simulators, or what a phone may do with one, changed. Only an invalidation: an
+    /// open Workspace refetches, and nothing becomes unread because a device was added.
+    func workspaceSimulatorsChanged(_ sessionID: SessionID) {
+        guard RemoteSessionAccess.isVisible(
+            ProjectStore.shared.session(withID: sessionID)
+        ), let mirror = mirrors[sessionID] else { return }
+        let message = encode(RemoteWorkspaceChangedDTO(kind: .simulator))
+        for connection in mirror.subscribers.values {
+            guard let peer = connection.authenticatedPeer,
+                  peer.authorization.canViewSimulators else { continue }
+            connection.sendText(message)
+        }
     }
 
     /// Linked Workrooms was switched on or off: an owner's catalogue advertises it.

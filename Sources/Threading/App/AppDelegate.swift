@@ -669,6 +669,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // the seam a phone drives this window through.
         if plan.startsBackgroundServices {
             RemoteWorkspaceBridge.install(mainWindowController)
+            SimulatorShareCenter.shared.install(mainWindowController) {
+                SimulatorInputConsentController.shared.decision(for: $0)
+            }
             BrowserViewController.phoneMirrorSourceResolver = { [weak mainWindowController] browser in
                 mainWindowController?.mirrorSource(of: browser)
             }
@@ -2874,6 +2877,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorRecording, action: #selector(toggleSimulatorRecording)))
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorTouches, action: #selector(toggleSimulatorTouches)))
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorPresenter, action: #selector(toggleSimulatorPresenter)))
+        menu.addItem(commandItem(AppCommands.ID.toggleSimulatorPhoneControl, action: #selector(toggleSimulatorPhoneControl)))
         menu.addItem(commandItem(AppCommands.ID.sessionInfo, action: #selector(openInfo)))
         menu.addItem(commandItem(AppCommands.ID.shell, action: #selector(toggleShell)))
         menu.addItem(commandItem(AppCommands.ID.displayPanel, action: #selector(toggleDisplayPanel)))
@@ -3457,6 +3461,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
                   simulator.isPresenterWindowOpen || simulator.adoptedDevice != nil else {
                 return .unavailable(L10n.string("Show an adopted Simulator first."))
             }
+        case AppCommands.ID.toggleSimulatorPhoneControl:
+            guard let simulator = mainWindowController?.commandSimulator,
+                  simulator.canAllowPhoneControl else {
+                return .unavailable(L10n.string("Show an adopted iOS Simulator first."))
+            }
         case AppCommands.ID.togglePhoneMirror:
             guard let target = mainWindowController?.commandMirrorSource else {
                 return .unavailable(L10n.string("Show a web page in the browser first."))
@@ -3847,6 +3856,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             mainWindowController?.commandSimulator?.toggleShowTouches()
         case AppCommands.ID.toggleSimulatorPresenter:
             mainWindowController?.commandSimulator?.togglePresenterWindow()
+        case AppCommands.ID.toggleSimulatorPhoneControl:
+            mainWindowController?.commandSimulator?.togglePhoneControl()
         case AppCommands.ID.togglePhoneMirror:
             if let target = mainWindowController?.commandMirrorSource {
                 target.browser.togglePhoneMirror(source: target.source)
@@ -4473,6 +4484,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     @objc private func toggleSimulatorPresenter() {
         _ = hostCommandPlane.invoke(commandID: AppCommands.ID.toggleSimulatorPresenter)
+    }
+
+    @objc private func toggleSimulatorPhoneControl() {
+        _ = hostCommandPlane.invoke(commandID: AppCommands.ID.toggleSimulatorPhoneControl)
     }
 
     @objc private func jumpToReviewFile() {

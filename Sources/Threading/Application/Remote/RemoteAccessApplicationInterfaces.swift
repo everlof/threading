@@ -217,6 +217,30 @@ struct LiveRemoteSettingsMutator: RemoteSettingsMutating {
     }
 }
 
+/// Simulator sharing as the remote door reaches it. The door authenticates and forwards; what a
+/// viewer may see and touch is decided behind this, for every message.
+@MainActor
+protocol RemoteSimulatorSharing: AnyObject {
+    /// The chat's simulators, each with what a viewer holding this credential may do.
+    func simulators(for sessionID: SessionID, canDrive: Bool) -> [RemoteSimulatorDTO]
+    /// Serves one device to the socket. False when the chat does not show that device or the
+    /// device has as many viewers as it serves; the socket is told why and closed.
+    @discardableResult
+    func attachSimulatorViewer(
+        _ channel: any SimulatorShareChannel,
+        sessionID: SessionID,
+        deviceID: SimulatorDeviceID,
+        canDrive: Bool,
+        pixelLongSide: Int
+    ) -> Bool
+    func receiveSimulatorMessage(
+        _ message: RemoteSimulatorClientMessage,
+        from channel: any SimulatorShareChannel,
+        canDrive: Bool
+    )
+    func detachSimulatorViewer(_ channel: any SimulatorShareChannel)
+}
+
 /// Complete application capabilities required by the loopback transport. Every field is
 /// supplied at construction; the server has no fallback path to process singletons.
 struct RemoteAccessServerServices {
@@ -234,6 +258,7 @@ struct RemoteAccessServerServices {
     let extensions: ExtensionManager
     let mobileDiagnosticsCaptures: MobileDiagnosticsCaptureStore
     let phoneMirror: any RemotePhoneMirrorSignalling
+    let simulatorSharing: any RemoteSimulatorSharing
     let usageCapacity: @MainActor @Sendable () async throws -> RemoteUsageCapacityDTO
     let usageDashboard: RemoteUsageDashboardLoader
     let usageLimit: RemoteUsageLimitLoader
@@ -254,6 +279,7 @@ struct RemoteAccessServerServices {
         extensions: ExtensionManager,
         mobileDiagnosticsCaptures: MobileDiagnosticsCaptureStore,
         phoneMirror: any RemotePhoneMirrorSignalling,
+        simulatorSharing: any RemoteSimulatorSharing,
         usageDashboard: @escaping RemoteUsageDashboardLoader,
         usageLimit: @escaping RemoteUsageLimitLoader,
         usageCapacity: @escaping @MainActor @Sendable () async throws -> RemoteUsageCapacityDTO = {
@@ -277,6 +303,7 @@ struct RemoteAccessServerServices {
         self.extensions = extensions
         self.mobileDiagnosticsCaptures = mobileDiagnosticsCaptures
         self.phoneMirror = phoneMirror
+        self.simulatorSharing = simulatorSharing
         self.usageCapacity = usageCapacity
         self.usageDashboard = usageDashboard
         self.usageLimit = usageLimit

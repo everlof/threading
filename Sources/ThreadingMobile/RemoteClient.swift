@@ -1955,6 +1955,22 @@ struct RemoteClient {
         return Self.socketSession.webSocketTask(with: url)
     }
 
+    /// One simulator a session shows (`RemoteRESTFeature.simulatorSharing`).
+    func simulatorWebSocketTask(
+        sessionID: String,
+        deviceID: String,
+        pixelLongSide: Int
+    ) throws -> URLSessionWebSocketTask {
+        guard let url = link.simulatorWebSocketURL(
+            sessionID: sessionID,
+            deviceID: deviceID,
+            pixelLongSide: pixelLongSide
+        ) else {
+            throw RemoteClientError.invalidResponse
+        }
+        return Self.socketSession.webSocketTask(with: url)
+    }
+
     func eventsWebSocketTask() throws -> URLSessionWebSocketTask {
         guard let url = link.eventsWebSocketURL else {
             throw RemoteClientError.invalidResponse

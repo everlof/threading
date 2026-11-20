@@ -41,6 +41,7 @@ final class RemoteTerminalSubmissionTests: HostedStoreTestCase {
             extensions: live.extensions,
             mobileDiagnosticsCaptures: live.mobileDiagnosticsCaptures,
             phoneMirror: live.phoneMirror,
+            simulatorSharing: live.simulatorSharing,
             usageDashboard: live.usageDashboard,
             usageLimit: live.usageLimit
         ), identityProvider: identity.store)

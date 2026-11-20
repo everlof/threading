@@ -4307,6 +4307,21 @@ agent in the project to add scenarios to the app. The command palette has **Simu
 in Keyboard Settings. Agents open and step the same scenarios with `simulator_scenario`, and you see
 the band follow along.
 
+**On your iPhone.** Your paired iPhone shows the chat's Simulators too: open the chat's
+**Workspace** and choose **Simulator**. With several devices you pick one first. The device fills
+the phone's screen, live; hold two fingers on it for the controls (device, what you may do,
+**Close**). Watching needs nothing on the Mac. Tapping, swiping and typing through the device's own
+keyboard need **Allow Control from iPhone**, in the device's **⌄** and right-click menus or the
+command palette (**Allow or Stop iPhone Control of Simulator**). Allowing it asks for the Mac's own
+control permission for that device if it was not given yet, and it is remembered for that exact
+device until you turn it off. Without it the phone shows **View only**, and a tap brings up the
+controls instead of reaching the device. While a phone watches, the device's status line says
+**On iPhone**; while its finger is down it says **iPhone is touching**, and the touch shows as a
+mark when Show Touches is on. The device has one finger: a click on the Mac, another phone, or an
+agent cannot lift a finger someone is holding — the agent is told to try again. A phone paired as
+view-only always only watches. Pictures pause while the Mac installs or opens an app and resume by
+themselves; a still screen sends nothing.
+
 **Layouts.** **Auto** considers the available pane space and each device's current screen shape:
 portrait phones normally sit side by side, landscape phones normally stack above and below.
 Choose **Row**, **Column** or **Grid** to hold an arrangement, or **Focus** to show the selected

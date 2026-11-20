@@ -1678,6 +1678,10 @@ public enum RemoteRESTFeature: String, Codable, CaseIterable, Sendable {
     /// its mark, and `workroom/inbox` takes `chat=<key>` for one chat's questions. A phone paired
     /// with a Mac that does not say so shows its one list, as before.
     case workroomChats = "workroom-chats"
+    /// Owner-only: a chat's `workspace` lists its simulators and `/ws/simulator/<session>` streams
+    /// one of them, for control when the Mac allows it. A phone paired with a Mac that does not
+    /// say so shows no Simulator row.
+    case simulatorSharing = "simulator-sharing"
 }
 
 /// The size a thumbnail is asked at, and the most a Mac will answer with.
@@ -3191,15 +3195,20 @@ public struct RemoteWorkspaceDTO: Codable, Equatable, Sendable {
     public let latestActivityID: String?
 
     public let browserPermission: RemoteBrowserPermissionDTO?
+    /// The simulators the chat shows, each with what this viewer may do. Absent from a Mac that
+    /// does not advertise `RemoteRESTFeature.simulatorSharing`.
+    public let simulators: [RemoteSimulatorDTO]?
 
     public init(
         browserTabs: [RemoteBrowserTabDTO],
         latestActivityID: String? = nil,
-        browserPermission: RemoteBrowserPermissionDTO? = nil
+        browserPermission: RemoteBrowserPermissionDTO? = nil,
+        simulators: [RemoteSimulatorDTO]? = nil
     ) {
         self.browserTabs = browserTabs
         self.latestActivityID = latestActivityID
         self.browserPermission = browserPermission
+        self.simulators = simulators
     }
 }
 
@@ -3606,6 +3615,9 @@ public struct RemoteSessionVisitedDTO: Codable, Equatable, Sendable {
 /// every browser click, scroll, or form fill.
 public enum RemoteWorkspaceKind: String, Codable, Equatable, Sendable {
     case browser
+    /// The chat's simulators, or what this viewer may do with one, changed. A phone that
+    /// predates it fails to decode the frame and ignores it.
+    case simulator
 }
 
 public struct RemoteWorkspaceChangedDTO: Codable, Equatable, Sendable {

@@ -841,9 +841,12 @@ continue to the next route. A coded refusal is the Mac's authoritative answer an
 In particular, a project store paused by a full disk answers `storageExhausted`; iPhone tells the
 person to free space on the Mac instead of allowing a later TLS failure to replace that cause.
 
-A session's iPhone **Workspace** gathers **Browser**, **Review**, the read-only repository
-**Files** browser, and **Attachments** under one route so companion surfaces do not accumulate as
-toolbar buttons. The session screen keeps a single trailing control for the same reason:
+A session's iPhone **Workspace** gathers **Browser**, **Simulator**, **Review**, the read-only
+repository **Files** browser, and **Attachments** under one route so companion surfaces do not
+accumulate as toolbar buttons. **Simulator** appears when the chat shows an iOS Simulator and the
+Mac advertises `RemoteRESTFeature.simulatorSharing`; it opens the device full screen over
+`/ws/simulator/<session>`, watched by any owner device and driven only where the Mac allowed iPhone
+control for that exact device ([`simulator-sharing.md`](architecture/simulator-sharing.md)). The session screen keeps a single trailing control for the same reason:
 Workspace and the terminal palette are entries in that menu rather than glyphs of their own,
 because three of them plus a back button left the session's name a truncated stub at phone width.
 That control is the **account disc** (`MobileAccountDisc`) rather than an ellipsis: the

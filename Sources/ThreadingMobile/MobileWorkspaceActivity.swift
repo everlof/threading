@@ -35,9 +35,9 @@ final class MobileWorkspaceActivity: ObservableObject {
     }
 
     func receive(_ event: RemoteWorkspaceChangedDTO) {
-        guard event.kind == .browser else { return }
         changeSequence &+= 1
-        if let activityID = event.activityID {
+        // Only the browser earns an unread hint; a simulator change refreshes the list quietly.
+        if event.kind == .browser, let activityID = event.activityID {
             latestBrowserActivityID = activityID
         }
     }

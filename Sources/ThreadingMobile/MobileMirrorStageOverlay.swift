@@ -110,7 +110,8 @@ struct MobileMirrorStageOverlay: View {
 }
 
 /// The stage's chrome sits over pages of any colour, so its glass always has a dark plate in it.
-private enum MobileMirrorChrome {
+/// The Simulator stage sits over device pictures of any colour and uses the same plate.
+enum MobileMirrorChrome {
     static let plate = Color(white: 0.08).opacity(0.72)
 }
 

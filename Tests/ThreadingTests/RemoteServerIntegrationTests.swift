@@ -165,6 +165,7 @@ final class RemoteServerIntegrationTests: HostedStoreTestCase {
             extensions: live.extensions,
             mobileDiagnosticsCaptures: live.mobileDiagnosticsCaptures,
             phoneMirror: live.phoneMirror,
+            simulatorSharing: live.simulatorSharing,
             usageDashboard: live.usageDashboard,
             usageLimit: live.usageLimit,
             usageCapacity: {

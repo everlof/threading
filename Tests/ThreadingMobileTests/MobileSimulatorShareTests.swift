@@ -1,0 +1,185 @@
+import ThreadingRemoteKit
+import UIKit
+import XCTest
+@testable import ThreadingMobile
+
+/// The phone's half of simulator sharing: how a finger becomes taps and drags, where on the
+/// picture it lands, what the socket's messages mean, and what the stage lets through.
+final class MobileSimulatorTouchClassifierTests: XCTestCase {
+    func testAQuickStillTouchIsOneTap() {
+        var classifier = MobileSimulatorTouchClassifier()
+        XCTAssertEqual(classifier.down(at: CGPoint(x: 100, y: 200)), [])
+        XCTAssertEqual(classifier.move(to: CGPoint(x: 103, y: 202)), [], "a finger's wobble is not a drag")
+        XCTAssertEqual(classifier.up(at: CGPoint(x: 104, y: 203)), [.tap(CGPoint(x: 100, y: 200))])
+        XCTAssertFalse(classifier.isTracking)
+    }
+
+    func testMovingPastTheThresholdStartsAContinuousTouchWhereTheFingerLanded() {
+        var classifier = MobileSimulatorTouchClassifier()
+        _ = classifier.down(at: CGPoint(x: 100, y: 200))
+        XCTAssertEqual(classifier.move(to: CGPoint(x: 100, y: 230)),
+                       [.began(CGPoint(x: 100, y: 200)), .moved(CGPoint(x: 100, y: 230))])
+        XCTAssertEqual(classifier.move(to: CGPoint(x: 100, y: 260)), [.moved(CGPoint(x: 100, y: 260))])
+        XCTAssertEqual(classifier.up(at: CGPoint(x: 100, y: 280)), [.ended(CGPoint(x: 100, y: 280))])
+    }
+
+    func testAStillHoldBecomesALongPress() {
+        var classifier = MobileSimulatorTouchClassifier()
+        _ = classifier.down(at: CGPoint(x: 50, y: 50))
+        XCTAssertEqual(classifier.holdElapsed(), [.began(CGPoint(x: 50, y: 50))])
+        XCTAssertTrue(classifier.isStreaming)
+        XCTAssertEqual(classifier.holdElapsed(), [], "the hold begins once")
+        XCTAssertEqual(classifier.up(at: CGPoint(x: 50, y: 50)), [.ended(CGPoint(x: 50, y: 50))])
+    }
+
+    func testACancelledTouchLiftsOnlyWhatWasDown() {
+        var classifier = MobileSimulatorTouchClassifier()
+        _ = classifier.down(at: .zero)
+        XCTAssertEqual(classifier.cancel(), [], "an undecided tap sends nothing")
+        _ = classifier.down(at: .zero)
+        _ = classifier.holdElapsed()
+        XCTAssertEqual(classifier.cancel(), [.cancelled])
+        XCTAssertEqual(classifier.up(at: .zero), [], "nothing is down any more")
+    }
+
+    func testADownWithoutAnUpEndsTheStreamFirst() {
+        var classifier = MobileSimulatorTouchClassifier()
+        _ = classifier.down(at: .zero)
+        _ = classifier.holdElapsed()
+        XCTAssertEqual(classifier.down(at: CGPoint(x: 10, y: 10)), [.cancelled])
+    }
+}
+
+final class MobileSimulatorScreenGeometryTests: XCTestCase {
+    func testThePictureIsFittedAndCentred() {
+        let rect = MobileSimulatorScreenView.pictureRect(
+            imageSize: CGSize(width: 1_000, height: 2_000),
+            in: CGRect(x: 0, y: 0, width: 400, height: 1_000)
+        )
+        XCTAssertEqual(rect, CGRect(x: 0, y: 100, width: 400, height: 800))
+    }
+
+    func testPointsAreNormalizedFromTheTopLeftAndClamped() {
+        let picture = CGRect(x: 0, y: 100, width: 400, height: 800)
+        let middle = MobileSimulatorScreenView.normalized(CGPoint(x: 200, y: 500), in: picture)
+        XCTAssertEqual(middle.0, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(middle.1, 0.5, accuracy: 0.0001)
+        let outside = MobileSimulatorScreenView.normalized(CGPoint(x: -20, y: 950), in: picture)
+        XCTAssertEqual(outside.0, 0)
+        XCTAssertEqual(outside.1, 1)
+    }
+}
+
+@MainActor
+final class MobileSimulatorConnectionTests: XCTestCase {
+    func testStateAndRefusalsAreReadAndEverythingElseIgnored() throws {
+        let state = RemoteSimulatorStateDTO(
+            deviceID: "A", deviceName: "iPhone 17 Pro", access: .control, status: .paused, reason: .deviceBusy
+        )
+        let stateText = String(decoding: try JSONEncoder().encode(state), as: UTF8.self)
+        XCTAssertEqual(MobileSimulatorConnection.decodeEvent(stateText), .state(state))
+
+        let refusal = String(
+            decoding: try JSONEncoder().encode(RemoteSimulatorRefusedDTO(refusal: .touchHeld)),
+            as: UTF8.self
+        )
+        XCTAssertEqual(MobileSimulatorConnection.decodeEvent(refusal), .refused(.touchHeld))
+        XCTAssertEqual(MobileSimulatorConnection.decodeEvent(#"{"type":"somethingNewer"}"#), .ignored)
+        XCTAssertEqual(MobileSimulatorConnection.decodeEvent("not json"), .ignored)
+    }
+
+    func testAFrameIsDecodedWithItsSequence() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 16))
+        let jpeg = try XCTUnwrap(renderer.image { context in
+            UIColor.systemPurple.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 16))
+        }.jpegData(compressionQuality: 0.8))
+        let frame = RemoteSimulatorFrame(tag: .jpeg, sequence: 41, payload: jpeg)
+        let decoded = try XCTUnwrap(MobileSimulatorConnection.decodeFrame(frame.encoded))
+        XCTAssertEqual(decoded.sequence, 41)
+        XCTAssertNotNil(decoded.image)
+
+        let corrupt = RemoteSimulatorFrame(tag: .jpeg, sequence: 42, payload: Data([1, 2, 3]))
+        let unreadable = try XCTUnwrap(MobileSimulatorConnection.decodeFrame(corrupt.encoded))
+        XCTAssertEqual(unreadable.sequence, 42, "an unreadable picture is still acknowledged")
+        XCTAssertNil(unreadable.image)
+        XCTAssertNil(MobileSimulatorConnection.decodeFrame(Data([7, 0, 0, 0, 1, 9])))
+    }
+
+    func testAnEndingTheMacMeantIsNotRetried() {
+        for code in [4001, 4003, 4004, 4010] {
+            XCTAssertTrue(MobileSimulatorConnection.closeEndsViewer(URLSessionWebSocketTask.CloseCode(rawValue: code)!))
+        }
+        XCTAssertFalse(MobileSimulatorConnection.closeEndsViewer(.abnormalClosure))
+        XCTAssertFalse(MobileSimulatorConnection.closeEndsViewer(.goingAway))
+    }
+
+    func testReconnectingBacksOffAndStaysBounded() {
+        XCTAssertEqual(MobileSimulatorConnectionDefaults.reconnectDelay(afterFailures: 1), 1)
+        XCTAssertEqual(MobileSimulatorConnectionDefaults.reconnectDelay(afterFailures: 2), 2)
+        XCTAssertEqual(MobileSimulatorConnectionDefaults.reconnectDelay(afterFailures: 3), 4)
+        XCTAssertEqual(MobileSimulatorConnectionDefaults.reconnectDelay(afterFailures: 30),
+                       MobileSimulatorConnectionDefaults.maximumReconnectDelay)
+    }
+}
+
+@MainActor
+final class MobileSimulatorStageModelTests: XCTestCase {
+    func testOnlyAControllingLiveStageForwardsTouches() {
+        let model = MobileSimulatorStageModel(
+            deviceName: "iPhone 17 Pro", macName: "MacBook Pro", access: .view, showsGestureHint: false
+        )
+        XCTAssertFalse(model.forwardsTouches, "connecting")
+        model.apply(.init(deviceName: "iPhone 17 Pro", access: .view, phase: .live, touchHolder: .nobody))
+        XCTAssertFalse(model.forwardsTouches, "watching only")
+        model.apply(.init(deviceName: "iPhone 17 Pro", access: .control, phase: .live, touchHolder: .nobody))
+        XCTAssertTrue(model.forwardsTouches)
+        model.apply(.init(deviceName: "iPhone 17 Pro", access: .control, phase: .paused(.deviceBusy), touchHolder: .nobody))
+        XCTAssertFalse(model.forwardsTouches, "a paused device takes no touches")
+        model.apply(.init(deviceName: "iPhone 17 Pro", access: .unknown("drive"), phase: .live, touchHolder: .nobody))
+        XCTAssertFalse(model.forwardsTouches, "a mode this build does not know is watched")
+    }
+
+    func testAnEndedStageHidesItsControls() {
+        let model = MobileSimulatorStageModel(
+            deviceName: "iPhone 17 Pro", macName: nil, access: .control, showsGestureHint: false
+        )
+        model.revealControls()
+        XCTAssertTrue(model.showsControls)
+        model.apply(.init(deviceName: "iPhone 17 Pro", access: .control, phase: .ended(.removed), touchHolder: .nobody))
+        XCTAssertTrue(model.isEnded)
+        XCTAssertFalse(model.showsControls)
+    }
+
+    func testARefusedTouchIsExplained() {
+        let model = MobileSimulatorStageModel(
+            deviceName: "iPhone 17 Pro", macName: nil, access: .control, showsGestureHint: false
+        )
+        model.flash(.touchHeld)
+        XCTAssertEqual(model.notice, MobileSimulatorStageText.refusal(.touchHeld))
+    }
+
+    func testTheArrivalHintIsShownAFewTimesPerPhone() throws {
+        let suite = "MobileSimulatorStageHints.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let hints = MobileSimulatorStageHints(defaults: defaults)
+        let shown = (0..<5).map { _ in hints.takeArrivalHint() }
+        XCTAssertEqual(shown, [true, true, true, false, false])
+    }
+}
+
+@MainActor
+final class MobileWorkspaceSimulatorActivityTests: XCTestCase {
+    func testASimulatorChangeRefreshesTheWorkspaceWithoutAnUnreadHint() throws {
+        let suite = "MobileWorkspaceSimulatorActivity.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let activity = MobileWorkspaceActivity(sessionID: "session", defaults: defaults)
+        let before = activity.changeSequence
+        activity.receive(RemoteWorkspaceChangedDTO(kind: .simulator, activityID: "ignored"))
+        XCTAssertEqual(activity.changeSequence, before + 1)
+        XCTAssertFalse(activity.hasUnseenBrowser)
+        XCTAssertNil(activity.latestBrowserActivityID)
+    }
+}

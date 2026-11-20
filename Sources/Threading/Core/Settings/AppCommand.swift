@@ -238,6 +238,9 @@ enum AppCommands {
         static let toggleSimulatorRecording = "simulator.recording.toggle"
         static let toggleSimulatorTouches = "simulator.touches.toggle"
         static let toggleSimulatorPresenter = "simulator.presenter.toggle"
+        /// Lets the owner's paired iPhone drive the visible Simulator from its Workspace. A phone
+        /// can always watch; this is the write half.
+        static let toggleSimulatorPhoneControl = "simulator.phoneControl.toggle"
         /// Mirror, which shows the page on the paired iPhone itself. Distinct from the two
         /// presenter commands above, which open a *Mac* window.
         static let togglePhoneMirror = "mirror.toggle"
@@ -490,6 +493,10 @@ enum AppCommands {
                    detail: "Shows the device alone in its own window, to share in Meet or Zoom.",
                    defaultShortcut: nil, isEditable: true, scope: .session,
                    iconName: "macwindow.on.rectangle"),
+        AppCommand(id: ID.toggleSimulatorPhoneControl, group: .view, title: "Allow or Stop iPhone Control of Simulator",
+                   detail: "Lets your paired iPhone tap, swipe and type in the Simulator. It can always watch.",
+                   defaultShortcut: nil, isEditable: true, scope: .session,
+                   iconName: "iphone"),
         AppCommand(id: ID.togglePhoneMirror, group: .view, title: "Start or Stop Mirroring to iPhone",
                    detail: "Shows the visible page full screen on your iPhone, rendered by the phone itself.",
                    defaultShortcut: nil, isEditable: true, scope: .session,

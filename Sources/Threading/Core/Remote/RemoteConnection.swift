@@ -68,6 +68,8 @@ final class RemoteConnection: @unchecked Sendable {
     private(set) var routedSessionID: String?
     /// The terminal id parsed from a `/ws/terminal/<id>` upgrade path, before auth.
     private(set) var routedTerminalID: String?
+    /// The simulator parsed from a `/ws/simulator/<session>` upgrade, before auth.
+    private(set) var routedSimulator: RemoteSimulatorSocketTarget?
 
     private let connection: NWConnection
     private let queue: DispatchQueue
@@ -275,6 +277,9 @@ final class RemoteConnection: @unchecked Sendable {
                     self.upgrade(toSession: sessionID, request: request)
                 case .upgradeTerminal(let terminalID):
                     self.upgrade(toTerminal: terminalID, request: request)
+                case .upgradeSimulator(let target):
+                    self.routedSimulator = target
+                    self.upgrade(request: request)
                 }
             }
         }

@@ -528,6 +528,21 @@ public struct RemoteConnectionLink: Codable, Equatable, Hashable, Sendable {
         webSocketURL(.terminal, id: terminalID)
     }
 
+    /// One simulator a session shows. The device and the size asked for travel as query items, so
+    /// a device id is escaped like any other value rather than reshaping the path.
+    public func simulatorWebSocketURL(sessionID: String, deviceID: String, pixelLongSide: Int) -> URL? {
+        guard let url = webSocketURL(.simulator, id: sessionID),
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.queryItems = [
+            URLQueryItem(name: RemoteSimulatorShare.deviceQueryName, value: deviceID),
+            URLQueryItem(
+                name: RemoteSimulatorShare.pixelLongSideQueryName,
+                value: String(RemoteSimulatorShare.clampedPixelLongSide(pixelLongSide))
+            ),
+        ]
+        return components.url
+    }
+
     /// Every REST URL starts here, so a route exists in exactly one place on this side of the
     /// wire and `RemoteRoute` is the only thing that can move it.
     private func routeURL(_ route: RemoteRoute) -> URL {

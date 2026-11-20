@@ -10,6 +10,7 @@ import UIKit
 /// adding another session-toolbar button.
 private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable {
     case browser
+    case simulator
     case review
     case files
     case attachments
@@ -20,6 +21,7 @@ private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable 
     var symbolName: String {
         switch self {
         case .browser: return "globe"
+        case .simulator: return "iphone"
         case .review: return "plus.forwardslash.minus"
         case .files: return "folder"
         case .attachments: return "paperclip"
@@ -30,6 +32,7 @@ private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable 
     var route: SessionWorkspaceRoute {
         switch self {
         case .browser: return .browser(tabID: nil)
+        case .simulator: return .simulators
         case .review: return .review
         case .files: return .files
         case .attachments: return .attachments
@@ -54,6 +57,8 @@ struct SessionWorkspaceWorkrooms {
 
 enum SessionWorkspaceRoute: Hashable, Sendable {
     case browser(tabID: String?)
+    /// The chat's simulators, when it shows more than one.
+    case simulators
     case review
     case files
     case attachments
@@ -108,6 +113,11 @@ struct SessionWorkspaceView: View {
     /// Whether the Mac can serve file-backed movies without a whole-file download.
     private let offersAttachmentVideoStreaming: Bool
     private let workrooms: SessionWorkspaceWorkrooms?
+    /// Whether the Mac advertised `RemoteRESTFeature.simulatorSharing`, carried in like the
+    /// attachment features.
+    private let offersSimulators: Bool
+    /// The Mac's name, for the Simulator stage's connecting line and controls.
+    private let macName: String?
 
     init(
         session: RemoteSessionSummaryDTO,
@@ -119,10 +129,14 @@ struct SessionWorkspaceView: View {
         offersAttachmentThumbnails: Bool = false,
         offersAttachmentVideoStreaming: Bool = false,
         workrooms: SessionWorkspaceWorkrooms? = nil,
+        offersSimulators: Bool = false,
+        macName: String? = nil,
         loadsRemotely: Bool = true,
         initialBrowserPreview: UIImage? = nil
     ) {
         self.workrooms = workrooms
+        self.offersSimulators = offersSimulators
+        self.macName = macName
         self.loadsRemotely = loadsRemotely
         self.initialBrowserPreview = initialBrowserPreview
         self.session = session
@@ -143,11 +157,18 @@ struct SessionWorkspaceView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List(SessionWorkspaceItem.allCases.filter { $0 != .workroom || workrooms != nil }) { item in
+            List(SessionWorkspaceItem.allCases.filter(isListed)) { item in
                 Group {
                     if item == .browser {
                         Button {
                             browserPresentation = BrowserPresentation(tabID: nil)
+                        } label: {
+                            workspaceRow(item)
+                        }
+                    } else if item == .simulator, let only = simulators.onlyElement {
+                        // One simulator opens straight onto its stage; several get a list first.
+                        Button {
+                            presentSimulator(only)
                         } label: {
                             workspaceRow(item)
                         }
@@ -211,6 +232,27 @@ struct SessionWorkspaceView: View {
         )
     }
 
+    private func isListed(_ item: SessionWorkspaceItem) -> Bool {
+        switch item {
+        case .workroom: return workrooms != nil
+        case .simulator: return offersSimulators && !simulators.isEmpty
+        case .browser, .review, .files, .attachments: return true
+        }
+    }
+
+    private var simulators: [RemoteSimulatorDTO] {
+        Array((workspace?.simulators ?? []).prefix(RemoteSimulatorShare.maximumListedSimulators))
+    }
+
+    private func presentSimulator(_ simulator: RemoteSimulatorDTO) {
+        MobileSimulatorStagePresenter.shared.present(
+            client: client,
+            sessionID: session.id,
+            simulator: simulator,
+            macName: macName
+        )
+    }
+
     @ViewBuilder
     private func destination(for route: SessionWorkspaceRoute) -> some View {
         switch route {
@@ -221,6 +263,8 @@ struct SessionWorkspaceView: View {
                 activity: activity,
                 initialTabID: tabID
             )
+        case .simulators:
+            SessionWorkspaceSimulatorList(simulators: simulators, open: presentSimulator)
         case .review:
             RemoteGitReviewView(
                 session: session,
@@ -304,6 +348,10 @@ private struct SessionWorkspaceItemRow: View {
             copy
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            if item == .simulator, let only = workspace?.simulators?.onlyElement {
+                SessionWorkspaceSimulatorList.accessBadge(only.access)
+            }
+
             if hasUnseenActivity {
                 Circle()
                     .fill(theme.accent)
@@ -326,6 +374,11 @@ private struct SessionWorkspaceItemRow: View {
                 title: Text("Browser"),
                 description: Text(browserDescription)
             )
+        case .simulator:
+            itemCopy(
+                title: Text("Simulator"),
+                description: Text(simulatorDescription)
+            )
         case .review:
             itemCopy(
                 title: Text("Review"),
@@ -347,6 +400,13 @@ private struct SessionWorkspaceItemRow: View {
                 description: Text("Questions this chat asked people, and their answers.")
             )
         }
+    }
+
+    /// The one device by name, or how many there are. What a device allows is its own badge.
+    private var simulatorDescription: String {
+        let simulators = workspace?.simulators ?? []
+        if let only = simulators.onlyElement { return only.name }
+        return MobileL10n.string("%lld simulators", Int64(simulators.count))
     }
 
     private var browserDescription: String {
@@ -396,4 +456,64 @@ private struct SessionWorkspaceItemRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
+
+/// The chat's simulators when it shows several: each opens its own full-screen stage.
+private struct SessionWorkspaceSimulatorList: View {
+    let simulators: [RemoteSimulatorDTO]
+    let open: (RemoteSimulatorDTO) -> Void
+
+    @Environment(\.remoteTheme) private var theme
+
+    /// What this phone may do with a device, as a state: driving it is the positive one.
+    static func accessBadge(_ access: RemoteSimulatorAccess) -> MobileStatusBadge {
+        access.allowsInput
+            ? MobileStatusBadge(text: MobileL10n.string("You can control"), tone: .positive)
+            : MobileStatusBadge(text: MobileL10n.string("View only"), tone: .neutral)
+    }
+
+    var body: some View {
+        List(simulators) { simulator in
+            Button {
+                open(simulator)
+            } label: {
+                HStack(spacing: MobileDesign.Spacing.medium) {
+                    Image(systemName: "iphone")
+                        .font(theme.chromeSwiftUIFont(.title3))
+                        .foregroundStyle(theme.accent)
+                        .frame(
+                            width: MobileDesign.Size.minimumTapTarget,
+                            height: MobileDesign.Size.minimumTapTarget
+                        )
+                        .background(theme.controlResting, in: RoundedRectangle(
+                            cornerRadius: theme.controlRadius
+                        ))
+                    VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
+                        Text(verbatim: simulator.name)
+                            .font(theme.chromeSwiftUIFont(.body, weight: .medium))
+                            .foregroundStyle(theme.label)
+                        if let runtime = simulator.runtime {
+                            Text(verbatim: runtime)
+                                .font(theme.chromeSwiftUIFont(.caption))
+                                .foregroundStyle(theme.secondaryLabel)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Self.accessBadge(simulator.access)
+                }
+                .padding(.vertical, MobileDesign.Spacing.small)
+                .accessibilityElement(children: .combine)
+            }
+            .themedSettingsRow(theme)
+        }
+        .listStyle(.plain)
+        .themedSettingsPage(theme)
+        .navigationTitle("Simulators")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private extension Array {
+    /// The element of a one-element array, and nil for any other count.
+    var onlyElement: Element? { count == 1 ? first : nil }
 }
