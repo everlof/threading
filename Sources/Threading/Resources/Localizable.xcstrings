@@ -68291,6 +68291,17 @@
         }
       }
     },
+    "The subagent's checkout could not be added." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Underagentens checkout kunde inte läggas till."
+          }
+        }
+      }
+    },
     "The supervision record could not be saved." : {
       "extractionState" : "manual",
       "localizations" : {

@@ -298,11 +298,7 @@ enum ManagedGitWorkspace {
             }
         }
 
-        let parent = rootDirectory
-            ?? AppDataLocations.supportDirectory.appendingPathComponent(
-                "ManagedWorkspaces",
-                isDirectory: true
-            )
+        let parent = rootDirectory ?? ManagedWorkspaceNaming.defaultRoot
         let worktreeRoot = parent.appendingPathComponent(
             ManagedWorkspaceNaming.directoryName(for: sessionID, title: title),
             isDirectory: true

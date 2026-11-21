@@ -113,8 +113,24 @@ enum ControlRefusal: Error, Equatable, Sendable {
     /// A subagent may not start subagents of its own: one level deep, so a delegation cannot
     /// fan out unseen below the row the user is watching.
     case subagentCannotDelegate
-    /// A subagent reports back from the reply its native chat captures, so it runs there.
-    case subagentNeedsNativeChat(AgentKind)
+    /// A subagent reports back from the final reply its surface hands Threading at the turn's
+    /// end: a native chat's transport always does, a terminal only where its runtime's
+    /// turn-finished hook carries the reply (`lifecycleReportedFinalReply`). A plan on any other
+    /// surface would start a chat whose answer never arrives.
+    case subagentCannotReportBack(AgentKind)
+    /// The turn a subagent has in flight was typed by the user, so it is theirs to stop. The
+    /// parent's reach is over the work it asked for, not over the user's conversation with it.
+    case subagentTurnBelongsToUser
+    /// A terminal can be stopped only by pressing Escape, and only where the runtime is known to
+    /// end a turn on it and the session reports its own turns — otherwise the key could land on
+    /// a restore chooser or an idle prompt instead.
+    case terminalTurnCannotBeStopped
+    /// Escape was pressed in that terminal inside the last `CurfewDefaults.reinterruptSpacing`, by
+    /// a stop or by a curfew (`TerminalInterruptGate`), and a second one can land at an idle
+    /// prompt, where Claude opens its rewind chooser.
+    case terminalStopTooSoon(retryAfterSeconds: Int)
+    /// The provider was asked to stop and did not; the turn may still be running.
+    case turnStopFailed(reason: String)
     case subagentsAtCapacity(limit: Int)
     case subagentStartRateReached(limit: Int, minutes: Int)
     case ceilingReached(reason: String)
@@ -223,9 +239,27 @@ enum ControlWatchOutcome: Equatable, Sendable {
 /// What became of a targeted archive request.
 enum ControlArchiveOutcome: Equatable, Sendable {
     case scheduled(ControlSessionOverview)
+    /// The target was the caller's own subagent, mid-turn: its turn was asked to stop, and the
+    /// archive lands after the settle grace without waiting for that turn to report its end, so a
+    /// turn that ignores the stop is ended by the archive instead of holding it. `waitsForSettle`
+    /// is the exception for a managed workspace, which is delivered as the archive lands and so
+    /// waits for the stopped turn to settle like any manager's archive.
+    case stoppingTurn(ControlSessionOverview, waitsForSettle: Bool)
     case alreadyPending(ControlSessionOverview)
     case cancelled(ControlSessionOverview)
     case nothingPending(ControlSessionOverview)
+    case refused(ControlRefusal)
+}
+
+/// What became of a request to end the turn one of the caller's subagents has in flight.
+enum ControlStopOutcome: Equatable, Sendable {
+    /// A native chat's provider says the turn stopped. The chat stays open for a follow-up.
+    case stopped(ControlSessionOverview)
+    /// Escape was pressed in its terminal. The session's own report settles the turn; nothing
+    /// here can confirm it sooner, so it is reported as pressed rather than as stopped.
+    case interruptSent(ControlSessionOverview)
+    /// It had no turn in flight, so nothing was pressed.
+    case nothingRunning(ControlSessionOverview)
     case refused(ControlRefusal)
 }
 

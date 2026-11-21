@@ -96,6 +96,8 @@ enum ControlOperation: String, CaseIterable, Codable, Hashable, Sendable {
     case respondToPermission
     /// Start a subagent: a chat of this one's own, on any runtime, nested under it.
     case startSubagent
+    /// End the turn one of this chat's own subagents has in flight, leaving its chat open.
+    case stopSubagentTurn
 
     static let regularProjectOperations: Set<Self> = [
         .listSessions, .sendMessage, .steer, .watch,
@@ -105,18 +107,24 @@ enum ControlOperation: String, CaseIterable, Codable, Hashable, Sendable {
         .archiveSession, .renameSession,
     ]
 
+    /// Held implicitly by every chat over itself: delegating needs no grant.
+    static let implicitSelfOperations: Set<Self> = [
+        .startSubagent,
+    ]
+
     /// What every chat may do to the subagents it started, through `.subagentsOf`.
     static let regularSubagentOperations: Set<Self> = [
-        .archiveSession,
+        .archiveSession, .stopSubagentTurn,
     ]
 
     /// Held implicitly and never written into a grant. A stored grant persists its exact
     /// operations, and an older build reading one it does not know marks the row corrupt and
     /// puts the whole store into recovery; a Manager needs nothing here it lacks anyway, since
-    /// `spawnSession` is the broader form. So the role is defined without these.
-    static let implicitOnlyOperations: Set<Self> = [
-        .startSubagent,
-    ]
+    /// `spawnSession` is the broader form and stopping a turn reaches only a chat's own
+    /// subagents. So the role is defined without these.
+    static let implicitOnlyOperations: Set<Self> = implicitSelfOperations.union([
+        .stopSubagentTurn,
+    ])
 
     static let managerOperations: Set<Self> = Set(allCases).subtracting(implicitOnlyOperations)
 
@@ -148,7 +156,7 @@ enum ControlOperation: String, CaseIterable, Codable, Hashable, Sendable {
         case .releaseSession: return "release_session"
         case .subscribeToChildren: return "subscribe_to_children"
         case .respondToPermission: return "respond_to_permission"
-        case .listSessions, .sendMessage, .steer, .watch, .startSubagent:
+        case .listSessions, .sendMessage, .steer, .watch, .startSubagent, .stopSubagentTurn:
             return nil
         }
     }

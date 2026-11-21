@@ -218,23 +218,94 @@ needs no grant. The draft that designed it is
   `prePermissionResponseManagerOperations`' upgrade is unchanged.) A test pins both facts.
 - **A parent's reach is a scope, not a list.** `ControlScope.subagentsOf(parentID)` contains
   every session whose `lineage` names the parent, resolved at each authorization and never
-  stored. Through it a parent holds `regularSubagentOperations`: archive (and cancel an
-  archive) of its own subagents, which `archive` routes through the manager path, so the
-  tenure closes as the parent's. Everything else a manager can do stays a manager's.
+  stored, so it reaches a subagent in whichever checkout's project it is filed. Through it a
+  parent holds `regularSubagentOperations`: archive (and cancel an archive) of its own
+  subagents, which `archive` routes through the manager path, so the tenure closes as the
+  parent's, and `stopSubagentTurn`. Everything else a manager can do stays a manager's.
+  `stopSubagentTurn` is implicit-only like `startSubagent`, and unlike it is held on the lineage
+  scope rather than the chat's own (`implicitSelfOperations`), so a manager grant can never carry
+  it and a chat cannot aim it at itself.
+- **Stopping is the user's Stop, done by the parent** (`stop_subagent` →
+  `WorkspaceControlPlane.stopSubagentTurn` → `AgentRuntime.stopTurn`). A native chat gets its
+  provider's interrupt and reports `.stopped`; a terminal gets one Escape, behind exactly the
+  curfew ladder's gates (`escapeInterruptsTerminalTurn`, a session reporting its own turns, a
+  tracker holding a turn open), and reports `.interruptSent` — a keystroke, not a receipt; its
+  own report settles the turn. Every Escape Threading types — this stop, the one inside a working
+  archive, and the curfew ladder's — goes through `TerminalInterruptGate`, which presses at most
+  once per terminal inside the curfew's `reinterruptSpacing`: the tracker can still show the turn
+  open just after the key ended it, and a second Escape at Claude's idle prompt opens its rewind
+  chooser. Each sender kept its own spacing at first, so a curfew Escape and a parent's stop could
+  land seconds apart. A stop asked for inside the spacing is refused in words
+  (`.terminalStopTooSoon`) rather than answered as a press, because nothing can tell that moment
+  from a new turn the first Escape never reached. No turn in flight presses nothing. A stopped turn mails nothing:
+  a native interrupt captures no reliable reply, and Claude's `Stop` hook does not run on an
+  interrupt.
+- **Archiving a working subagent stops it.** `archive` still refuses a manager's busy child
+  (`.targetBusy`: the manager did not start that work), but a chat's own subagent is the work it
+  asked for. The turn is asked to stop first, so the transcript records an interruption rather
+  than a cut, and the request is armed with `stopsRunningTurn`, which lands after the settle grace
+  whether or not the turn honoured the stop. The flag needs a requester, so a session filing
+  itself can never use it to end its own tool call. This answered the reported
+  "That terminal is mid-turn or still starting" on an archive. Two exceptions:
+  - A subagent with a **managed workspace** gets an ordinary manager archive after the stop, which
+    waits for the stopped turn to settle (`waitsForSettle`): its workspace is delivered as the
+    archive lands, and must not be while its agent may still be writing it.
+  - A turn the **user** starts in the subagent during the grace drops the stopping archive; the
+    scheduler asks `turnTypedByUser` again on every activity edge and when it fires.
+- **A turn the user typed is theirs.** `SubagentReportBack` already knew which turn a person
+  typed; `turnTypedByUser` makes both the stop and the working archive refuse it
+  (`.subagentTurnBelongsToUser`) — the curfew's "a turn started in front of the user is theirs".
 - **Admission is the plane's own** (`admitSubagent`), in refusal order:
   1. The caller is not itself a subagent, so delegation is one level deep.
-  2. The plan uses the native surface, because report-back reads what a native transport
-     captures.
-  3. Fewer than four live subagents.
-  4. The plan's permission mode stays within the exact owner account grant, or the parent's own mode when no account grant applies.
+  2. The plan's surface can report back: a native chat always does; a terminal only where its
+     runtime's turn-finished hook carries the final reply (`lifecycleReportedFinalReply`).
+  3. Fewer than four live subagents, counted across every project: a subagent started in
+     another checkout is filed under that checkout and is still the parent's.
+  4. The plan's permission mode stays within the exact owner account grant, or within the
+     posture the parent is running in now (`subagentPermissionCeiling`) when no account grant
+     applies.
   5. Managed-workspace delivery is `keepForReview` only.
   6. The parent's own limit and curfew.
   7. At most six starts per ten minutes, counted last so a refused start spends nothing.
 
-  Choices left out follow `SpawnChildChoices`, exactly as for `spawn_session`, except the
-  account grant supplies the default child mode. The command service always freezes an explicit
-  mode for a runtime that supports it; unset parent configuration resolves to Manual, not whatever
-  a repository or CLI configuration later chooses.
+  Choices left out follow `SpawnChildChoices`, exactly as for `spawn_session`, except for the
+  mode: a plan that names none starts in the account grant's maximum when one applies, otherwise
+  in the parent's running posture. The command service always freezes an explicit mode for a
+  runtime that supports it, never one a repository or CLI configuration later chooses.
+- **The parent's posture is what it is running in, not what it was launched with**
+  (`DelegationPosture`). The ceiling first read `AgentSession.permissionMode ?? .manual`. That
+  record is the *launch* mode, nil for a chat left to Threading's default or the CLI's own
+  configuration, and a terminal's Shift+Tab never writes back to it — so a parent running in Auto
+  read as Manual, and every subagent it started stopped at its first permission question. The
+  order now is: the chat's own record of the mode it is in (`ObservedPermissionMode`, Claude's
+  `permission-mode` transcript records), then its launch record, then what that launch inherited
+  (`ResolvedPermissionMode.governingMode`), then Manual. A mode remembered from another
+  conversation is never used. The command service refreshes the posture before planning
+  (`DelegationPosture.refresh`): the observation is re-read off the main thread
+  (`ObservedPermissionMode.current`, which unlike `revalidate` answers when nothing moved), and so
+  is the CLI's configuration, kept in memory per chat; `current` reads only memory, so no file is
+  read on the main actor. The default and the ceiling are therefore the parent's posture at the
+  moment it asks. If it drops during an account approval's wait, the final admission refuses a plan
+  whose mode the agent never named in words saying exactly that. Reading the observation does not
+  loosen the bound: a chat able to forge its own transcript would already need the shell access
+  that lets it run a CLI with any flag it liked.
+- **Terminal subagents** were refused at first, because report-back reads the reply a native
+  transport captures. A terminal's arrives through its `Stop` hook, and Claude's carries
+  `last_assistant_message` (declared in 2.1.304's hook schema; every Claude terminal Threading
+  launches has its lifecycle hooks in its per-session `--settings`). The brief is the launch
+  argument, its `UserPromptSubmit` names the turn as agent-originated, and the hook's reply lands
+  in `CompletedTurnSnapshotStore` — the same three facts the native path uses. Codex sends the same
+  key, but its hooks live in the account's `hooks.json` and are installed only while Settings ▸
+  Integrations says so; it is left out until admission can ask that too.
+- **Where it runs.** `checkout_path` names an existing, branch-attached checkout of the parent's
+  repository by its root (`SubagentCheckout.validate`, `SessionCheckoutCoordinator.validate`'s
+  rules asked of a chat that does not exist yet, run off the main thread, including every
+  managed workspace a session records). After admission the coordinator files the subagent under
+  that checkout's project, adding the checkout the way the user adds a folder when it is not a
+  project yet, and removing that row again if the start then fails. The row then sits at that project's top level,
+  since nesting is per project, and its lineage still makes it the parent's to count, stop,
+  archive and cascade (`SubagentLifecycle` looks in every project). A path, never a branch name:
+  `plan.branch` silently falls back to the parent's own checkout when no added checkout is on it.
 - **The tenure is the ordinary `Supervision`, held by the parent.** `ControlGrantStore.adopt`
   never checked for a grant (its callers did), so a parent can hold one. The sidebar reads the
   child's lineage rather than the tenure, so the row says *Subagent of …* and the parent is not
@@ -257,11 +328,13 @@ needs no grant. The draft that designed it is
 - **Lifecycle follows the parent** (`SubagentLifecycle`, on the archive edge for the same
   reason the tenure close is). Archiving a parent archives its live subagents. Restoring it
   this run restores exactly those and re-adopts them with their last brief.
-- **One tool, its own group.** `start_subagent` is alone in the **Subagents** group (family
-  `.subagents`), so turning delegation off does not also turn off messaging. With every group
-  on, the decision prefix sat at 496 of its 512 characters. So the tool rides the existing
-  sentence ("For other chats: list_sessions, mail_send, watch_session, start_subagent.") instead
-  of adding one, which brings the full prefix to exactly 512.
+- **Two tools, their own group.** `start_subagent` and `stop_subagent` are the **Subagents**
+  group (family `.subagents`), so turning delegation off does not also turn off messaging. With
+  every group on, the decision prefix sat at 496 of its 512 characters. So `start_subagent` rides
+  the existing sentence ("For other chats: list_sessions, mail_send, watch_session,
+  start_subagent.") instead of adding one, which brings the full prefix to exactly 512;
+  `stop_subagent` is named by `start_subagent`'s description, its result and the group
+  instruction instead.
 
 ## Delivery is per surface, and the outcome is the surface's own answer
 

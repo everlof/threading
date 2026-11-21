@@ -38,6 +38,12 @@ struct PendingSessionArchive: Sendable, Equatable {
 
     let requestedAt: Date
     var requiresPromptReady: Bool = false
+
+    /// The parent of a working subagent asked for it to be stopped and filed. Its turn has been
+    /// asked to stop already, and the archive lands after the settle grace whether or not that
+    /// turn has reported its end — archiving ends a turn that ignored the stop, rather than
+    /// leaving the request to expire behind it. A turn the user types meanwhile drops it.
+    var stopsRunningTurn: Bool = false
 }
 
 enum SessionArchiveRequestOutcome: Equatable {
@@ -101,6 +107,9 @@ final class SessionArchiveScheduler {
     private let observations: AppEventObservations
     private let runtime: @MainActor (SessionID) -> SessionRuntimeSnapshot
     private let session: @MainActor (SessionID) -> AgentSession?
+    /// Whether a person typed the turn a subagent has in flight. A stopping archive gives way to
+    /// one: the parent asked to file its own work, not to cut off the user's conversation.
+    private let turnTypedByUser: @MainActor (SessionID) -> Bool
     private let center: NotificationCenter
 
     // MARK: - Initialization
@@ -114,11 +123,15 @@ final class SessionArchiveScheduler {
         },
         session: @escaping @MainActor (SessionID) -> AgentSession? = {
             ProjectStore.shared.session(withID: $0)
+        },
+        turnTypedByUser: @escaping @MainActor (SessionID) -> Bool = {
+            SubagentReportBack.shared.isUserTurnInFlight($0)
         }
     ) {
         self.center = center
         self.runtime = runtime
         self.session = session
+        self.turnTypedByUser = turnTypedByUser
         self.observations = AppEventObservations(center: center)
 
         observations.observe(SessionRuntimeDidChange.self) { [weak self] event in
@@ -137,7 +150,8 @@ final class SessionArchiveScheduler {
         sessionID: SessionID,
         reason: String?,
         requestedByManagerID: SessionID? = nil,
-        successfulAutomation: Bool = false
+        successfulAutomation: Bool = false,
+        stopsRunningTurn: Bool = false
     ) -> SessionArchiveRequestOutcome {
         guard let session = session(sessionID) else {
             return .refused("This session is not in Threading's sidebar.")
@@ -155,7 +169,8 @@ final class SessionArchiveScheduler {
             reason: Self.trimmed(reason),
             requestedByManagerID: requestedByManagerID,
             requestedAt: Date(),
-            requiresPromptReady: successfulAutomation
+            requiresPromptReady: successfulAutomation,
+            stopsRunningTurn: stopsRunningTurn && requestedByManagerID != nil
         )
 
         // The caller's own archive request is made inside the turn that must finish before it
@@ -163,7 +178,8 @@ final class SessionArchiveScheduler {
         // `WorkspaceControlPlane` refuses it while the child has a turn in flight. Reconcile that
         // already-settled state now, or an idle child with no future activity event stays pending
         // forever. If the child starts during the grace, the ordinary activity observer disarms
-        // the timer and spends the request on the later, real end instead.
+        // the timer and spends the request on the later, real end instead — except for a
+        // parent's own working subagent, whose turn was stopped first and which lands anyway.
         if requestedByManagerID != nil || successfulAutomation {
             reconcileActivity(for: sessionID)
         }
@@ -208,7 +224,13 @@ final class SessionArchiveScheduler {
             return
         }
 
-        guard !runtime(sessionID).awaitsConversationOutcome else {
+        // A turn the user starts in the subagent during the grace is theirs, so the parent's
+        // stopping archive is dropped rather than spent on it.
+        if request.stopsRunningTurn, turnTypedByUser(sessionID) {
+            cancel(sessionID: sessionID)
+            return
+        }
+        guard request.stopsRunningTurn || !runtime(sessionID).awaitsConversationOutcome else {
             disarm(sessionID)
             return
         }
@@ -235,6 +257,7 @@ final class SessionArchiveScheduler {
         guard let request = pending.removeValue(forKey: sessionID) else { return }
         guard let session = session(sessionID), !session.isArchived else { return }
         guard !request.requiresPromptReady || Self.acceptsSuccessfulAutomation(runtime(sessionID)) else { return }
+        guard !request.stopsRunningTurn || !turnTypedByUser(sessionID) else { return }
 
         center.post(
             SessionArchiveRequestDidBecomeDue(

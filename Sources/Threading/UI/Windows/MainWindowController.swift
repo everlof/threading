@@ -1374,7 +1374,7 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
                     managerID: managerID
                 )
             },
-            spawnSubagent: { [weak self] plan, brief, parentID in
+            spawnSubagent: { [weak self] plan, brief, parentID, checkoutPath in
                 guard let self else {
                     return .failure(.init(L10n.string(
                         "The workspace window is no longer available."
@@ -1383,7 +1383,8 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
                 return self.sessionCoordinator.spawnSubagent(
                     plan: plan,
                     brief: brief,
-                    parentID: parentID
+                    parentID: parentID,
+                    checkoutPath: checkoutPath
                 )
             },
             resume: { [weak self] sessionID in

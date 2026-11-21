@@ -82,8 +82,9 @@ final class SessionCurfewCenter {
                 interruptTerminal: { sessionID in
                     guard let surface = AgentRuntime.shared
                         .runningTerminalInputSurface(for: sessionID) else { return false }
-                    surface.insertTerminalText(TerminalDefaults.interruptSequence)
-                    return true
+                    // Through the gate a parent stopping its subagent also presses through, so
+                    // neither can put a second Escape at the idle prompt the first left.
+                    return TerminalInterruptGate.shared.press(surface, sessionID: sessionID) == .pressed
                 },
                 stopAgent: { sessionID in
                     AgentRuntime.shared.terminate(sessionID: sessionID)

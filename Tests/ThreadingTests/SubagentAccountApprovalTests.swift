@@ -88,7 +88,7 @@ final class SubagentAccountApprovalTests: HostedStoreTestCase {
             .current(Self.usage(fraction: 1))
         ] {
             var decisions: [Bool] = []
-            let request = Self.request(reading: reading) { decisions.append($0) }
+            let request = Self.request(reading: reading, completion: { decisions.append($0) })
             XCTAssertFalse(request.canApprove)
             request.approve()
             XCTAssertTrue(decisions.isEmpty)
@@ -315,7 +315,7 @@ final class SubagentAccountApprovalTests: HostedStoreTestCase {
         var launched: [ScheduledSessionPlan] = []
         actions.register(.init(
             spawn: { _, _, _, _ in .failure(.init("Not used")) },
-            spawnSubagent: { plan, _, _ in
+            spawnSubagent: { plan, _, _, _ in
                 launched.append(plan)
                 return .success(AgentSession(kind: plan.kind, title: "Child", accountHandle: plan.accountHandle))
             },
@@ -331,7 +331,8 @@ final class SubagentAccountApprovalTests: HostedStoreTestCase {
         ))
         let service = SupervisionCommandService(projects: store, control: control,
             grants: .shared, subscriptions: .shared, usage: usage, transcriptUsage: .shared,
-            actions: actions, accounts: { _ in availableAccounts })
+            actions: actions, accounts: { _ in availableAccounts },
+            refreshPosture: { _, done in done() })
         let arguments = try JSONDecoder().decode(StartSubagentArguments.self, from: Data(
             #"{"brief":"Review API","plan":{"kind":"claude","account":"work"}}"#.utf8))
         let denied = expectation(description: "Denied without starting")
@@ -461,7 +462,7 @@ final class SubagentAccountApprovalTests: HostedStoreTestCase {
         let (controller, _) = NativeChatShowcaseTests.fixture(.working)
         controller.isTurnInFlight = true
         var decisions: [Bool] = []
-        let requests = (0..<5).map { _ in Self.request { decisions.append($0) } }
+        let requests = (0..<5).map { _ in Self.request(completion: { decisions.append($0) }) }
         for request in requests { controller.presentSubagentAccountApproval(request) }
         XCTAssertEqual(controller.subagentAccountApprovals.count, 4)
         XCTAssertEqual(controller.runtimeSnapshot.blocker, .awaitingUser)

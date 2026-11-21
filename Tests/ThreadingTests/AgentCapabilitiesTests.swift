@@ -55,6 +55,7 @@ final class AgentCapabilitiesTests: HostedStoreTestCase {
             ("checkoutScopedConversationStorage", .checkoutScopedConversationStorage),
             ("lifecycleReportedTranscriptPath", .lifecycleReportedTranscriptPath),
             ("lifecycleReportedWorkingDirectory", .lifecycleReportedWorkingDirectory),
+            ("lifecycleReportedFinalReply", .lifecycleReportedFinalReply),
             ("detectableExternalResume", .detectableExternalResume),
             ("selectableTerminalRenderer", .selectableTerminalRenderer),
             ("bankedUsageReset", .bankedUsageReset),

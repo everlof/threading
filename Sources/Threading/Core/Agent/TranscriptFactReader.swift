@@ -37,6 +37,14 @@ final class TranscriptFactReader<Value: Equatable & Sendable> {
 
     private typealias Completion = @MainActor @Sendable (Value?) -> Void
 
+    /// One caller waiting on a scan. A view repainting on change asks only to hear of a change;
+    /// a decision that needs the fact now asks for an answer either way, and must get exactly
+    /// one even when a reset revokes the scan it was waiting on.
+    private struct Waiter: Sendable {
+        let completion: Completion
+        let answersUnchanged: Bool
+    }
+
     private struct FileStamp: Equatable, Sendable {
         let size: Int
         let modified: Date?
@@ -80,7 +88,7 @@ final class TranscriptFactReader<Value: Equatable & Sendable> {
     /// wave when the current one lands. Dropping them is a correctness race, not coalescing: the
     /// request may describe bytes appended after the in-flight scan read the file, and there may
     /// be no later output event to ask again.
-    private var pendingCompletions: [String: [Completion]] = [:]
+    private var pendingCompletions: [String: [Waiter]] = [:]
 
     /// Reads the fact out of one file, or nil when the file does not state it within its budget.
     /// `nonisolated` by type: it runs on a utility queue and must reach nothing isolated.
@@ -103,13 +111,25 @@ final class TranscriptFactReader<Value: Equatable & Sendable> {
     /// Re-reads in the background when the transcript changes, calling back only if the answer
     /// changed.
     func revalidate(at url: URL, completion: @escaping @MainActor @Sendable (Value?) -> Void) {
+        enqueue(Waiter(completion: completion, answersUnchanged: false), at: url)
+    }
+
+    /// Re-reads when the transcript changed and answers exactly once with the fact as it now
+    /// stands, moved or not — for a decision that needs the fact at this moment, which a
+    /// change-only callback cannot give it: an unchanged answer would never arrive. A scan a
+    /// reset revokes answers with what is known after the reset.
+    func current(at url: URL, completion: @escaping @MainActor @Sendable (Value?) -> Void) {
+        enqueue(Waiter(completion: completion, answersUnchanged: true), at: url)
+    }
+
+    private func enqueue(_ waiter: Waiter, at url: URL) {
         let path = url.path
         guard scanning[path] == nil else {
-            pendingCompletions[path, default: []].append(completion)
+            pendingCompletions[path, default: []].append(waiter)
             return
         }
 
-        beginRevalidation(at: url, completions: [completion])
+        beginRevalidation(at: url, completions: [waiter])
     }
 
     /// Seeds a byte-for-byte transcript copy with the size installed at its new path.
@@ -128,7 +148,7 @@ final class TranscriptFactReader<Value: Equatable & Sendable> {
 
     /// Starts one single-flight read. Calls that overlap it collect in `pendingCompletions` and
     /// are answered by one subsequent read against the newest file size.
-    private func beginRevalidation(at url: URL, completions: [Completion]) {
+    private func beginRevalidation(at url: URL, completions: [Waiter]) {
         let path = url.path
 
         let previous = readings[path]
@@ -140,14 +160,18 @@ final class TranscriptFactReader<Value: Equatable & Sendable> {
 
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if self.scanning[path]?.isCurrent == true, let reading {
-                        self.readings[path] = reading
-                        if reading.value != previous?.value {
-                            for completion in completions {
-                                // A callback may itself migrate/reset the transcript.
-                                guard self.scanning[path]?.isCurrent == true else { break }
-                                completion(reading.value)
-                            }
+                    let landed = self.scanning[path]?.isCurrent == true ? reading : nil
+                    if let landed { self.readings[path] = landed }
+                    let moved = landed.map { $0.value != previous?.value } ?? false
+                    for waiter in completions {
+                        if waiter.answersUnchanged {
+                            // Exactly once, whatever the scan found: what is known now, which
+                            // is the landed reading unless a callback above reset it.
+                            waiter.completion(self.readings[path]?.value)
+                        } else if moved {
+                            // A callback may itself migrate/reset the transcript.
+                            guard self.scanning[path]?.isCurrent == true else { continue }
+                            waiter.completion(landed?.value)
                         }
                     }
 
@@ -185,7 +209,17 @@ final class TranscriptFactReader<Value: Equatable & Sendable> {
 
     private func invalidateScan(at path: String) {
         scanning[path]?.isCurrent = false
-        pendingCompletions.removeValue(forKey: path)
+        // A change-only waiter loses nothing by being dropped; one promised an answer is told
+        // what is known after the reset, on a later turn of the queue so no caller re-enters
+        // the reset that is still running.
+        let promised = (pendingCompletions.removeValue(forKey: path) ?? [])
+            .filter(\.answersUnchanged)
+        guard !promised.isEmpty else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                for waiter in promised { waiter.completion(self.readings[path]?.value) }
+            }
+        }
     }
 
     /// Stat and scan off-main. Unchanged files preserve their cached fact; a first stat after a

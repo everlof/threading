@@ -19,6 +19,16 @@ import Foundation
 /// provider transcript lookup can derive a conversation's identity from it.
 enum ManagedWorkspaceNaming {
 
+    // MARK: - Properties
+
+    /// Where Threading provisions every managed checkout, unless a caller names another root.
+    static var defaultRoot: URL {
+        AppDataLocations.supportDirectory.appendingPathComponent(
+            ManagedWorkspaceNamingDefaults.rootDirectoryName,
+            isDirectory: true
+        )
+    }
+
     // MARK: - Public Methods
 
     /// The directory name for one session's managed checkout.
@@ -66,6 +76,9 @@ enum ManagedWorkspaceNaming {
 }
 
 enum ManagedWorkspaceNamingDefaults {
+    /// The folder under Application Support that holds every managed checkout.
+    static let rootDirectoryName = "ManagedWorkspaces"
+
     /// Longest the words part may be. With the separator and the unique group this keeps the
     /// whole name inside the thirty-six characters a UUID took, so nothing that fitted on screen
     /// before this stops fitting now.

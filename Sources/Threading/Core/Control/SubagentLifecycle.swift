@@ -28,10 +28,14 @@ final class SubagentLifecycle {
     // MARK: - Properties
 
     static let shared = SubagentLifecycle(dependencies: Dependencies(
+        // Every project, not the parent's alone: a subagent started in another checkout of the
+        // repository is filed under that checkout and goes with its parent all the same.
         liveSubagents: { parentID in
-            ProjectStore.shared.project(forSessionID: parentID)?.sessions
-                .filter { $0.subagentParentID == parentID && !$0.isArchived }
-                .map(\.id) ?? []
+            ProjectStore.shared.projects.flatMap { project in
+                project.sessions
+                    .filter { $0.subagentParentID == parentID && !$0.isArchived }
+                    .map(\.id)
+            }
         },
         setArchived: { archived, sessionID in
             ProviderArchiveSync.shared.setArchived(archived, for: sessionID) { result in

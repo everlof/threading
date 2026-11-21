@@ -53,11 +53,15 @@ report back, so this draft settles the channel first.
 
 ## What shipped differently
 
-- **Native chat only.** The design admitted Codex terminals, and Claude terminals once
-  measured. Report-back reads the reply a native transport captures, and a terminal's arrives
-  only through hooks that not every runtime sends. So `admitSubagent` refuses a terminal plan
-  (`subagentNeedsNativeChat`). Terminals are a phase 3 candidate once their Stop hook reports
-  `last_assistant_message` reliably.
+- **Native chat only, at first.** The design admitted Codex terminals, and Claude terminals
+  once measured. Report-back reads the reply a native transport captures, and a terminal's
+  arrives only through hooks that not every runtime sends, so `admitSubagent` refused a terminal
+  plan. **Claude terminals were admitted on 2026-11-21** (`lifecycleReportedFinalReply`): the
+  installed 2.1.304 declares `last_assistant_message` on its `Stop` hook. Codex terminals still
+  wait, because their hooks are installed per account and only on request.
+- **Shipped after phase 2 (2026-11-21):** the parent's *running* permission mode as the ceiling
+  and default (`DelegationPosture`), `checkout_path` for an existing worktree, `stop_subagent`,
+  and archiving a working subagent by stopping it first. See `control-plane.md`.
 - **No mail for a turn without a reply.** The design mailed a one-line outcome ("stopped at its
   usage limit"). Mail's vouched header attributes every body to the sending agent, and that
   line would be the host's words under the subagent's name. Those edges are `watch_session`'s

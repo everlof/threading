@@ -218,7 +218,10 @@ final class SessionPermissionsViewController: NSViewController {
         let mode = ThemedPopUp()
         let modes: [AgentPermissionMode] = [.plan, .manual, .acceptEdits, .auto]
         for value in modes { mode.addItem(withTitle: value.displayName(for: row.provider)) }
-        let inheritedCeiling = inherited ? session.permissionMode ?? .manual : .plan
+        // The inherited login's ceiling is the mode this chat is running in, as admission reads it.
+        let inheritedCeiling: AgentPermissionMode = !inherited ? .plan
+            : projects.project(forSessionID: sessionID).map { DelegationPosture.current(of: session, in: $0) }
+                ?? session.permissionMode ?? .manual
         mode.selectItem(at: modes.firstIndex(of: grant?.maximumPermissionMode ?? inheritedCeiling) ?? 0)
         let duration = ThemedPopUp()
         duration.addItem(withTitle: L10n.string("Until revoked"))

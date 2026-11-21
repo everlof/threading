@@ -132,6 +132,8 @@ protocol AgentConversationRuntimeSurface:
 
     func resolveRemotePermission(id: String, decision: RemotePermissionDecision) -> Bool
     func resolveManagerPermission(id: String, decision: ControlPermissionDecision) -> Bool
+    /// Ends the turn in flight the way the user's Stop does, leaving the conversation open.
+    func stopCurrentTurn(completion: (@MainActor (InterruptReceipt) -> Void)?)
     func terminate(preservingViewport: Bool)
     func checkoutMoveOutboxSnapshot() -> ConversationOutbox?
     func restoreCheckoutMoveOutbox(_ outbox: ConversationOutbox)

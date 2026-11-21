@@ -89,6 +89,7 @@ enum MCPBuiltInTool: CaseIterable, Sendable {
   case subscribeToChildren
   case respondToPermission
   case startSubagent
+  case stopSubagent
   case listReclaimableStorage
   case suggestReclaimableLocation
   case proposeStorageCleanup

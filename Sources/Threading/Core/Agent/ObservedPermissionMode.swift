@@ -54,6 +54,8 @@ enum ObservedPermissionMode {
         let known: @MainActor (URL) -> AgentPermissionMode?
         let revalidate:
             @MainActor (URL, @escaping @MainActor @Sendable (AgentPermissionMode?) -> Void) -> Void
+        let current:
+            @MainActor (URL, @escaping @MainActor @Sendable (AgentPermissionMode?) -> Void) -> Void
         let forget: @MainActor (URL) -> Void
     }
 
@@ -95,6 +97,20 @@ enum ObservedPermissionMode {
         source.revalidate(source.url, completion)
     }
 
+    /// Re-reads behind the caller and answers exactly once, with the posture now recorded or nil.
+    ///
+    /// For a decision rather than a paint: a subagent's permission ceiling has to be the mode its
+    /// parent is in at the moment it asks, and `revalidate` would never answer a reading that had
+    /// not moved. A session whose runtime records nothing answers nil at once.
+    static func current(
+        for session: AgentSession,
+        in project: Project,
+        completion: @escaping @MainActor @Sendable (AgentPermissionMode?) -> Void
+    ) {
+        guard let source = source(for: session, in: project) else { return completion(nil) }
+        source.current(source.url, completion)
+    }
+
     /// A stopped process no longer owns its last recorded posture. Clear only this transcript
     /// so a later launch cannot display the old answer before its first fresh assertion.
     static func forget(for session: AgentSession, in project: Project) {
@@ -120,6 +136,7 @@ enum ObservedPermissionMode {
                 url: url,
                 known: { ClaudeTranscriptPermissionMode.known(at: $0) },
                 revalidate: { ClaudeTranscriptPermissionMode.revalidate(at: $0, completion: $1) },
+                current: { ClaudeTranscriptPermissionMode.current(at: $0, completion: $1) },
                 forget: { ClaudeTranscriptPermissionMode.forget(at: $0) }
             )
 

@@ -74,8 +74,349 @@ final class SubagentAdmissionTests: XCTestCase {
             from: fixture.actor
         )
 
-        XCTAssertEqual(refusal, .subagentNeedsNativeChat(.openCode))
+        XCTAssertEqual(refusal, .subagentCannotReportBack(.openCode))
         XCTAssertTrue(refusal?.toolWords.contains("OpenCode") == true)
+    }
+
+    // MARK: - Surfaces
+
+    /// Claude's `Stop` hook hands Threading `last_assistant_message`, and `CompletedTurnSnapshotStore`
+    /// captures it at the boundary, so its terminal can report back exactly as a native chat does.
+    func testAClaudeTerminalIsAdmittedBecauseItsStopHookCarriesTheReply() {
+        let fixture = Fixture()
+
+        XCTAssertNil(fixture.plane().admitSubagent(
+            fixture.plan(kind: .claude, native: false),
+            from: fixture.actor
+        ))
+    }
+
+    func testATerminalWhoseHookCarriesNoReplyIsRefusedWithTheNativeChatAsTheWayOut() {
+        let fixture = Fixture()
+        let refusal = fixture.plane().admitSubagent(
+            fixture.plan(kind: .codex, native: false),
+            from: fixture.actor
+        )
+
+        XCTAssertEqual(refusal, .subagentCannotReportBack(.codex))
+        XCTAssertTrue(refusal?.toolWords.contains("uses_native_ui") == true)
+    }
+
+    /// The reply capability is a claim about a *terminal*'s hook, so only a runtime with a
+    /// terminal may make it; Codex's hooks are installed per account and only when the user says
+    /// so, which is why it is not claimed there.
+    func testOnlyATerminalRuntimeClaimsAHookReportedReply() {
+        for kind in AgentKind.allCases where kind.supports(.lifecycleReportedFinalReply) {
+            XCTAssertTrue(kind.supports(.terminalUI), "\(kind) claims a terminal reply without a terminal")
+        }
+        XCTAssertTrue(AgentKind.claude.supports(.lifecycleReportedFinalReply))
+        XCTAssertFalse(AgentKind.codex.supports(.lifecycleReportedFinalReply))
+    }
+
+    // MARK: - Posture
+
+    /// The parent's *running* mode decides, not the mode it was launched with: a chat left to the
+    /// CLI's own default and switched to Auto inside its terminal has no record at all.
+    func testTheParentsRunningModeIsTheCeilingNotItsLaunchRecord() {
+        let fixture = Fixture()
+        let plane = fixture.plane(posture: { $0 == fixture.parent.id ? .auto : nil })
+
+        XCTAssertNil(fixture.parent.permissionMode)
+        XCTAssertEqual(plane.subagentPermissionCeiling(for: fixture.parent.id), .auto)
+        XCTAssertNil(plane.admitSubagent(fixture.plan(permission: .auto), from: fixture.actor))
+        XCTAssertEqual(
+            plane.admitSubagent(fixture.plan(permission: .bypassPermissions), from: fixture.actor),
+            .planExceedsParent(field: "permission_mode")
+        )
+    }
+
+    func testAnObservedModeBelowTheLaunchRecordLowersTheCeiling() {
+        var fixture = Fixture()
+        fixture.project.sessions[0].permissionMode = .bypassPermissions
+        let plane = fixture.plane(posture: { _ in .manual })
+
+        XCTAssertEqual(
+            plane.admitSubagent(fixture.plan(permission: .bypassPermissions), from: fixture.actor),
+            .planExceedsParent(field: "permission_mode")
+        )
+    }
+
+    func testWithNothingObservedTheLaunchRecordAndThenManualStillCap() {
+        var fixture = Fixture()
+        XCTAssertEqual(fixture.plane().subagentPermissionCeiling(for: fixture.parent.id), .manual)
+
+        fixture.project.sessions[0].permissionMode = .acceptEdits
+        XCTAssertEqual(fixture.plane().subagentPermissionCeiling(for: fixture.parent.id), .acceptEdits)
+        XCTAssertNil(fixture.plane().subagentPermissionCeiling(for: SessionID()))
+    }
+
+    // MARK: - Checkouts
+
+    /// A subagent started in another worktree is filed under that checkout's project; it is the
+    /// parent's all the same, so it counts against the same four.
+    func testSubagentsFiledUnderAnotherCheckoutCountAgainstTheParent() {
+        let fixture = Fixture()
+        var checkout = Project(name: "Alpha worktree", folderURL: URL(fileURLWithPath: "/tmp/alpha-worktree"))
+        for _ in 0..<SubagentChatDefaults.maximumLiveSubagents {
+            var child = AgentSession(kind: .claude, title: "Elsewhere", usesNativeUI: false)
+            child.lineage = .subagent(of: fixture.parent.id)
+            checkout.sessions.append(child)
+        }
+
+        XCTAssertEqual(
+            fixture.plane(others: [checkout]).admitSubagent(fixture.plan(), from: fixture.actor),
+            .subagentsAtCapacity(limit: SubagentChatDefaults.maximumLiveSubagents)
+        )
+        XCTAssertNil(
+            fixture.plane(others: [checkout]).authorize(
+                fixture.actor,
+                operation: .stopSubagentTurn,
+                target: checkout.sessions[0].id
+            ),
+            "the lineage reaches a subagent wherever it is filed"
+        )
+    }
+
+    // MARK: - Stopping
+
+    func testAParentStopsItsOwnSubagentsTurnAndItsChatStaysOpen() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        var stopped: [SessionID] = []
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stopTurn: { id, done in stopped.append(id); done(.stopped) }
+        )
+
+        var outcome: ControlStopOutcome?
+        plane.stopSubagentTurn(child.id, from: fixture.actor) { outcome = $0 }
+
+        XCTAssertEqual(stopped, [child.id])
+        guard case .stopped(let row) = outcome else { return XCTFail("\(String(describing: outcome))") }
+        XCTAssertEqual(row.id, child.id)
+    }
+
+    /// A terminal's Escape is a keystroke, not a receipt: its own report settles the turn.
+    func testATerminalStopIsReportedAsTheKeyPressItWas() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stopTurn: { _, done in done(.interruptSent) }
+        )
+
+        var outcome: ControlStopOutcome?
+        plane.stopSubagentTurn(child.id, from: fixture.actor) { outcome = $0 }
+
+        guard case .interruptSent = outcome else { return XCTFail("\(String(describing: outcome))") }
+    }
+
+    /// Inside the Escape spacing the gate answers `.tooSoon`, and the parent hears that in words —
+    /// never a key press that did not happen, since the turn now running may be a new one the
+    /// first Escape never reached.
+    func testAStopInsideTheEscapeSpacingIsRefusedRatherThanPretended() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        var receipts: [SessionTurnStopReceipt] = [.interruptSent, .tooSoon(retryAfter: 24.2)]
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stopTurn: { _, done in done(receipts.removeFirst()) }
+        )
+        var outcomes: [ControlStopOutcome] = []
+
+        plane.stopSubagentTurn(child.id, from: fixture.actor) { outcomes.append($0) }
+        plane.stopSubagentTurn(child.id, from: fixture.actor) { outcomes.append($0) }
+
+        guard case .interruptSent = outcomes.first else { return XCTFail("\(outcomes)") }
+        XCTAssertEqual(outcomes.last, .refused(.terminalStopTooSoon(retryAfterSeconds: 25)))
+        XCTAssertTrue(ControlRefusal.terminalStopTooSoon(retryAfterSeconds: 25).toolWords.contains("25 s"))
+    }
+
+    /// A pending archive can be an ordinary one made while the subagent was settled; when the
+    /// parent then archives it mid-turn, the turn is still stopped before the archive lands.
+    func testArchivingAWorkingSubagentStopsItEvenWithAnEarlierRequestPending() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        var stopped: [SessionID] = []
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stoppingArchive: { _, _, _ in .alreadyPending },
+            stopTurn: { id, done in stopped.append(id); done(.stopped) }
+        )
+
+        guard case .stoppingTurn(_, waitsForSettle: false) = plane.archive(child.id, reason: nil, from: fixture.actor) else {
+            return XCTFail("a working subagent's archive was not admitted")
+        }
+        XCTAssertEqual(stopped, [child.id])
+    }
+
+    /// A managed workspace is delivered as its archive lands, so a working subagent with one is
+    /// stopped and archived only once the stopped turn has settled — never delivered while its
+    /// agent may still be writing.
+    func testAWorkingSubagentWithAManagedWorkspaceIsArchivedOnlyOnceItSettles() {
+        var fixture = Fixture()
+        var child = fixture.addSubagent()
+        child.managedWorkspace = ManagedWorkspace(
+            repositoryRoot: "/tmp/alpha",
+            sourceCheckoutPath: "/tmp/alpha",
+            worktreeRoot: "/tmp/alpha-review",
+            executionPath: "/tmp/alpha-review",
+            targetBranch: "main",
+            baseCommit: String(repeating: "b", count: 40),
+            delivery: .keepForReview,
+            publication: nil,
+            remoteBranch: nil,
+            state: .active
+        )
+        fixture.project.sessions[fixture.project.sessions.count - 1] = child
+        var settling: [SessionID] = []
+        var stopped: [SessionID] = []
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            managerArchive: { id, _, _ in settling.append(id); return .scheduled },
+            stoppingArchive: { _, _, _ in XCTFail("a managed workspace was archived out from under its agent"); return .scheduled },
+            stopTurn: { id, done in stopped.append(id); done(.stopped) }
+        )
+
+        guard case .stoppingTurn(_, waitsForSettle: true) = plane.archive(child.id, reason: nil, from: fixture.actor) else {
+            return XCTFail("a working subagent's archive was not admitted")
+        }
+        XCTAssertEqual(settling, [child.id])
+        XCTAssertEqual(stopped, [child.id])
+    }
+
+    func testNothingIsPressedWhenNoTurnIsInFlight() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .idle) },
+            stopTurn: { _, _ in XCTFail("an idle subagent was interrupted") }
+        )
+
+        var outcome: ControlStopOutcome?
+        plane.stopSubagentTurn(child.id, from: fixture.actor) { outcome = $0 }
+
+        guard case .nothingRunning = outcome else { return XCTFail("\(String(describing: outcome))") }
+    }
+
+    func testOnlyTheParentsOwnSubagentsTurnMayBeStopped() {
+        let fixture = Fixture()
+        // A manager may archive the sibling, but stopping a turn is not a manager operation.
+        let grant = ControlGrant.manager(
+            sessionID: fixture.parent.id,
+            projectID: fixture.project.id,
+            maximumPermissionMode: .manual,
+            origin: .newManagerTemplate
+        )
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            grants: { _ in [grant] },
+            stopTurn: { _, _ in XCTFail("another chat's turn was interrupted") }
+        )
+
+        var sibling: ControlStopOutcome?
+        plane.stopSubagentTurn(fixture.sibling.id, from: fixture.actor) { sibling = $0 }
+        XCTAssertEqual(sibling, .refused(.notPermitted(.stopSubagentTurn)))
+
+        var itself: ControlStopOutcome?
+        plane.stopSubagentTurn(fixture.parent.id, from: fixture.actor) { itself = $0 }
+        XCTAssertEqual(itself, .refused(.targetIsCaller))
+    }
+
+    /// *A turn started in front of the user is theirs.*
+    func testATurnTheUserTypedIsTheirsToStop() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stopTurn: { _, _ in XCTFail("the user's own turn was interrupted") },
+            typedByUser: { $0 == child.id }
+        )
+
+        var outcome: ControlStopOutcome?
+        plane.stopSubagentTurn(child.id, from: fixture.actor) { outcome = $0 }
+
+        XCTAssertEqual(outcome, .refused(.subagentTurnBelongsToUser))
+    }
+
+    func testATerminalThatCannotSafelyTakeEscapeIsRefusedInWords() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stopTurn: { _, done in done(.terminalNotInterruptible) }
+        )
+
+        var outcome: ControlStopOutcome?
+        plane.stopSubagentTurn(child.id, from: fixture.actor) { outcome = $0 }
+
+        XCTAssertEqual(outcome, .refused(.terminalTurnCannotBeStopped))
+        XCTAssertTrue(ControlRefusal.terminalTurnCannotBeStopped.toolWords.contains("archive_session"))
+    }
+
+    // MARK: - Archiving a Working Subagent
+
+    /// The failure this exists for: archiving a subagent mid-turn answered "That terminal is
+    /// mid-turn or still starting" and filed nothing. Now its turn is stopped and the archive is
+    /// armed to land after the settle grace whether or not that turn honours the stop.
+    func testArchivingAWorkingSubagentStopsItsTurnAndArmsAnArchiveThatLandsAnyway() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        let parentID = fixture.parent.id
+        var stopped: [SessionID] = []
+        var armed: [SessionID] = []
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stoppingArchive: { id, _, requester in
+                XCTAssertEqual(requester, parentID)
+                armed.append(id)
+                return .scheduled
+            },
+            stopTurn: { id, done in stopped.append(id); done(.stopped) }
+        )
+
+        guard case .stoppingTurn(let row, waitsForSettle: false) = plane.archive(child.id, reason: "Superseded", from: fixture.actor) else {
+            return XCTFail("a working subagent's archive was not admitted")
+        }
+        XCTAssertEqual(row.id, child.id)
+        XCTAssertEqual(armed, [child.id])
+        XCTAssertEqual(stopped, [child.id])
+    }
+
+    /// A manager's child is still refused mid-turn: the manager did not start that work.
+    func testAWorkingChatThatIsNotTheCallersSubagentIsStillRefused() {
+        let fixture = Fixture()
+        let grant = ControlGrant.manager(
+            sessionID: fixture.parent.id,
+            projectID: fixture.project.id,
+            maximumPermissionMode: .manual,
+            origin: .newManagerTemplate
+        )
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            grants: { _ in [grant] },
+            stoppingArchive: { _, _, _ in XCTFail("a managed child was stopped"); return .scheduled }
+        )
+
+        XCTAssertEqual(
+            plane.archive(fixture.sibling.id, reason: nil, from: fixture.actor),
+            .refused(.targetBusy)
+        )
+    }
+
+    func testTheUsersOwnTurnHoldsTheArchiveOfASubagentToo() {
+        var fixture = Fixture()
+        let child = fixture.addSubagent()
+        let plane = fixture.plane(
+            runtime: { _ in .test(activity: .working) },
+            stoppingArchive: { _, _, _ in XCTFail("the user's turn was archived away"); return .scheduled },
+            typedByUser: { $0 == child.id }
+        )
+
+        XCTAssertEqual(
+            plane.archive(child.id, reason: nil, from: fixture.actor),
+            .refused(.subagentTurnBelongsToUser)
+        )
     }
 
     func testStartsAreRateLimitedAndARefusalSpendsNothing() {
@@ -184,18 +525,45 @@ final class SubagentAdmissionTests: XCTestCase {
             )
         }
 
+        /// `others` are further checkouts of the same repository; giving any turns the plane's
+        /// project list on, which is what the cross-checkout rules read.
         @MainActor
-        func plane(heldByCurfew: @escaping (SessionID) -> String? = { _ in nil }) -> WorkspaceControlPlane {
-            let project = project
+        func plane(
+            heldByCurfew: @escaping (SessionID) -> String? = { _ in nil },
+            runtime: @escaping (SessionID) -> SessionRuntimeSnapshot = { _ in .dormant },
+            others: [Project] = [],
+            grants: @escaping (ControlActor) -> [ControlGrant] = { _ in [] },
+            managerArchive: @escaping (SessionID, String?, SessionID) -> SessionArchiveRequestOutcome = {
+                _, _, _ in .scheduled
+            },
+            stoppingArchive: @escaping (SessionID, String?, SessionID) -> SessionArchiveRequestOutcome = {
+                _, _, _ in .scheduled
+            },
+            stopTurn: @escaping @MainActor (SessionID, @escaping @MainActor (SessionTurnStopReceipt) -> Void) -> Void = {
+                _, done in done(.stopped)
+            },
+            typedByUser: @escaping (SessionID) -> Bool = { _ in false },
+            posture: @escaping (SessionID) -> AgentPermissionMode? = { _ in nil }
+        ) -> WorkspaceControlPlane {
+            let projects = [project] + others
+            let listed = others.isEmpty ? [] : projects
             return WorkspaceControlPlane(dependencies: WorkspaceControlPlane.Dependencies(
-                session: { id in project.sessions.first { $0.id == id } },
-                projectForSession: { id in project.sessions.contains { $0.id == id } ? project : nil },
+                session: { id in projects.lazy.flatMap(\.sessions).first { $0.id == id } },
+                projectForSession: { id in projects.first { $0.sessions.contains { $0.id == id } } },
                 activity: { _ in .idle },
+                runtime: runtime,
                 surface: { _ in .chat },
                 deliver: { _, _, done in done(.sentNow) },
                 steer: { _, _ in .steered },
                 armWatch: { _, _, timeout in .armed(awaiting: .turnSettled, expiresAfter: timeout) },
-                heldByCurfew: heldByCurfew
+                heldByCurfew: heldByCurfew,
+                grants: grants,
+                allProjects: { listed },
+                requestManagerArchive: managerArchive,
+                requestStoppingArchive: stoppingArchive,
+                stopTurn: stopTurn,
+                turnTypedByUser: typedByUser,
+                permissionPosture: posture
             ))
         }
     }
@@ -437,12 +805,14 @@ final class SubagentLifecycleTests: XCTestCase {
 
 final class SubagentCatalogTests: XCTestCase {
 
-    func testStartSubagentIsAloneInItsOwnSwitchableGroup() {
-        XCTAssertEqual(MCPToolCatalog.subagents.tools.map(\.name), ["start_subagent"])
-        XCTAssertFalse(
-            MCPTools.supervisionTools.contains("start_subagent"),
-            "delegating is every chat's; it must not hide behind a manager grant"
-        )
+    func testTheSubagentToolsShareTheirOwnSwitchableGroup() {
+        XCTAssertEqual(MCPToolCatalog.subagents.tools.map(\.name), ["start_subagent", "stop_subagent"])
+        for name in ["start_subagent", "stop_subagent"] {
+            XCTAssertFalse(
+                MCPTools.supervisionTools.contains(name),
+                "delegating is every chat's; \(name) must not hide behind a manager grant"
+            )
+        }
     }
 
     func testThePrefixNamesTheToolWithinItsBudget() {
@@ -457,5 +827,16 @@ final class SubagentCatalogTests: XCTestCase {
 
     func testARemoteSessionIsNotOfferedIt() {
         XCTAssertFalse(MCPRemoteSessionToolScope.reaches(toolNamed: "start_subagent"))
+        XCTAssertFalse(MCPRemoteSessionToolScope.reaches(toolNamed: "stop_subagent"))
+    }
+
+    func testAWorktreeIsNamedByItsPathAtTheTopOfTheCall() throws {
+        let arguments = try JSONDecoder().decode(
+            StartSubagentArguments.self,
+            from: Data(#"{"brief":"Port it","checkout_path":"/tmp/alpha-wt","plan":{"uses_native_ui":false}}"#.utf8)
+        )
+
+        XCTAssertEqual(arguments.checkoutPath, "/tmp/alpha-wt")
+        XCTAssertEqual(arguments.plan?.usesNativeUI, false)
     }
 }

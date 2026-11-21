@@ -186,6 +186,11 @@ The sidebar nests on one accessor, `nestingParentID = forkedFrom ?? subagentPare
 same missing-parent and cycle rules. The fast append path requires "no nesting parent", so a
 subagent's insertion takes the project-structure path a side chat takes.
 
+Nesting is per project. A subagent started in another checkout (`start_subagent`'s
+`checkout_path`) is filed under that checkout's project, because a chat belongs to the checkout
+it runs in, so its row stands at that project's top level under the missing-parent rule — still
+*Subagent of …* on hover, and still its parent's in every rule that reads the lineage.
+
 A subagent keeps its **own agent mark**. The fork glyph's reason, "a fork necessarily runs its
 parent's agent", does not hold for a subagent, and the provider is the one thing about it that
 may differ from the row above.

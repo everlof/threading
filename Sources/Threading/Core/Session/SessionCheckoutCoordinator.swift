@@ -943,8 +943,7 @@ final class SessionCheckoutCoordinator {
     }
 
     private func isManagedWorkspace(_ root: URL) -> Bool {
-        let managed = AppDataLocations.supportDirectory
-            .appendingPathComponent("ManagedWorkspaces", isDirectory: true)
+        let managed = ManagedWorkspaceNaming.defaultRoot
             .standardizedFileURL.resolvingSymlinksInPath().path
         let path = root.standardizedFileURL.resolvingSymlinksInPath().path
         if path == managed || path.hasPrefix(managed + "/") { return true }

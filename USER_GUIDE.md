@@ -306,6 +306,17 @@ on its own login and counts against that login's usage.
 Subagent rows have a branch connector even with **Compact Tree** enabled. Their parent shows
 the number of subagents; when folded, it summarizes children working or waiting for attention.
 
+A subagent runs in Threading's native chat by default. A **Claude** subagent can instead run in
+its own terminal — Claude Code's own TUI — when the parent asks for that. The parent can also
+name an existing **worktree** of the same repository for it to work in; the subagent is then
+filed under that checkout in the sidebar (Threading adds the checkout if it is not there yet),
+and it is still the parent's subagent, counted, stopped and archived with it.
+
+A subagent starts in the **permission mode its parent is running in right now**, including a
+mode you switched the parent to with Shift+Tab, so a parent in Auto starts helpers that can work
+for hours in Auto without waiting for approvals. Its model and effort follow the parent's on the
+same provider unless the parent names others.
+
 A subagent on its parent's provider and account starts without an extra account question.
 Another account or provider requires **Approve and Start** in the parent chat. The card names
 the exact account and model, shows its usage windows, reset times, your limits and the reading's
@@ -328,13 +339,18 @@ into the subagent is between you and it, and is not sent back.
 Threading keeps this bounded, whatever the agent's prompt says:
 - **Limits:** a chat may have at most four live subagents and start at most six in ten minutes.
 - **One level:** a subagent cannot start subagents of its own.
-- **Permissions:** a subagent may never be more permissive than the chat that started it.
+- **Permissions:** a subagent may never be more permissive than the mode its parent is running in.
 - **Your limits still apply:** your account limits and the parent's curfew hold for subagents too.
 
-Archiving a chat archives its subagents with it, and **Undo** brings them all back. The parent may
-archive its own subagents once they have settled. Subagents run in Threading's native chat, so a
-runtime that only has a terminal here (OpenCode) cannot be one. **Settings ▸ Tools ▸ Subagents**
-switches the whole feature off.
+The parent can **stop** a subagent's turn in the middle — Stop in its chat, Escape in its
+terminal — and keep the subagent open for a corrected brief, or **archive** it while it is
+working, which stops it first. A turn *you* typed into a subagent is yours: the parent can neither
+stop it nor archive the subagent until it settles.
+
+Archiving a chat archives its subagents with it, and **Undo** brings them all back. A subagent
+needs a surface that hands Threading its final reply — the native chat, or Claude's terminal,
+whose Stop hook carries it — so a runtime that only has a terminal here (OpenCode) cannot be one.
+**Settings ▸ Tools ▸ Subagents** switches the whole feature off.
 
 ## Projects
 

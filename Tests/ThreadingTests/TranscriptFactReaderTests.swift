@@ -78,6 +78,63 @@ final class TranscriptFactReaderTests: XCTestCase {
         await fulfillment(of: [resumed], timeout: 3)
     }
 
+    // MARK: - Current
+
+    /// A decision asks for the fact now. A change-only callback never answers a reading that has
+    /// not moved, so `current` answers once either way — the case a subagent's permission ceiling
+    /// is decided in, where the parent's mode has usually not changed since the last read.
+    func testCurrentAnswersOnceEvenWhenTheFactHasNotMoved() async throws {
+        let url = try file("auto")
+        let reader = TranscriptFactReader<String> { try? String(contentsOf: $0, encoding: .utf8) }
+        let first = expectation(description: "first read answers")
+        reader.current(at: url) { value in
+            XCTAssertEqual(value, "auto")
+            first.fulfill()
+        }
+        await fulfillment(of: [first], timeout: 3)
+
+        let unchanged = expectation(description: "an unmoved reading still answers")
+        reader.revalidate(at: url) { _ in XCTFail("nothing moved, so the change callback stays quiet") }
+        reader.current(at: url) { value in
+            XCTAssertEqual(value, "auto")
+            unchanged.fulfill()
+        }
+        await fulfillment(of: [unchanged], timeout: 3)
+    }
+
+    func testCurrentAnswersNilForATranscriptThatDoesNotExist() async {
+        let missing = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TranscriptFactReaderTests-missing-\(UUID().uuidString).jsonl")
+        let reader = TranscriptFactReader<String> { try? String(contentsOf: $0, encoding: .utf8) }
+        let answered = expectation(description: "a missing file still answers")
+        reader.current(at: missing) { value in
+            XCTAssertNil(value)
+            answered.fulfill()
+        }
+        await fulfillment(of: [answered], timeout: 3)
+    }
+
+    /// A reset revokes the scan a `current` caller is queued behind. A change waiter loses
+    /// nothing by being dropped there; one promised an answer must still get exactly one.
+    func testAResetStillAnswersAWaiterPromisedTheCurrentFact() async throws {
+        let url = try file("before reset")
+        let gate = FactScanGate()
+        let reader = TranscriptFactReader<String> { gate.read($0) }
+        defer { gate.release.signal() }
+        reader.revalidate(at: url) { _ in XCTFail("Discarded result must not be delivered") }
+        await fulfillment(of: [gate.started], timeout: 3)
+
+        let queued = expectation(description: "a queued current waiter is answered after the reset")
+        reader.current(at: url) { value in
+            XCTAssertNil(value, "the reset forgot the reading, and nothing newer has landed")
+            queued.fulfill()
+        }
+        reader.forget(at: url)
+        await fulfillment(of: [queued], timeout: 3)
+        gate.release.signal()
+        XCTAssertEqual(gate.maximumConcurrentScans, 1)
+    }
+
     func testSameSizeAtomicReplacementInvalidatesTheFact() async throws {
         let url = try file("limited")
         let reader = TranscriptFactReader<String> { try? String(contentsOf: $0, encoding: .utf8) }

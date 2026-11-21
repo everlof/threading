@@ -651,8 +651,11 @@ enum MCPToolCatalog {
       for an agent with none of your context. Its final reply to each turn you started \
       arrives as mail from it: read it with mail_inbox when the notice comes, and keep working \
       meanwhile; watch_session waits without polling and reports a limit or an exit, which \
-      send no mail. Follow up with mail_send, and archive a settled subagent you no longer \
-      need with archive_session. Threading bounds this — a few live subagents, one level \
+      send no mail. Follow up with mail_send; stop_subagent ends a turn it should not finish, \
+      and archive_session files away a subagent you no longer need, stopping it if it is \
+      working. It starts in the permission mode you are running in, in its own terminal when \
+      plan.uses_native_ui is false (Claude), and in another checkout with checkout_path. \
+      Threading bounds this — a few live subagents, one level \
       deep, with the owner's account-specific ceiling or your own mode — and the bounds are not yours to widen. \
       Another provider or login needs owner consent; the user can save that consent in this chat's Permissions pane.
       """

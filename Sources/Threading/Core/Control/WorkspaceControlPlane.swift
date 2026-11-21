@@ -84,6 +84,24 @@ final class WorkspaceControlPlane {
         var requestManagerArchive: (SessionID, String?, SessionID) -> SessionArchiveRequestOutcome = {
             _, _, _ in .refused("Archiving is unavailable.")
         }
+        /// A parent's archive of its own working subagent: the turn has been stopped, and the
+        /// archive lands after the settle grace without waiting for that turn to report its end.
+        var requestStoppingArchive: (SessionID, String?, SessionID) -> SessionArchiveRequestOutcome = {
+            _, _, _ in .refused("Archiving is unavailable.")
+        }
+        /// Ends the turn a session has in flight — a native provider's interrupt, or one Escape
+        /// in a terminal that is safe to press it in. The plane has already decided the stop is
+        /// permitted; this owns only the mechanics and reports what the surface did.
+        var stopTurn: @MainActor (SessionID, @escaping @MainActor (SessionTurnStopReceipt) -> Void) -> Void = {
+            _, done in done(.notRunning)
+        }
+        /// Whether the turn a subagent has in flight was typed by a person, which its parent may
+        /// not stop or archive out from under them. False is the ordinary answer.
+        var turnTypedByUser: (SessionID) -> Bool = { _ in false }
+        /// The permission mode a chat is running in now (`DelegationPosture`), which is what its
+        /// subagents start under and may not exceed. Nil when nothing was read; admission then
+        /// falls back to the mode the chat was launched with, and to Manual after that.
+        var permissionPosture: (SessionID) -> AgentPermissionMode? = { _ in nil }
         var cancelArchive: (SessionID) -> SessionArchiveCancellation = { _ in .nothingPending }
         var rename: (SessionID, String) -> AgentTitleMutationResult = { _, _ in .persistenceRefused }
         /// Returns the user's own sentence when a grant ceiling currently bars new spend.
@@ -173,6 +191,17 @@ final class WorkspaceControlPlane {
                     requestedByManagerID: $2
                 )
             },
+            requestStoppingArchive: {
+                SessionArchiveScheduler.shared.request(
+                    sessionID: $0,
+                    reason: $1,
+                    requestedByManagerID: $2,
+                    stopsRunningTurn: true
+                )
+            },
+            stopTurn: { AgentRuntime.shared.stopTurn(sessionID: $0, completion: $1) },
+            turnTypedByUser: { SubagentReportBack.shared.isUserTurnInFlight($0) },
+            permissionPosture: { DelegationPosture.current(ofSessionID: $0) },
             cancelArchive: { SessionArchiveScheduler.shared.cancel(sessionID: $0) },
             rename: { ProjectStore.shared.updateAgentTitle($1, for: $0, source: .chosen) },
             ceilingRefusal: { ceiling, session in
@@ -556,7 +585,32 @@ final class WorkspaceControlPlane {
             return .refused(targetID == callerID ? .callerUnknown : .targetArchived)
         }
         if targetID != callerID, dependencies.runtime(targetID).hasPendingOutcome {
-            return .refused(.targetBusy)
+            // A manager's child is still refused mid-turn: the manager did not start that work.
+            // A chat's own subagent is the work it asked for, so archiving it stops it — the
+            // turn is interrupted first so its transcript records the stop rather than a cut,
+            // and the archive then lands whether or not the turn honoured it. A managed
+            // workspace is the exception: it is delivered as the archive lands, and must not be
+            // delivered while its agent may still be writing it, so that archive waits for the
+            // stopped turn to settle as any manager's does.
+            guard target.subagentParentID == callerID else { return .refused(.targetBusy) }
+            guard !dependencies.turnTypedByUser(targetID) else {
+                return .refused(.subagentTurnBelongsToUser)
+            }
+            let row = overview(of: target, caller: callerID)
+            let waitsForSettle = target.managedWorkspace != nil
+            let request = waitsForSettle
+                ? dependencies.requestManagerArchive(targetID, reason, callerID)
+                : dependencies.requestStoppingArchive(targetID, reason, callerID)
+            switch request {
+            case .scheduled, .alreadyPending:
+                // A request already pending may have been an ordinary one, made while the
+                // subagent was settled, so the turn is stopped either way. Escape inside the
+                // gate's spacing is not pressed again; the archive ends the turn regardless.
+                dependencies.stopTurn(targetID) { _ in }
+                return .stoppingTurn(row, waitsForSettle: waitsForSettle)
+            case .refused:
+                return .refused(.deliveryFailed)
+            }
         }
         let row = overview(of: target, caller: callerID)
         let request = targetID == callerID
@@ -582,6 +636,53 @@ final class WorkspaceControlPlane {
         switch dependencies.cancelArchive(targetID) {
         case .cancelled: return .cancelled(row)
         case .nothingPending: return .nothingPending(row)
+        }
+    }
+
+    /// Ends the turn one of the caller's own subagents has in flight, leaving its chat open for
+    /// a follow-up — the parent's half of the user's Stop button.
+    ///
+    /// Reach is the lineage scope's alone (`.subagentsOf`): a sibling, a manager's child and the
+    /// caller itself are refused before anything is pressed. A turn the user typed into the
+    /// subagent is refused too. *A turn started in front of the user is theirs* — the curfew
+    /// ladder's rule, and the parent asked for none of it.
+    func stopSubagentTurn(
+        _ targetID: SessionID,
+        from actor: ControlActor,
+        completion: @escaping @MainActor (ControlStopOutcome) -> Void
+    ) {
+        guard case .agentSession(let callerID) = actor else {
+            return completion(.refused(.callerUnknown))
+        }
+        guard targetID != callerID else { return completion(.refused(.targetIsCaller)) }
+        if let refusal = authorize(actor, operation: .stopSubagentTurn, target: targetID) {
+            return completion(.refused(refusal))
+        }
+        guard let target = dependencies.session(targetID), !target.isArchived else {
+            return completion(.refused(.targetArchived))
+        }
+        guard dependencies.runtime(targetID).hasOpenTurn else {
+            return completion(.nothingRunning(overview(of: target, caller: callerID)))
+        }
+        guard !dependencies.turnTypedByUser(targetID) else {
+            return completion(.refused(.subagentTurnBelongsToUser))
+        }
+        dependencies.stopTurn(targetID) { [weak self] receipt in
+            guard let self else { return completion(.refused(.deliveryFailed)) }
+            let row = self.overview(of: self.dependencies.session(targetID) ?? target, caller: callerID)
+            switch receipt {
+            case .stopped: completion(.stopped(row))
+            case .interruptSent: completion(.interruptSent(row))
+            // Inside the spacing it is refused in words, never answered as a press: nothing here
+            // can tell the moment after an Escape from a new turn that Escape never reached.
+            case .tooSoon(let retryAfter):
+                completion(.refused(.terminalStopTooSoon(
+                    retryAfterSeconds: max(1, Int(retryAfter.rounded(.up)))
+                )))
+            case .notRunning: completion(.nothingRunning(row))
+            case .terminalNotInterruptible: completion(.refused(.terminalTurnCannotBeStopped))
+            case .failed(let reason): completion(.refused(.turnStopFailed(reason: reason)))
+            }
         }
     }
 
@@ -714,11 +815,19 @@ final class WorkspaceControlPlane {
             .map(ControlRefusal.ceilingReached(reason:))
     }
 
+    /// The mode a chat's subagents start in when their plan names none, and the most they may
+    /// ask for where no owner account grant applies: the posture the chat is running in now,
+    /// then the mode it was launched with, then Manual. Nil only for a chat not in the store.
+    func subagentPermissionCeiling(for parentID: SessionID) -> AgentPermissionMode? {
+        guard let parent = dependencies.session(parentID) else { return nil }
+        return dependencies.permissionPosture(parentID) ?? parent.permissionMode ?? .manual
+    }
+
     /// Admission for a subagent a chat starts for itself.
     ///
     /// Every chat may delegate within the host's fixed bounds. An exact owner account grant
-    /// supplies the ceiling when present; otherwise the parent's configured posture caps it.
-    /// The start rate is counted last so a refused start does not spend it.
+    /// supplies the ceiling when present; otherwise the posture the parent is running in caps it
+    /// (`DelegationPosture`). The start rate is counted last so a refused start does not spend it.
     func admitSubagent(
         _ plan: ScheduledSessionPlan,
         from actor: ControlActor,
@@ -731,13 +840,20 @@ final class WorkspaceControlPlane {
               let project = dependencies.projectForSession(parentID),
               plan.projectID == project.id else { return .callerUnknown }
         guard !parent.isSubagent else { return .subagentCannotDelegate }
-        // Report-back reads the final reply a native transport captures at its own turn
-        // boundary; a terminal's arrives only through hooks some runtimes do not send.
-        guard plan.usesNativeUI else { return .subagentNeedsNativeChat(plan.kind) }
+        // Report-back reads the final reply the surface hands over at the turn's end: a native
+        // transport always does, a terminal only where its turn-finished hook carries the reply.
+        guard plan.usesNativeUI || plan.kind.supports(.lifecycleReportedFinalReply) else {
+            return .subagentCannotReportBack(plan.kind)
+        }
 
-        let live = project.sessions.filter {
-            $0.subagentParentID == parentID && !$0.isArchived
-        }.count
+        // Counted across every checkout: a subagent started in another worktree of the
+        // repository is filed under that checkout's project, and still the parent's.
+        let projects = dependencies.allProjects()
+        let live = (projects.isEmpty ? [project] : projects).reduce(0) { count, candidate in
+            count + candidate.sessions.filter {
+                $0.subagentParentID == parentID && !$0.isArchived
+            }.count
+        }
         guard live < SubagentChatDefaults.maximumLiveSubagents else {
             return .subagentsAtCapacity(limit: SubagentChatDefaults.maximumLiveSubagents)
         }
@@ -746,8 +862,11 @@ final class WorkspaceControlPlane {
            !accountGrant.permitsDelegationMode(plan.permissionMode) {
             return .planExceedsGrant(field: "permission_mode")
         }
+        // The mode the parent is running in now, not the one it was launched with: a chat
+        // switched to Auto inside its own terminal may delegate in Auto.
+        let parentMode = subagentPermissionCeiling(for: parentID) ?? .manual
         if let requested = plan.permissionMode,
-           permissionRank(requested) > permissionRank(accountGrant?.maximumPermissionMode ?? parent.permissionMode ?? .manual) {
+           permissionRank(requested) > permissionRank(accountGrant?.maximumPermissionMode ?? parentMode) {
             return .planExceedsParent(field: "permission_mode")
         }
         // A subagent never merges on its own; its work waits for the user like any review.
@@ -952,7 +1071,7 @@ final class WorkspaceControlPlane {
             EffectiveGrant(
                 scope: .sessions([callerID]),
                 operations: ControlOperation.regularSelfOperations
-                    .union(ControlOperation.implicitOnlyOperations)
+                    .union(ControlOperation.implicitSelfOperations)
             ),
             EffectiveGrant(
                 scope: .subagentsOf(callerID),

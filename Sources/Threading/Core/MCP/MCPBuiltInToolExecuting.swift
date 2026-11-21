@@ -314,6 +314,10 @@ protocol MCPBuiltInToolExecuting: AnyObject {
     _ arguments: StartSubagentArguments, for sessionID: SessionID,
     completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
   )
+  func stopSubagent(
+    _ arguments: SessionReferenceArguments, for sessionID: SessionID,
+    completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
+  )
   func moveSessionToAccount(
     _ arguments: MoveSessionToAccountArguments, for sessionID: SessionID,
     completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void

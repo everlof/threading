@@ -60,6 +60,15 @@ enum ClaudeTranscriptPermissionMode {
         reader.revalidate(at: url, completion: completion)
     }
 
+    /// Re-reads in the background when the transcript has grown, and answers exactly once with
+    /// the mode it now states, changed or not.
+    static func current(
+        at url: URL,
+        completion: @escaping @MainActor @Sendable (AgentPermissionMode?) -> Void
+    ) {
+        reader.current(at: url, completion: completion)
+    }
+
     /// Forgets what has been read. For tests, and for a reset that should re-ask.
     static func forgetAll() {
         reader.forgetAll()

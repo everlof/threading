@@ -143,6 +143,18 @@ final class AgentSessionCommandService {
             switch (control ?? .live).archive(target, reason: arguments.reason, from: .agentSession(sessionID)) {
             case .scheduled(let row), .alreadyPending(let row):
                 return .success("“\(row.title)” will be archived after its settle grace.")
+            case .stoppingTurn(let row, waitsForSettle: false):
+                return .success("""
+                    “\(row.title)” was mid-turn. Threading asked that turn to stop and archives \
+                    the subagent after its settle grace, ending its agent whether or not the turn \
+                    has stopped by then. The user can Undo from the receipt.
+                    """)
+            case .stoppingTurn(let row, waitsForSettle: true):
+                return .success("""
+                    “\(row.title)” was mid-turn in a managed workspace, which is delivered only \
+                    once its agent is idle. Threading asked that turn to stop and archives the \
+                    subagent when it settles. The user can Undo from the receipt.
+                    """)
             case .cancelled, .nothingPending:
                 return .failure("The archive request changed before it could be recorded.")
             case .refused(let refusal): return .failure(refusal.toolWords)
@@ -237,7 +249,7 @@ final class AgentSessionCommandService {
             switch (control ?? .live).cancelArchive(target, from: .agentSession(sessionID)) {
             case .cancelled(let row): return .success("“\(row.title)” is no longer going to be archived.")
             case .nothingPending(let row): return .success("“\(row.title)” had no pending archive.")
-            case .scheduled, .alreadyPending: return .failure("The archive state changed unexpectedly.")
+            case .scheduled, .stoppingTurn, .alreadyPending: return .failure("The archive state changed unexpectedly.")
             case .refused(let refusal): return .failure(refusal.toolWords)
             }
         } else if arguments.sessionID?.isEmpty == false {

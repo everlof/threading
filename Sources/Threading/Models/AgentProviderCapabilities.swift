@@ -345,6 +345,23 @@ struct AgentCapabilities: OptionSet {
   /// observer must treat silence as "unknown", never as "has not moved".
   static let lifecycleReportedWorkingDirectory = Self(rawValue: 1 << 34)
 
+  /// A terminal session's turn-finished report carries the turn's final reply, so the host can
+  /// read what the agent answered at the boundary itself, without parsing a transcript or a
+  /// rendered screen. `CompletedTurnSnapshotStore` captures it there, and a subagent's
+  /// report-back mails it, which is what makes a *terminal* subagent possible at all.
+  ///
+  /// Claude only, read from the installed CLI rather than assumed: 2.1.304's `Stop` and
+  /// `SubagentStop` hook schemas declare `last_assistant_message` ("Text content of the last
+  /// assistant message before stopping. Avoids the need to read and parse the transcript
+  /// file."), and every Claude terminal Threading launches carries its lifecycle hooks in the
+  /// per-session `--settings` file, so the report cannot be switched off underneath it. Codex
+  /// sends the same key on `Stop` (measured on 0.144.6, see `session-activity.md`), but its hooks
+  /// live in the account's `hooks.json` and are installed only while Settings ▸ Integrations
+  /// says so — a terminal subagent admitted with them off would never report back, so it waits
+  /// for admission to ask that too. A native surface needs none of this: its transport reports
+  /// the completed turn itself.
+  static let lifecycleReportedFinalReply = Self(rawValue: 1 << 49)
+
   /// A running terminal invocation exposes an exact `resume <conversation-id>` argument pair,
   /// and the runtime refuses a second process that tries to own that identifier concurrently.
   /// Threading can therefore recognise the refusal before launching, without reading another
@@ -555,6 +572,7 @@ enum AgentKind: String, Codable, CaseIterable {
         .anchoredUsageWindow, .transcriptUsageLimitRecord, .transcriptRefusedTurnRecord,
         .transcriptInterruptedMessageRecord, .transcriptReplay, .escapeInterruptsTerminalTurn,
         .checkoutScopedConversationStorage, .lifecycleReportedWorkingDirectory,
+        .lifecycleReportedFinalReply,
         .modelAliasResolution, .selectableTerminalRenderer, .remoteExecutionHostLaunch,
         .longLivedAccountToken, .answeringMailHooks, .rewakingMailHooks, .remoteNativeConversation,
         .killLineClearsTerminalInput, .unattendedTerminalRuns

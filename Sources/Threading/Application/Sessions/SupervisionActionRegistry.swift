@@ -20,9 +20,10 @@ final class SupervisionActionRegistry {
         let spawn: (
             ScheduledSessionPlan, String, SessionID?, SessionID
         ) -> Result<AgentSession, SupervisionActionFailure>
-        /// A chat's own subagent: plan, brief, parent.
+        /// A chat's own subagent: plan, brief, parent, and the validated root of the existing
+        /// checkout it runs in, when it was given one.
         let spawnSubagent: (
-            ScheduledSessionPlan, String, SessionID
+            ScheduledSessionPlan, String, SessionID, String?
         ) -> Result<AgentSession, SupervisionActionFailure>
         let resume: (SessionID) -> Bool
         let move: (SessionID, AgentAccount, SessionID) async -> Result<String, SupervisionActionFailure>

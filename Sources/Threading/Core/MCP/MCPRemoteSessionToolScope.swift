@@ -79,7 +79,7 @@ enum MCPRemoteSessionToolScope {
             return false
 
         // A subagent is launched on this Mac, beside a parent whose process is elsewhere.
-        case .startSubagent:
+        case .startSubagent, .stopSubagent:
             return false
 
         case .listReclaimableStorage, .suggestReclaimableLocation, .proposeStorageCleanup,

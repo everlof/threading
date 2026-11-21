@@ -25,6 +25,7 @@ final class SessionArchiveSchedulerTests: XCTestCase {
     private nonisolated(unsafe) var session: AgentSession!
     private nonisolated(unsafe) var activity: SessionActivity = .working
     private nonisolated(unsafe) var continuation: SessionContinuationState?
+    private nonisolated(unsafe) var userTyping = false
     private nonisolated(unsafe) var observation: NSObjectProtocol?
     private let dueEvents = OSAllocatedUnfairLock<[SessionArchiveRequestDidBecomeDue]>(initialState: [])
 
@@ -39,6 +40,7 @@ final class SessionArchiveSchedulerTests: XCTestCase {
         session = AgentSession(kind: .claude, title: "Refactor the parser")
         activity = .working
         continuation = nil
+        userTyping = false
         dueEvents.withLock { $0 = [] }
         observation = center.addObserver(
             forName: SessionArchiveRequestDidBecomeDue.name,
@@ -72,7 +74,8 @@ final class SessionArchiveSchedulerTests: XCTestCase {
             session: { [weak self] id in
                 guard let self, id == self.session.id else { return nil }
                 return self.session
-            }
+            },
+            turnTypedByUser: { [weak self] _ in self?.userTyping ?? false }
         )
         scheduler.settleDelay = settle
         return scheduler
@@ -172,6 +175,68 @@ final class SessionArchiveSchedulerTests: XCTestCase {
         XCTAssertEqual(due.map(\.sessionID), [session.id])
         XCTAssertEqual(due.first?.requestedByManagerID, managerID)
         XCTAssertFalse(scheduler.isPending(sessionID: session.id))
+    }
+
+    /// A parent filing its own working subagent has already stopped that turn. The archive lands
+    /// after the settle grace whether or not the turn ever reports its end — a turn that ignored
+    /// the stop is ended by the archive, rather than left holding the request until it expires.
+    func testAStoppingArchiveLandsWithoutWaitingForTheTurnToReportItsEnd() {
+        let scheduler = scheduler()
+        let parentID = SessionID()
+
+        XCTAssertEqual(
+            scheduler.request(
+                sessionID: session.id,
+                reason: "superseded",
+                requestedByManagerID: parentID,
+                stopsRunningTurn: true
+            ),
+            .scheduled
+        )
+        reportActivity(.working)
+        settle()
+
+        XCTAssertEqual(due.map(\.sessionID), [session.id], "a turn that ignored the stop held the archive")
+        XCTAssertEqual(due.first?.requestedByManagerID, parentID)
+        XCTAssertFalse(scheduler.isPending(sessionID: session.id))
+    }
+
+    /// The parent asked to file its own work. A turn the user starts in the subagent during the
+    /// grace is the user's, so the stopping archive gives way rather than cutting it off.
+    func testAStoppingArchiveGivesWayToATurnTheUserStartsDuringTheGrace() {
+        let scheduler = scheduler(settle: 0.2)
+
+        XCTAssertEqual(
+            scheduler.request(
+                sessionID: session.id,
+                reason: nil,
+                requestedByManagerID: SessionID(),
+                stopsRunningTurn: true
+            ),
+            .scheduled
+        )
+        userTyping = true
+        reportActivity(.working)
+        settle(0.4)
+
+        XCTAssertTrue(due.isEmpty, "the user's own turn was archived away")
+        XCTAssertFalse(scheduler.isPending(sessionID: session.id))
+    }
+
+    /// The same flag without a requester is a self-archive, which must keep waiting for its own
+    /// turn: the flag cannot be used to stop the very session filing itself mid-tool-call.
+    func testAStoppingArchiveNeedsARequesterOtherThanTheSessionItself() {
+        let scheduler = scheduler()
+
+        XCTAssertEqual(
+            scheduler.request(sessionID: session.id, reason: nil, stopsRunningTurn: true),
+            .scheduled
+        )
+        reportActivity(.working)
+        settle()
+
+        XCTAssertTrue(due.isEmpty, "a self-archive landed inside its own turn")
+        XCTAssertEqual(scheduler.pendingRequest(for: session.id)?.stopsRunningTurn, false)
     }
 
     /// The manager shortcut must not change self-archive semantics. Even if the activity snapshot

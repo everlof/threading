@@ -75,7 +75,10 @@ struct ScheduledSessionPlan: Codable, Sendable, Equatable {
     /// records use this identity for the waiting sidebar row and for the eventual launch, so
     /// the thing somebody inspected before its trigger is the thing that actually starts.
     let reservedSessionID: SessionID?
-    let projectID: ProjectID
+    /// A `var` so a start that runs in another checkout — a subagent's `checkout_path` — can be
+    /// filed under that checkout's project without copying, and so silently dropping, every
+    /// other field.
+    var projectID: ProjectID
     let kind: AgentKind
     let accountHandleName: String?
     let model: String?

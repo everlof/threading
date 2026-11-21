@@ -22,6 +22,8 @@ extension ControlRefusal {
             "\(reason) This is the user's own limit, not the provider's."
         case .targetHeldByCurfew(let reason):
             "\(reason) The user set a curfew on this session; it lifts when they lift it."
+        case .notPermitted(.stopSubagentTurn):
+            "Only the chat that started a subagent may stop its turn, and that session is not one of yours."
         case .notPermitted(let operation):
             "This session was not granted permission to \(operation.supervisionToolName ?? "perform that operation")."
         case .terminalCannotBeWoken:
@@ -32,10 +34,18 @@ extension ControlRefusal {
             "The requested \(field) exceeds what this session itself may do, which caps its subagents."
         case .subagentCannotDelegate:
             "A subagent cannot start subagents of its own. Do the work here, or report back and let the parent delegate."
-        case .subagentNeedsNativeChat(let kind):
+        case .subagentCannotReportBack(let kind):
             kind.supportsNativeUI
-                ? "Subagents run in Threading's native chat; omit uses_native_ui or set it to true."
-                : "\(kind.displayName) runs only in its terminal here, so it cannot report back as a subagent. Choose claude, codex, grok or cursor."
+                ? "\(kind.displayName)'s terminal does not hand Threading its final reply, so a terminal subagent could not report back. Omit uses_native_ui to run it in Threading's native chat; a Claude subagent can run in its terminal."
+                : "\(kind.displayName) runs only in its terminal here, and that terminal does not hand Threading its final reply, so it cannot report back as a subagent. Choose claude, codex, grok or cursor."
+        case .subagentTurnBelongsToUser:
+            "The user typed the turn that subagent is running, so it is theirs to stop. Wait for it to settle; watch_session tells you when."
+        case .terminalTurnCannotBeStopped:
+            "Threading cannot tell that terminal's turn apart from its prompt, so it will not press Escape there. Archive the subagent with archive_session to end it instead."
+        case .terminalStopTooSoon(let seconds):
+            "Escape was pressed in that subagent's terminal moments ago, and Threading presses it at most once every \(Int(CurfewDefaults.reinterruptSpacing)) seconds: a second Escape at Claude's idle prompt opens its rewind chooser. Try again in \(seconds) s, or archive it with archive_session to end it now; watch_session tells you when its turn settles."
+        case .turnStopFailed(let reason):
+            "The subagent's provider did not stop the turn: \(reason) It may still be running; archive_session ends it."
         case .subagentsAtCapacity(let limit):
             "This session already has its maximum of \(limit) live subagents. Archive a settled one first."
         case .subagentStartRateReached(let limit, let minutes):

@@ -134,12 +134,13 @@ final class DelegationPermissionsTests: HostedStoreTestCase {
         })
         let actions = SupervisionActionRegistry()
         actions.register(.init(spawn: { _, _, _, _ in .failure(.init("Unused")) },
-            spawnSubagent: { _, _, _ in XCTFail("A revoked account grant launched work"); return .failure(.init("Refused")) },
+            spawnSubagent: { _, _, _, _ in XCTFail("A revoked account grant launched work"); return .failure(.init("Refused")) },
             resume: { _ in false }, move: { _, _, _ in .failure(.init("Unused")) },
             finish: { _, _ in false }, approveSubagentAccount: { _ in XCTFail("Revocation must not turn into a new prompt") }))
         let service = SupervisionCommandService(projects: .shared, control: control,
             grants: grants, subscriptions: .shared, usage: usage, transcriptUsage: .shared,
-            actions: actions, accounts: { _ in [account] })
+            actions: actions, accounts: { _ in [account] },
+            refreshPosture: { _, done in done() })
         let args = try JSONDecoder().decode(StartSubagentArguments.self,
             from: Data(#"{"brief":"Review","plan":{"kind":"codex","account":"default"}}"#.utf8))
         let refused = expectation(description: "Revoked before launch")
@@ -164,14 +165,15 @@ final class DelegationPermissionsTests: HostedStoreTestCase {
         let actions = SupervisionActionRegistry()
         var launched: [ScheduledSessionPlan] = []
         actions.register(.init(spawn: { _, _, _, _ in .failure(.init("Unused")) },
-            spawnSubagent: { plan, _, _ in
+            spawnSubagent: { plan, _, _, _ in
                 launched.append(plan)
                 return .success(AgentSession(kind: plan.kind, title: "Review", accountHandle: plan.accountHandle))
             }, resume: { _ in false }, move: { _, _, _ in .failure(.init("Unused")) },
             finish: { _, _ in false }, approveSubagentAccount: { _ in XCTFail("The exact account was already authorized") }))
         let service = SupervisionCommandService(projects: .shared, control: control,
             grants: .shared, subscriptions: .shared, usage: usage, transcriptUsage: .shared,
-            actions: actions, accounts: { _ in [account] })
+            actions: actions, accounts: { _ in [account] },
+            refreshPosture: { _, done in done() })
         let args = try JSONDecoder().decode(StartSubagentArguments.self,
             from: Data(#"{"brief":"Independent review","plan":{"kind":"codex","account":"default"}}"#.utf8))
         let complete = expectation(description: "Started")

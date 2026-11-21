@@ -39,6 +39,14 @@ extension SupervisionToolProviding {
         supervisionCommands.startSubagent(arguments, for: sessionID, completion: completion)
     }
 
+    func stopSubagent(
+        _ arguments: SessionReferenceArguments,
+        for sessionID: SessionID,
+        completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
+    ) {
+        supervisionCommands.stopSubagent(arguments, for: sessionID, completion: completion)
+    }
+
     func moveSessionToAccount(
         _ arguments: MoveSessionToAccountArguments,
         for sessionID: SessionID,
@@ -103,6 +111,14 @@ final class SupervisionCommandService {
     private let transcriptUsage: TranscriptUsageService
     private let actions: SupervisionActionRegistry
     private let discoverAccounts: (AgentKind) -> [AgentAccount]
+    /// Re-reads a chat's own record of the permission mode it is in, answering once, so a
+    /// subagent's ceiling is the parent's posture at the moment it asks.
+    private let refreshPosture: @MainActor @Sendable (SessionID, @escaping @MainActor @Sendable () -> Void) -> Void
+    /// Validates a subagent's `checkout_path` against its parent's checkout and the managed
+    /// workspaces sessions record. It reads Git metadata from disk, so it runs off the main thread.
+    private let validateCheckout: @Sendable (
+        _ path: String, _ parentFolder: String, _ managedWorktreeRoots: Set<String>
+    ) -> Result<ValidatedSessionCheckout, SubagentCheckout.Refusal>
 
     init(
         projects: ProjectStore,
@@ -112,7 +128,14 @@ final class SupervisionCommandService {
         usage: AccountUsageService,
         transcriptUsage: TranscriptUsageService,
         actions: SupervisionActionRegistry,
-        accounts: @escaping (AgentKind) -> [AgentAccount] = { AgentAccountDiscovery.accounts(for: $0) }
+        accounts: @escaping (AgentKind) -> [AgentAccount] = { AgentAccountDiscovery.accounts(for: $0) },
+        refreshPosture: @escaping @MainActor @Sendable (SessionID, @escaping @MainActor @Sendable () -> Void) -> Void = {
+            DelegationPosture.refresh(sessionID: $0, completion: $1)
+        },
+        validateCheckout: @escaping @Sendable (String, String, Set<String>)
+            -> Result<ValidatedSessionCheckout, SubagentCheckout.Refusal> = {
+                SubagentCheckout.validate(path: $0, parentFolder: $1, managedWorktreeRoots: $2)
+            }
     ) {
         self.projects = projects
         self.control = control
@@ -122,6 +145,8 @@ final class SupervisionCommandService {
         self.transcriptUsage = transcriptUsage
         self.actions = actions
         self.discoverAccounts = accounts
+        self.refreshPosture = refreshPosture
+        self.validateCheckout = validateCheckout
     }
 
     func listAccounts(
@@ -398,20 +423,117 @@ final class SupervisionCommandService {
         }
         guard let parent = projects.session(withID: sessionID),
               let project = projects.project(forSessionID: sessionID),
-              let action = actions.current() else {
+              actions.current() != nil else {
             return completion(.failure(ControlRefusal.callerUnknown.toolWords))
         }
         // Refused before an account reading is spent on a start that can never be admitted.
         if parent.isSubagent {
             return completion(.failure(ControlRefusal.subagentCannotDelegate.toolWords))
         }
+        if let words = Self.checkoutCombinationRefusal(arguments, project: project) {
+            return completion(.failure(words))
+        }
         let lifetime = SubagentLaunchLifetime(parentID: sessionID)
         let finish: @MainActor @Sendable (MCPToolResult) -> Void = { result in
             lifetime.finish()
             completion(result)
         }
-        resolveChildPlan(arguments.plan, caller: parent, project: project, requiresFreshUsage: false) { [weak self] result in
-            let completion = finish
+        prepareSubagentStart(
+            checkoutPath: arguments.checkoutPath.flatMap { $0.isEmpty ? nil : $0 },
+            parentID: sessionID,
+            parentFolder: project.folderPath
+        ) { [weak self] prepared in
+            guard !lifetime.isCancelled else {
+                return finish(.failure("The parent turn ended before the subagent could start."))
+            }
+            guard let self else { return finish(.failure("The command ended before launch.")) }
+            // Read again after the hop: the parent may have moved or gone while the checkout and
+            // its posture were being read.
+            guard let parent = self.projects.session(withID: sessionID),
+                  let project = self.projects.project(forSessionID: sessionID),
+                  let action = self.actions.current() else {
+                return finish(.failure(ControlRefusal.callerUnknown.toolWords))
+            }
+            switch prepared {
+            case .success(let checkout):
+                self.planSubagent(arguments, brief: brief, parent: parent, project: project,
+                    checkout: checkout, action: action, lifetime: lifetime, completion: finish)
+            case .failure(let failure):
+                finish(.failure(failure.words))
+            }
+        }
+    }
+
+    /// The facts a start reads before its plan: the checkout it may run in, validated off the main
+    /// thread, and then the parent's own record of the permission mode it is in, so the plan's
+    /// default mode and its ceiling are the parent's posture as of this call.
+    private func prepareSubagentStart(
+        checkoutPath: String?,
+        parentID: SessionID,
+        parentFolder: String,
+        completion: @escaping @MainActor @Sendable (
+            Result<ValidatedSessionCheckout?, SupervisionActionFailure>
+        ) -> Void
+    ) {
+        let refreshPosture = refreshPosture
+        let finish: @MainActor @Sendable (Result<ValidatedSessionCheckout?, SupervisionActionFailure>) -> Void = {
+            result in refreshPosture(parentID) { completion(result) }
+        }
+        guard let checkoutPath else { return finish(.success(nil)) }
+        let validate = validateCheckout
+        // A memory walk of the store, O(sessions) once per start; the disk work goes to a worker.
+        let managedRoots = Set(projects.projects.lazy.flatMap(\.sessions)
+            .compactMap { $0.managedWorkspace?.worktreeRoot })
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = validate(checkoutPath, parentFolder, managedRoots)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    switch result {
+                    case .success(let checkout): finish(.success(checkout))
+                    case .failure(let refusal): finish(.failure(.init(refusal.words)))
+                    }
+                }
+            }
+        }
+    }
+
+    /// Words for a `checkout_path` that names a place the start cannot also be, decided before
+    /// anything is read.
+    private static func checkoutCombinationRefusal(
+        _ arguments: StartSubagentArguments,
+        project: Project
+    ) -> String? {
+        guard let path = arguments.checkoutPath, !path.isEmpty else { return nil }
+        if arguments.plan?.branch != nil {
+            return "Name checkout_path or plan.branch, not both: the path already says which checkout."
+        }
+        if arguments.plan?.managedWorkspacePlan != nil {
+            return "A managed workspace makes its own checkout; omit checkout_path or managed_workspace_plan."
+        }
+        if project.executionHost != nil {
+            return "This chat runs on a remote host, whose checkouts are not paths on this Mac. Omit checkout_path."
+        }
+        return nil
+    }
+
+    private func planSubagent(
+        _ arguments: StartSubagentArguments,
+        brief: String,
+        parent: AgentSession,
+        project: Project,
+        checkout: ValidatedSessionCheckout?,
+        action: SupervisionActionRegistry.Actions,
+        lifetime: SubagentLaunchLifetime,
+        completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
+    ) {
+        let sessionID = parent.id
+        resolveChildPlan(
+            arguments.plan,
+            caller: parent,
+            project: project,
+            requiresFreshUsage: false,
+            inheritedPermissionMode: control.subagentPermissionCeiling(for: sessionID)
+        ) { [weak self] result in
             guard !lifetime.isCancelled else {
                 return completion(.failure("The parent turn ended before the subagent could start."))
             }
@@ -437,6 +559,7 @@ final class SupervisionCommandService {
                 self.launchApprovedSubagent(approved.plan, brief: brief, parentID: sessionID,
                     accountName: approved.accountName, hasAccountApproval: needsApproval,
                     usesStandingConsent: standingConsent, funding: approved.funding,
+                    checkout: checkout, modeWasNamed: arguments.plan?.permissionMode != nil,
                     lifetime: lifetime, completion: completion)
             }
             guard needsApproval else {
@@ -472,6 +595,8 @@ final class SupervisionCommandService {
         _ plan: ScheduledSessionPlan, brief: String, parentID: SessionID, accountName: String,
         hasAccountApproval: Bool, usesStandingConsent: Bool = false,
         funding: SubagentAccountApproval.Funding,
+        checkout: ValidatedSessionCheckout? = nil,
+        modeWasNamed: Bool = false,
         lifetime: SubagentLaunchLifetime,
         completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
     ) {
@@ -494,17 +619,20 @@ final class SupervisionCommandService {
                 return completion(.failure("The parent chat changed accounts before launch. Request the subagent again so its account can be reviewed."))
             }
             if let refusal = self.control.admitSubagent(plan, from: .agentSession(parentID)) {
+                // The plan's mode was this chat's own when the start was asked for; a chat that
+                // has since moved to a narrower mode was not asking for too much.
+                if refusal == .planExceedsParent(field: "permission_mode"), !modeWasNamed {
+                    return completion(.failure("""
+                        This chat's permission mode dropped below \(plan.permissionMode?.rawValue ?? "the one planned") \
+                        while the start waited, and a subagent may not exceed it. No subagent was \
+                        started; ask again to start it in this chat's current mode.
+                        """))
+                }
                 return completion(.failure(refusal.toolWords))
             }
-            switch action.spawnSubagent(plan, brief, parentID) {
+            switch action.spawnSubagent(plan, brief, parentID, checkout?.path) {
             case .success(let child):
-                let id = child.id.uuidString.lowercased()
-                completion(.success("""
-                    Started subagent “\(child.displayTitle)” (\(id)) — \(child.kind.displayName) \
-                    as \(accountName), model \(child.model ?? "default"). Its final reply to your \
-                    brief arrives as mail from it; read it with mail_inbox when you are told it \
-                    is waiting. watch_session with session_id \(id) waits for its turn without polling.
-                    """))
+                completion(.success(Self.startedWords(child, accountName: accountName, checkout: checkout)))
             case .failure(let failure):
                 completion(.failure(failure.words))
             }
@@ -528,6 +656,29 @@ final class SupervisionCommandService {
         }
     }
 
+    /// What a started subagent is, in the terms the parent chose it by: where it runs, on which
+    /// login and model, and in which permission mode — the fact a parent most needs to know
+    /// before leaving it to work for hours.
+    private static func startedWords(
+        _ child: AgentSession,
+        accountName: String,
+        checkout: ValidatedSessionCheckout?
+    ) -> String {
+        let id = child.id.uuidString.lowercased()
+        let surface = child.usesNativeUI ? "in Threading's native chat" : "in its terminal"
+        // The wire value, as `permission_mode` takes it, not the localized menu title.
+        let mode = child.permissionMode.map { "permission mode \($0.rawValue)" }
+            ?? "its runtime's own permission mode"
+        let place = checkout.map { " It runs in the checkout \($0.path) on branch \($0.branch)." } ?? ""
+        return """
+            Started subagent “\(child.displayTitle)” (\(id)) — \(child.kind.displayName) \(surface) \
+            as \(accountName), model \(child.model ?? "default"), \(mode).\(place) Its final reply to \
+            your brief arrives as mail from it; read it with mail_inbox when you are told it is \
+            waiting. watch_session with session_id \(id) waits for its turn without polling; \
+            stop_subagent ends a turn it should not finish.
+            """
+    }
+
     private func funding(for plan: ScheduledSessionPlan) -> SubagentAccountApproval.Funding? {
         guard let account = discoverAccounts(plan.kind).first(where: {
             $0.isEnabled && $0.handle == plan.accountHandle
@@ -539,11 +690,16 @@ final class SupervisionCommandService {
     /// A child's frozen plan from the caller's choices: `SpawnChildChoices` for what was left
     /// out, then the login against a fresh reading. Shared by a manager's spawn and a chat's
     /// subagent, which differ only in who admits them and how the child is recorded.
+    ///
+    /// `inheritedPermissionMode` is the mode a plan that names none starts in, ahead of the
+    /// caller's launch record: a subagent passes its parent's running posture, which is what it
+    /// is held to. A manager's spawn passes nothing and keeps the record, as before.
     private func resolveChildPlan(
         _ arguments: SpawnSessionPlanArguments?,
         caller: AgentSession,
         project: Project,
         requiresFreshUsage: Bool = true,
+        inheritedPermissionMode: AgentPermissionMode? = nil,
         completion: @escaping @MainActor (
             Result<(plan: ScheduledSessionPlan, accountName: String), SupervisionActionFailure>
         ) -> Void
@@ -562,7 +718,8 @@ final class SupervisionCommandService {
                 for: caller.id, provider: choices.kind, handle: handle)?.maximumPermissionMode
             // Never leave an admitted ceiling to a CLI configuration file that could be broader.
             let mode = choices.kind.supportsPermissionModes
-                ? (arguments?.permissionMode ?? accountCeiling ?? choices.permissionMode ?? .manual) : nil
+                ? (arguments?.permissionMode ?? accountCeiling ?? inheritedPermissionMode
+                    ?? choices.permissionMode ?? .manual) : nil
             return ScheduledSessionPlan(
                 projectID: project.id,
                 kind: choices.kind,
@@ -605,6 +762,39 @@ final class SupervisionCommandService {
             return chosen.handle.name
         }
         return AgentAccountDiscovery.preferredHandle(for: kind).name
+    }
+
+    /// Ends the turn one of this chat's own subagents has in flight. Whose turn may be stopped is
+    /// the plane's (`stopSubagentTurn`); this owns the words.
+    func stopSubagent(
+        _ arguments: SessionReferenceArguments,
+        for sessionID: SessionID,
+        completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
+    ) {
+        guard let targetID = parseSessionID(arguments.sessionID) else {
+            return completion(invalidSessionID())
+        }
+        let id = targetID.uuidString.lowercased()
+        control.stopSubagentTurn(targetID, from: .agentSession(sessionID)) { outcome in
+            switch outcome {
+            case .stopped(let row):
+                completion(.success("""
+                    Stopped the turn “\(row.title)” was running. Its chat stays open with its work \
+                    so far, and the stopped turn sends no mail. Give it a corrected brief with \
+                    mail_send, or archive it with archive_session.
+                    """))
+            case .interruptSent(let row):
+                completion(.success("""
+                    Pressed Escape in “\(row.title)”'s terminal. Its turn settles on its own \
+                    report and sends no mail; watch_session with session_id \(id) tells you when \
+                    it has. Then give it a corrected brief with mail_send, or archive it.
+                    """))
+            case .nothingRunning(let row):
+                completion(.success("“\(row.title)” has no turn in flight, so there was nothing to stop."))
+            case .refused(let refusal):
+                completion(.failure(refusal.toolWords))
+            }
+        }
     }
 
     func moveSessionToAccount(

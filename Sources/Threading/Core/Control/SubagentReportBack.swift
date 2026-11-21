@@ -103,6 +103,13 @@ final class SubagentReportBack {
         }
     }
 
+    /// Whether the turn a subagent has in flight was typed by a person. That turn is the user
+    /// talking to the subagent, so its parent may neither stop it nor archive it out from under
+    /// them.
+    func isUserTurnInFlight(_ sessionID: SessionID) -> Bool {
+        userTurns.contains(sessionID)
+    }
+
     /// The mail body for a captured reply: the reply itself, cut at mail's bound on a character
     /// boundary with a marked note. Nil when there is nothing to send.
     static func mailBody(for reply: String?) -> String? {

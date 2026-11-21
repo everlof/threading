@@ -62,17 +62,46 @@ extension SessionCoordinator {
     /// The same three steps as a manager's child — create, record the tenure, launch — with
     /// the lineage set at birth so the row first appears under its parent, and the brief framed
     /// to say its reply goes back by mail. A failed step undoes the earlier ones.
+    ///
+    /// `checkoutPath`, already validated as a root of the parent's repository, files the
+    /// subagent under that checkout's project — added the way the user adds a folder when it is
+    /// not one yet — because a chat belongs to the checkout it runs in, exactly as a checkout
+    /// move files it. Its lineage still names the parent, which keeps it the parent's to bound,
+    /// stop and archive wherever it is filed.
     func spawnSubagent(
         plan: ScheduledSessionPlan,
         brief: String,
-        parentID: SessionID
+        parentID: SessionID,
+        checkoutPath: String? = nil
     ) -> Result<AgentSession, SupervisionActionFailure> {
-        guard let parent = environment.projectStore.session(withID: parentID),
-              let session = startSessionUnattended(
-                plan: plan,
-                title: brief,
-                lineage: .subagent(of: parentID)
-              ) else {
+        guard let parent = environment.projectStore.session(withID: parentID) else {
+            return .failure(.init(L10n.string("The subagent could not be created.")))
+        }
+        var plan = plan
+        var addedCheckout: ProjectID?
+        if let checkoutPath {
+            let folder = URL(fileURLWithPath: checkoutPath, isDirectory: true)
+            let canonical = ProjectDirectory.canonicalURL(folder).path
+            let wasProject = environment.projectStore.projects.contains { $0.folderPath == canonical }
+            guard let checkout = environment.projectStore.addProject(folderURL: folder) else {
+                return .failure(.init(L10n.string("The subagent's checkout could not be added.")))
+            }
+            if !wasProject { addedCheckout = checkout.id }
+            plan.projectID = checkout.id
+        }
+        // A checkout added for this start goes again if the start does not happen, so a failed
+        // call leaves no empty row behind in the user's sidebar.
+        let discardAddedCheckout = { [environment] in
+            guard let addedCheckout,
+                  environment.projectStore.project(withID: addedCheckout)?.holdsNothing == true else { return }
+            _ = environment.projectStore.removeProject(id: addedCheckout)
+        }
+        guard let session = startSessionUnattended(
+            plan: plan,
+            title: brief,
+            lineage: .subagent(of: parentID)
+        ) else {
+            discardAddedCheckout()
             return .failure(.init(L10n.string("The subagent could not be created.")))
         }
 
@@ -81,6 +110,7 @@ extension SessionCoordinator {
             break
         case .released, .refused:
             discardUnlaunchedSupervisedSession(session)
+            discardAddedCheckout()
             return .failure(.init(L10n.string("The supervision record could not be saved.")))
         }
 
@@ -92,6 +122,7 @@ extension SessionCoordinator {
                 outcome: "Launch failed"
             )
             discardUnlaunchedSupervisedSession(session)
+            discardAddedCheckout()
             return .failure(.init(L10n.string("The subagent could not be launched.")))
         }
 
