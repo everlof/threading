@@ -1197,7 +1197,7 @@ separate faults that together made one page look like several:
   subjects, since reading one file twice is one file. Classification goes by `ToolIdentity`, never
   by command text, the rule the iPhone's `RemoteConversationToolGroups` already keeps. A fold hides
   its rows, so it also carries the count of failed calls; a failure arriving after the fold was
-  drawn reloads that one row through `refreshToolFold`, walking from the tail no further than the
+  drawn restates that one row through `refreshToolFold`, walking from the tail no further than the
   call itself.
 
 The scaling contract for those rows: runs are 2–20 calls, and 5,000 in stress. A summary is computed
@@ -1205,6 +1205,48 @@ when a host materializes the disclosure, so it costs O(run) per mount over at mo
 same order as the array copy that already extends a live run; a collapsed run still owns no member
 views. A disclosure's open rows stand `nestedRowIndent` in, on a rule the row host draws through the
 cell's full height so one run's rows draw one unbroken line.
+
+**A run says what it is doing, not only what it did** (reported 2026-11-21: "looks so static even
+though it's actually working — the last row with commands isn't doing anything"). The fold's summary
+is in the past tense and its rows are hidden, so a run whose last command was a five-minute build read
+*finished* for five minutes; the only moving thing on the page was the status line under it. A lone
+call was no better: "running…" in quiet ink, standing still. Now:
+
+- **The fold names its call in flight.** `ToolRunSummary.running` is the newest call with no result,
+  and how many others are still out beside it — reads fired together, as a rule. The fold draws it
+  after the summary as `ThemedSpinner` · tool · subject · "+2 more", named through `ToolPresentation`
+  exactly as the call's own row would name it, and each answer moves it on to the next call still out.
+  The summary keeps counting the call; the clause says which one is live.
+- **One mark for work in progress.** Both places use `InFlightLabel`, a status word that the
+  sidebar's working spinner, at the sidebar's size, stands in for while in flight: a lone call's
+  "running…" becomes the spinner where the word was, and the fold's clause opens with one. An edit
+  keeps its `+/−` line: it is the one call whose meta slot already says something. The component
+  reports its word's baselines in both states, so the tool row keeps the three constraints that
+  placed its size line and the fold's clause is four more views in the summary's baseline-aligned
+  stack. A bare spinner has no baseline — a stack hangs it from the line — and placing one by hand in
+  each row added 21 constraint sites to feature code, which the `ui-structure` ratchet refused:
+  layout a second row would repeat belongs to `UI/Design`.
+- **Only the surface may say a call is running.** A call with no result is not necessarily running:
+  it can be held at a permission prompt, or orphaned by an agent that exited mid-call (`handleExit`
+  settles nothing), and a spinner on either would claim work nobody is doing. So
+  `ConversationTranscriptTable.showsCallsInFlight` is set by the surface — the conversation from
+  `refreshDecisionStatus()`, true while a turn is in flight and no decision is pending, so the
+  transcript and the status line cannot disagree; the Subagents pane from the child's own status —
+  and the rows never infer it.
+- **A live run is told, not rebuilt.** Extending a run and restating it after a result used to reload
+  its row, which restarted the spinner at every call, dropped the pointer's plate, and — through
+  `TranscriptTextSelection.itemsChanged` — let go of any selection that reached the tail. The fold's
+  identity and position do not move when a member joins or answers, so `updateToolFold` hands the
+  materialized `TurnFoldView` its new words in place, and an unmaterialized one reads the model when a
+  host next asks for it. While calls are shown in flight every result restates its fold, not only a
+  failure.
+
+The scaling contract is unchanged in order: one O(run) summary per call event, paid only for a
+materialized fold, as the extension already paid; a flip of `showsCallsInFlight` touches only the rows
+AppKit holds (`enumerateAvailableRowViews`, `pendingToolViews`). A recycled host leaves and rejoins its
+window, so `ThemedSpinner` re-arms its spin in `viewDidMoveToWindow`, as `DiffSkeletonView` re-arms
+its pulse. `ConversationWorkingTurnRenderTests` covers the in-flight model, in-place restatement, the
+gate in both directions and `live-run-*.png` renders.
 
 **A settled turn folds behind one line** — "Worked for 42s" (`TurnFoldView`,
 `Change.turnSettled`). This finishes what quieting the tool rows started: twenty quiet rows

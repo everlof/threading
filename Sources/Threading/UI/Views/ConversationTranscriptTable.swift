@@ -184,6 +184,19 @@ final class ConversationTranscriptTable<Surface: ConversationTranscriptSurface>:
     /// to the message, and `MarkdownView` already pages inside it.
     var splitsAssistantMarkdown = false
 
+    /// Whether the surface's agent is at work right now, so a call still waiting for its result
+    /// is drawn running — a spinner in its row, and named on the run that folds it.
+    ///
+    /// The rows cannot answer this themselves. A call also waits behind a permission prompt, and
+    /// under an agent that exited mid-call, and a spinner on either would claim work nobody is
+    /// doing; only the surface knows which wait it is.
+    var showsCallsInFlight = false {
+        didSet {
+            guard showsCallsInFlight != oldValue else { return }
+            refreshCallsInFlight()
+        }
+    }
+
     /// True once the surface's view exists, so structural edits reach AppKit from then on.
     private(set) var isLive = false
 
@@ -662,13 +675,14 @@ final class ConversationTranscriptTable<Surface: ConversationTranscriptSurface>:
         }
 
         activeToolGroupIndices.append(index)
-        replaceItem(
-            at: foldPosition,
-            with: Item(
-                id: .toolFold(firstIndex: first),
-                content: .toolFold(indices: activeToolGroupIndices)
-            )
+        // The same fold with one more member: its identity and position stand, so the row on
+        // screen is told rather than rebuilt (`updateToolFold`), and a text selection reaching it
+        // has nothing to let go of.
+        items[foldPosition] = Item(
+            id: .toolFold(firstIndex: first),
+            content: .toolFold(indices: activeToolGroupIndices)
         )
+        updateToolFold(at: foldPosition)
         if expandedToolGroups.contains(first) {
             nestedToolRows.insert(index)
             appendItem(plain, endsToolRun: false)
@@ -767,6 +781,13 @@ final class ConversationTranscriptTable<Surface: ConversationTranscriptSurface>:
         setRows(indices, expanded: expanded, after: .toolFold(firstIndex: first))
     }
 
+    /// Opens or closes the run whose fold starts at `first`, with the members the run has now.
+    private func setToolGroup(startingAt first: Int, expanded: Bool) {
+        guard let position = index(of: .toolFold(firstIndex: first)),
+              case .toolFold(let indices) = items[position].content else { return }
+        setToolGroup(indices, expanded: expanded)
+    }
+
     /// Makes an exact tool target addressable without giving up compact groups by default.
     /// Keyboard navigation, minimap jumps and deep links all pass through the same reveal path.
     func revealToolGroup(containing timelineIndex: Int) {
@@ -806,21 +827,20 @@ final class ConversationTranscriptTable<Surface: ConversationTranscriptSurface>:
         pendingToolViews[index]?.setResult(result.text, outcome: result.outcome)
         if result.outcome != .interrupted { pendingToolViews[index] = nil }
         noteHeightChanged(ofTimelineRow: index)
-        if result.outcome == .failed { refreshToolFold(containing: index) }
+        // A fold that names its call in flight changes with any answer, not only a failure: the
+        // call it named is done, and the next one still out — or none — takes its place.
+        if result.outcome == .failed || showsCallsInFlight { refreshToolFold(containing: index) }
     }
 
-    /// A run's summary counts its failures, so one that fails after the fold was drawn has to say
-    /// so. From the tail, which is where a result lands, and no further back than its own call.
+    /// A run's summary counts its failures and names the call it is waiting on, so a result that
+    /// lands after the fold was drawn has to restate it. From the tail, which is where a result
+    /// lands, and no further back than its own call.
     private func refreshToolFold(containing index: Int) {
         guard notifies else { return }
         for position in items.indices.reversed() {
             switch items[position].content {
             case .toolFold(let indices) where indices.contains(index):
-                guard position < tableView.numberOfRows else { return }
-                tableView.reloadData(
-                    forRowIndexes: IndexSet(integer: position),
-                    columnIndexes: IndexSet(integer: 0)
-                )
+                updateToolFold(at: position)
                 return
             // An open run's own calls lie between the tail and its disclosure; anything else that
             // came earlier than the call means no disclosure is holding it.
@@ -830,6 +850,49 @@ final class ConversationTranscriptTable<Surface: ConversationTranscriptSurface>:
                 continue
             }
         }
+    }
+
+    /// Tells a fold already on screen what its run now says. Its identity has not moved — only its
+    /// members, or what they returned — so the row keeps its view, and with it the spinner's turn
+    /// and the pointer's plate; reloading the row rebuilt both at every call. A fold that is not
+    /// materialized reads the model when a host next asks for it.
+    private func updateToolFold(at position: Int) {
+        guard notifies, position < tableView.numberOfRows,
+              items.indices.contains(position),
+              case .toolFold(let indices) = items[position].content,
+              let host = tableView.view(atColumn: 0, row: position, makeIfNecessary: false)
+                as? ConversationVirtualRowHost,
+              let fold = host.subviews.first as? TurnFoldView else { return }
+        let summary = toolRunSummary(indices)
+        fold.update(
+            label: summary.text,
+            attention: summary.attention,
+            running: showsCallsInFlight ? summary.running : nil
+        )
+    }
+
+    /// Restates every waiting call on screen once the surface says whether its agent is working.
+    /// Only what is materialized — the viewport — since a row built later reads the flag itself.
+    private func refreshCallsInFlight() {
+        guard notifies, let rows = surface?.transcriptRows else { return }
+        for (index, tool) in pendingToolViews {
+            guard rows.indices.contains(index),
+                  case .toolCall(let call) = rows[index],
+                  call.result == nil else { continue }
+            tool.setRunning(showsCallsInFlight)
+        }
+        tableView.enumerateAvailableRowViews { _, row in
+            updateToolFold(at: row)
+        }
+    }
+
+    private func toolRunSummary(_ indices: [Int]) -> ToolRunSummary {
+        let rows = surface?.transcriptRows
+        return ToolRunSummary(calls: indices.lazy.compactMap { index in
+            guard let rows, rows.indices.contains(index),
+                  case .toolCall(let call) = rows[index] else { return nil }
+            return call
+        })
     }
 
     // MARK: - NSTableViewDataSource
@@ -930,19 +993,18 @@ final class ConversationTranscriptTable<Surface: ConversationTranscriptSurface>:
             return ConversationRowView.turnDivider()
 
         case .toolFold(let indices):
-            let summary = ToolRunSummary(calls: indices.lazy.compactMap { [rows = surface?.transcriptRows] index in
-                guard let rows, rows.indices.contains(index),
-                      case .toolCall(let call) = rows[index] else { return nil }
-                return call
-            })
+            let summary = toolRunSummary(indices)
             let first = indices[0]
             return TurnFoldView(
                 label: summary.text,
                 attention: summary.attention,
+                running: showsCallsInFlight ? summary.running : nil,
                 folding: [],
                 expanded: expandedToolGroups.contains(first)
             ) { [weak self] _, expanded in
-                self?.setToolGroup(indices, expanded: expanded)
+                // A fold on screen is told about a call that joins its run rather than rebuilt,
+                // so this view outlives the members it was built with: open the ones it has now.
+                self?.setToolGroup(startingAt: first, expanded: expanded)
             }
 
         case .surface(let content):
@@ -968,7 +1030,9 @@ final class ConversationTranscriptTable<Surface: ConversationTranscriptSurface>:
         // A missing or interrupted result may still arrive while this instance is visible.
         if case .toolCall(let call) = row,
            call.result == nil || call.result?.outcome == .interrupted {
-            pendingToolViews[index] = nativeView as? ToolCallView
+            let tool = nativeView as? ToolCallView
+            pendingToolViews[index] = tool
+            if call.result == nil { tool?.setRunning(showsCallsInFlight) }
         }
         return view
     }

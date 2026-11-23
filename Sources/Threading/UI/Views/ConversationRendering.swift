@@ -416,6 +416,9 @@ extension ConversationViewController {
     /// The status tells the same truth as the inline card and sidebar. Waiting stops the orb
     /// and its clock callback without resetting the elapsed turn when an answer resumes it.
     func refreshDecisionStatus() {
+        // A call in the transcript spins exactly while this line says the agent is working, so a
+        // call held at a prompt, or left by an agent that has exited, never claims to be running.
+        transcript.showsCallsInFlight = isTurnInFlight && !hasPendingUserDecision
         if hasPendingUserDecision {
             workingStatusTimer?.invalidate()
             workingStatusTimer = nil

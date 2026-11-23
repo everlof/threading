@@ -25,6 +25,13 @@ final class ConversationWorkingTurnRenderTests: XCTestCase {
         return .toolUse(id: id, tool: tool, input: [key: .string(subject)])
     }
 
+    /// The agent's next step: a sentence, then its calls. The fixture ends on a run of calls, and
+    /// calls that follow it with nothing between join that run, so a test about a new run says
+    /// something first, as an agent does.
+    private static func nextStep(_ calls: ContentBlock...) -> StreamEvent {
+        .assistantMessage(blocks: [ContentBlock.text("Nu kör jag kontrollerna.")] + calls)
+    }
+
     private static func results(_ ids: [String]) -> StreamEvent {
         .toolResults(ids.map { ToolResult(toolUseID: $0, text: "line one\nline two\nline three", isError: false) })
     }
@@ -393,6 +400,229 @@ final class ConversationWorkingTurnRenderTests: XCTestCase {
         )
     }
 
+    // MARK: - Calls In Flight
+
+    func testARunNamesTheNewestCallItIsStillWaitingOn() {
+        let summary = ToolRunSummary(calls: [
+            Self.toolCall("1", .bash, "swift build", answered: true),
+            Self.toolCall("2", .read, "a.swift"),
+            Self.toolCall("3", .bash, "swift test")
+        ])
+        XCTAssertEqual(
+            summary.running,
+            ToolRunSummary.Running(tool: .bash, subject: "swift test", alongside: 1),
+            "the newest waiting call is what the agent is doing now; the other is beside it"
+        )
+        XCTAssertEqual(summary.text, "Ran 2 commands, read 1 file", "the summary still counts it")
+
+        let settled = ToolRunSummary(calls: [
+            Self.toolCall("1", .bash, "swift build", answered: true),
+            Self.toolCall("2", .bash, "swift test", failed: true)
+        ])
+        XCTAssertNil(settled.running, "every call answered, so nothing is in flight")
+    }
+
+    /// The report: a working turn whose last row "isn't doing anything". The fold names the call
+    /// in flight beside a turning spinner, follows each answer to the next call still out, and
+    /// does all of it on the view already on screen — rebuilt, the spinner restarted at each call.
+    func testALiveRunNamesItsCallInFlightAndFollowsEachAnswerInPlace() throws {
+        let (controller, _) = livePane(width: 1000)
+        controller.apply(.status(.working(word: "Testing")))
+        for change in controller.timeline.apply(Self.nextStep(
+            Self.call("live-1", .bash, "swift build"),
+            Self.call("live-2", .bash, "swift test"),
+            Self.call("live-3", .read, "Sources/App.swift")
+        )) { controller.apply(change) }
+
+        let (foldRow, cell, fold) = try tailFold(in: controller)
+        let spinner = try XCTUnwrap(Self.firstDescendant(ThemedSpinner.self, in: fold))
+
+        XCTAssertTrue(spinner.isAnimating, "a run with a call out is drawn working")
+        XCTAssertTrue(Self.visibleLabels(in: fold).contains("Sources/App.swift"), "\(Self.visibleLabels(in: fold))")
+        XCTAssertTrue(Self.visibleLabels(in: fold).contains("+2 more"), "\(Self.visibleLabels(in: fold))")
+
+        func answer(_ id: String) {
+            for change in controller.timeline.apply(.toolResults([
+                ToolResult(toolUseID: id, text: "ok", isError: false)
+            ])) { controller.apply(change) }
+        }
+
+        answer("live-3")
+        XCTAssertTrue(Self.visibleLabels(in: fold).contains("swift test"), "it moved on to the newest call still out")
+        XCTAssertTrue(Self.visibleLabels(in: fold).contains("+1 more"))
+        XCTAssertTrue(spinner.isAnimating)
+
+        answer("live-2")
+        answer("live-1")
+        XCTAssertFalse(spinner.isAnimating, "every call answered: nothing is running")
+        XCTAssertEqual(Self.visibleLabels(in: fold), ["Ran 2 commands, read 1 file"])
+
+        let after = try XCTUnwrap(controller.tableView.view(atColumn: 0, row: foldRow, makeIfNecessary: false))
+        XCTAssertTrue(after === cell, "the row was rebuilt instead of told")
+        XCTAssertTrue(Self.firstDescendant(TurnFoldView.self, in: after) === fold)
+    }
+
+    func testACallAddedToALiveRunIsNamedOnTheRowAlreadyShown() throws {
+        let (controller, _) = livePane(width: 1000)
+        controller.apply(.status(.working(word: "Testing")))
+        for change in controller.timeline.apply(Self.nextStep(
+            Self.call("grow-1", .bash, "swift build"),
+            Self.call("grow-2", .bash, "swift test")
+        )) { controller.apply(change) }
+        let (foldRow, cell, fold) = try tailFold(in: controller)
+
+        for change in controller.timeline.apply(.assistantMessage(blocks: [
+            Self.call("grow-3", .grep, "needle")
+        ])) { controller.apply(change) }
+
+        XCTAssertTrue(
+            controller.tableView.view(atColumn: 0, row: foldRow, makeIfNecessary: false) === cell,
+            "extending the run rebuilt its row"
+        )
+        let words = Self.visibleLabels(in: fold)
+        XCTAssertEqual(words.first, "Ran 2 commands, searched once", "\(words)")
+        XCTAssertTrue(words.contains("needle"), "the call just started is the one named: \(words)")
+    }
+
+    /// A call also waits behind a permission prompt, or under an agent that exited mid-call. Only
+    /// the conversation knows which, so nothing spins unless it says the agent is working.
+    func testAWaitingCallSpinsOnlyWhileTheAgentIsWorking() throws {
+        let (controller, _) = livePane(width: 1000)
+        for change in controller.timeline.apply(Self.nextStep(
+            Self.call("held-1", .bash, "swift build"),
+            Self.call("held-2", .bash, "swift test")
+        )) { controller.apply(change) }
+        let (_, _, fold) = try tailFold(in: controller)
+        XCTAssertNil(Self.firstDescendant(ThemedSpinner.self, in: fold), "no turn in flight, so no spinner is built")
+        XCTAssertEqual(Self.visibleLabels(in: fold), ["Ran 2 commands"])
+
+        controller.apply(.status(.working(word: "Testing")))
+        let spinner = try XCTUnwrap(Self.firstDescendant(ThemedSpinner.self, in: fold))
+        XCTAssertTrue(spinner.isAnimating, "the turn started: the row already on screen says so")
+        XCTAssertTrue(Self.visibleLabels(in: fold).contains("swift test"))
+
+        controller.apply(.status(.ended(code: 0)))
+        XCTAssertFalse(spinner.isAnimating, "an agent that has exited is not running anything")
+        XCTAssertEqual(Self.visibleLabels(in: fold), ["Ran 2 commands"])
+    }
+
+    func testALoneRunningCallTurnsASpinnerWhereItsWordWas() throws {
+        let row = ToolCallView(tool: .bash, summary: "swift build")
+        XCTAssertTrue(Self.visibleLabels(in: row).contains("running…"), "untold, a waiting call reads as before")
+        XCTAssertNil(Self.firstDescendant(ThemedSpinner.self, in: row), "and builds no spinner")
+
+        row.setRunning(true)
+        let spinner = try XCTUnwrap(Self.firstDescendant(ThemedSpinner.self, in: row))
+        XCTAssertTrue(spinner.isAnimating)
+        XCTAssertFalse(Self.visibleLabels(in: row).contains("running…"), "the spinner stands where the word was")
+
+        row.setRunning(false)
+        XCTAssertFalse(spinner.isAnimating)
+        XCTAssertTrue(Self.visibleLabels(in: row).contains("running…"), "held, it reads as waiting again")
+
+        row.setRunning(true)
+        row.setResult("one\ntwo", outcome: .succeeded)
+        XCTAssertFalse(spinner.isAnimating, "an answer stops it")
+        XCTAssertTrue(Self.visibleLabels(in: row).contains("2 lines"))
+        row.setRunning(true)
+        XCTAssertFalse(spinner.isAnimating, "an answered call never runs again")
+
+        let edit = ToolCallView(
+            tool: .edit,
+            summary: "a.swift",
+            diff: [DiffLine(kind: .added, text: "let x = 1")]
+        )
+        edit.setRunning(true)
+        XCTAssertNil(Self.firstDescendant(ThemedSpinner.self, in: edit), "an edit keeps its +/− line")
+    }
+
+    func testTheConversationsLoneCallSpinsWithTheTurn() throws {
+        let (controller, _) = livePane(width: 1000)
+        controller.apply(.status(.working(word: "Testing")))
+        for change in controller.timeline.apply(.assistantMessage(blocks: [
+            .text("Building it now."),
+            Self.call("solo-1", .bash, "xcodebuild -scheme Threading build")
+        ])) { controller.apply(change) }
+        let index = controller.timeline.rows.count - 1
+        let row = try XCTUnwrap(controller.presentationRow(forTimelineIndex: index))
+        controller.view.layoutSubtreeIfNeeded()
+        let cell = try XCTUnwrap(controller.tableView.view(atColumn: 0, row: row, makeIfNecessary: true))
+        let tool = try XCTUnwrap(Self.toolView(in: cell))
+        let spinner = try XCTUnwrap(Self.firstDescendant(ThemedSpinner.self, in: tool))
+        XCTAssertTrue(spinner.isAnimating)
+
+        controller.apply(.status(.ready(model: nil, lastTurn: nil)))
+        XCTAssertFalse(spinner.isAnimating, "the turn is over, whatever the call never said")
+        XCTAssertTrue(Self.visibleLabels(in: tool).contains("running…"))
+    }
+
+    /// The live run drawn, light and dark, at a narrow and an ordinary pane — the state no settled
+    /// fixture can show.
+    func testRendersALiveRun() throws {
+        let environment = ProcessInfo.processInfo.environment["THREADING_RENDER_OUT"]
+        let directory = URL(fileURLWithPath: environment ?? NSTemporaryDirectory())
+            .appendingPathComponent("working-turn", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let previousTheme = AppThemePalette.current
+        let previousAppearance = NSApp.appearance
+        defer {
+            AppThemePalette.set(previousTheme)
+            NSApp.appearance = previousAppearance
+        }
+
+        for (name, appearanceName) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            let appearance = try XCTUnwrap(NSAppearance(named: appearanceName))
+            NSApp.appearance = appearance
+            AppThemePalette.set(AppThemeStyles.threading)
+            for width in [CGFloat(480), 1000] {
+                var data: Data?
+                appearance.performAsCurrentDrawingAppearance {
+                    let (controller, host) = livePane(width: width)
+                    host.appearance = appearance
+                    controller.apply(.status(.working(word: "Testing")))
+                    for change in controller.timeline.apply(.assistantMessage(blocks: [
+                        Self.call("render-1", .read, "crates/sonda-core/src/screening.rs"),
+                        Self.call("render-2", .bash, "cargo test -p sonda-core hch -- --nocapture")
+                    ])) { controller.apply(change) }
+                    for change in controller.timeline.apply(.toolResults([
+                        ToolResult(toolUseID: "render-1", text: "48 lines", isError: false)
+                    ])) { controller.apply(change) }
+                    AppThemeRefresh.repaint(host)
+                    let clip = controller.scrollView.contentView
+                    let overflow = max(
+                        0,
+                        (clip.documentView?.bounds.height ?? 0) - controller.scrollView.contentSize.height
+                    )
+                    clip.setBoundsOrigin(NSPoint(x: 0, y: overflow))
+                    controller.scrollView.reflectScrolledClipView(clip)
+                    host.layoutSubtreeIfNeeded()
+                    host.wantsLayer = true
+                    host.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+                    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds),
+                          let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    // A spinner's ring is a shape layer, which `cacheDisplay` does not draw, so
+                    // each visible one is laid over the picture where it stands.
+                    for spinner in Self.descendants(ThemedSpinner.self, in: host)
+                    where !spinner.isHiddenOrHasHiddenAncestor {
+                        guard let layer = spinner.layer else { continue }
+                        let frame = spinner.convert(spinner.bounds, to: host)
+                        context.cgContext.saveGState()
+                        context.cgContext.translateBy(x: frame.minX, y: frame.minY)
+                        layer.render(in: context.cgContext)
+                        context.cgContext.restoreGState()
+                    }
+                    data = rep.representation(using: .png, properties: [:])
+                }
+                try XCTUnwrap(data, "the pane drew nothing at \(Int(width))pt").write(
+                    to: directory.appendingPathComponent("live-run-\(Int(width))-\(name).png")
+                )
+            }
+        }
+        print("Rendered live runs to \(directory.path)")
+    }
+
     func testOpenedCallsHangFromARuleOneStepIn() throws {
         let (controller, host) = livePane(width: 1000)
         let run = try XCTUnwrap(controller.presentationItems.compactMap { item -> [Int]? in
@@ -433,5 +663,74 @@ final class ConversationWorkingTurnRenderTests: XCTestCase {
     private static func toolView(in root: NSView) -> ToolCallView? {
         if let tool = root as? ToolCallView { return tool }
         return root.subviews.lazy.compactMap { toolView(in: $0) }.first
+    }
+
+    /// The run at the live end, as a reader watching it would have it: the pane at its end, and the
+    /// fold's row materialized there, so the table keeps that row's view rather than building a
+    /// fresh one each time it is asked. Scrolling to one of its calls instead would open it.
+    private func tailFold(
+        in controller: ConversationViewController
+    ) throws -> (row: Int, cell: NSView, fold: TurnFoldView) {
+        let row = try XCTUnwrap(controller.presentationItems.lastIndex {
+            if case .toolFold = $0.content { return true }
+            return false
+        })
+        controller.view.layoutSubtreeIfNeeded()
+        let clip = controller.scrollView.contentView
+        let overflow = max(
+            0,
+            (clip.documentView?.bounds.height ?? 0) - controller.scrollView.contentSize.height
+        )
+        clip.setBoundsOrigin(NSPoint(x: 0, y: overflow))
+        controller.scrollView.reflectScrolledClipView(clip)
+        controller.view.layoutSubtreeIfNeeded()
+        let cell = try XCTUnwrap(controller.tableView.view(atColumn: 0, row: row, makeIfNecessary: true))
+        let fold = try XCTUnwrap(Self.firstDescendant(TurnFoldView.self, in: cell))
+        return (row, cell, fold)
+    }
+
+    /// What a reader can actually see: a label that is hidden, or empty, says nothing.
+    private static func visibleLabels(in root: NSView) -> [String] {
+        guard !root.isHidden else { return [] }
+        var found: [String] = []
+        if let label = root as? NSTextField, !label.stringValue.isEmpty { found.append(label.stringValue) }
+        for child in root.subviews { found += visibleLabels(in: child) }
+        return found
+    }
+
+    private static func firstDescendant<T: NSView>(_ type: T.Type, in root: NSView) -> T? {
+        if let match = root as? T { return match }
+        for child in root.subviews {
+            if let match = firstDescendant(type, in: child) { return match }
+        }
+        return nil
+    }
+
+    private static func descendants<T: NSView>(_ type: T.Type, in root: NSView) -> [T] {
+        var found = (root as? T).map { [$0] } ?? []
+        for child in root.subviews { found += descendants(type, in: child) }
+        return found
+    }
+
+    /// One call as the timeline makes it, optionally answered.
+    private static func toolCall(
+        _ id: String,
+        _ tool: ToolIdentity,
+        _ summary: String,
+        answered: Bool = false,
+        failed: Bool = false
+    ) -> ConversationTimeline.ToolCall {
+        var timeline = ConversationTimeline(sessionID: SessionID())
+        let key = tool == .bash ? "command" : "file_path"
+        _ = timeline.apply(.assistantMessage(blocks: [
+            .toolUse(id: id, tool: tool, input: [key: .string(summary)])
+        ]))
+        if answered || failed {
+            _ = timeline.apply(.toolResults([ToolResult(toolUseID: id, text: failed ? "no" : "ok", isError: failed)]))
+        }
+        guard case .toolCall(let call) = timeline.rows[0] else {
+            preconditionFailure("the timeline did not make a call")
+        }
+        return call
     }
 }

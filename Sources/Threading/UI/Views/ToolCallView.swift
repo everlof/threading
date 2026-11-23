@@ -24,7 +24,12 @@ final class ToolCallView: NSView, OpticalInsetProviding {
 
     private lazy var titleLabel = makeLabel(style.label, role: .body)
     private lazy var detailLabel = makeLabel(style.displaySubject(summary), role: .code())
-    private lazy var metaLabel = makeLabel(Self.runningText, role: .body)
+    /// The size line, which a call still running gives over to a spinner (`setRunning(_:)`).
+    private lazy var metaLabel: InFlightLabel = {
+        let label = InFlightLabel(role: .body, inFlightDescription: Self.runningText)
+        label.text = Self.runningText
+        return label
+    }()
     private lazy var chevron: NSImageView = {
         let image = NSImageView()
         image.translatesAutoresizingMaskIntoConstraints = false
@@ -61,6 +66,10 @@ final class ToolCallView: NSView, OpticalInsetProviding {
     private var isExpanded = false
     private var canExpand = false
     private var isHovered = false
+
+    /// Whether a result — or the turn ending around the call — has answered it, after which
+    /// nothing about it is running whatever the owner says.
+    private var isSettled = false
 
     private static var runningText: String { L10n.string("running") + "…" }
 
@@ -109,7 +118,7 @@ final class ToolCallView: NSView, OpticalInsetProviding {
         // result only confirms the change went through.
         if let diffLines {
             let (added, removed) = EditDiff.counts(diffLines)
-            metaLabel.stringValue = "+\(added) −\(removed)"
+            metaLabel.text = "+\(added) −\(removed)"
             enableExpansion()
         }
 
@@ -192,8 +201,6 @@ final class ToolCallView: NSView, OpticalInsetProviding {
             chevron.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset),
             chevron.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor)
         ])
-
-        metaLabel.setContentHuggingPriority(.required, for: .horizontal)
     }
 
     // MARK: - Public Methods
@@ -206,8 +213,10 @@ final class ToolCallView: NSView, OpticalInsetProviding {
     /// twenty check marks down a working turn would be exactly the slab-ink the resting-fill rule
     /// was written against.
     func setResult(_ text: String, outcome: ToolOutcome) {
+        isSettled = true
+        metaLabel.isInFlight = false
         if outcome == .interrupted {
-            metaLabel.stringValue = L10n.string("stopped")
+            metaLabel.text = L10n.string("stopped")
             return
         }
 
@@ -221,7 +230,7 @@ final class ToolCallView: NSView, OpticalInsetProviding {
         // An edit already shows its diff and its `+/−` line; the result only settles whether
         // the change landed. A plain tool instead reveals its output here.
         if diffLines != nil {
-            if failed { metaLabel.stringValue = L10n.string("failed") }
+            if failed { metaLabel.text = L10n.string("failed") }
             return
         }
 
@@ -233,10 +242,24 @@ final class ToolCallView: NSView, OpticalInsetProviding {
         }
 
         let hasText = !text.isEmpty
-        metaLabel.stringValue = hasText
+        metaLabel.text = hasText
             ? sizeSummary(text)
             : (failed ? L10n.string("failed") : L10n.string("done"))
         if hasText { enableExpansion() }
+    }
+
+    /// Whether the agent is at work on this call now.
+    ///
+    /// A call still waiting for its result may equally be held at a permission prompt, or left by
+    /// an agent that exited mid-call, and only the row's owner can tell those apart. So the row
+    /// reads "running…" until told, and is then given a spinner where the word was: the one mark
+    /// the app has for work in progress, and the only part of a waiting row that moves.
+    ///
+    /// An edit is left alone. Its size line is known from its arguments, and it is the one call
+    /// whose meta slot already says something worth keeping.
+    func setRunning(_ running: Bool) {
+        guard diffLines == nil, !isSettled else { return }
+        metaLabel.isInFlight = running
     }
 
     // MARK: - OpticalInsetProviding

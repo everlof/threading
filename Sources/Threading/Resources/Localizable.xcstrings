@@ -3751,6 +3751,17 @@
         }
       }
     },
+    "+%lld more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld till"
+          }
+        }
+      }
+    },
     "+%lld more included in total" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -84848,6 +84859,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "kör"
+          }
+        }
+      }
+    },
+    "running %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kör %@"
           }
         }
       }

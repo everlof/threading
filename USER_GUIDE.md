@@ -2981,6 +2981,13 @@ said around it, so it stays folded until you want it. The rows sit flat against 
 until you point at one — a busy turn is mostly tool calls, and boxing each of them buries what was
 actually said.
 
+While the agent is working, the call it is running now shows a small spinner. On a single call
+the spinner stands where the size will appear; on a shared line it comes after the summary with
+the call's name — **Ran 3 commands, read 2 files ◌ Bash cargo test** — plus **+2 more** when
+several calls are out at once. Each answer moves it on to the next call still running, and it
+disappears when nothing is. A call waiting for your permission, or left behind by an agent that
+has exited, does not spin.
+
 A call that went wrong says so: its row turns red and reads `✗ Edit · failed`, and a shared line adds
 how many failed, such as **1 failed**. That covers failures the provider admits to and ones it does not — shell output that
 plainly reports `command not found` or a non-zero exit code marks the row even when the CLI

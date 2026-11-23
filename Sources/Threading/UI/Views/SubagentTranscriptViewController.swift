@@ -248,6 +248,9 @@ final class SubagentTranscriptViewController: NSViewController {
     }
 
     private func rebuildPresentation(for agent: SubagentTimeline.Agent) {
+        // Set before the rebuild, so the rows it builds read it: a finished child's unanswered
+        // call is not running, whatever its transcript left open.
+        transcript.showsCallsInFlight = agent.status.isWorking
         // The heading is the seam between the navigator and the rows: it names the child the
         // rows belong to, which a selected row a screen higher cannot do on its own.
         let prefix = [

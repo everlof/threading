@@ -99,7 +99,8 @@ a security boundary, misrepresent an explicit user-owned choice or break an esse
 | Reply composer accessories | `composer.conversation-reply@1` | protected horizontal hook | text input, submission, keyboard, stream/permission state | Implemented |
 | User message | `conversation.user-message@1` | protected vertical hook | transcript order, content, turn boundary | Implemented |
 | Assistant message | `conversation.assistant-message@1` | protected vertical hook | transcript order, content, streaming lifecycle | Implemented |
-| Tool call | `conversation.tool-call@1` | protected vertical hook | result attachment, expansion, transcript order | Implemented |
+| Tool call | `conversation.tool-call@1` | protected vertical hook | result attachment, running state, expansion, transcript order | Implemented |
+| Tool run disclosure (one line for consecutive calls, naming the call in flight) | — | host-only | what each call is (`ToolIdentity`, never command text), counts and failures, whether a call is running — the surface's working state, never inferred from a missing result — disclosure state, transcript order | Host-only |
 | Permission card | `conversation.permission-card@1` | display-only protected hook | queue, context, decisions, remote mirroring | Implemented |
 | Display-pane header | `display.pane-header@1` | protected command/status hook | tab ownership, close/select/order, overflow, persistence, `+` menu | Implemented |
 | Pane header iPhone button | — | host-only; a `ThemedIconButton` in a `ToolbarButtonGroupView`, its menu the pane's own screen menu | USB presence and CoreDevice trust, exact hardware identity, the panel route, capture and camera consent, and later the sharing approval | Implemented |

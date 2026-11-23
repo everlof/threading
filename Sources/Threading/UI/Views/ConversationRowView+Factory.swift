@@ -98,11 +98,28 @@ struct ToolRunSummary {
     /// is the only place a failure inside one can be seen.
     let attention: String?
 
+    /// The call the run is still waiting on, or nil once every call has answered.
+    ///
+    /// A fold hides its rows, and its summary is in the past tense, so without this a run read
+    /// finished while its last command was still running — the whole transcript stood still for
+    /// as long as a build took. The newest waiting call, because that is what the agent is doing
+    /// now; whether it is actually running is the surface's to say (`showsCallsInFlight`).
+    struct Running: Equatable {
+        let tool: ToolIdentity
+        let subject: String
+        /// The other calls still out beside it — reads fired together, as a rule.
+        let alongside: Int
+    }
+
+    let running: Running?
+
     init<Calls: Sequence>(calls: Calls) where Calls.Element == ConversationTimeline.ToolCall {
         var order: [Activity] = []
         var counts: [Int] = []
         var subjects: [Set<String>] = []
         var failures = 0
+        var waiting: ConversationTimeline.ToolCall?
+        var waitingCount = 0
         for call in calls {
             let activity = Activity(call.tool)
             let slot: Int
@@ -117,6 +134,10 @@ struct ToolRunSummary {
             counts[slot] += 1
             if activity.countsSubjects, !call.summary.isEmpty { subjects[slot].insert(call.summary) }
             if call.result?.outcome == .failed { failures += 1 }
+            if call.result == nil {
+                waiting = call
+                waitingCount += 1
+            }
         }
         let clauses = order.enumerated().map { slot, activity -> String in
             let count = activity.countsSubjects && !subjects[slot].isEmpty
@@ -127,6 +148,9 @@ struct ToolRunSummary {
         }
         text = clauses.joined(separator: ", ")
         attention = failures > 0 ? L10n.format("%lld failed", Int64(failures)) : nil
+        running = waiting.map {
+            Running(tool: $0.tool, subject: $0.summary, alongside: waitingCount - 1)
+        }
     }
 }
 

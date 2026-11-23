@@ -258,6 +258,14 @@ public final class ThemedSpinner: NSView, ThemedComponent {
         needsDisplay = true
     }
 
+    /// A row in a virtualized list leaves and rejoins a window as it is recycled, and Core
+    /// Animation does not promise an animation survives the trip — `DiffSkeletonView` re-arms its
+    /// pulse for the same reason. Asking again is free when the spin is still there.
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        applyAnimation()
+    }
+
     /// The same trap `ThreadingMarkView` documents: a shape layer added by hand is not given
     /// the view's `contentsScale`, so the arc rasterised its path at 1× and the compositor
     /// scaled it up — a 1.5pt ring that was two pixels of grey smear on every Retina display,
