@@ -159,6 +159,23 @@ public final class ThemedSpinner: NSView, ThemedComponent {
         }
     }
 
+    /// What the arc is drawn in on its ordinary ground: the theme's accent, or its secondary
+    /// ink. Both are the theme's own roles, so a live theme switch is answered at the next draw.
+    public enum RestingInk: Equatable {
+        /// Progress a page is showing its reader — the default.
+        case accent
+        /// Work that needs nobody, in a list where the accent means "this one wants you".
+        case secondary
+    }
+
+    /// The ink at rest. A selection the host paints underneath still overrides it (`hostGround`).
+    public var restingInk: RestingInk = .accent {
+        didSet {
+            guard restingInk != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+
     /// Mirrors `NSProgressIndicator.isDisplayedWhenStopped`, and defaults the same way this app
     /// used it: a stopped spinner is not a small grey ring, it is nothing.
     public var isAnimating: Bool = false {
@@ -229,7 +246,11 @@ public final class ThemedSpinner: NSView, ThemedComponent {
     /// animate off the main thread, so the colour is re-applied on every redraw instead, and
     /// `ThemeRedraw` is what asks for one.
     public override func draw(_ dirtyRect: NSRect) {
-        arc.strokeColor = (hostGround?.ink.label ?? Design.Surface.accent).cgColor
+        let resting = switch restingInk {
+        case .accent: Design.Surface.accent
+        case .secondary: Design.Text.secondary
+        }
+        arc.strokeColor = (hostGround?.ink.label ?? resting).cgColor
     }
 
     public override func viewDidChangeEffectiveAppearance() {

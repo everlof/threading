@@ -34,6 +34,21 @@ final class SessionInfoRowView: NSView, PointerClaiming {
         case receipt
     }
 
+    /// Where the row stands, which decides its geometry and type.
+    ///
+    /// `.list` is the bare panel row. `.card` is a row inside a `SettingsCard`, and takes the
+    /// card's terms: its ink starts on the card's divider column; a row without a glyph keeps no
+    /// empty glyph slot (that slot was what stood every receipt line 28pt in from its own
+    /// heading); the title is set a size above its detail, which had been the same size and told
+    /// apart by weight alone; the value takes the label ink in fixed-width digits, in columns
+    /// shared down the card instead of joined with "·"; and the height follows the text, a
+    /// step of air above and below, where a fixed 30pt band left one-line rows loose and
+    /// two-line rows tight.
+    enum Placement {
+        case list
+        case card
+    }
+
     /// The command line a process row shows and can reveal. The compact line omits `argv[0]` —
     /// the primary label already names the process — while the tooltip lines, the unfolded
     /// block and the copied text carry the whole thing.
@@ -187,6 +202,10 @@ final class SessionInfoRowView: NSView, PointerClaiming {
     private var expandedConstraints: [NSLayoutConstraint] = []
 
     private let secondaryPrefix: String
+    private let placement: Placement
+    /// The quiet ⌄ after the value of a row whose click opens a menu, as a Settings pop-up says
+    /// it has choices; without it an editable row gave itself away only under the pointer.
+    private let menuIndicator: GlyphView?
     private let commandLine: CommandLine?
     private let isExpandable: Bool
     private var factLines: [String] = []
@@ -220,13 +239,18 @@ final class SessionInfoRowView: NSView, PointerClaiming {
         secondary: String,
         valueSegments: [String],
         face: Face = .code,
+        placement: Placement = .list,
+        columnWidths: [CGFloat]? = nil,
         indentLevel: Int = 0,
         commandLine: CommandLine? = nil,
         isExpandable: Bool = false,
+        opensMenu: Bool = false,
         accessibilityLabel: String,
         action: (() -> Void)? = nil
     ) {
         self.secondaryPrefix = secondary
+        self.placement = placement
+        self.menuIndicator = opensMenu && action != nil ? GlyphView() : nil
         self.commandLine = commandLine
         self.isExpandable = isExpandable
         self.action = action
@@ -243,16 +267,25 @@ final class SessionInfoRowView: NSView, PointerClaiming {
         }
         glyphView.tint = symbolColor
 
-        switch face {
-        case .code:
+        switch (face, placement) {
+        case (.code, .list):
             primaryLabel.applyFont(.compactCode)
             secondaryLabel.applyFont(.compactCode)
             valueLabel.face = .code
-        case .receipt:
+        case (.code, .card):
+            primaryLabel.applyFont(.inlineCode)
+            secondaryLabel.applyFont(.compactCode)
+            valueLabel.face = .numericBody
+        case (.receipt, .list):
             primaryLabel.applyFont(.detail(weight: .medium))
             secondaryLabel.applyFont(.detail())
             valueLabel.face = .numeric
+        case (.receipt, .card):
+            primaryLabel.applyFont(.body)
+            secondaryLabel.applyFont(.detail())
+            valueLabel.face = .numericBody
         }
+        valueLabel.columnWidths = placement == .card ? columnWidths : nil
         primaryLabel.textColor = Design.Text.label
         primaryLabel.stringValue = primary
         primaryLabel.lineBreakMode = .byTruncatingTail
@@ -267,10 +300,12 @@ final class SessionInfoRowView: NSView, PointerClaiming {
 
         textStack.orientation = .vertical
         textStack.alignment = .leading
-        textStack.distribution = .fillEqually
-        textStack.spacing = 0
+        // In a card a one-line row centres its title rather than holding an empty second line.
+        textStack.distribution = placement == .card ? .fill : .fillEqually
+        textStack.spacing = placement == .card ? Design.Spacing.hairline : 0
         textStack.addArrangedSubview(primaryLabel)
         textStack.addArrangedSubview(secondaryLabel)
+        secondaryLabel.isHidden = placement == .card && secondary.isEmpty
         primaryLabel.widthAnchor.constraint(equalTo: textStack.widthAnchor).isActive = true
         secondaryLabel.widthAnchor.constraint(equalTo: textStack.widthAnchor).isActive = true
 
@@ -293,43 +328,79 @@ final class SessionInfoRowView: NSView, PointerClaiming {
             $0.translatesAutoresizingMaskIntoConstraints = false
             summary.addSubview($0)
         }
+        if let menuIndicator {
+            menuIndicator.image = NSImage(systemSymbolName: DesignSymbols.chevron, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: SessionInfoLayout.menuIndicatorPointSize, weight: .semibold))
+            menuIndicator.tint = Design.Text.tertiary
+            menuIndicator.translatesAutoresizingMaskIntoConstraints = false
+            summary.addSubview(menuIndicator)
+        }
 
         // The dot column itself draws the tree: one step of indent per level of parentage,
-        // capped so a pathological chain cannot push the name into the value.
-        let indent = Design.Spacing.small
+        // capped so a pathological chain cannot push the name into the value. A card starts it
+        // on the card's own ink column, where its dividers start.
+        let edge = placement == .card ? Design.Spacing.inset : Design.Spacing.small
+        let indent = edge
             + CGFloat(min(indentLevel, SessionInfoLayout.maxIndentDepth)) * Design.Spacing.medium
+        // A card row with nothing to put in the glyph slot does not keep one; a bare list keeps
+        // it, so its receipts stand on the process names' column.
+        let keepsGlyphSlot = placement == .list || symbolName != nil || commandLine != nil || isExpandable
 
         let collapsedBottom = summary.bottomAnchor.constraint(equalTo: bottomAnchor)
         self.collapsedBottom = collapsedBottom
 
+        // A list row keeps its fixed band; a card row is as tall as its text and a step of air.
+        let textVertical: [NSLayoutConstraint] = switch placement {
+        case .list: [
+            summary.heightAnchor.constraint(equalToConstant: SessionInfoLayout.rowHeight),
+            textStack.topAnchor.constraint(equalTo: summary.topAnchor, constant: Design.Spacing.hairline),
+            textStack.bottomAnchor.constraint(equalTo: summary.bottomAnchor, constant: -Design.Spacing.hairline)
+        ]
+        case .card: [
+            textStack.topAnchor.constraint(equalTo: summary.topAnchor, constant: SessionInfoLayout.cardRowPadding),
+            textStack.bottomAnchor.constraint(equalTo: summary.bottomAnchor, constant: -SessionInfoLayout.cardRowPadding)
+        ]
+        }
+        // The value ends where the ⌄ begins, when there is one.
+        let valueEnd: [NSLayoutConstraint] = if let menuIndicator {
+            [
+                valueLabel.trailingAnchor.constraint(
+                    equalTo: menuIndicator.leadingAnchor,
+                    constant: -Design.Spacing.tight
+                ),
+                menuIndicator.trailingAnchor.constraint(equalTo: summary.trailingAnchor, constant: -edge),
+                menuIndicator.centerYAnchor.constraint(equalTo: valueLabel.centerYAnchor),
+                menuIndicator.widthAnchor.constraint(equalToConstant: SessionInfoLayout.menuIndicatorWidth),
+                menuIndicator.heightAnchor.constraint(equalTo: summary.heightAnchor)
+            ]
+        } else {
+            [valueLabel.trailingAnchor.constraint(equalTo: summary.trailingAnchor, constant: -edge)]
+        }
+
         NSLayoutConstraint.activate([
-            // The compact band keeps the row's fixed measure; the fold below adds to it.
+            // The compact band keeps the row's measure; the fold below adds to it.
             summary.topAnchor.constraint(equalTo: topAnchor),
             summary.leadingAnchor.constraint(equalTo: leadingAnchor),
             summary.trailingAnchor.constraint(equalTo: trailingAnchor),
-            summary.heightAnchor.constraint(equalToConstant: SessionInfoLayout.rowHeight),
             collapsedBottom,
 
             glyphView.leadingAnchor.constraint(equalTo: summary.leadingAnchor, constant: indent),
             glyphView.centerYAnchor.constraint(equalTo: summary.centerYAnchor),
-            glyphView.widthAnchor.constraint(equalToConstant: Design.Chat.toolIconWidth),
+            glyphView.widthAnchor.constraint(equalToConstant: keepsGlyphSlot ? Design.Chat.toolIconWidth : 0),
             glyphView.heightAnchor.constraint(equalTo: summary.heightAnchor),
 
             textStack.leadingAnchor.constraint(
                 equalTo: glyphView.trailingAnchor,
-                constant: Design.Spacing.small
+                constant: keepsGlyphSlot ? Design.Spacing.small : 0
             ),
-            textStack.topAnchor.constraint(equalTo: summary.topAnchor, constant: Design.Spacing.hairline),
-            textStack.bottomAnchor.constraint(equalTo: summary.bottomAnchor, constant: -Design.Spacing.hairline),
 
             valueLabel.leadingAnchor.constraint(
                 equalTo: textStack.trailingAnchor,
                 constant: Design.Spacing.small
             ),
-            valueLabel.trailingAnchor.constraint(equalTo: summary.trailingAnchor, constant: -Design.Spacing.small),
             valueLabel.centerYAnchor.constraint(equalTo: summary.centerYAnchor),
             valueLabel.heightAnchor.constraint(equalTo: summary.heightAnchor)
-        ])
+        ] + textVertical + valueEnd)
 
         // The row speaks as one element: its label names the line, its value carries the state
         // and readings, and the labels inside stay quiet so nothing is announced twice.
@@ -413,8 +484,16 @@ final class SessionInfoRowView: NSView, PointerClaiming {
             return
         }
         secondaryLabel.stringValue = secondary
+        secondaryLabel.isHidden = placement == .card && secondary.isEmpty
         valueLabel.segments = valueSegments
         setAccessibilityLabel(accessibilityLabel)
+    }
+
+    /// The columns a card's table now needs, written in place — a reading that outgrew its column
+    /// widens every row of the table together, without rebuilding one.
+    func setValueColumns(_ widths: [CGFloat]?) {
+        guard placement == .card else { return }
+        valueLabel.columnWidths = widths
     }
 
     // MARK: - Expansion
@@ -454,7 +533,10 @@ final class SessionInfoRowView: NSView, PointerClaiming {
         expandedConstraints = [
             detail.topAnchor.constraint(equalTo: summary.bottomAnchor),
             detail.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
-            detail.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.small),
+            detail.trailingAnchor.constraint(
+                equalTo: trailingAnchor,
+                constant: placement == .card ? -Design.Spacing.inset : -Design.Spacing.small
+            ),
             detail.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.small)
         ]
         detailView = detail
@@ -811,6 +893,14 @@ private final class ProcessDetailView: NSView {
 
 enum SessionInfoLayout {
     static let rowHeight: CGFloat = 30
+    static let cardRowPadding = PanelListDefaults.cardRowPadding
+    /// The ⌄ after an editable value: small enough to be a mark beside the value, not a control.
+    static let menuIndicatorPointSize: CGFloat = 8
+    static let menuIndicatorWidth: CGFloat = 10
+    /// The widest CPU and memory readings a process plausibly shows, measured beside the real
+    /// ones so the Processes columns do not shift as the numbers move. Digits are fixed-width in
+    /// the table face, so eights stand for any figure.
+    static let processReadingTemplate = ["888%", "888.8 MB"]
     static let glyphPointSize: CGFloat = 11
     static let detailSeparator = " · "
 

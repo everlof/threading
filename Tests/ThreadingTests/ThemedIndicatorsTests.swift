@@ -1179,6 +1179,34 @@ final class ThemedIndicatorsTests: XCTestCase {
         XCTAssertTrue(spinner.isHidden)
     }
 
+    /// A working session needs nobody either: its spinner rests in the theme's secondary ink,
+    /// keeping the accent for the marks that want the reader, and still takes the selection's
+    /// ink when the row's selection is laid under it.
+    func testASessionsWorkingSpinnerRestsInTheSecondaryInk() throws {
+        let indicator = SessionStatusIndicator()
+        indicator.frame = NSRect(x: 0, y: 0, width: 12, height: 12)
+        indicator.update(for: .working)
+        let spinner = try XCTUnwrap(indicator.subviews.compactMap { $0 as? ThemedSpinner }.first)
+        let arc = try XCTUnwrap(spinner.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+
+        for theme in [AppTheme.system, AppThemeStyles.botanical, AppThemeStyles.swissMinimalist] {
+            AppThemePalette.set(theme)
+            spinner.hostGround = nil
+            spinner.display()
+            let resting = try XCTUnwrap(arc.strokeColor.flatMap { NSColor(cgColor: $0) })
+            XCTAssertEqual(resting.hexString, Design.Text.secondary.hexString,
+                           "\(theme.name): a working session's spinner wore the accent")
+            XCTAssertNotEqual(resting.hexString, Design.Surface.accent.hexString,
+                              "\(theme.name): the secondary ink and the accent are not told apart")
+
+            spinner.hostGround = .selection
+            spinner.display()
+            let selected = try XCTUnwrap(arc.strokeColor.flatMap { NSColor(cgColor: $0) })
+            XCTAssertEqual(selected.hexString, Design.Ink.selection.label.hexString,
+                           "\(theme.name): the spinner did not take the selection's ink")
+        }
+    }
+
     // MARK: - The Two Attention Marks
 
     /// The mark, whichever it is. It is the one subview that is not the spinner.
@@ -1229,7 +1257,9 @@ final class ThemedIndicatorsTests: XCTestCase {
         XCTAssertEqual(dot.accessibilityLabel(), "Session needs attention")
     }
 
-    func testReadyBackgroundWorkTakesTheSmallerFilledAccentDot() throws {
+    /// Background work needs nobody, so its small dot takes the secondary ink: the accent is the
+    /// sidebar's "this session wants you".
+    func testReadyBackgroundWorkTakesTheSmallerFilledSecondaryDot() throws {
         let indicator = SessionStatusIndicator()
         indicator.frame = NSRect(x: 0, y: 0, width: 12, height: 12)
         let dot = try mark(of: indicator)
@@ -1239,7 +1269,7 @@ final class ThemedIndicatorsTests: XCTestCase {
 
         XCTAssertFalse(dot.isHidden)
         XCTAssertEqual(dot.bounds.size, NSSize(width: 4, height: 4))
-        XCTAssertEqual(dot.layer?.backgroundColor, resolved(Design.Surface.accent, in: dot))
+        XCTAssertEqual(dot.layer?.backgroundColor, resolved(Design.Text.secondary, in: dot))
         XCTAssertEqual(dot.layer?.borderWidth, 0)
         XCTAssertEqual(dot.accessibilityLabel(), "Ready for input; background work running")
         XCTAssertEqual(dot.frame.midX, indicator.bounds.midX, accuracy: 0.01)

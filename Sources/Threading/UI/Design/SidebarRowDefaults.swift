@@ -10,12 +10,13 @@ public enum SidebarRowDefaults {
     }
 
     @MainActor
-    static func configureAttentionLabel(_ label: NSTextField) {
-        label.applyFont(.caption)
-        label.setAccessibilityIdentifier("sidebar.session.attention-overlay")
-        label.setContentHuggingPriority(.required, for: .horizontal)
-        label.setContentCompressionResistancePriority(.required, for: .horizontal)
-    }
+    /// A row's durable attention — scheduled, snoozed, woken early — as a mark after the title
+    /// rather than the word. The word, set bold, was wider than most titles and cut them to make
+    /// room ("Audit the… Scheduled"); it stays the mark's tooltip and is what VoiceOver says.
+    static let scheduledSymbol = "clock"
+    static let snoozedSymbol = "moon.zzz"
+    static let wokeSymbol = "alarm"
+    static let attentionMarkIdentifier = "sidebar.session.attention-overlay"
 
     /// Session and terminal cells share this outer relationship even though the slot carries
     /// different host-owned actions and status. Insets account for the outline's cell gutter.

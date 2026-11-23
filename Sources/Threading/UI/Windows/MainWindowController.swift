@@ -1555,6 +1555,9 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         displayPaneController.shellRootResolver = { [weak self] sessionID in
             self?.containerViewController.shellRootPid(for: sessionID)
         }
+        displayPaneController.restartChat = { [weak self] sessionID in
+            self?.sessionCoordinator.restartChat(sessionID)
+        }
 
         // Where a page went, answered in the pane it left. Built here because which windows
         // exist is the window's knowledge, and the panel is deliberately not told how to make
@@ -3472,6 +3475,7 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         host.onReleaseSupervisedChat = displayPaneController.onReleaseSupervisedChat
         host.onReviewLoadingChange = displayPaneController.onReviewLoadingChange
         host.shellRootResolver = displayPaneController.shellRootResolver
+        host.restartChat = displayPaneController.restartChat
         host.sessionBrowserCount = displayPaneController.sessionBrowserCount
         host.transferEntries = { [weak self, weak host] tabID in
             guard let self, let host else { return [] }
@@ -4741,6 +4745,30 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         sidebarViewController.chooseCheckoutForMove(sessionID: sessionID)
     }
 
+    /// Asks for a chat's auto-compact window from the keyboard, with the same three answers the
+    /// session menu offers: a size, `auto`, or back to the chat's settings files. False for a
+    /// chat whose runtime has no such window, so the palette can say why nothing opened.
+    @discardableResult
+    func setAutoCompactWindow(for sessionID: SessionID) -> Bool {
+        guard isCommandTargetSessionAvailable(sessionID),
+              let session = environment.projectStore.session(withID: sessionID),
+              let reading = AutoCompactPresentation.reading(
+                  for: session,
+                  in: environment.projectStore.executionProject(forSessionID: sessionID)
+              )
+        else { return false }
+
+        switch AutoCompactPresentation.askForWindow(reading: reading, chatTitle: session.displayTitle) {
+        case .cancelled:
+            break
+        case .follow:
+            environment.projectStore.setAutoCompactWindow(nil, for: sessionID)
+        case .window(let window):
+            environment.projectStore.setAutoCompactWindow(window, for: sessionID)
+        }
+        return true
+    }
+
     /// Lightweight values for the palette's virtualized second step. The project store already
     /// owns these records in memory; only strings and stable ids cross into the command plane.
     func commandSessionOptions(for commandID: String) -> [HostCommandInputOption] {
@@ -4749,6 +4777,11 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
             for session in project.sessions where !session.isArchived {
                 if commandID == AppCommands.ID.makeManager,
                    ControlGrantStore.shared.isManager(session.id)
+                {
+                    continue
+                }
+                if commandID == AppCommands.ID.setAutoCompactWindow,
+                   !session.kind.supports(.autoCompactWindow)
                 {
                     continue
                 }
@@ -5810,6 +5843,10 @@ extension MainWindowController: ProjectSidebarViewControllerDelegate {
 
     func projectSidebar(_: ProjectSidebarViewController, restartTerminal sessionID: SessionID) {
         sessionCoordinator.restartTerminal(sessionID)
+    }
+
+    func projectSidebar(_: ProjectSidebarViewController, restartChat sessionID: SessionID) {
+        sessionCoordinator.restartChat(sessionID)
     }
 
     /// Naming is a decision about the session record, so it routes through the coordinator with

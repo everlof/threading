@@ -5201,6 +5201,9 @@ protocol ProjectSidebarViewControllerDelegate: AnyObject {
         confirming: Bool
     )
     func projectSidebar(_ sidebar: ProjectSidebarViewController, restartTerminal sessionID: SessionID)
+    /// Stops the chat between turns and starts it again on the same conversation, on whichever
+    /// surface it uses, so a launch value chosen while it ran applies now.
+    func projectSidebar(_ sidebar: ProjectSidebarViewController, restartChat sessionID: SessionID)
     func projectSidebar(
         _ sidebar: ProjectSidebarViewController,
         askAgentToRename sessionID: SessionID

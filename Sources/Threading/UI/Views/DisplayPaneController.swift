@@ -385,6 +385,10 @@ final class DisplayPaneController: NSViewController {
   /// window owns — this is wired from there rather than reached for across the split.
   var shellRootResolver: ((SessionID) -> pid_t?)?
 
+  /// Stops a chat between turns and resumes it, so a launch value chosen while it ran applies
+  /// now. The coordinator that does it belongs to the window, which wires it in.
+  var restartChat: ((SessionID) -> Void)?
+
   // MARK: - Lifecycle
 
   /// Where this panel stands, which decides whose tabs it holds and which slice of the session's
@@ -1443,6 +1447,9 @@ final class DisplayPaneController: NSViewController {
         // already exists for showing a page.
         info.onOpenURL = { [weak self] url in
           self?.activateBrowser(for: sessionID).navigate(to: url.absoluteString)
+        }
+        if self?.restartChat != nil {
+          info.onRestartChat = { [weak self] in self?.restartChat?(sessionID) }
         }
         return info
       }

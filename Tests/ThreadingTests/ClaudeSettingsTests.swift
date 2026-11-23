@@ -180,6 +180,100 @@ final class ClaudeSettingsTests: XCTestCase {
         XCTAssertNil(mode(), "a deleted file still answered from the memo")
     }
 
+    // MARK: - Auto-Compact Window
+
+    private func autoCompact(model: String? = "claude-opus-5-5") -> ClaudeSettings.AutoCompactAnswer? {
+        ClaudeSettings.autoCompactWindow(account: fixture, projectDirectory: project.path, model: model)
+    }
+
+    /// Most specific first, as for the mode: local beats project beats the account's own.
+    func testTheAutoCompactWindowFollowsTheSettingsLayers() throws {
+        XCTAssertNil(autoCompact(), "nothing stated leaves Claude's model default")
+
+        try write(#"{"autoCompactWindow": 400000}"#, to: accountSettings)
+        XCTAssertEqual(autoCompact(), .init(window: .tokens(400_000), source: .user, isPerModel: false))
+
+        try write(#"{"autoCompactWindow": 500000}"#, to: projectSettings)
+        XCTAssertEqual(autoCompact(), .init(window: .tokens(500_000), source: .project, isPerModel: false))
+
+        try write(#"{"autoCompactWindow": 300000}"#, to: localSettings)
+        XCTAssertEqual(autoCompact(), .init(window: .tokens(300_000), source: .local, isPerModel: false))
+    }
+
+    /// What made `/autocompact` look broken: it saves a model entry in the account's file, and a
+    /// project's top-level window outranks every entry in a lower file. Inside one file the model
+    /// entry wins over its own top-level key.
+    func testAModelEntryOutranksOnlyItsOwnFilesTopLevelKey() throws {
+        try write(
+            #"{"autoCompactWindow": 600000, "modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000}}}"#,
+            to: accountSettings
+        )
+        XCTAssertEqual(autoCompact(), .init(window: .tokens(400_000), source: .user, isPerModel: true))
+        XCTAssertEqual(
+            autoCompact(model: "claude-sonnet-5-5"),
+            .init(window: .tokens(600_000), source: .user, isPerModel: false),
+            "another model falls back to the file's own top-level key"
+        )
+        XCTAssertEqual(
+            autoCompact(model: nil),
+            .init(window: .tokens(600_000), source: .user, isPerModel: false),
+            "a model this app cannot name matches no entry"
+        )
+
+        try write(#"{"autoCompactWindow": 500000}"#, to: projectSettings)
+        XCTAssertEqual(autoCompact(), .init(window: .tokens(500_000), source: .project, isPerModel: false))
+    }
+
+    /// Read the way the CLI's schema reads it: a top-level value is a whole token count in range,
+    /// and anything else — `auto` included — states nothing there. A model entry may say `auto`.
+    func testTheSchemaDropsWhatTheCLIWouldDrop() throws {
+        for dropped in [#""auto""#, "50000", "2000000", "true", "500000.5", #""500k""#] {
+            try write(#"{"autoCompactWindow": \#(dropped)}"#, to: accountSettings)
+            XCTAssertNil(autoCompact(), dropped)
+        }
+
+        try write(#"{"modelSettings": {"claude-opus-5-5": {"autoCompactWindow": "auto"}}}"#, to: accountSettings)
+        XCTAssertEqual(autoCompact(), .init(window: .auto, source: .user, isPerModel: true))
+    }
+
+    /// A model is matched in the CLI's canonical form: `[1m]`, dates and cloud spellings aside.
+    func testModelKeysMatchAcrossTheirSpellings() throws {
+        XCTAssertEqual(ClaudeSettings.modelSettingsKey("claude-opus-5-5[1m]"), "claude-opus-5-5")
+        XCTAssertEqual(ClaudeSettings.modelSettingsKey("Claude-Opus-5-5"), "claude-opus-5-5")
+        XCTAssertEqual(ClaudeSettings.modelSettingsKey("claude-opus-4-20250514"), "claude-opus-4")
+        XCTAssertEqual(ClaudeSettings.modelSettingsKey("claude-opus-4@20250514"), "claude-opus-4")
+        XCTAssertEqual(
+            ClaudeSettings.modelSettingsKey("us.anthropic.claude-opus-4-1-20250805-v1:0"),
+            "claude-opus-4-1"
+        )
+        XCTAssertNil(ClaudeSettings.modelSettingsKey("  "))
+
+        try write(#"{"modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000}}}"#, to: accountSettings)
+        XCTAssertEqual(
+            autoCompact(model: "claude-opus-5-5[1m]"),
+            .init(window: .tokens(400_000), source: .user, isPerModel: true)
+        )
+    }
+
+    // MARK: - Prompt Cache
+
+    func testThePromptCacheLifetimeIsReadFromTheLayers() throws {
+        XCTAssertNil(ClaudeSettings.promptCacheTTL(account: fixture, projectDirectory: project.path))
+
+        try write(#"{"promptCacheTtl": "5m"}"#, to: accountSettings)
+        try write(#"{"promptCacheTtl": "1h"}"#, to: projectSettings)
+        let answer = ClaudeSettings.promptCacheTTL(account: fixture, projectDirectory: project.path)
+        XCTAssertEqual(answer?.ttl, .oneHour)
+        XCTAssertEqual(answer?.source, .project)
+
+        try write(#"{"promptCacheTtl": "2h"}"#, to: projectSettings)
+        XCTAssertEqual(
+            ClaudeSettings.promptCacheTTL(account: fixture, projectDirectory: project.path)?.ttl,
+            .fiveMinutes,
+            "a value the CLI drops leaves the layer below deciding"
+        )
+    }
+
     // MARK: - Helpers
 
     private var accountSettings: URL {

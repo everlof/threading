@@ -22,6 +22,21 @@ final class ThemedSessionRowContentView: NSStackView {
         titleLabel.setStringValue(title, animated: animated)
     }
 
+    /// Sets the title in the design system's emphasis of its own face — the weight a search match
+    /// takes, at the same size so the line does not move — for a session that wants its reader:
+    /// waiting on an answer, or finished while it was off screen. Weight, as Mail and Slack mark
+    /// what is unread, so the eye finds those rows among hundreds without reaching for the dot
+    /// at the far end of the line. A role rather than a font, so a theme's typeface and a live
+    /// theme switch are answered like every other label's.
+    func setTitleEmphasized(_ emphasized: Bool) {
+        guard emphasized != isTitleEmphasized else { return }
+        isTitleEmphasized = emphasized
+        titleLabel.applyFont(emphasized ? Self.titleRole.emphasized : Self.titleRole)
+    }
+
+    private(set) var isTitleEmphasized = false
+    private static let titleRole: Design.FontRole = .controlRegular
+
     func setIcon(_ image: NSImage?) {
         guard iconView.image !== image else { return }
         iconView.image = image
@@ -94,7 +109,7 @@ final class ThemedSessionRowContentView: NSStackView {
             iconView.trailingAnchor.constraint(equalTo: nativeIdentityContent.trailingAnchor)
         ])
 
-        titleLabel.applyFont(.controlRegular)
+        titleLabel.applyFont(Self.titleRole)
         titleLabel.setAccessibilityIdentifier("sidebar.session.title")
         titleLabel.setContentHuggingPriority(SidebarRowDefaults.stretchableHugging,
                                              for: .horizontal)

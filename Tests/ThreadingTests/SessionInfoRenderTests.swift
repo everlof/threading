@@ -52,6 +52,61 @@ final class SessionInfoRenderTests: XCTestCase {
 
     // MARK: - Stories
 
+    /// Session Settings: what the chat runs with and where each value comes from, leading the
+    /// panel, with the context meter under the auto-compact row — and the same row once a window
+    /// was chosen while the chat ran, waiting for its restart.
+    func testRendersTheSessionSettingsSection() throws {
+        let directory = Render.directory
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { AppThemePalette.set(.system) }
+
+        let stories: [(name: String, settings: SessionSettingsPresentation, size: NSSize)] = [
+            ("settings", Self.settingsFixture(pending: false), Render.unfoldedSize),
+            ("settings-pending", Self.settingsFixture(pending: true), Render.unfoldedSize),
+            ("settings-narrow", Self.settingsFixture(pending: false), Render.narrowSize)
+        ]
+        for (themeName, theme) in Render.themes {
+            AppThemePalette.set(theme)
+            for (appearanceName, appearanceID) in Render.appearances {
+                for story in stories where themeName == "system" || story.name == "settings" {
+                    let data = try XCTUnwrap(
+                        panelImage(
+                            appearance: appearanceID,
+                            snapshot: Self.runningFixture,
+                            isRunning: true,
+                            size: story.size,
+                            settings: story.settings,
+                            inspect: { controller in
+                                let meter = Self.descendants(of: ContextMeterView.self, in: controller.view)
+                                    .first {
+                                        $0.accessibilityIdentifier() == SessionSettingsDefaults.contextMeterIdentifier
+                                    }
+                                XCTAssertNotNil(meter, "the auto-compact row lost its context meter")
+                                XCTAssertEqual(meter?.drawnFraction ?? 0, 38_300 / 500_000, accuracy: 0.0001)
+                                XCTAssertEqual(meter?.drawnMark ?? 0, 467_000 / 500_000, accuracy: 0.0001)
+                                XCTAssertEqual(
+                                    meter?.leadingReading,
+                                    L10n.format("%@ in context", "38.3K"),
+                                    "one fact under each end of the gauge"
+                                )
+                                XCTAssertEqual(meter?.trailingReading, L10n.format("Compacts at about %@", "467K"))
+                                XCTAssertEqual(
+                                    meter?.truncatesAReading,
+                                    false,
+                                    "a reading was cut short in a row with room for it"
+                                )
+                            }
+                        ),
+                        "Failed to render \(story.name) under \(themeName) in \(appearanceName)"
+                    )
+                    try data.write(to: directory.appendingPathComponent(
+                        "info-panel-\(story.name)-\(themeName)-\(appearanceName).png"
+                    ))
+                }
+            }
+        }
+    }
+
     func testRendersTheRunningPanelStorybook() throws {
         let directory = Render.directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -421,7 +476,9 @@ final class SessionInfoRenderTests: XCTestCase {
         isRunning: Bool,
         size: NSSize = Render.size,
         usageSnapshot: SessionUsageSnapshot? = nil,
-        unfoldedProcessIDs: Set<pid_t> = []
+        unfoldedProcessIDs: Set<pid_t> = [],
+        settings: SessionSettingsPresentation? = nil,
+        inspect: (@MainActor (SessionInfoViewController) -> Void)? = nil
     ) -> Data? {
         let appearance = NSAppearance(named: name)
 
@@ -436,6 +493,8 @@ final class SessionInfoRenderTests: XCTestCase {
             controller.readSource = { completion in completion(snapshot) }
             let resolvedUsage = usageSnapshot ?? Self.usageFixture
             controller.usageSource = { resolvedUsage }
+            controller.settingsSource = { settings }
+            if settings?.canRestart == true { controller.onRestartChat = {} }
 
             let host = ThemedSurfaceView()
             host.frame = NSRect(origin: .zero, size: size)
@@ -460,6 +519,7 @@ final class SessionInfoRenderTests: XCTestCase {
 
             AppThemeRefresh.repaint(host)
             host.layoutSubtreeIfNeeded()
+            inspect?(controller)
 
             guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
             host.cacheDisplay(in: host.bounds, to: rep)
@@ -472,6 +532,41 @@ final class SessionInfoRenderTests: XCTestCase {
             }
         }
         return data
+    }
+
+    /// The project's 500k, a model and effort chosen for the chat, the posture from Settings, an
+    /// hour of prompt cache from the same project file, and 38k already in context.
+    private static func settingsFixture(pending: Bool) -> SessionSettingsPresentation {
+        typealias Row = SessionSettingsPresentation.Row
+        let project = ResolvedAutoCompactWindow.Source.settings(.project, isPerModel: false)
+        let autoCompact = pending
+            ? Row(id: .autoCompact, title: L10n.string("Auto-compact"),
+                  detail: AutoCompactPresentation.sourceDetail(.chat, account: nil),
+                  value: "300K", isEditable: true)
+            : Row(id: .autoCompact, title: L10n.string("Auto-compact"),
+                  detail: AutoCompactPresentation.sourceDetail(project, account: nil),
+                  value: "500K", isEditable: true)
+        return SessionSettingsPresentation(
+            rows: [
+                autoCompact,
+                Row(id: .model, title: L10n.string("Model"), detail: L10n.string("Chosen for this chat"),
+                    value: "Opus 5.5", isEditable: false),
+                Row(id: .effort, title: L10n.string("Effort"), detail: L10n.string("Chosen for this chat"),
+                    value: "Extra high", isEditable: false),
+                Row(id: .permissionMode, title: L10n.string("Permission mode"),
+                    detail: L10n.string("Settings ▸ Chats"), value: "Auto", isEditable: true),
+                Row(id: .promptCache, title: L10n.string("Prompt cache"),
+                    detail: AutoCompactPresentation.sourceDetail(project, account: nil),
+                    value: L10n.string("1 hour"), isEditable: false),
+                Row(id: .speed, title: L10n.string("Speed"), detail: L10n.string("Account default"),
+                    value: ConversationSpeedPresentation.standardTitle, isEditable: false),
+                Row(id: .account, title: L10n.string("Account"), detail: "~/.claude-sonda-02",
+                    value: "sonda-02", isEditable: false)
+            ],
+            context: .init(tokens: 38_300, window: 500_000, threshold: 467_000),
+            isAutoCompactPending: pending,
+            canRestart: pending
+        )
     }
 
     private static func descendants<T>(of type: T.Type, in view: NSView) -> [T] {

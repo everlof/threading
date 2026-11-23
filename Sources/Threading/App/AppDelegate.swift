@@ -3679,6 +3679,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             case AppCommands.ID.toggleCheckoutNotices:
                 controller.sessionCoordinator.toggleCheckoutNotices(for: sessionID)
                 return .invoked(commandID: id)
+            case AppCommands.ID.setAutoCompactWindow:
+                guard controller.setAutoCompactWindow(for: sessionID) else {
+                    return .refused(
+                        commandID: id,
+                        reason: L10n.string("The selected chat has no auto-compact window to set.")
+                    )
+                }
+                return .invoked(commandID: id)
             case AppCommands.ID.makeManager:
                 guard !ControlGrantStore.shared.isManager(sessionID) else {
                     return .refused(
@@ -3766,6 +3774,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case AppCommands.ID.toggleCheckoutNotices:
             if let controller = mainWindowController, let sessionID = controller.currentSessionID {
                 controller.sessionCoordinator.toggleCheckoutNotices(for: sessionID)
+            }
+        case AppCommands.ID.setAutoCompactWindow:
+            if let controller = mainWindowController, let sessionID = controller.currentSessionID {
+                controller.setAutoCompactWindow(for: sessionID)
             }
         case AppCommands.ID.toggleAllCheckoutNotices:
             AppSettings.shared.checkoutNoticesMuted.toggle()

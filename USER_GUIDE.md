@@ -465,7 +465,9 @@ labelled, never a heading beside a bare row whose branch you cannot see:
 ```
 
 A project where every session sits on its own branch stays flat — the extra level never
-appears without earning its place. **Headings for Lone Branches** turns the second half of
+appears without earning its place. So does a project whose chats and terminals all ran on **one**
+branch: a heading tells branches apart, and with a single branch it would only repeat the same
+name over every row. The branch is still on each row's hover card. **Headings for Lone Branches** turns the second half of
 this rule off, returning lone branches to the project level; sessions with no recorded
 branch always stay there.
 
@@ -1003,6 +1005,17 @@ Three things do get an indicator, at the trailing edge of the row:
 
 The filled dot is the one worth interrupting yourself for: that session is doing nothing until
 you reply. The ring only means there is something to read.
+
+**Colour is kept for what wants you.** The spinner, and the small dot of a session that is ready
+while background work runs, are drawn in the theme's quiet secondary ink; the hollow ring takes
+the accent and the filled dot the warning colour. A session with either mark also sets its
+**title in a heavier weight**, so the ones waiting on you stand out in a long list without
+reading to the end of every row. A pin is drawn in the same quiet ink as the other marks after a
+title.
+
+A session that is **scheduled** to start shows a small clock after its title, a **snoozed** one a
+moon, and one that **woke** from a snooze early an alarm clock. Hover the mark for the word;
+VoiceOver reads it.
 
 Either mark clears as soon as you select that session — except when the session is stopped on a
 question it put to you outright, such as Claude's multiple-choice question or a plan waiting for
@@ -1954,6 +1967,45 @@ ask:
 
 Read-only commands never ask. An automation run never shows a card either: its approved
 allow-list answers instead.
+
+### Auto-compact window
+
+How full a Claude chat's context may get before Claude summarises it to make room. Claude decides
+it when the chat starts, from the first of these that states one: the chat's own choice, then the
+project's `.claude/settings.local.json`, then the project's `.claude/settings.json`, then your
+account's `settings.json` (where `/autocompact` saves it, per model), and otherwise the window
+Claude tunes for the model (**Auto** — 1M on Opus 5.5). Compaction happens about 33k tokens
+before the window is full, so a 500k window compacts at about 467k. A window set in the project's
+`settings.json` therefore governs every chat in that repository, and a chat in a worktree on an
+older branch follows whatever that branch's file says.
+
+See and change it in three places:
+
+- A chat's **⋯** or right-click menu has an **Auto-Compact** submenu beside **Permission Mode**:
+  **Auto**, 200k–1M and **Other Size…**. The window the chat follows now is marked where it
+  stands with where it comes from — *500k (project setting)* — and choosing it keeps the chat
+  following that file. Any other row pins this chat to its own window; no file is changed.
+- **Overview ▸ Info ▸ Session Settings** shows the window with its source and, under it, a bar
+  of how full the context is with a mark where it compacts. Click the row for the same choices.
+- **Set Auto-Compact Window…** in the command palette asks for a chat and then a size: `650k`,
+  `650000`, `0.65M` or `auto`, or the button that returns it to its file.
+
+Hovering a Claude chat's row names its window and source in the hover card. A chat with a window
+of its own also carries the row's **own settings** mark, and the card says so.
+
+The choice applies the next time the chat starts, because Claude reads it only at startup.
+While a running chat is between turns, the menu and Session Settings offer **Restart Chat Now**,
+which resumes the same conversation with the new window; a terminal chat restarts like
+**Restart Terminal**. A window smaller than what is already in the context compacts at the next
+message. Codex, Grok, OpenCode and Cursor chats have no such window and show no control.
+
+### Session Settings
+
+**Overview ▸ Info** begins with **Session Settings**: what the chat runs with and where each
+value comes from — the auto-compact window, model, effort, permission mode, prompt cache (five
+minutes or an hour, from Claude's settings, or chosen by plan), speed and account. Auto-compact
+and permission mode can be changed from their rows; model, effort and speed are changed where
+they are today, in the composer. The folder and branch stay in the header above.
 
 ### Conversation speed
 

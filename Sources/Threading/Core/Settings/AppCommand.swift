@@ -191,6 +191,7 @@ enum AppCommands {
         static let renameSession = "session.rename"
         static let chooseSessionCheckout = "session.chooseCheckout"
         static let toggleCheckoutNotices = "session.toggleCheckoutNotices"
+        static let setAutoCompactWindow = "session.setAutoCompactWindow"
         static let toggleAllCheckoutNotices = "app.toggleCheckoutNotices"
         static let closeTab = "tab.close"
         static let find = "edit.find"
@@ -350,6 +351,12 @@ enum AppCommands {
         AppCommand(id: ID.toggleCheckoutNotices, group: .session, title: "Toggle Checkout Notices",
                    detail: "Mutes or unmutes checkout-move notices for this chat.",
                    defaultShortcut: nil, isEditable: true, scope: .session),
+        // The session menu's Auto-Compact choices, reachable from the keyboard: a size, auto, or
+        // back to what the chat's settings files say.
+        AppCommand(id: ID.setAutoCompactWindow, group: .session, title: "Set Auto-Compact Window…",
+                   detail: "Chooses how full a Claude chat’s context may get before it compacts.",
+                   defaultShortcut: nil, isEditable: true, scope: .session,
+                   iconName: "arrow.down.right.and.arrow.up.left"),
         AppCommand(id: ID.toggleAllCheckoutNotices, group: .session, title: "Toggle All Checkout Notices",
                    detail: "Mutes or unmutes checkout-move notices across all chats.",
                    defaultShortcut: nil, isEditable: true),

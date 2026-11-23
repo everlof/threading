@@ -110,7 +110,7 @@
     "Sources/Threading/UI/Views/SessionImportViewController.swift": 1,
     "Sources/Threading/UI/Views/SessionInfoPopover.swift": 6,
     "Sources/Threading/UI/Views/SessionInfoRowView.swift": 1,
-    "Sources/Threading/UI/Views/SessionInfoViewController.swift": 9,
+    "Sources/Threading/UI/Views/SessionInfoViewController.swift": 7,
     "Sources/Threading/UI/Views/SessionSharingViewController.swift": 3,
     "Sources/Threading/UI/Views/SessionUsageFormat.swift": 4,
     "Sources/Threading/UI/Views/SidebarChatDisclosureRowView.swift": 1,

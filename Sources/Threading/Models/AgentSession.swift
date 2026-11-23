@@ -634,6 +634,16 @@ struct AgentSession: Codable, Identifiable {
   /// while a session runs takes effect on its next launch.
   var permissionMode: AgentPermissionMode?
 
+  /// How full Claude's context may grow before it compacts, as this conversation chose it.
+  ///
+  /// Nil states no `--autocompact` and leaves Claude's settings files deciding — the third state
+  /// `permissionMode` keeps above, for the same reason: a project's checked-in window is what most
+  /// chats should follow, and one chat choosing otherwise must not move the rest. Like the mode,
+  /// this is the **launch** value: Claude reads the flag once at startup, so a choice made while
+  /// the chat runs applies the next time it starts. Claude only. `ClaudeAutoCompactWindow` holds
+  /// the resolution order and what was measured.
+  var autoCompactWindow: ClaudeAutoCompactWindow?
+
   /// The branch of the checkout this session runs in, as last observed.
   ///
   /// A branch belongs to a checkout, not a session. This records the checkout's branch as
@@ -922,6 +932,7 @@ struct AgentSession: Codable, Identifiable {
     self.fastMode = nil
     self.backgroundHost = nil
     self.permissionMode = nil
+    self.autoCompactWindow = nil
     self.branch = nil
     self.isArchived = false
     self.archivedAt = nil
@@ -954,6 +965,7 @@ struct AgentSession: Codable, Identifiable {
     case agentSessionID, hasLaunched, lastExitCode, accountHandle, model, reasoningEffort, branch
     case lastLaunchFailure
     case fastMode, remoteControl, fullscreenRenderer, permissionMode, archived, archivedAt
+    case autoCompactWindow
     case providerArchiveState
     case pinned, nativeUI
     case remoteUsesCopiedAccount
@@ -1035,6 +1047,13 @@ struct AgentSession: Codable, Identifiable {
       String.self,
       forKey: .permissionMode
     ).flatMap(AgentPermissionMode.init(rawValue:))
+    // Through the flag's own spelling and leniently, for the reason `permissionMode` gives
+    // above: a size this build would refuse reads as "chose none" instead of discarding the
+    // record, and nothing then reaches the launch line. A runtime without the flag keeps none.
+    autoCompactWindow = decodedKind.supports(.autoCompactWindow)
+      ? (try? container.decodeIfPresent(String.self, forKey: .autoCompactWindow))
+        .flatMap(ClaudeAutoCompactWindow.init(flagValue:))
+      : nil
     branch = try container.decodeIfPresent(String.self, forKey: .branch)
     isArchived = try container.decodeIfPresent(Bool.self, forKey: .archived) ?? false
     archivedAt = try container.decodeIfPresent(Date.self, forKey: .archivedAt)
@@ -1384,6 +1403,7 @@ struct AgentSession: Codable, Identifiable {
     try container.encodeIfPresent(remoteControl, forKey: .remoteControl)
     try container.encodeIfPresent(fullscreenRenderer, forKey: .fullscreenRenderer)
     try container.encodeIfPresent(permissionMode, forKey: .permissionMode)
+    try container.encodeIfPresent(autoCompactWindow?.flagValue, forKey: .autoCompactWindow)
     try container.encodeIfPresent(branch, forKey: .branch)
     try container.encode(isArchived, forKey: .archived)
     try container.encodeIfPresent(archivedAt, forKey: .archivedAt)

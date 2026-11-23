@@ -1,12 +1,25 @@
 import AppKit
 
+// MARK: - Settings Card Continuation
+
+/// A row that may continue the one above it — a meter under its reading, a note under the value
+/// it qualifies — and then takes no divider: a hairline between a row and its own meter read as
+/// two separate facts.
+@MainActor
+protocol SettingsCardContinuation: NSView {
+    var continuesRowAbove: Bool { get }
+}
+
 // MARK: - Settings Card
 
 /// A rounded panel that stacks rows with hairline dividers between them — the container every
 /// group of settings sits in.
 final class SettingsCard: NSView {
 
-    init(rows: [NSView]) {
+    /// `divided` draws a hairline between rows — what a list of settings wants. A table of
+    /// readings sets it false: its columns already align the rows, and a rule under every line
+    /// of a receipt was more lines than readings.
+    init(rows: [NSView], divided: Bool = true) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         applySurface(
@@ -42,7 +55,7 @@ final class SettingsCard: NSView {
         holdAtContentInset(ends, less: Design.Spacing.medium)
 
         for (index, row) in rows.enumerated() {
-            if index > 0 {
+            if index > 0, divided, (row as? SettingsCardContinuation)?.continuesRowAbove != true {
                 let divider = NSView()
                 divider.wantsLayer = true
                 divider.applyLayerBackground(Design.Surface.border)

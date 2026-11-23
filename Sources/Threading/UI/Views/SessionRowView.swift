@@ -96,9 +96,9 @@ final class SessionRowView: NSTableCellView, ThemeDerivedContent {
     private var appliedCustomizationProperties: [
         ExtensionComponentPropertyID: ExtensionComponentPropertyValue
     ] = [:]
-    /// Durable visibility state in words: the row remains findable while snoozed, and an early
-    /// wake remains obvious until the session is visited.
-    private var attentionOverlayLabel: NSTextField?
+    /// Durable visibility state as a mark after the title: the row remains findable while
+    /// snoozed, and an early wake remains obvious until the session is visited.
+    private var attentionMark: GlyphView?
     /// Pinning is stronger than every sidebar sort, so it remains visible beside the title
     /// rather than being communicated only by the row's position.
     /// Inserted into the arranged content only for a pinned session. Most rows are unpinned, so
@@ -409,20 +409,41 @@ final class SessionRowView: NSTableCellView, ThemeDerivedContent {
         return afterTitleSlot
     }
 
-    /// Woken/snoozed text is uncommon durable state. Ordinary rows do not carry an empty label
-    /// and its intrinsic-size constraints merely because another row might need one.
-    private func attentionLabelForPresentation() -> NSTextField {
-        if let attentionOverlayLabel { return attentionOverlayLabel }
+    /// Woken/snoozed/scheduled is uncommon durable state. Ordinary rows do not carry an empty
+    /// mark and its constraints merely because another row might need one.
+    private func attentionMarkForPresentation() -> GlyphView {
+        if let attentionMark { return attentionMark }
 
-        let label = NSTextField(labelWithString: "")
-        SidebarRowDefaults.configureAttentionLabel(label)
-        label.isHidden = true
+        let mark = GlyphView()
+        mark.contrastGround = { [weak self] in self?.rowGround() ?? Design.Surface.background }
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        mark.setContentHuggingPriority(.required, for: .horizontal)
+        mark.setContentCompressionResistancePriority(.required, for: .horizontal)
+        mark.setAccessibilityElement(true)
+        mark.setAccessibilityRole(.image)
+        mark.setAccessibilityIdentifier(SidebarRowDefaults.attentionMarkIdentifier)
+        mark.tint = backgroundStyle == .emphasized
+            ? Design.Ink.selection.secondary
+            : Design.Text.tertiary
+        mark.isHidden = true
         let insertionIndex = afterTitleSlotIsMaterialized
             ? max(0, rowContentStack.arrangedSubviews.count - 1)
             : rowContentStack.arrangedSubviews.count
-        rowContentStack.insertArrangedSubview(label, at: insertionIndex)
-        attentionOverlayLabel = label
-        return label
+        rowContentStack.insertArrangedSubview(mark, at: insertionIndex)
+        NSLayoutConstraint.activate([
+            mark.widthAnchor.constraint(equalToConstant: Design.Size.inlineButtonGlyph),
+            mark.heightAnchor.constraint(equalToConstant: Design.Size.inlineButtonGlyph)
+        ])
+        attentionMark = mark
+        return mark
+    }
+
+    private func showAttention(symbol: String, word: String, accessibility: String) {
+        let mark = attentionMarkForPresentation()
+        mark.setSymbol(symbol, slot: Design.Size.inlineButtonGlyph)
+        mark.toolTip = word
+        mark.setAccessibilityLabel(accessibility)
+        mark.isHidden = false
     }
 
     /// Materializes the alternate-account overlay when it first has pixels to contribute.
@@ -460,9 +481,11 @@ final class SessionRowView: NSTableCellView, ThemeDerivedContent {
         indicator.setAccessibilityRole(.image)
         indicator.setAccessibilityLabel(SidebarRowDefaults.pinnedAccessibilityLabel)
         indicator.setAccessibilityIdentifier("sidebar.session.pinned")
+        // A pin is an arrangement the person chose, not a call on them: the quiet ink the other
+        // marks after a title use, leaving the accent to the rows that want their reader.
         indicator.tint = backgroundStyle == .emphasized
             ? Design.Ink.selection.label
-            : Design.Surface.accent
+            : Design.Text.tertiary
 
         rowContentStack.insertArrangedSubview(indicator, at: 1)
         NSLayoutConstraint.activate([
@@ -610,6 +633,10 @@ final class SessionRowView: NSTableCellView, ThemeDerivedContent {
     /// viewport mount. Once a recycled row has needed one it remains warm and receives idle state
     /// so any former mark disappears; rows that have only ever been idle keep the empty slot.
     private func updateStatus(for activity: SessionActivity, isLoading: Bool) {
+        // A session that wants its reader says so in its title too — see
+        // `ThemedSessionRowContentView.setTitleEmphasized`.
+        rowVisuals.setTitleEmphasized(!isLoading && [.awaitingUser, .needsAttention].contains(activity))
+
         let presentsStatus = isLoading || ![.idle, .dormant].contains(activity)
         self.presentsStatus = presentsStatus
         guard presentsStatus || statusIndicator != nil else { return }
@@ -966,24 +993,29 @@ final class SessionRowView: NSTableCellView, ThemeDerivedContent {
         }
         switch row.attention {
         case .scheduled:
-            let label = attentionLabelForPresentation()
-            label.stringValue = L10n.string("Scheduled")
-            label.setAccessibilityLabel(L10n.string("Session is scheduled to start automatically"))
-            label.isHidden = false
+            showAttention(
+                symbol: SidebarRowDefaults.scheduledSymbol,
+                word: L10n.string("Scheduled"),
+                accessibility: L10n.string("Session is scheduled to start automatically")
+            )
         case .woke:
-            let label = attentionLabelForPresentation()
-            label.stringValue = L10n.string("Woke")
-            label.setAccessibilityLabel(L10n.string("Session woke from snooze"))
-            label.isHidden = false
+            showAttention(
+                symbol: SidebarRowDefaults.wokeSymbol,
+                word: L10n.string("Woke"),
+                accessibility: L10n.string("Session woke from snooze")
+            )
         case .snoozed:
-            let label = attentionLabelForPresentation()
-            label.stringValue = L10n.string("Snoozed")
-            label.setAccessibilityLabel(L10n.string("Session is snoozed"))
-            label.isHidden = false
+            showAttention(
+                symbol: SidebarRowDefaults.snoozedSymbol,
+                word: L10n.string("Snoozed"),
+                accessibility: L10n.string("Session is snoozed")
+            )
         case nil:
-            if let attentionOverlayLabel {
-                attentionOverlayLabel.stringValue = ""
-                attentionOverlayLabel.isHidden = true
+            if let attentionMark {
+                attentionMark.clearSymbol()
+                attentionMark.toolTip = nil
+                attentionMark.setAccessibilityLabel(nil)
+                attentionMark.isHidden = true
             }
         }
 
@@ -1466,7 +1498,7 @@ final class SessionRowView: NSTableCellView, ThemeDerivedContent {
         nativeIconTint = iconTint
         pinnedIndicator?.tint = backgroundStyle == .emphasized
             ? Design.Ink.selection.label
-            : Design.Surface.accent
+            : Design.Text.tertiary
         conductIndicator?.tint = backgroundStyle == .emphasized
             ? Design.Ink.selection.secondary
             : Design.Text.secondary
@@ -1476,7 +1508,7 @@ final class SessionRowView: NSTableCellView, ThemeDerivedContent {
         executionHostIndicator?.tint = backgroundStyle == .emphasized
             ? Design.Ink.selection.secondary
             : Design.Text.secondary
-        attentionOverlayLabel?.textColor = backgroundStyle == .emphasized
+        attentionMark?.tint = backgroundStyle == .emphasized
             ? Design.Ink.selection.secondary
             : Design.Text.tertiary
         statusIndicator?.hostGround = ground

@@ -47,7 +47,8 @@ struct RowConductSummary: Equatable, Sendable {
         limitRecovery: LimitRecoveryPolicy?,
         inheritedLimitRecovery: LimitRecoveryPolicy,
         curfew: RowCurfewStatement? = nil,
-        parkedByOwnLimit: String? = nil
+        parkedByOwnLimit: String? = nil,
+        autoCompactWindow: ClaudeAutoCompactWindow? = nil
     ) -> RowConductSummary? {
         var statements: [String] = []
 
@@ -65,6 +66,13 @@ struct RowConductSummary: Equatable, Sendable {
         }
         if let muted, muted != inheritedMuted {
             statements.append(RowConductStrings.mute(muted))
+        }
+        // Tested for a choice rather than compared with what it would inherit — the one statement
+        // here that is. The inherited window lives in settings files, which this per-row configure
+        // path must not read; and a chat that chose its own window has stopped following the file,
+        // which is a difference in conduct even on a day the two numbers agree.
+        if let autoCompactWindow {
+            statements.append(RowConductStrings.autoCompact(autoCompactWindow))
         }
         // A fence that has not closed yet, or an exemption from one, is the quietest thing here:
         // nothing has happened to this session, and nothing will until the named time.
@@ -224,7 +232,10 @@ struct RowConductSummary: Equatable, Sendable {
                 RowConductStrings.parkedByOwnLimit(
                     CustomLimitReceipt.holdSummaryLine(park, rule: $0)
                 )
-            }
+            },
+            autoCompactWindow: session.kind.supports(.autoCompactWindow)
+                ? session.autoCompactWindow
+                : nil
         )
     }
 
@@ -371,6 +382,19 @@ enum RowConductStrings {
 
     static func mute(_ muted: Bool) -> String {
         muted ? L10n.string("Notifications muted") : L10n.string("Notifications on")
+    }
+
+    /// A chat's own auto-compact window, named by what it does: when the context gets summarised.
+    static func autoCompact(_ window: ClaudeAutoCompactWindow) -> String {
+        switch window {
+        case .auto:
+            return L10n.string("Auto-compacts at the model’s own window")
+        case .tokens(let count):
+            return L10n.format(
+                "Auto-compacts at its own %@ window",
+                ClaudeAutoCompactWindow.label(tokens: count)
+            )
+        }
     }
 
     /// The mark's own label, which names the category rather than reading the statements aloud:

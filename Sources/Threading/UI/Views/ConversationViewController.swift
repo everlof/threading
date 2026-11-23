@@ -2995,7 +2995,7 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             activity = L10n.string("Stopped")
         }
         let context = lastContextReading.map {
-            TurnStatusText.context(tokens: $0.tokens, window: $0.window)
+            TurnStatusText.context(tokens: $0.tokens, window: contextMeterWindow(for: $0))
         } ?? L10n.string("Context not reported yet")
         return L10n.format(
             "Native Chat status · %@ · %@ · %@ · %@",

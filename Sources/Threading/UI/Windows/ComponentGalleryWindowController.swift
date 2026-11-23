@@ -287,6 +287,7 @@ final class ComponentGalleryViewController: NSViewController {
         "ToolbarButtonGroupView",
         "UsageDashboardView",
         "UsageLimitLegendView",
+        "ContextMeterView",
         "UsageReadingLabel",
         "UniversalSearchOverlayViewController",
         "WorkspaceNavigatorPipelinePlaceholderView",
@@ -2479,6 +2480,13 @@ final class ComponentGalleryViewController: NSViewController {
                     galleryUsageLimitLegend()
                 ),
                 story(
+                    "ContextMeterView",
+                    "How full a chat's context is against its auto-compact window: the fill is "
+                        + "the context, the mark is where compaction fires, and one fact sits under "
+                        + "each end. The second gauge has passed the warning point.",
+                    galleryContextMeter()
+                ),
+                story(
                     "CompoundValueLabel",
                     "The same rule for plain segments — the info panel's CPU · memory reading: "
                         + "both parts, then one complete part, then nothing, never a number "
@@ -2753,30 +2761,101 @@ final class ComponentGalleryViewController: NSViewController {
         )
     }
 
-    /// The info panel's shape in miniature: two sections on one ink column, a real row between
-    /// them, and the note an empty section speaks with.
+    /// The info panel's shape in miniature: sections as Settings-style cards on one ink column —
+    /// a heading with its aside, a table under its column titles with a subheading and an
+    /// indented line, the footnote under a card, a process row in the same columns' terms, and
+    /// the note an empty card speaks with.
     private func makePanelListSample() -> NSView {
         let list = PanelListView(rowSpacing: Design.Spacing.hairline)
+
+        let usageTitles = [L10n.string("Tokens"), L10n.string("Cost")]
+        let usageCells = [["186K", "$1.42 est."], ["72K", ""]]
+        let usageColumns = CompoundValueLabel.columnWidths(titles: usageTitles, rows: usageCells, face: .numericBody)
+        list.addSection(L10n.string("Usage"), aside: L10n.format("Updated %@", UsageFormat.age(of: Date())))
+        list.addCard([
+            PanelListView.ColumnHeader(
+                titles: usageTitles,
+                columnWidths: usageColumns,
+                trailingInset: Design.Spacing.inset
+            ),
+            galleryReceiptRow(
+                L10n.string("Total"),
+                L10n.format("%lld requests", Int64(8)),
+                cells: usageCells[0],
+                columns: usageColumns
+            ),
+            PanelListView.Subheading(L10n.string("Token breakdown"), leadingInset: Design.Spacing.inset),
+            galleryReceiptRow(
+                L10n.string("Input"),
+                L10n.string("Uncached input"),
+                cells: usageCells[1],
+                columns: usageColumns,
+                indentLevel: 1
+            )
+        ], divided: false)
+        list.addFootnote(L10n.string("Lifetime transcript index"))
+
+        let processTitles = [L10n.string("CPU"), L10n.string("Memory")]
+        let processCells = ["3%", "96 MB"]
         list.addSection(L10n.string("Processes"))
-        list.addRow(SessionInfoRowView(
-            symbolName: "circle.fill",
-            symbolColor: Design.Status.positive,
-            primary: "node",
-            secondary: "50301",
-            valueSegments: ["3%", "96 MB"],
-            accessibilityLabel: L10n.format("%@ · process %lld", "node", Int64(50301))
-        ))
+        list.addCard([
+            PanelListView.ColumnHeader(
+                titles: processTitles,
+                columnWidths: CompoundValueLabel.columnWidths(
+                    titles: processTitles,
+                    rows: [processCells],
+                    face: .numericBody
+                ),
+                trailingInset: Design.Spacing.inset
+            ),
+            SessionInfoRowView(
+                symbolName: "circle.fill",
+                symbolColor: Design.Status.positive,
+                primary: "node",
+                secondary: "50301",
+                valueSegments: processCells,
+                placement: .card,
+                columnWidths: CompoundValueLabel.columnWidths(
+                    titles: processTitles,
+                    rows: [processCells],
+                    face: .numericBody
+                ),
+                accessibilityLabel: L10n.format("%@ · process %lld", "node", Int64(50301))
+            )
+        ], divided: false)
+
         list.addSection(L10n.string("Ports"))
-        list.addNote(L10n.string("Nothing listening."))
+        list.addCard([PanelListView.CardNote(L10n.string("Nothing listening."), continuesRowAbove: false)])
 
         list.widthAnchor.constraint(equalToConstant: PanelListStory.width).isActive = true
         list.heightAnchor.constraint(equalToConstant: PanelListStory.height).isActive = true
         return list
     }
 
+    private func galleryReceiptRow(
+        _ title: String,
+        _ detail: String,
+        cells: [String],
+        columns: [CGFloat],
+        indentLevel: Int = 0
+    ) -> SessionInfoRowView {
+        SessionInfoRowView(
+            symbolName: nil,
+            symbolColor: Design.Text.secondary,
+            primary: title,
+            secondary: detail,
+            valueSegments: cells,
+            face: .receipt,
+            placement: .card,
+            columnWidths: columns,
+            indentLevel: indentLevel,
+            accessibilityLabel: ([title, detail] + cells).filter { !$0.isEmpty }.joined(separator: ", ")
+        )
+    }
+
     private enum PanelListStory {
         static let width: CGFloat = 320
-        static let height: CGFloat = 130
+        static let height: CGFloat = 400
     }
 
     /// The pane over a fixed reading. Its controller is the gallery's child, so its buttons keep
@@ -2833,6 +2912,32 @@ final class ComponentGalleryViewController: NSViewController {
             ).isActive = true
             column.addArrangedSubview(line)
         }
+        return column
+    }
+
+    private func galleryContextMeter() -> NSView {
+        let window = 500_000
+        let threshold = window - ClaudeAutoCompactWindow.compactionReserve
+        let meters = [38_300, 431_000].map { tokens -> ContextMeterView in
+            let meter = ContextMeterView(leadingInset: 0, accessibilityLabel: L10n.string("Context"))
+            meter.apply(ContextMeterView.Reading(
+                fraction: Double(tokens) / Double(window),
+                mark: Double(threshold) / Double(window),
+                leadingText: L10n.format("%@ in context", ClaudeAutoCompactWindow.label(tokens: tokens)),
+                trailingText: L10n.format(
+                    "Compacts at about %@",
+                    ClaudeAutoCompactWindow.label(tokens: threshold)
+                ),
+                isNearlyFull: Double(tokens) / Double(threshold) >= TurnStatusText.contextWarningFraction,
+                spokenValue: nil
+            ))
+            return meter
+        }
+
+        let column = NSStackView(views: meters)
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = Design.Spacing.medium
         return column
     }
 

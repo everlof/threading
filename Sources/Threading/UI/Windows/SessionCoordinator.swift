@@ -278,6 +278,39 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
         sidebar.refreshRows()
     }
 
+    /// Starts a chat again on the same conversation, so a launch value chosen while it ran — an
+    /// auto-compact window — applies now rather than at its next start.
+    ///
+    /// A terminal takes `restartTerminal`, which stops the process and confirms it gone before
+    /// resuming. A native conversation takes the surface switch's own relaunch: its transport
+    /// owns no terminal to fence, and discarding it then reopening resumes the same transcript.
+    /// Offered only between turns, so neither path interrupts work in flight.
+    func restartChat(_ sessionID: SessionID) {
+        guard let session = environment.projectStore.session(withID: sessionID),
+              !session.isArchived else { return }
+        // Asked again at the click: an offer drawn between turns can be clicked after the next one
+        // began, and a restart then would cost the work in flight for a window it did not need.
+        let runtime = environment.agentRuntime
+        guard !runtime.isRunning(sessionID: sessionID)
+                || runtime.runtimeSnapshot(sessionID: sessionID).isPromptReady else {
+            toastPresenter(ToastRequest(
+                message: L10n.string("The chat is working"),
+                detail: L10n.string("Its new settings apply the next time it starts."),
+                replacementID: sessionID.uuidString
+            ))
+            return
+        }
+        guard session.usesNativeUI || !session.kind.supports(.terminalUI) else {
+            restartTerminal(sessionID)
+            return
+        }
+
+        environment.eventLog.record(.session, "Chat restart requested", ["session": sessionID.uuidString])
+        environment.agentRuntime.discard(sessionID: sessionID)
+        container.reopenIfShowing(sessionID: sessionID)
+        onPresentationChanged()
+    }
+
     /// Recovery is available even when a stale runtime says no process is running.
     func restartTerminal(_ sessionID: SessionID) {
         guard let session = environment.projectStore.session(withID: sessionID),

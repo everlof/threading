@@ -329,6 +329,22 @@ enum AgentLauncher {
         }
     }
 
+    /// States this conversation's own auto-compact window, or nothing.
+    ///
+    /// Nothing is the common case and has to stay nothing: with no flag Claude reads
+    /// `autoCompactWindow` from its settings files, so a project's checked-in window keeps
+    /// governing every chat that has not chosen otherwise. On fresh, resume and fork alike,
+    /// because Claude settles the window at each start rather than remembering it.
+    private static func appendAutoCompactWindow(
+        for session: AgentSession,
+        to command: inout ShellCommand
+    ) {
+        guard session.kind.supports(.autoCompactWindow) else { return }
+        LaunchedAutoCompactWindows.record(session.autoCompactWindow, for: session.id)
+        guard let window = session.autoCompactWindow else { return }
+        command.append(flag: ClaudeAutoCompactWindowDefaults.flag, value: window.flagValue)
+    }
+
     /// Provider syntax for a native process on another machine. No local paths, account router,
     /// transcript probes or hook-file writes belong in this adapter.
     static func remoteStreamCommands(
@@ -342,6 +358,7 @@ enum AgentLauncher {
             appendModelFlag(for: session, flag: AgentDefaults.claudeModelFlag, to: &command)
             appendReasoningEffort(for: session, to: &command)
             appendPermissionMode(for: session, to: &command)
+            appendAutoCompactWindow(for: session, to: &command)
             command.append(flag: "--print")
             command.append(flag: "--input-format", value: "stream-json")
             command.append(flag: "--output-format", value: "stream-json")
@@ -387,6 +404,7 @@ enum AgentLauncher {
         appendModelFlag(for: session, flag: AgentDefaults.claudeModelFlag, to: &command)
         appendReasoningEffort(for: session, to: &command)
         appendPermissionMode(for: session, to: &command)
+        appendAutoCompactWindow(for: session, to: &command)
         command.append(contentsOf: ClaudeLaunchCommand.streamProtocolFlags())
 
         let resumeState: ResumeState
@@ -1067,6 +1085,7 @@ enum AgentLauncher {
         appendModelFlag(for: session, flag: AgentDefaults.claudeModelFlag, to: &command)
         appendReasoningEffort(for: session, to: &command)
         appendPermissionMode(for: session, to: &command)
+        appendAutoCompactWindow(for: session, to: &command)
 
         // Optional lifecycle hooks only. A terminal session raises the CLI's own permission
         // prompt, which the user can see and answer — intercepting it would replace a working
@@ -1159,6 +1178,8 @@ enum AgentLauncher {
                 .filter { !$0.isEmpty }.joined(separator: ",")
             integrationFlags.append(flag: "--allowedTools", value: allowed)
         }
+        // The portable pair states the window itself; this host's half is remembering it.
+        LaunchedAutoCompactWindows.record(session.autoCompactWindow, for: session.id)
         return ClaudeLaunchCommand.terminalPair(
             for: session, executable: AgentDefaults.claudeExecutable,
             permissionMode: permissionMode(for: session), prompt: prompt,

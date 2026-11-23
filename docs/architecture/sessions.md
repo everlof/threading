@@ -2155,6 +2155,68 @@ queue, and redraws only when the observed mode changes. The chip reads the cache
 painting and discards that transcript's answer after the process exits; a past run is not the
 next launch's setting, and clearing it does not erase other live conversations' readings.
 
+### Auto-compact window, per conversation
+
+How full a Claude conversation's context may grow before Claude summarises it. Chosen from the
+session menu's **Auto-Compact** submenu, from Overview ▸ Info ▸ Session Settings, or with the
+palette's **Set Auto-Compact Window…**; stored as `AgentSession.autoCompactWindow`
+(`ClaudeAutoCompactWindow`, `auto` or a token count) and stated as `--autocompact` on every Claude
+launch path — local terminal and native, remote terminal and native, and the portable
+`ClaudeLaunchCommand.terminalPair` the Linux preview shares. Capability-gated
+(`AgentCapabilities.autoCompactWindow`), Claude only.
+
+**The CLI's resolution, read out of 2.1.312 and measured.** First answer wins:
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, then `--autocompact`, then `autoCompactWindow` across the
+settings layers (managed, `--settings`, `.claude/settings.local.json`, `.claude/settings.json`,
+the account's file), and last the window tuned for the model. Inside one file a
+`modelSettings.<model>.autoCompactWindow` entry — what `/autocompact` writes, into the account's
+file — replaces that file's top-level key, but a higher file's top-level key replaces every entry
+beneath it. That is why `/autocompact` looked broken in a repository whose checked-in
+`.claude/settings.json` said 500000. Measured through the stream transport's `get_context_usage`
+control request, which needs no model turn: no flag ran 500k compacting at 467k
+(`autocompactSource: settings`), `--autocompact auto` ran Opus 5.5's 1M compacting at 967k
+(`model-default`), and `--autocompact 300k` ran 300k compacting at 267k. The 33k between window and
+threshold is the summary's output budget (capped at 20k) plus a 13k buffer.
+
+**The environment link never applies here.** Every launch drops inherited `CLAUDE_*` variables
+(`AgentEnvironment.removingInheritedIdentity`), so `CLAUDE_CODE_AUTO_COMPACT_WINDOW` cannot reach a
+chat Threading starts, and nothing reports it as a source.
+
+**Nil is a third state**, as for the permission mode: it emits no flag and leaves the files
+deciding, so a project's checked-in window keeps governing every chat that chose nothing.
+`ResolvedAutoCompactWindow` names the value *and* its source — the chat, a settings layer (and
+whether a per-model entry decided), or Claude's default — and every surface shows both. The
+inherited row in the menu is marked where it stands ("500k (project setting)") and answers nil,
+the rule `PermissionModeMenuContent` already follows. `ClaudeSettings.autoCompactWindow` reads the
+layers with the CLI's schema: a top-level value must be a whole count in 100k–1M (the schema drops
+anything else, `auto` included); a model entry may also say `auto`; model keys match in canonical
+form (`[1m]`, dates, Vertex `@` and Bedrock spellings stripped). The model is the configured one,
+its alias resolved through `ModelAliasResolutionStore`, else what the transcript last recorded.
+
+**The flag belongs to the process.** Claude reads it once and pins the `--settings` file's content
+at startup (flag settings are not watched), so a choice made while a chat runs applies at its next
+start. `LaunchedAutoCompactWindows` remembers what each launch stated, in memory only — a process
+that outlived the app under `threading-ptyd` was started by a previous run and owes nothing — so
+Session Settings can say a choice is waiting and offer **Restart Chat Now** between turns
+(`SessionCoordinator.restartChat`: a terminal takes `restartTerminal`, a native conversation the
+surface switch's discard-and-reopen). The native stream does accept an `apply_flag_settings`
+control request; whether it re-resolves a window pinned by `--autocompact` has not been measured,
+so live switching is a follow-on rather than a claim.
+
+**Where it is shown.** The hover card names every Claude chat's window and source
+(`SessionInfoCardView.Info.autoCompactLine`). The row's conduct mark appears only for a chat with
+its own choice (`RowConductSummary`): tested for a choice rather than compared with the inherited
+value, because the inherited value lives in settings files this per-row configure path must not
+read, and a chat that chose its own window has stopped following the file. Overview ▸ Info ▸
+**Session Settings** (`SessionSettingsPresentation`) is a receipt of launch values — window,
+model, effort, permission mode, prompt cache (`promptCacheTtl`), speed, account — each with its
+source; it re-reads on load, on the session's own row change and when the tab is shown, never on
+the process poll. The context under the auto-compact row comes from the transcript
+(`ClaudeTranscriptContext`: the newest main-conversation usage, or a `compact_boundary`'s
+`postTokens`), so terminal and dormant chats have a reading too; a new turn updates the meter in
+place rather than rebuilding the panel. The native composer's context label measures Claude's
+reading against the running process's window, where Claude's stream states none.
+
 ### Claude's Remote Control, per conversation
 
 Claude Code has its own bridge to claude.ai and the Claude mobile app — unrelated to Threading's

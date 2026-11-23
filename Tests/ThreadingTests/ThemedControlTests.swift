@@ -8199,6 +8199,7 @@ final class ThemedControlTests: HostedStoreTestCase {
                 "ToolbarButtonGroupView",
                 "UsageDashboardView",
                 "UsageLimitLegendView",
+                "ContextMeterView",
                 "UsageReadingLabel",
                 "UniversalSearchOverlayViewController",
                 "WorkspaceNavigatorPipelinePlaceholderView",

@@ -802,6 +802,11 @@ extension ProjectSidebarViewController {
         if let permissionMode = permissionModeEntry(for: session) {
             configuration.sections.appearance.append(permissionMode)
         }
+        // Beside Permission Mode because it is the same kind of choice — a launch value with a
+        // third state, reached for when a chat's work changes — not set-once like the fold below.
+        if let autoCompact = autoCompactEntry(for: session) {
+            configuration.sections.appearance.append(autoCompact)
+        }
         configuration.sections.appearance.append(sessionOptionsEntry(for: session))
 
         if let checkoutMove = checkoutMoveEntry(for: session) {
@@ -1615,6 +1620,44 @@ extension ProjectSidebarViewController {
         ))
     }
 
+    /// How full this chat's context may grow before Claude compacts it. Claude only.
+    ///
+    /// The row the chat follows names its file, and Restart Chat Now is offered only between
+    /// turns: stopping a working agent to change a window that matters only once its context
+    /// fills would cost the turn in flight for nothing it needed yet.
+    private func autoCompactEntry(for session: AgentSession) -> ThemedMenuEntry? {
+        let sessionID = session.id
+        guard let reading = AutoCompactPresentation.reading(
+            for: session,
+            in: projectStore.executionProject(forSessionID: sessionID)
+        ) else { return nil }
+
+        let runtime = AgentRuntime.shared
+        let canRestart = runtime.isRunning(sessionID: sessionID)
+            && runtime.runtimeSnapshot(sessionID: sessionID).isPromptReady
+
+        return .item(ThemedMenuItem(
+            title: AutoCompactPresentation.title,
+            image: ThemedMenuIcon.symbol(AutoCompactPresentation.symbol),
+            submenu: AutoCompactPresentation.rows(
+                for: reading,
+                note: AutoCompactPresentation.nextStartNote,
+                onChoose: { [weak self] window in self?.setAutoCompactWindow(window, for: sessionID) },
+                onOtherSize: { [weak self] in
+                    switch AutoCompactPresentation.askForWindow(reading: reading, chatTitle: nil) {
+                    case .cancelled: break
+                    case .follow: self?.setAutoCompactWindow(nil, for: sessionID)
+                    case .window(let window): self?.setAutoCompactWindow(window, for: sessionID)
+                    }
+                },
+                onRestart: canRestart ? { [weak self] in
+                    guard let self else { return }
+                    self.delegate?.projectSidebar(self, restartChat: sessionID)
+                } : nil
+            )
+        ))
+    }
+
     private func moveToAccountEntry(for session: AgentSession) -> ThemedMenuEntry? {
         guard let project = projectStore.executionProject(forSessionID: session.id),
               SessionMigration.canMigrate(session, in: project) else { return nil }
@@ -1732,6 +1775,16 @@ extension ProjectSidebarViewController {
     /// cannot see, may already have moved it somewhere else.
     ///
     /// Nil is the inherit row, not a missing value.
+    /// Keyed by id rather than by `actionSessionID`: Other Size… asks in a modal, and the menu's
+    /// session has to be the one that answer lands on whatever was right-clicked meanwhile.
+    private func setAutoCompactWindow(_ window: ClaudeAutoCompactWindow?, for sessionID: SessionID) {
+        guard projectStore.setAutoCompactWindow(window, for: sessionID).succeeded else {
+            reload()
+            presentProjectNotice(L10n.string("The project data could not be saved."))
+            return
+        }
+    }
+
     private func setPermissionMode(_ mode: AgentPermissionMode?) {
         guard let sessionID = actionSessionID else { return }
         guard projectStore.setPermissionMode(mode, for: sessionID).succeeded else {

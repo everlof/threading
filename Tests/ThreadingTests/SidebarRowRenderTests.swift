@@ -645,34 +645,61 @@ final class SidebarRowRenderTests: XCTestCase {
         session.snoozedUntil = .distantFuture
         session.wake = SessionWake(reason: .approvalRequested, wokeAt: .distantPast)
 
-        func assertAttention(_ expected: String, accessibility: String,
+        func assertAttention(_ expected: String, symbol: String, accessibility: String,
                              scheduled: Bool = false) throws {
             row.configure(with: session, activity: .idle, isScheduledStart: scheduled)
-            let label = try XCTUnwrap(row.descendant(
-                identified: "sidebar.session.attention-overlay") as? NSTextField)
-            XCTAssertFalse(label.isHidden)
-            XCTAssertEqual(label.stringValue, L10n.string(expected))
-            XCTAssertEqual(label.accessibilityLabel(), L10n.string(accessibility))
+            let mark = try XCTUnwrap(row.descendant(
+                identified: SidebarRowDefaults.attentionMarkIdentifier) as? GlyphView)
+            XCTAssertFalse(mark.isHidden)
+            XCTAssertEqual(mark.symbolName, symbol, "the attention mark drew another symbol")
+            XCTAssertEqual(mark.toolTip, L10n.string(expected), "the word left the mark's tooltip")
+            XCTAssertEqual(mark.accessibilityLabel(), L10n.string(accessibility))
             let title = try XCTUnwrap(row.descendant(identified: "sidebar.session.title"))
             XCTAssertEqual(title.accessibilityLabel(), session.displayTitle)
             let archive = try XCTUnwrap(row.descendant(identified: "sidebar.session.archive"))
             XCTAssertEqual(archive.isHidden, scheduled)
         }
 
-        try assertAttention("Scheduled", accessibility: "Session is scheduled to start automatically",
+        try assertAttention("Scheduled", symbol: SidebarRowDefaults.scheduledSymbol,
+                            accessibility: "Session is scheduled to start automatically",
                             scheduled: true)
-        try assertAttention("Woke", accessibility: "Session woke from snooze")
+        try assertAttention("Woke", symbol: SidebarRowDefaults.wokeSymbol,
+                            accessibility: "Session woke from snooze")
         session.wake = nil
-        try assertAttention("Snoozed", accessibility: "Session is snoozed")
+        try assertAttention("Snoozed", symbol: SidebarRowDefaults.snoozedSymbol,
+                            accessibility: "Session is snoozed")
 
         row.prepareForReuse()
         row.configure(with: AgentSession(kind: .claude, title: "An ordinary session"), activity: .idle)
-        let label = try XCTUnwrap(row.descendant(
-            identified: "sidebar.session.attention-overlay") as? NSTextField)
-        XCTAssertTrue(label.isHidden)
-        XCTAssertEqual(label.stringValue, "")
+        let mark = try XCTUnwrap(row.descendant(
+            identified: SidebarRowDefaults.attentionMarkIdentifier) as? GlyphView)
+        XCTAssertTrue(mark.isHidden)
+        XCTAssertNil(mark.symbolName)
+        XCTAssertNil(mark.toolTip)
         XCTAssertEqual(row.descendant(identified: "sidebar.session.title")?.accessibilityLabel(),
                        "An ordinary session")
+    }
+
+    /// A session that wants its reader — waiting on an answer, or finished off screen — says so
+    /// in its title's weight as well as its mark, at the same size so the line does not move;
+    /// working and idle rows keep the regular face, and the emphasis leaves with the state.
+    func testASessionThatWantsItsReaderTakesTheEmphasizedTitle() throws {
+        let row = SessionRowView(customizationLookup: { _ in .empty })
+        let session = AgentSession(kind: .claude, title: "WORKROOM")
+        func titleWeight(_ activity: SessionActivity) throws -> CGFloat {
+            row.configure(with: session, activity: activity)
+            let title = try XCTUnwrap(row.descendant(identified: "sidebar.session.title") as? MorphingTitleLabel)
+            let traits = NSFontManager.shared.weight(of: title.font)
+            XCTAssertEqual(title.font.pointSize, Design.FontRole.controlRegular.resolved().pointSize,
+                           "\(activity): emphasis changed the title's size")
+            return CGFloat(traits)
+        }
+
+        let regular = try titleWeight(.idle)
+        XCTAssertEqual(try titleWeight(.working), regular, "a working session's title was emphasized")
+        XCTAssertGreaterThan(try titleWeight(.awaitingUser), regular, "a blocked session's title stayed regular")
+        XCTAssertGreaterThan(try titleWeight(.needsAttention), regular, "an unread session's title stayed regular")
+        XCTAssertEqual(try titleWeight(.dormant), regular, "the emphasis outlived the state")
     }
 
     // MARK: - Selected Ground

@@ -59,8 +59,34 @@ enum ClaudeSettings {
         var permissionMode: String?
         var fastMode: Bool?
         var statusLineCommand: String?
+        var autoCompactWindow: AutoCompactStatement = .none
+        var promptCacheTTL: PromptCacheTTL?
 
         static let empty = Snapshot()
+    }
+
+    /// What one file says about the auto-compact window: its top-level `autoCompactWindow`, and
+    /// the `modelSettings.<model>.autoCompactWindow` entries that replace it for their model.
+    private struct AutoCompactStatement: Sendable, Equatable {
+        var topLevel: ClaudeAutoCompactWindow?
+        var byModel: [String: ClaudeAutoCompactWindow] = [:]
+
+        static let none = AutoCompactStatement()
+    }
+
+    /// How long Claude keeps the main conversation's prompt cache warm, as `promptCacheTtl` says.
+    enum PromptCacheTTL: String, Sendable, Equatable {
+        case fiveMinutes = "5m"
+        case oneHour = "1h"
+    }
+
+    /// Which file states a session's auto-compact window, and whether a model-specific entry did.
+    struct AutoCompactAnswer: Equatable, Sendable {
+        let window: ClaudeAutoCompactWindow
+        let source: Source
+        /// The value is a `modelSettings` entry — what `/autocompact` writes — rather than the
+        /// file's top-level key.
+        let isPerModel: Bool
     }
 
     /// What a file looked like when it was read. Modification date *and* size, because a
@@ -123,6 +149,64 @@ enum ClaudeSettings {
             if let value = snapshot(at: layer.url).fastMode { return value }
         }
         return nil
+    }
+
+    /// The auto-compact window these settings state for a session launched without
+    /// `--autocompact`, or nil when no layer states one and Claude uses the model's own window.
+    ///
+    /// The CLI's order (2.1.312's `resolveAutoCompactWindow`): most specific file first, and inside
+    /// each file a `modelSettings` entry for the running model ahead of the top-level key. So a
+    /// project's top-level 500k outranks the 400k `/autocompact` saved for Opus in the account's
+    /// own file — the case that made the slash command look broken. A model this app cannot name
+    /// matches no model entry, and `model` is matched in the CLI's canonical form, ignoring a
+    /// `[1m]` suffix, a date and a cloud provider's spelling.
+    static func autoCompactWindow(
+        account: AgentAccount,
+        projectDirectory: String?,
+        model: String?
+    ) -> AutoCompactAnswer? {
+        let modelKey = model.flatMap(modelSettingsKey)
+        for layer in layers(account: account, projectDirectory: projectDirectory) {
+            let statement = snapshot(at: layer.url).autoCompactWindow
+            if let modelKey, let window = statement.byModel[modelKey] {
+                return AutoCompactAnswer(window: window, source: layer.source, isPerModel: true)
+            }
+            if let window = statement.topLevel {
+                return AutoCompactAnswer(window: window, source: layer.source, isPerModel: false)
+            }
+        }
+        return nil
+    }
+
+    /// The main conversation's prompt-cache lifetime these settings state, and which file states
+    /// it — or nil when none does and Claude chooses by plan: an hour on a subscription within its
+    /// limits, five minutes on an API key. The CLI's `CLAUDE_CODE_PROMPT_CACHE_TTL` outranks the
+    /// files, but every Threading launch drops inherited `CLAUDE_*` variables, so it never applies.
+    static func promptCacheTTL(
+        account: AgentAccount,
+        projectDirectory: String?
+    ) -> (ttl: PromptCacheTTL, source: Source)? {
+        for layer in layers(account: account, projectDirectory: projectDirectory) {
+            if let ttl = snapshot(at: layer.url).promptCacheTTL { return (ttl, layer.source) }
+        }
+        return nil
+    }
+
+    /// A model identifier as `modelSettings` keys it: lowercased, without the `[1m]` context
+    /// suffix, a date, a Vertex `@version` or a Bedrock region and revision. Both sides of a
+    /// lookup go through this, so `claude-opus-5-5[1m]` finds an entry written for
+    /// `claude-opus-5-5`.
+    static func modelSettingsKey(_ identifier: String) -> String? {
+        var key = identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let bracket = key.firstIndex(of: "[") { key = String(key[..<bracket]) }
+        if let version = key.firstIndex(of: "@") { key = String(key[..<version]) }
+        if let vendor = key.range(of: ClaudeSettingsDefaults.bedrockVendorPrefix) {
+            key = String(key[vendor.upperBound...])
+        }
+        for pattern in ClaudeSettingsDefaults.modelKeySuffixPatterns {
+            key = key.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+        }
+        return key.isEmpty ? nil : key
     }
 
     /// The `statusLine` command that would run for this account in this project.
@@ -220,6 +304,9 @@ enum ClaudeSettings {
         }
 
         snapshot.fastMode = json[AgentDefaults.claudeFastModeKey] as? Bool
+        snapshot.autoCompactWindow = autoCompactStatement(in: json)
+        snapshot.promptCacheTTL = (json[ClaudeSettingsDefaults.promptCacheTTLKey] as? String)
+            .flatMap(PromptCacheTTL.init(rawValue:))
 
         if let statusLine = json[ClaudeSettingsDefaults.statusLineKey] as? [String: Any],
            statusLine[ClaudeSettingsDefaults.typeKey] as? String == ClaudeSettingsDefaults.commandType,
@@ -229,5 +316,38 @@ enum ClaudeSettings {
         }
 
         return snapshot
+    }
+
+    /// The window one file states, read the way the CLI's schema reads it. A top-level value must
+    /// be a whole number of tokens in range — the schema drops anything else, `auto` included,
+    /// and the file then states nothing there. A model entry may also say `auto`. Where two keys
+    /// name the same model, the one already in canonical form wins, as in the CLI.
+    private static func autoCompactStatement(in json: [String: Any]) -> AutoCompactStatement {
+        var statement = AutoCompactStatement()
+        statement.topLevel = tokenWindow(json[ClaudeAutoCompactWindowDefaults.settingsKey])
+
+        let models = json[ClaudeAutoCompactWindowDefaults.modelSettingsKey] as? [String: Any] ?? [:]
+        for (identifier, entry) in models {
+            guard let entry = entry as? [String: Any],
+                  let key = modelSettingsKey(identifier) else { continue }
+            let value = entry[ClaudeAutoCompactWindowDefaults.settingsKey]
+            let window = value as? String == ClaudeAutoCompactWindowDefaults.autoValue
+                ? .auto
+                : tokenWindow(value)
+            guard let window,
+                  identifier.lowercased() == key || statement.byModel[key] == nil else { continue }
+            statement.byModel[key] = window
+        }
+        return statement
+    }
+
+    /// A JSON number that is a whole token count the CLI accepts. Not a boolean, which
+    /// `JSONSerialization` also hands back as a number.
+    private static func tokenWindow(_ value: Any?) -> ClaudeAutoCompactWindow? {
+        guard let number = value as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.rounded() == number.doubleValue,
+              let tokens = Int(exactly: number.doubleValue) else { return nil }
+        return ClaudeAutoCompactWindow(tokens: tokens)
     }
 }

@@ -472,6 +472,13 @@ struct AgentCapabilities: OptionSet {
   /// in the terminal, and the hook's `allow` cannot answer for it (`runtimeOwnedApprovals`);
   /// in chat those questions arrive over app-server, where Threading can answer them.
   static let unattendedReadOnlyTerminalRuns = Self(rawValue: 1 << 46)
+
+  /// The runtime takes a per-launch auto-compact window — how full the context may grow before
+  /// it summarises — and states its own resolution of one through settings files Threading can
+  /// read. Claude only: `--autocompact <auto|tokens>` outranks `autoCompactWindow` in every
+  /// settings layer, and only `CLAUDE_CODE_AUTO_COMPACT_WINDOW` outranks the flag. No other
+  /// runtime's equivalent has been measured, so none is offered. See `ClaudeAutoCompactWindow`.
+  static let autoCompactWindow = Self(rawValue: 1 << 50)
 }
 
 /// How a runtime accepts a long-lived sign-in token: the variable its CLI reads, what every such
@@ -575,7 +582,7 @@ enum AgentKind: String, Codable, CaseIterable {
         .lifecycleReportedFinalReply,
         .modelAliasResolution, .selectableTerminalRenderer, .remoteExecutionHostLaunch,
         .longLivedAccountToken, .answeringMailHooks, .rewakingMailHooks, .remoteNativeConversation,
-        .killLineClearsTerminalInput, .unattendedTerminalRuns
+        .killLineClearsTerminalInput, .unattendedTerminalRuns, .autoCompactWindow
       ]
     case .codex:
       return [

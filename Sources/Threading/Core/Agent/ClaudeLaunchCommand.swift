@@ -38,6 +38,9 @@ enum ClaudeLaunchCommand {
                 base.append(flag: flag.name, value: flag.value)
             }
         }
+        if let window = session.autoCompactWindow {
+            base.append(flag: ClaudeAutoCompactWindowDefaults.flag, value: window.flagValue)
+        }
         base.append(contentsOf: integrationFlags)
 
         let transcriptID = session.resumeState.transcriptID

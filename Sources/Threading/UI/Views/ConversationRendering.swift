@@ -506,15 +506,38 @@ extension ConversationViewController {
             contextLabel.isHidden = true
             return
         }
+        let window = contextMeterWindow(for: reading)
         contextLabel.stringValue = TurnStatusText.context(
             tokens: reading.tokens,
-            window: reading.window
+            window: window
         )
         contextLabel.textColor = TurnStatusText.contextIsNearlyFull(
             tokens: reading.tokens,
-            window: reading.window
+            window: window
         ) ? Design.Status.warning : Design.Text.tertiary
         contextLabel.isHidden = false
+    }
+
+    /// The window a reading is measured against: the provider's where it states one, and for
+    /// Claude — whose stream states none — the auto-compact window this process was started
+    /// with, which is what Claude's own footer reads against ("38.3k / 500k") and the point the
+    /// warning should approach. Nil while that window's size is unknown, which keeps the
+    /// reading absolute rather than a percentage of a guess.
+    func contextMeterWindow(for reading: (tokens: Int, window: Int?)) -> Int? {
+        if let window = reading.window { return window }
+        guard let session = currentSession,
+              let autoCompact = AutoCompactPresentation.reading(
+                  for: session,
+                  in: ProjectStore.shared.executionProject(forSessionID: sessionID)
+              )
+        else { return nil }
+
+        // What the running process was told, where this run of the app launched it: a choice
+        // made since applies only from its next start.
+        let running = LaunchedAutoCompactWindows.launch(for: sessionID).map(\.chosen)
+            ?? autoCompact.selected
+        return ResolvedAutoCompactWindow.effective(selected: running, inherited: autoCompact.inherited)
+            .tokens()
     }
 
     /// Content grew at the live end: bring it into view as far as the scroll mode allows.

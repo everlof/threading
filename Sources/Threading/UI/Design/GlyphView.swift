@@ -126,6 +126,9 @@ public final class GlyphView: NSView {
         renderSymbol()
     }
 
+    /// The symbol last asked for, for tests that read which mark a host chose.
+    public var symbolName: String? { symbolRequest?.name }
+
     /// Empties the slot, and forgets the request with it — a view handed real artwork or
     /// nothing at all must not have a stale symbol re-rendered under it by the next sweep.
     public func clearSymbol() {

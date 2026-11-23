@@ -408,6 +408,17 @@
         }
       }
     },
+    "%@  (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@  (%@)"
+          }
+        }
+      }
+    },
     "%@ %@ → %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -855,6 +866,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ har den här chatten öppen"
+          }
+        }
+      }
+    },
+    "%@ in context" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ i kontexten"
           }
         }
       }
@@ -2019,6 +2041,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, %lld %%"
+          }
+        }
+      }
+    },
+    "%@, for this model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, för den här modellen"
           }
         }
       }
@@ -3916,6 +3949,17 @@
         }
       }
     },
+    "1 hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 timme"
+          }
+        }
+      }
+    },
     "1 image" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4572,6 +4616,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "614 MB"
+          }
+        }
+      }
+    },
+    "650k" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "650k"
           }
         }
       }
@@ -11190,6 +11245,72 @@
         }
       }
     },
+    "Auto-Compact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autokomprimering"
+          }
+        }
+      }
+    },
+    "Auto-Compact Window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fönster för autokomprimering"
+          }
+        }
+      }
+    },
+    "Auto-compact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autokomprimering"
+          }
+        }
+      }
+    },
+    "Auto-compact: %@ (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autokomprimering: %@ (%@)"
+          }
+        }
+      }
+    },
+    "Auto-compacts at its own %@ window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autokomprimerar vid ett eget fönster på %@"
+          }
+        }
+      }
+    },
+    "Auto-compacts at the model’s own window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autokomprimerar vid modellens eget fönster"
+          }
+        }
+      }
+    },
     "Auto-hide inactive projects" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12027,6 +12148,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Betaversioner kommer tidigare och kan vara ostabila."
+          }
+        }
+      }
+    },
+    "Between 100k and 1M tokens, or auto for the model’s own window. Claude compacts about 33k before the window is full." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mellan 100k och 1M token, eller auto för modellens eget fönster. Claude komprimerar ungefär 33k innan fönstret är fullt."
           }
         }
       }
@@ -13305,6 +13437,17 @@
         }
       }
     },
+    "By plan: an hour on a subscription, five minutes with an API key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Efter plan: en timme med abonnemang, fem minuter med API-nyckel"
+          }
+        }
+      }
+    },
     "By task" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13356,6 +13499,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CI klar"
+          }
+        }
+      }
+    },
+    "CPU" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
           }
         }
       }
@@ -15629,6 +15783,17 @@
         }
       }
     },
+    "Chooses how full a Claude chat’s context may get before it compacts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väljer hur full en Claude-chatts kontext får bli innan den komprimeras."
+          }
+        }
+      }
+    },
     "Chooses which Threading service Hosted Direct uses. Development keeps accounts and push registrations separate from Production; a launch URL override wins." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15647,6 +15812,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Välj…"
+          }
+        }
+      }
+    },
+    "Chosen for this chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vald för den här chatten"
           }
         }
       }
@@ -15899,6 +16075,17 @@
         }
       }
     },
+    "Claude settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claudes inställningar"
+          }
+        }
+      }
+    },
     "Claude · 10:43" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15950,6 +16137,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claudes egen brygga till claude.ai, inte Threadings fjärråtkomst."
+          }
+        }
+      }
+    },
+    "Claude’s default" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claudes standard"
+          }
+        }
+      }
+    },
+    "Claude’s default for the model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claudes standard för modellen"
           }
         }
       }
@@ -16358,6 +16567,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klicka för att anteckna. Håll ned alternativtangenten för att välja det innersta elementet. Rulla för att flytta sidan; Escape för att avsluta."
+          }
+        }
+      }
+    },
+    "Click to change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicka för att ändra"
           }
         }
       }
@@ -17723,6 +17943,28 @@
         }
       }
     },
+    "Compacts at about %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komprimerar vid ungefär %@"
+          }
+        }
+      }
+    },
+    "Compacts at the next message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komprimeras vid nästa meddelande"
+          }
+        }
+      }
+    },
     "Companion %@ does not declare operation %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18624,6 +18866,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kontext har inte rapporterats än"
+          }
+        }
+      }
+    },
+    "ContextMeterView" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ContextMeterView"
           }
         }
       }
@@ -24293,6 +24546,17 @@
         }
       }
     },
+    "Effort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resonemangsnivå"
+          }
+        }
+      }
+    },
     "Eight bounded bands: a held reading beside unavailable audio. No capture is started." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28048,6 +28312,17 @@
         }
       }
     },
+    "For “%@”." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För ”%@”."
+          }
+        }
+      }
+    },
     "Foreground color" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28299,6 +28574,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Från utcheckningen, eller GitHub-organisationens avatar."
+          }
+        }
+      }
+    },
+    "From the project’s .claude/settings.json" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Från projektets .claude/settings.json"
+          }
+        }
+      }
+    },
+    "From the project’s .claude/settings.local.json" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Från projektets .claude/settings.local.json"
           }
         }
       }
@@ -30296,6 +30593,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hur långt tillbaka som räknas. Mäts från senaste turen i konversationen, inte från senaste gången Threading öppnade den."
+          }
+        }
+      }
+    },
+    "How full a chat's context is against its auto-compact window: the fill is the context, the mark is where compaction fires, and one fact sits under each end. The second gauge has passed the warning point." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hur full en chatts kontext är mot dess fönster för autokomprimering: fyllningen är kontexten, markeringen är där komprimeringen sker, och en uppgift står under varje ände. Den andra mätaren har passerat varningspunkten."
           }
         }
       }
@@ -32589,6 +32897,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den senaste kontrollen misslyckades."
+          }
+        }
+      }
+    },
+    "Its new settings apply the next time it starts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De nya inställningarna gäller nästa gång den startar."
           }
         }
       }
@@ -35689,6 +36008,17 @@
         }
       }
     },
+    "Managed by your organization" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanteras av din organisation"
+          }
+        }
+      }
+    },
     "Managed chats" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36345,6 +36675,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mellan"
+          }
+        }
+      }
+    },
+    "Memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minne"
           }
         }
       }
@@ -43810,6 +44151,17 @@
         }
       }
     },
+    "Other Size…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annan storlek…"
+          }
+        }
+      }
+    },
     "Other accounts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44848,6 +45200,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Behörigheten kunde inte sparas. Försök igen."
+          }
+        }
+      }
+    },
+    "Permission mode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behörighetsläge"
           }
         }
       }
@@ -46784,6 +47147,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uppmärksamt"
+          }
+        }
+      }
+    },
+    "Prompt cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Promptcache"
           }
         }
       }
@@ -51250,6 +51624,17 @@
         }
       }
     },
+    "Restart Chat Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starta om chatten nu"
+          }
+        }
+      }
+    },
     "Restart Listener" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -52797,6 +53182,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kör normalt"
+          }
+        }
+      }
+    },
+    "Running now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Körs nu"
           }
         }
       }
@@ -55988,6 +56384,17 @@
         }
       }
     },
+    "Session Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattinställningar"
+          }
+        }
+      }
+    },
     "Session Status Card" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56248,6 +56655,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konversationer som kördes på samma gren samlas under den, när en gren har fler än en."
+          }
+        }
+      }
+    },
+    "Set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ange"
+          }
+        }
+      }
+    },
+    "Set Auto-Compact Window…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ange fönster för autokomprimering…"
           }
         }
       }
@@ -56562,6 +56991,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inställningstillägg"
+          }
+        }
+      }
+    },
+    "Settings ▸ Chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inställningar ▸ Chattar"
           }
         }
       }
@@ -59765,6 +60205,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Källor körs genom Threadings bakgrundslyssnare, så händelser kan väcka appen även när dess fönster är stängt."
+          }
+        }
+      }
+    },
+    "Speed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hastighet"
           }
         }
       }
@@ -63447,6 +63898,17 @@
         }
       }
     },
+    "The agent decides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenten bestämmer"
+          }
+        }
+      }
+    },
     "The agent did not answer the control request." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -64462,6 +64924,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chatten kunde inte skapas."
+          }
+        }
+      }
+    },
+    "The chat is working" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatten arbetar"
           }
         }
       }
@@ -67746,6 +68219,17 @@
         }
       }
     },
+    "The selected chat has no auto-compact window to set." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den valda chatten har inget fönster för autokomprimering att ange."
+          }
+        }
+      }
+    },
     "The selected chat is already a manager." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -68722,6 +69206,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hela sidopanelen som inspektören hänger bredvid en bild: listan, hur många av de tjugo som används, vad chatten redan har fått, och det enda tryck som ger den resten. Inspektören levererar pixlarna och ändringarna; panelen äger layouten."
+          }
+        }
+      }
+    },
+    "The window Claude tunes for the model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fönstret som Claude anpassar för modellen"
           }
         }
       }
@@ -75780,6 +76275,17 @@
         }
       }
     },
+    "Use %@ (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Använd %@ (%@)"
+          }
+        }
+      }
+    },
     "Use %@ Terminal Theme…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -79853,6 +80359,17 @@
         }
       }
     },
+    "account setting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kontoinställning"
+          }
+        }
+      }
+    },
     "action required" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82142,6 +82659,17 @@
         }
       }
     },
+    "local project setting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lokal projektinställning"
+          }
+        }
+      }
+    },
     "location" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82325,6 +82853,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "maskin"
+          }
+        }
+      }
+    },
+    "managed setting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hanterad inställning"
           }
         }
       }
@@ -83443,6 +83982,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "projektikoner"
+          }
+        }
+      }
+    },
+    "project setting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "projektinställning"
           }
         }
       }
@@ -84850,6 +85400,17 @@
         }
       }
     },
+    "this chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "den här chatten"
+          }
+        }
+      }
+    },
     "this conversation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85594,6 +86155,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "”%@” arbetar i %@"
+          }
+        }
+      }
+    },
+    "“%@” isn’t a window Claude accepts. Use auto, or a number between 100k and 1M such as 650k." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "”%@” är inget fönster som Claude godtar. Använd auto, eller ett tal mellan 100k och 1M, till exempel 650k."
           }
         }
       }

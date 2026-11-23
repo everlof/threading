@@ -117,6 +117,12 @@ extension SessionInfoCardView.Info {
             overrides: session.soundOverrides
         )
         conductLine = RowConductSummary.forSession(session)?.sentence
+        // A chat with its own window already says so in the conduct line above, which is what its
+        // row's mark means; this line is for the chats that follow a file nothing else names.
+        autoCompactLine = session.autoCompactWindow == nil
+            ? AutoCompactPresentation.reading(for: session, in: project)
+                .map(AutoCompactPresentation.summary)
+            : nil
 
         dormancyReason = activity == .dormant
             ? SessionRestorationLedger.shared.outcome(for: session.id)

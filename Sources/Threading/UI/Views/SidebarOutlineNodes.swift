@@ -1140,6 +1140,11 @@ enum SidebarTreeBuilder {
     /// project whose branches are all singletons stays flat — all-or-nothing labelling, so
     /// the extra level never appears without cause.
     ///
+    /// A project whose sessions and terminals all ran on **one** branch stays flat: a heading
+    /// distinguishes branches, and with nothing to distinguish it was one more row repeating the
+    /// same name over every chat — "master" over the only branch of 23 of a real sidebar's 48
+    /// projects, none of which had a second. The branch is still on each row's hover card.
+    ///
     /// `checkoutBranch` is the branch the *row above* already states, and the one branch that
     /// therefore earns no heading here: a checkout named `dev/feature/live-fw-logs` holding a
     /// heading of the same name is one row saying a thing and the next row repeating it, which
@@ -1198,6 +1203,20 @@ enum SidebarTreeBuilder {
                !isNamedByTheRowAbove(branch) {
                 itemCounts[branch, default: 0] += 1
             }
+        }
+
+        // One branch is nothing to tell apart. A checkout row that names its branch counts as
+        // one whether or not a chat sits on it: chats on a branch the checkout has left are the
+        // second branch, and their heading is the only thing saying they are not on the branch
+        // the row above names. Sessions with no recorded branch are not a branch at all — a
+        // heading needs a name.
+        var namedBranches = Set(itemCounts.keys)
+        if let checkoutBranch { namedBranches.insert(checkoutBranch) }
+        guard namedBranches.count > 1 else {
+            if terminalsFirst {
+                return terminalNodes.map { $0 as NSObject } + sessionNodes.map { $0 as NSObject }
+            }
+            return sessionNodes.map { $0 as NSObject } + terminalNodes.map { $0 as NSObject }
         }
 
         let hasSharedBranch = itemCounts.values.contains { $0 > 1 }

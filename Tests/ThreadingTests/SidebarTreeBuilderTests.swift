@@ -669,7 +669,9 @@ final class SidebarTreeBuilderTests: XCTestCase {
         let parent = session("Parent", branch: "main")
         let child = session("Child", branch: "main", forkedFrom: parent.id)
         let sibling = session("Sibling", branch: "main")
-        var stored = project("Collapsed", sessions: [parent, child, sibling])
+        // A second branch, so the project has a branch level for its expansion to preserve.
+        let elsewhere = session("Elsewhere", branch: "feature")
+        var stored = project("Collapsed", sessions: [parent, child, sibling, elsewhere])
         stored.isExpanded = false
 
         let manager = StateManager(appSupportDirectory: directory)
@@ -697,7 +699,9 @@ final class SidebarTreeBuilderTests: XCTestCase {
                 .branch(stored.id, "main"),
                 .session(parent.id),
                 .session(child.id),
-                .session(sibling.id)
+                .session(sibling.id),
+                .branch(stored.id, "feature"),
+                .session(elsewhere.id)
             ]),
             "opening the persisted-closed project left a cold descendant collapsed"
         )
@@ -1291,6 +1295,32 @@ final class SidebarTreeBuilderTests: XCTestCase {
         XCTAssertEqual(groups.first?.sessionNodes.map(\.sessionID), [alone.id])
     }
 
+    /// A heading tells branches apart, so a project with only one has nothing for it to say:
+    /// seven chats on `master` stay at the project level instead of under a row repeating the
+    /// name every one of them ran on.
+    func testAProjectOnOneBranchShowsNoHeading() throws {
+        let sessions = (1...7).map { session("chat \($0)", branch: "master") }
+
+        let roots = SidebarTreeBuilder.rootNodes(from: [project("p", sessions: sessions)])
+        let node = try XCTUnwrap(roots.first as? ProjectNode)
+
+        XCTAssertTrue(node.childNodes.compactMap { $0 as? BranchGroupNode }.isEmpty,
+                      "a project's only branch grew a heading")
+        XCTAssertEqual(sessionNodes(in: node.childNodes).map(\.sessionID), sessions.map(\.id))
+    }
+
+    /// A second branch is what earns the level, and then every shared branch takes its heading.
+    func testASecondBranchBringsTheHeadingsBack() throws {
+        let main = [session("first", branch: "master"), session("second", branch: "master")]
+        let feature = [session("third", branch: "feature"), session("fourth", branch: "feature")]
+
+        let roots = SidebarTreeBuilder.rootNodes(from: [project("p", sessions: main + feature)])
+        let node = try XCTUnwrap(roots.first as? ProjectNode)
+
+        XCTAssertEqual(node.childNodes.compactMap { $0 as? BranchGroupNode }.map(\.branch),
+                       ["master", "feature"])
+    }
+
     /// All-or-nothing has a nothing: a project whose branches are all singletons stays flat,
     /// so the common one-branch-per-chat project never pays a level per row.
     func testAProjectOfOnlyLoneBranchesStaysFlat() throws {
@@ -1311,9 +1341,10 @@ final class SidebarTreeBuilderTests: XCTestCase {
     func testASessionWithNoBranchStaysBareUnderFullLabelling() throws {
         let unbranched = session("unbranched")
         let paired = [session("first", branch: "shared"), session("second", branch: "shared")]
+        let elsewhere = session("elsewhere", branch: "other")
 
         let roots = SidebarTreeBuilder.rootNodes(
-            from: [project("p", sessions: [unbranched] + paired)]
+            from: [project("p", sessions: [unbranched] + paired + [elsewhere])]
         )
         let node = try XCTUnwrap(roots.first as? ProjectNode)
 
@@ -1344,12 +1375,13 @@ final class SidebarTreeBuilderTests: XCTestCase {
 
     func testAChatAndTerminalOnTheSameBranchShareAHeading() throws {
         let chat = session("chat", branch: "feature")
+        let elsewhere = session("elsewhere", branch: "main")
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("threading-terminal-tree-\(UUID().uuidString)")
             .path
         let shell = terminal(folder, branch: "feature")
         let roots = SidebarTreeBuilder.rootNodes(
-            from: [project("p", sessions: [chat], terminals: [shell])]
+            from: [project("p", sessions: [chat, elsewhere], terminals: [shell])]
         )
         let projectNode = try XCTUnwrap(roots.first as? ProjectNode)
         let branch = try XCTUnwrap(projectNode.childNodes.first as? BranchGroupNode)
@@ -1491,9 +1523,10 @@ final class SidebarTreeBuilderTests: XCTestCase {
     func testAGroupedSessionOpensItsProjectThenItsBranch() throws {
         let first = session("first", branch: "shared")
         let second = session("second", branch: "shared")
+        let elsewhere = session("elsewhere", branch: "other")
 
         let roots = SidebarTreeBuilder.rootNodes(
-            from: [project("p", sessions: [first, second])]
+            from: [project("p", sessions: [first, second, elsewhere])]
         )
         let chain = SidebarTreeBuilder.ancestors(of: second.id, in: roots)
 
@@ -1507,8 +1540,9 @@ final class SidebarTreeBuilderTests: XCTestCase {
             .path
         let first = terminal(folder, branch: "shared")
         let second = terminal(folder, branch: "shared")
+        let elsewhere = session("elsewhere", branch: "other")
         let roots = SidebarTreeBuilder.rootNodes(
-            from: [project("p", sessions: [], terminals: [first, second])]
+            from: [project("p", sessions: [elsewhere], terminals: [first, second])]
         )
 
         let chain = SidebarTreeBuilder.ancestors(of: second.id, in: roots)
@@ -1522,9 +1556,10 @@ final class SidebarTreeBuilderTests: XCTestCase {
         let parent = session("parent", branch: "shared")
         let sibling = session("sibling", branch: "shared")
         let child = session("child", branch: "shared", forkedFrom: parent.id)
+        let elsewhere = session("elsewhere", branch: "other")
 
         let roots = SidebarTreeBuilder.rootNodes(
-            from: [project("p", sessions: [parent, sibling, child])]
+            from: [project("p", sessions: [parent, sibling, child, elsewhere])]
         )
         let chain = SidebarTreeBuilder.ancestors(of: child.id, in: roots)
 
@@ -1635,9 +1670,10 @@ final class SidebarTreeBuilderTests: XCTestCase {
     func testReversedTypeOrderAlsoPutsTerminalsFirstInsideABranchGroup() throws {
         try withReversedOrder(.type) {
             let chat = session("chat", branch: "feature")
+            let elsewhere = session("elsewhere", branch: "main")
             let shell = terminal("/tmp/feature", branch: "feature")
             let roots = SidebarTreeBuilder.rootNodes(
-                from: [project("p", sessions: [chat], terminals: [shell])]
+                from: [project("p", sessions: [chat, elsewhere], terminals: [shell])]
             )
             let projectNode = try XCTUnwrap(roots.first as? ProjectNode)
             let branch = try XCTUnwrap(projectNode.childNodes.first as? BranchGroupNode)

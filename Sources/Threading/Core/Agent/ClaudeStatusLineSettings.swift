@@ -101,4 +101,12 @@ enum ClaudeSettingsDefaults {
     /// The only shape that draws anything; a `statusLine` of any other type has nothing to hide.
     static let commandType = "command"
     static let maxSettingsBytes = 1 << 20
+
+    /// The spellings `modelSettings` keys share with a canonical model id, stripped before two
+    /// are compared: a Bedrock id's region and vendor prefix (`us.anthropic.`), its revision
+    /// (`-v1:0`) and a date (`-20250514`).
+    static let bedrockVendorPrefix = "anthropic."
+    /// The main conversation's prompt-cache lifetime, `5m` or `1h`; anything else is dropped.
+    static let promptCacheTTLKey = "promptCacheTtl"
+    static let modelKeySuffixPatterns = [#"-v\d+(:\d+)?$"#, #"-\d{8}$"#]
 }

@@ -532,6 +532,9 @@ final class ProjectStore: Sendable {
         // posture along with its agent, account and surface — including a deliberate nil,
         // which keeps it following the app default exactly as the parent does.
         session.permissionMode = parent.permissionMode
+        // The same context, so the same point to compact it at — and a deliberate nil again
+        // keeps the child following the project's file exactly as the parent does.
+        session.autoCompactWindow = parent.autoCompactWindow
 
         guard flushPendingRecordSaves() else {
             notifyChanged()
@@ -1113,6 +1116,31 @@ final class ProjectStore: Sendable {
         guard projects[location.projectIndex].sessions[location.sessionIndex].permissionMode != mode
         else { return .unchanged }
         projects[location.projectIndex].sessions[location.sessionIndex].permissionMode = mode
+        guard saveSessionRecord(at: location) else {
+            notifyChanged(sidebarImpact: .sessionRow(sessionID))
+            return .persistenceRefused
+        }
+        notifyChanged(sidebarImpact: .sessionRow(sessionID))
+        return .applied
+    }
+
+    /// Records how full this conversation's context may grow before Claude compacts it. Nil
+    /// clears the choice, so the session follows Claude's settings files — a project's
+    /// checked-in `autoCompactWindow`, the account's own — and the model's window beyond them.
+    ///
+    /// Applied on the session's next launch, where the flags are built: Claude reads
+    /// `--autocompact` once at startup, so nothing here reaches a process already running.
+    @discardableResult
+    func setAutoCompactWindow(
+        _ window: ClaudeAutoCompactWindow?,
+        for sessionID: SessionID
+    ) -> ProjectMutationResult {
+        guard let location = locate(sessionID: sessionID) else { return .targetNotFound }
+        guard projects[location.projectIndex].sessions[location.sessionIndex]
+            .kind.supports(.autoCompactWindow) else { return .unsupportedValue }
+        guard projects[location.projectIndex].sessions[location.sessionIndex].autoCompactWindow != window
+        else { return .unchanged }
+        projects[location.projectIndex].sessions[location.sessionIndex].autoCompactWindow = window
         guard saveSessionRecord(at: location) else {
             notifyChanged(sidebarImpact: .sessionRow(sessionID))
             return .persistenceRefused

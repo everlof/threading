@@ -36,10 +36,14 @@ final class SessionInfoViewController: NSViewController {
         let id: UsageRowID
         let primary: String
         let secondary: String
+        /// One cell per column of the table — tokens, then cost — "" where the row has nothing
+        /// to say in a column, so a cost-only row keeps its figure under Cost.
         let values: [String]
+        /// The same readings with their units, which the column titles carry for the eye.
+        let spoken: [String]
 
         var accessibilityLabel: String {
-            ([primary, secondary] + values)
+            ([primary, secondary] + spoken)
                 .filter { !$0.isEmpty }
                 .joined(separator: " · ")
         }
@@ -66,6 +70,13 @@ final class SessionInfoViewController: NSViewController {
     /// Opening a port hands the URL back to the pane, which has a browser tab to put it in.
     var onOpenURL: ((URL) -> Void)?
 
+    /// Restart Chat Now: the window owns the coordinator that stops and resumes a chat, so the
+    /// panel asks rather than reaching across the split for it.
+    var onRestartChat: (() -> Void)?
+
+    /// Deterministic render seam for Session Settings. Production builds it from the store.
+    var settingsSource: (() -> SessionSettingsPresentation?)?
+
     /// Test seams at the user-decision boundary, the Sharing pane's pattern. Production leaves
     /// both nil: the alert goes through `ConfirmationAlert` and the signal through
     /// `SessionProcessTerminator`.
@@ -85,6 +96,22 @@ final class SessionInfoViewController: NSViewController {
     private var usageSnapshot: SessionUsageSnapshot?
     /// The session's mail, as last read off the main actor. Nil until the first read answers.
     private var mailPresentation: SessionMailPresentation?
+    /// What the chat runs with, as last read. Nil for a runtime with nothing to show.
+    private var settingsPresentation: SessionSettingsPresentation?
+    /// The context meter under the auto-compact row, written in place as the context moves.
+    private weak var contextMeter: ContextMeterView?
+    /// The menu a Session Settings row opened, kept alive while it is on screen.
+    private var settingsMenu: AnyObject?
+    /// The rows of the section card being built. While it is open every row goes into it, in the
+    /// card's placement; closing it adds one `SettingsCard` to the list.
+    private var openCard: [NSView]?
+    /// The value columns of the Usage and Processes cards, shared by every row in each and
+    /// rewritten in place when a reading outgrows them.
+    private var usageColumns: [CGFloat]?
+    private var processColumns: [CGFloat]?
+    private var usageColumnHeader: PanelListView.ColumnHeader?
+    private var processColumnHeader: PanelListView.ColumnHeader?
+    private var usageHeading: PanelListView.SectionHeading?
     private var usageRows: [UsageRowID: SessionInfoRowView] = [:]
     private weak var remainingModelsNote: NSTextField?
     private weak var usageIndexNote: NSTextField?
@@ -193,6 +220,21 @@ final class SessionInfoViewController: NSViewController {
         }
         SessionUsageService.shared.refresh(sessionID)
         applyUsage(currentUsageSnapshot)
+        // Only this chat's own record: the store announces every title an agent rewrites, and
+        // none of those can move a launch value.
+        appEvents.observe(ProjectsDidChange.self) { [weak self] change in
+            guard let self else { return }
+            switch change.sidebarImpact {
+            case .sessionRow(let id) where id == self.sessionID:
+                self.refreshSettings()
+            case .sessionStructure(_, let id) where id == self.sessionID:
+                self.refreshSettings()
+            case .structure:
+                self.refreshSettings()
+            default:
+                break
+            }
+        }
         refresh()
     }
 
@@ -289,8 +331,16 @@ final class SessionInfoViewController: NSViewController {
 
     /// Re-reads now, whatever the poll was going to do. Called when the tab is shown and when the
     /// session stops working, which is when an agent has most likely just started or killed
-    /// something.
+    /// something — and when Session Settings' Restart Chat Now may have become available.
     func refresh() {
+        guard isViewLoaded else { return }
+        refreshSettings()
+        poll()
+    }
+
+    /// One tick of the process poll. Settings files are not re-read here: they raise no event,
+    /// and a stat of every layer every tick would buy nothing the tab's reappearance does not.
+    private func poll() {
         guard isViewLoaded else { return }
 
         updateHeader()
@@ -366,7 +416,7 @@ final class SessionInfoViewController: NSViewController {
 
         let timer = Timer(timeInterval: SessionInfoDefaults.refreshInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.refresh()
+                self?.poll()
             }
         }
         // `.common`, or the panel stops updating for as long as a menu is open or a scroll is
@@ -432,12 +482,50 @@ final class SessionInfoViewController: NSViewController {
         rebuild(lastSnapshot, isRunning: lastIsRunning)
     }
 
+    /// Re-reads what the chat runs with: on load, when its own record changes, when the tab is
+    /// shown, when a turn ends and when its transcript grows — never on the process poll.
+    private func refreshSettings() {
+        guard isViewLoaded else { return }
+        if let settingsSource {
+            applySettings(settingsSource())
+            return
+        }
+        guard let session = ProjectStore.shared.session(withID: sessionID) else {
+            applySettings(nil)
+            return
+        }
+        applySettings(SessionSettingsPresentation.make(
+            for: session,
+            in: ProjectStore.shared.executionProject(forSessionID: sessionID),
+            onContextChange: { [weak self] in self?.refreshSettings() }
+        ))
+    }
+
+    /// Installs a reading. A changed context alone is written into the meter on screen, so a
+    /// growing conversation does not cost the panel its hover and scroll position every turn.
+    func applySettings(_ presentation: SessionSettingsPresentation?) {
+        guard presentation != settingsPresentation else { return }
+        let reshaped = presentation?.shape != settingsPresentation?.shape
+        settingsPresentation = presentation
+        guard reshaped else {
+            updateContextMeter(presentation?.context)
+            return
+        }
+        guard let lastSnapshot else { return }
+        apply(lastSnapshot, isRunning: lastIsRunning)
+    }
+
     /// Everything about a reading except the facts that move. Two readings with the same shape
     /// describe the same rows. Depth is part of a row's identity — its indent is a constraint,
     /// set at construction — while state, readings and tooltips deliberately are not: a process
     /// stopping must not cost the pointer its hover or the panel its scroll position.
     private func shape(of snapshot: SessionInfoSnapshot, isRunning: Bool) -> String {
-        var parts = ["running:\(isRunning)", usageShape(of: usageSnapshot), "m/\(mailPresentation?.shape ?? "")"]
+        var parts = [
+            "running:\(isRunning)",
+            "s/\(settingsPresentation?.shape ?? "")",
+            usageShape(of: usageSnapshot),
+            "m/\(mailPresentation?.shape ?? "")"
+        ]
 
         for group in snapshot.processGroups {
             let pids = group.processes.map { "\($0.pid):\($0.depth):\($0.command)" }.joined(separator: ",")
@@ -486,6 +574,13 @@ final class SessionInfoViewController: NSViewController {
     }
 
     private func updateValues(_ snapshot: SessionInfoSnapshot) {
+        // A reading wider than the template widens the whole table at once, in place.
+        let columns = Self.processColumnWidths(snapshot.processes)
+        if columns != processColumns {
+            processColumns = columns
+            processColumnHeader?.setColumnWidths(columns)
+            processRows.values.forEach { $0.setValueColumns(columns) }
+        }
         for process in snapshot.processes {
             processRows[process.pid]?.update(reading(for: process))
         }
@@ -545,9 +640,18 @@ final class SessionInfoViewController: NSViewController {
         usageRows.removeAll()
         remainingModelsNote = nil
         usageIndexNote = nil
+        usageHeading = nil
+        usageColumnHeader = nil
+        processColumnHeader = nil
+        usageColumns = nil
+        processColumns = nil
+        openCard = nil
         // A pid that left the tree is forgotten with it, so the set stays as small as the list.
         expandedProcessIDs.formIntersection(snapshot.processes.map(\.pid))
 
+        // First: what the chat runs with is the question the panel is most often opened for, and
+        // the receipt below is what that configuration cost.
+        addSessionSettings(settingsPresentation)
         addUsage(usageSnapshot)
         // Last, whatever else the panel shows: mail outlives the process that will read it.
         defer { addMail(mailPresentation) }
@@ -558,29 +662,245 @@ final class SessionInfoViewController: NSViewController {
         }
 
         list.addSection(L10n.string("Processes"))
+        processColumns = Self.processColumnWidths(snapshot.processes)
+        openCardSection()
+        let processHeader = PanelListView.ColumnHeader(
+            titles: Self.processColumnTitles,
+            columnWidths: processColumns ?? [],
+            trailingInset: Design.Spacing.inset
+        )
+        processColumnHeader = processHeader
+        place(processHeader)
         for (index, group) in snapshot.processGroups.enumerated() {
             if snapshot.namesProcessOrigins {
                 add(originTitle: group.origin, breathes: index > 0)
             }
             group.processes.forEach(add(process:))
         }
+        closeCard(divided: false)
 
         list.addSection(L10n.string("Ports"))
+        openCardSection()
         if snapshot.ports.isEmpty {
-            list.addNote(L10n.string("Nothing listening."))
+            place(PanelListView.CardNote(L10n.string("Nothing listening."), continuesRowAbove: false))
+        }
+        for (index, group) in snapshot.portGroups.enumerated() {
+            if snapshot.namesPortOrigins {
+                add(originTitle: group.origin, breathes: index > 0)
+            }
+            group.ports.forEach(add(port:))
+        }
+        closeCard(divided: false)
+    }
+
+    // MARK: - Cards
+
+    /// Where a row goes: into the open card, or straight into the list.
+    private func place(_ view: NSView) {
+        if openCard != nil {
+            openCard?.append(view)
         } else {
-            for (index, group) in snapshot.portGroups.enumerated() {
-                if snapshot.namesPortOrigins {
-                    add(originTitle: group.origin, breathes: index > 0)
+            list.addRow(view)
+        }
+    }
+
+    private var rowPlacement: SessionInfoRowView.Placement { openCard == nil ? .list : .card }
+
+    /// The column a subheading or meter stands on: the card's ink column inside a card.
+    private var rowInset: CGFloat { openCard == nil ? Design.Spacing.small : Design.Spacing.inset }
+
+    private func openCardSection() {
+        openCard = []
+    }
+
+    private func closeCard(divided: Bool) {
+        guard let rows = openCard else { return }
+        openCard = nil
+        list.addCard(rows, divided: divided)
+    }
+
+    // MARK: - Session Settings
+
+    /// A fixed form: at most one row per launch value, each with where it came from.
+    private func addSessionSettings(_ presentation: SessionSettingsPresentation?) {
+        contextMeter = nil
+        guard let presentation else { return }
+
+        list.addSection(L10n.string("Session Settings"))
+        openCardSection()
+        for row in presentation.rows {
+            addSettingsRow(row)
+            guard row.id == .autoCompact else { continue }
+
+            if let context = presentation.context, context.spokenValue != nil {
+                addContextMeter(context)
+            }
+            // A window chosen since this process started: say it is waiting, and offer the
+            // restart only between turns.
+            if presentation.isAutoCompactPending {
+                place(PanelListView.CardNote(AutoCompactPresentation.nextStartNote))
+                if presentation.canRestart, onRestartChat != nil {
+                    addSettingsActionRow(
+                        title: AutoCompactPresentation.restartTitle,
+                        symbol: AutoCompactPresentation.restartSymbol
+                    ) { [weak self] in self?.onRestartChat?() }
                 }
-                group.ports.forEach(add(port:))
             }
         }
+        closeCard(divided: true)
+    }
+
+    /// A receipt row like the usage lines under it; an editable one raises on hover and opens
+    /// the session menu's own choices from the row.
+    private func addSettingsRow(_ row: SessionSettingsPresentation.Row) {
+        weak var anchor: SessionInfoRowView?
+        let view = SessionInfoRowView(
+            symbolName: nil,
+            symbolColor: Design.Text.secondary,
+            primary: row.title,
+            secondary: row.detail,
+            valueSegments: [row.value],
+            face: .receipt,
+            placement: rowPlacement,
+            opensMenu: row.isEditable,
+            accessibilityLabel: row.accessibilityLabel,
+            action: row.isEditable ? { [weak self] in
+                guard let self, let anchor else { return }
+                self.presentSettingsMenu(for: row.id, from: anchor)
+            } : nil
+        )
+        anchor = view
+        if row.isEditable { view.toolTip = L10n.string("Click to change") }
+        place(view)
+    }
+
+    private func addSettingsActionRow(title: String, symbol: String, action: @escaping () -> Void) {
+        place(SessionInfoRowView(
+            symbolName: symbol,
+            symbolColor: Design.Text.secondary,
+            primary: title,
+            secondary: "",
+            valueSegments: [],
+            face: .receipt,
+            placement: rowPlacement,
+            accessibilityLabel: title,
+            action: action
+        ))
+    }
+
+    /// The context against the window, under the auto-compact row and lined up with its text.
+    private func addContextMeter(_ context: SessionSettingsPresentation.Context) {
+        // Inside the card a receipt row keeps no glyph slot, so its text — and this gauge under
+        // it — starts on the card's own column.
+        let meter = ContextMeterView(
+            leadingInset: rowInset,
+            trailingInset: rowInset,
+            accessibilityLabel: L10n.string("Context")
+        )
+        meter.setAccessibilityIdentifier(SessionSettingsDefaults.contextMeterIdentifier)
+        place(meter)
+        contextMeter = meter
+        updateContextMeter(context)
+    }
+
+    private func updateContextMeter(_ context: SessionSettingsPresentation.Context?) {
+        guard let contextMeter else { return }
+        // The composer's own warning point, measured against where compaction fires rather than
+        // against the window: that is the line this meter exists to show approaching.
+        let nearlyFull = context.map { reading in
+            guard let tokens = reading.tokens, let threshold = reading.threshold, threshold > 0
+            else { return false }
+            return Double(tokens) / Double(threshold) >= TurnStatusText.contextWarningFraction
+        } ?? false
+        contextMeter.apply(ContextMeterView.Reading(
+            fraction: context?.fraction,
+            mark: context?.thresholdMark,
+            leadingText: context?.usedText ?? "",
+            trailingText: context?.thresholdText ?? "",
+            isNearlyFull: nearlyFull,
+            spokenValue: context?.spokenValue
+        ))
+    }
+
+    private func presentSettingsMenu(for id: SessionSettingsPresentation.RowID, from anchor: NSView) {
+        guard let session = ProjectStore.shared.session(withID: sessionID) else { return }
+        let project = ProjectStore.shared.executionProject(forSessionID: sessionID)
+        let sessionID = sessionID
+        let restart: (() -> Void)? = settingsPresentation?.canRestart == true && onRestartChat != nil
+            ? { [weak self] in self?.onRestartChat?() }
+            : nil
+
+        let entries: [ThemedMenuEntry]
+        switch id {
+        case .autoCompact:
+            guard let reading = AutoCompactPresentation.reading(for: session, in: project) else { return }
+            entries = AutoCompactPresentation.rows(
+                for: reading,
+                note: AutoCompactPresentation.nextStartNote,
+                onChoose: { [weak self] window in self?.setAutoCompactWindow(window, for: sessionID) },
+                onOtherSize: { [weak self] in
+                    switch AutoCompactPresentation.askForWindow(reading: reading, chatTitle: nil) {
+                    case .cancelled: break
+                    case .follow: self?.setAutoCompactWindow(nil, for: sessionID)
+                    case .window(let window): self?.setAutoCompactWindow(window, for: sessionID)
+                    }
+                },
+                onRestart: restart
+            )
+        case .permissionMode:
+            let account = AgentAccountDiscovery.account(for: session.kind, handle: session.accountHandle)
+            entries = PermissionModePresentation.rows(
+                for: session.kind,
+                selected: session.permissionMode,
+                inherited: ResolvedPermissionMode.inherited(
+                    for: session.kind,
+                    account: account,
+                    projectDirectory: project.map { session.workingDirectory(in: $0) },
+                    observed: AgentRuntime.shared.isRunning(sessionID: sessionID)
+                        ? project.flatMap { ObservedPermissionMode.known(for: session, in: $0) }
+                        : nil
+                ),
+                timing: .whenTheChatRestarts,
+                onChoose: { [weak self] mode in self?.setPermissionMode(mode, for: sessionID) }
+            )
+        case .model, .effort, .promptCache, .speed, .account:
+            return
+        }
+
+        settingsMenu = ThemedMenuPresenter.present(
+            ThemedMenuPresentation(entries: entries, minimumWidth: anchor.bounds.width),
+            from: anchor,
+            selectedEntryIndex: nil,
+            onChoose: { _, item in item.onChoose?() },
+            onDismiss: { [weak self] in self?.settingsMenu = nil }
+        )
+    }
+
+    private func setAutoCompactWindow(_ window: ClaudeAutoCompactWindow?, for sessionID: SessionID) {
+        guard ProjectStore.shared.setAutoCompactWindow(window, for: sessionID).succeeded else {
+            presentSaveFailure()
+            return
+        }
+    }
+
+    private func setPermissionMode(_ mode: AgentPermissionMode?, for sessionID: SessionID) {
+        guard ProjectStore.shared.setPermissionMode(mode, for: sessionID).succeeded else {
+            presentSaveFailure()
+            return
+        }
+    }
+
+    private func presentSaveFailure() {
+        let alert = ThemedAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.string("The project data could not be saved.")
+        alert.runModal()
     }
 
     /// A fixed form over a bounded read: at most `snapshotRows` received and sent rows.
     private func addMail(_ presentation: SessionMailPresentation?) {
         list.addSection(L10n.string("Mail"))
+        openCardSection()
         defer {
             if let presentation, !presentation.grants.isEmpty {
                 addUsageSubheading(L10n.string("Who can write"))
@@ -596,10 +916,11 @@ final class SessionInfoViewController: NSViewController {
                 symbol: SessionInfoSymbols.mailContact,
                 action: { [weak self] in self?.mailAccess.presentContact() }
             )
+            closeCard(divided: true)
             if let note = presentation?.note { _ = list.addFootnote(note) }
         }
         guard let presentation, !presentation.isEmpty else {
-            list.addNote(L10n.string("No mail."))
+            place(PanelListView.CardNote(L10n.string("No mail."), continuesRowAbove: false))
             return
         }
         if !presentation.received.isEmpty {
@@ -621,21 +942,23 @@ final class SessionInfoViewController: NSViewController {
             secondary: "",
             valueSegments: [mode],
             face: .receipt,
-            accessibilityLabel: [grant.sender, mode].joined(separator: " · "),
+            placement: rowPlacement,
+            accessibilityLabel: [grant.sender, mode].joined(separator: ", "),
             action: { [weak self] in self?.mailAccess.presentRevoke(sender: grant.sender) }
         )
         view.toolTip = L10n.string("Revoke this access")
-        list.addRow(view)
+        place(view)
     }
 
     private func addMailActionRow(title: String, symbol: String, action: @escaping () -> Void) {
-        list.addRow(SessionInfoRowView(
+        place(SessionInfoRowView(
             symbolName: symbol,
             symbolColor: Design.Text.secondary,
             primary: title,
             secondary: "",
             valueSegments: [],
             face: .receipt,
+            placement: rowPlacement,
             accessibilityLabel: title,
             action: action
         ))
@@ -652,9 +975,10 @@ final class SessionInfoViewController: NSViewController {
             secondary: secondary,
             valueSegments: values,
             face: .receipt,
-            accessibilityLabel: ([row.party, secondary] + values).joined(separator: " · ")
+            placement: rowPlacement,
+            accessibilityLabel: ([row.party, secondary] + values).joined(separator: ", ")
         )
-        list.addRow(view)
+        place(view)
     }
 
     private var currentUsageSnapshot: SessionUsageSnapshot? {
@@ -664,7 +988,7 @@ final class SessionInfoViewController: NSViewController {
     /// A fixed form over an unbounded ledger: the projector has already aggregated the full
     /// session and capped model rows before this method constructs any views.
     private func addUsage(_ snapshot: SessionUsageSnapshot?) {
-        list.addSection(L10n.string("Usage"))
+        usageHeading = list.addSection(L10n.string("Usage"), aside: snapshot.map(usageFreshnessText) ?? "")
         guard let snapshot else {
             list.addNote(L10n.string("Session usage is being indexed."))
             return
@@ -678,21 +1002,34 @@ final class SessionInfoViewController: NSViewController {
         }
 
         let presentation = usagePresentation(for: snapshot)
-        presentation.leading.forEach(addUsageRow)
+        usageColumns = Self.usageColumnWidths(presentation)
+        openCardSection()
+        let usageHeader = PanelListView.ColumnHeader(
+            titles: Self.usageColumnTitles,
+            columnWidths: usageColumns ?? [],
+            trailingInset: Design.Spacing.inset
+        )
+        usageColumnHeader = usageHeader
+        place(usageHeader)
+        presentation.leading.forEach { addUsageRow($0) }
 
         addUsageSubheading(L10n.string("Token breakdown"))
-        presentation.breakdown.forEach(addUsageRow)
+        presentation.breakdown.forEach { addUsageRow($0, indentLevel: 1) }
 
         if !presentation.models.isEmpty {
             addUsageSubheading(L10n.string("Models"))
-            presentation.models.forEach(addUsageRow)
+            presentation.models.forEach { addUsageRow($0, indentLevel: 1) }
+            // Under the models it is about, inside their card.
             if presentation.remainingModelCount > 0 {
-                remainingModelsNote = list.addNote(L10n.format(
+                let note = PanelListView.CardNote(L10n.format(
                     "%lld more models are included in the total.",
                     Int64(presentation.remainingModelCount)
                 ))
+                remainingModelsNote = note.label
+                place(note)
             }
         }
+        closeCard(divided: false)
         usageIndexNote = list.addFootnote(usageIndexText(snapshot))
     }
 
@@ -709,81 +1046,66 @@ final class SessionInfoViewController: NSViewController {
         }
 
         var leading = [
-            UsageRowPresentation(
-                id: .total,
-                primary: L10n.string("Total"),
-                secondary: totalSecondary,
-                values: usageValues(total)
-            )
+            usageRow(.total, L10n.string("Total"), totalSecondary, reading: total)
         ]
         if Self.hasDelegatedWork(snapshot) {
-            leading.append(UsageRowPresentation(
-                id: .mainAgent,
-                primary: L10n.string("Main agent"),
-                secondary: SessionUsageFormat.responseCount(snapshot.main.records),
-                values: usageValues(snapshot.main)
+            leading.append(usageRow(
+                .mainAgent,
+                L10n.string("Main agent"),
+                SessionUsageFormat.responseCount(snapshot.main.records),
+                reading: snapshot.main
             ))
-            leading.append(UsageRowPresentation(
-                id: .subagents,
-                primary: L10n.string("Subagents"),
-                secondary: SessionUsageFormat.responseCount(snapshot.subagents.records),
-                values: usageValues(snapshot.subagents)
+            leading.append(usageRow(
+                .subagents,
+                L10n.string("Subagents"),
+                SessionUsageFormat.responseCount(snapshot.subagents.records),
+                reading: snapshot.subagents
             ))
         }
 
         var breakdown = [
-            UsageRowPresentation(
-                id: .input,
-                primary: L10n.string("Input"),
-                secondary: L10n.string("Uncached input"),
-                values: [SessionUsageFormat.tokenCount(total.tokens.uncachedInput)]
-            ),
-            UsageRowPresentation(
-                id: .cache,
-                primary: L10n.string("Cache"),
-                secondary: L10n.format(
+            tokenRow(.input, L10n.string("Input"), L10n.string("Uncached input"), tokens: total.tokens.uncachedInput),
+            tokenRow(
+                .cache,
+                L10n.string("Cache"),
+                L10n.format(
                     "%@ read · %@ written",
                     UsageFormat.tokens(total.tokens.cachedInput),
                     UsageFormat.tokens(total.tokens.cacheWrite)
                 ),
-                values: [SessionUsageFormat.tokenCount(
-                    total.tokens.cachedInput + total.tokens.cacheWrite
-                )]
+                tokens: total.tokens.cachedInput + total.tokens.cacheWrite
             ),
-            UsageRowPresentation(
-                id: .output,
-                primary: L10n.string("Output"),
-                secondary: total.tokens.reasoning > 0
+            tokenRow(
+                .output,
+                L10n.string("Output"),
+                total.tokens.reasoning > 0
                     ? L10n.format("%@ reasoning", UsageFormat.tokens(total.tokens.reasoning))
                     : "",
-                values: [SessionUsageFormat.tokenCount(total.tokens.output)]
+                tokens: total.tokens.output
             ),
             UsageRowPresentation(
                 id: .cost,
                 primary: L10n.string("Cost"),
                 secondary: SessionUsageFormat.costProvenance(total),
-                values: [SessionUsageFormat.costAmount(total)]
+                values: ["", SessionUsageFormat.costAmount(total)],
+                spoken: [SessionUsageFormat.costAmount(total)]
             )
         ]
         if total.unindexedTokens > 0 {
-            breakdown.append(UsageRowPresentation(
-                id: .pending,
-                primary: L10n.string("Awaiting index"),
-                secondary: L10n.string("Live child total; category and cost not available yet"),
-                values: [SessionUsageFormat.tokenCount(total.unindexedTokens)]
+            breakdown.append(tokenRow(
+                .pending,
+                L10n.string("Awaiting index"),
+                L10n.string("Live child total; category and cost not available yet"),
+                tokens: total.unindexedTokens
             ))
         }
 
         let models = listsModels ? total.models.map { model in
-            UsageRowPresentation(
-                id: .model(model.name),
-                primary: ModelName.display(for: model.name),
-                secondary: SessionUsageFormat.responseCount(model.records),
-                values: usageValues(SessionUsageSnapshot.Reading(
-                    tokens: model.tokens,
-                    cost: model.cost,
-                    records: model.records
-                ))
+            usageRow(
+                .model(model.name),
+                ModelName.display(for: model.name),
+                SessionUsageFormat.responseCount(model.records),
+                reading: SessionUsageSnapshot.Reading(tokens: model.tokens, cost: model.cost, records: model.records)
             )
         } : []
         return UsagePresentation(
@@ -794,16 +1116,61 @@ final class SessionInfoViewController: NSViewController {
         )
     }
 
-    private func usageValues(_ reading: SessionUsageSnapshot.Reading) -> [String] {
-        var values = [SessionUsageFormat.tokenCount(reading.processedTokens)]
-        if let cost = SessionUsageFormat.compactCost(reading) { values.append(cost) }
-        return values
+    /// A reading with both columns: its tokens, and its cost when anything priced it.
+    private func usageRow(
+        _ id: UsageRowID,
+        _ primary: String,
+        _ secondary: String,
+        reading: SessionUsageSnapshot.Reading
+    ) -> UsageRowPresentation {
+        let cost = SessionUsageFormat.compactCost(reading)
+        return UsageRowPresentation(
+            id: id,
+            primary: primary,
+            secondary: secondary,
+            values: [UsageFormat.tokens(max(0, reading.processedTokens)), cost ?? ""],
+            spoken: [SessionUsageFormat.tokenCount(reading.processedTokens), cost ?? ""]
+        )
+    }
+
+    /// A line of the token breakdown, which has nothing to say under Cost.
+    private func tokenRow(_ id: UsageRowID, _ primary: String, _ secondary: String, tokens: Int64) -> UsageRowPresentation {
+        UsageRowPresentation(
+            id: id,
+            primary: primary,
+            secondary: secondary,
+            values: [UsageFormat.tokens(max(0, tokens)), ""],
+            spoken: [SessionUsageFormat.tokenCount(tokens)]
+        )
+    }
+
+    private static var usageColumnTitles: [String] { [L10n.string("Tokens"), L10n.string("Cost")] }
+
+    private static func usageColumnWidths(_ presentation: UsagePresentation) -> [CGFloat] {
+        CompoundValueLabel.columnWidths(
+            titles: usageColumnTitles,
+            rows: presentation.rows.map(\.values),
+            face: .numericBody
+        )
+    }
+
+    private static var processColumnTitles: [String] { [L10n.string("CPU"), L10n.string("Memory")] }
+
+    /// Measured against a widest-plausible reading as well as the real ones, so the columns hold
+    /// still while CPU and memory move on every poll.
+    private static func processColumnWidths(_ processes: [SessionProcess]) -> [CGFloat] {
+        CompoundValueLabel.columnWidths(
+            titles: processColumnTitles,
+            rows: [SessionInfoLayout.processReadingTemplate]
+                + processes.map { [$0.formattedCPU, $0.formattedMemory] },
+            face: .numericBody
+        )
     }
 
     /// A receipt row: no glyph — a different little symbol beside every line of a receipt was
     /// decoration the eye had to step over — but the glyph's slot kept, so the receipt's text
     /// stands on the same column as the process names under it.
-    private func addUsageRow(_ presentation: UsageRowPresentation) {
+    private func addUsageRow(_ presentation: UsageRowPresentation, indentLevel: Int = 0) {
         let row = SessionInfoRowView(
             symbolName: nil,
             symbolColor: Design.Text.secondary,
@@ -811,18 +1178,28 @@ final class SessionInfoViewController: NSViewController {
             secondary: presentation.secondary,
             valueSegments: presentation.values,
             face: .receipt,
+            placement: rowPlacement,
+            columnWidths: usageColumns,
+            indentLevel: indentLevel,
             accessibilityLabel: presentation.accessibilityLabel
         )
         usageRows[presentation.id] = row
-        list.addRow(row)
+        place(row)
     }
 
     private func updateUsageValues(_ snapshot: SessionUsageSnapshot?) {
         guard let snapshot else { return }
         usageIndexNote?.stringValue = usageIndexText(snapshot)
+        usageHeading?.setAside(usageFreshnessText(snapshot))
         guard !snapshot.total.isEmpty else { return }
 
         let presentation = usagePresentation(for: snapshot)
+        let columns = Self.usageColumnWidths(presentation)
+        if columns != usageColumns {
+            usageColumns = columns
+            usageColumnHeader?.setColumnWidths(columns)
+            usageRows.values.forEach { $0.setValueColumns(columns) }
+        }
         for value in presentation.rows {
             guard let row = usageRows[value.id] else {
                 assertionFailure("Usage shape matched without row \(value.id)")
@@ -843,23 +1220,16 @@ final class SessionInfoViewController: NSViewController {
     }
 
     private func addUsageSubheading(_ text: String) {
-        let label = NSTextField(labelWithString: text)
-        label.applyFont(.detail())
-        label.textColor = Design.Text.tertiary
-        label.translatesAutoresizingMaskIntoConstraints = false
-
-        let host = NSView()
-        host.translatesAutoresizingMaskIntoConstraints = false
-        host.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: Design.Spacing.small),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: host.trailingAnchor),
-            label.topAnchor.constraint(equalTo: host.topAnchor, constant: Design.Spacing.tight),
-            label.bottomAnchor.constraint(equalTo: host.bottomAnchor)
-        ])
-        list.addRow(host)
+        place(PanelListView.Subheading(text, leadingInset: rowInset))
     }
 
+    /// How fresh the receipt is, on the heading's own line: the one fact about the whole section
+    /// that changes while it is read.
+    private func usageFreshnessText(_ snapshot: SessionUsageSnapshot) -> String {
+        snapshot.builtAt.map { L10n.format("Updated %@", UsageFormat.age(of: $0)) } ?? ""
+    }
+
+    /// Where the receipt came from, under its card.
     private func usageIndexText(_ snapshot: SessionUsageSnapshot) -> String {
         var parts: [String] = []
         switch snapshot.indexedRange {
@@ -869,9 +1239,6 @@ final class SessionInfoViewController: NSViewController {
             parts.append(L10n.string("Last 90 days; rebuilding lifetime index"))
         case .unavailable:
             parts.append(L10n.string("Transcript index unavailable"))
-        }
-        if let builtAt = snapshot.builtAt {
-            parts.append(L10n.format("Updated %@", UsageFormat.age(of: builtAt)))
         }
         if let version = snapshot.pricingCatalogVersion {
             parts.append(L10n.format("Price catalog %@", version))
@@ -894,6 +1261,8 @@ final class SessionInfoViewController: NSViewController {
             primary: process.command,
             secondary: "\(process.pid)",
             valueSegments: [process.formattedCPU, process.formattedMemory],
+            placement: rowPlacement,
+            columnWidths: processColumns,
             indentLevel: process.depth,
             commandLine: commandLine(for: process),
             isExpandable: true,
@@ -924,7 +1293,7 @@ final class SessionInfoViewController: NSViewController {
         }
 
         processRows[process.pid] = row
-        list.addRow(row)
+        place(row)
     }
 
     /// Asks, signals, and lets the next poll show the truth. A skipped kill — the process
@@ -976,6 +1345,7 @@ final class SessionInfoViewController: NSViewController {
             primary: "\(port.port)",
             secondary: port.command,
             valueSegments: [port.interface.displayName],
+            placement: rowPlacement,
             accessibilityLabel: L10n.format("Port %lld · %@", Int64(port.port), port.command),
             action: url.map { url in { [weak self] in self?.onOpenURL?(url) } }
         )
@@ -990,7 +1360,7 @@ final class SessionInfoViewController: NSViewController {
             port.address,
             Int64(port.port)
         )
-        list.addRow(row)
+        place(row)
     }
 
     /// A sub-heading under a section: which of the session's two roots contributed the rows
@@ -999,28 +1369,7 @@ final class SessionInfoViewController: NSViewController {
     /// than the section, and subordinated by *position*: indented one step onto the glyph
     /// column, with a breath above a second group so the division is felt before it is read.
     private func add(originTitle origin: SessionInfoOrigin, breathes: Bool) {
-        if breathes {
-            let spacer = NSView()
-            spacer.translatesAutoresizingMaskIntoConstraints = false
-            spacer.heightAnchor.constraint(equalToConstant: Design.Spacing.tight).isActive = true
-            list.addRow(spacer)
-        }
-
-        let label = NSTextField(labelWithString: L10n.string(origin.rawValue))
-        label.applyFont(.detail())
-        label.textColor = Design.Text.tertiary
-        label.translatesAutoresizingMaskIntoConstraints = false
-
-        let indented = NSView()
-        indented.translatesAutoresizingMaskIntoConstraints = false
-        indented.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: indented.leadingAnchor, constant: Design.Spacing.small),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: indented.trailingAnchor),
-            label.topAnchor.constraint(equalTo: indented.topAnchor),
-            label.bottomAnchor.constraint(equalTo: indented.bottomAnchor)
-        ])
-        list.addRow(indented)
+        place(PanelListView.Subheading(L10n.string(origin.rawValue), leadingInset: rowInset, breathes: breathes))
     }
 
     // MARK: - Session State
@@ -1096,4 +1445,10 @@ enum SessionInfoSymbols {
     static let mailSent = "paperplane"
     static let mailGrant = "person.badge.key"
     static let mailContact = "person.crop.circle.badge.plus"
+}
+
+// MARK: - Session Settings Defaults
+
+enum SessionSettingsDefaults {
+    static let contextMeterIdentifier = "session-info.settings.context-meter"
 }

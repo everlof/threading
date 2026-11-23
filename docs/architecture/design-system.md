@@ -662,7 +662,7 @@ surface, where the chrome's ink still reads. All three selectable sidebar rows s
 candidate inks the rendered glyph *is*, since contrast cannot separate them (under Bauhaus the
 wrong ink reads better than the right one).
 
-The session status slot follows the same rule. Its accent spinner and unread ring otherwise become
+The session status slot follows the same rule. Its spinner and unread ring otherwise become
 the emphasized selection's fill drawn on itself; its warning dot and limit triangle have no
 guaranteed contrast against a theme's accent either. `SessionStatusIndicator.hostGround` carries
 the row's answer to every mark. On selection they share `Design.Ink.selection.label`, while their
@@ -4544,7 +4544,7 @@ public signal authority are described in [`audio-spectrum.md`](audio-spectrum.md
 The Linux session row uses the same 12-point trailing status slot and
 `SidebarRowDefaults.constrainSessionStatusContent` declarations as the Mac row. A Claude
 `background_tasks_changed` event restates its complete task set. Once the foreground turn ends,
-the row presents `readyWithBackgroundWork` as a static accent dot, sized by the same
+the row presents `readyWithBackgroundWork` as a static dot in the secondary ink, sized by the same
 `SidebarRowDefaults.sessionBackgroundDotSize` as the Mac indicator. Pending user input and an
 active foreground turn take precedence. An empty task restatement removes the dot; a newly
 launched provider stream clears any prior count. Only mounted rows paint the mark, and the
@@ -4577,3 +4577,44 @@ space together in narrow pages before squeezing a card's readable column. Featur
 `ControlRowView` so the detail column can fill its width while buttons keep their own measure.
 Settings navigation rows use the shared 30-point height, retaining the same group headings and
 selected-row chrome.
+
+
+## 2026-11-23 — the accent is the sidebar's "wants you", and a panel's sections are cards
+
+**The sidebar's colour is kept for what wants the reader.** The app had already said what the
+accent means there — the Info panel draws running processes in the positive role *because* the
+accent beside it means "this session wants you" — and then wore it on a working session's
+spinner, on the background-work dot and on a pin. Four agents at work were four accent marks,
+and the fifth session, the one blocked on an answer, was one more. The working spinner
+(`ThemedSpinner.restingInk = .secondary`, set by `SessionStatusIndicator`) and the background dot
+now rest in the theme's secondary ink and a pin in its tertiary; the unread ring keeps the accent
+and the blocked dot the warning role. Selection is untouched: every mark still takes
+`Design.Ink.selection` on the emphasized fill. `ThemedSpinner` itself still defaults to the
+accent — a page's own progress is its reader's business.
+
+**A session that wants its reader also says so in its title.** Waiting on an answer or unread,
+the title takes `FontRole.controlRegular.emphasized` — the design system's own emphasis, the same
+size, re-resolved through the theme's typeface like every role — because a 7pt mark at the end of
+a line is the last thing the eye reaches in a list of hundreds, and Mail and Slack teach the
+weight. `SidebarRowRenderTests.testASessionThatWantsItsReaderTakesTheEmphasizedTitle` pins it.
+
+**Scheduled, Snoozed and Woke are marks, not words.** Set bold after the title, the word was wider
+than most titles and cut them ("Audit the… Scheduled"). The row now carries a tertiary
+`GlyphView` — clock, moon, alarm clock — with the word as its tooltip and the old sentence as
+its accessibility label.
+
+**A branch heading needs a second branch.** `SidebarTreeBuilder` groups a project by branch only
+when its chats and terminals span more than one named branch, counting the checkout's own: in a
+real sidebar 23 of 48 projects carried a heading over their only branch, and none had a second.
+
+**A display panel's sections are Settings' cards.** `PanelListView.addSection` sets Settings'
+caption (uppercase, tertiary) with an optional aside on the same line — the Usage section's
+freshness — and `addCard` groups rows in a `SettingsCard`, divided for a list of settings and
+undivided for a table. The Info panel's rows take a card placement
+(`SessionInfoRowView.Placement.card`): ink on the card's column, no empty glyph slot, the title a
+size above its detail, content-driven height, values in the label ink in fixed-width digits, and
+`CompoundValueLabel.columnWidths` columns under a `PanelListView.ColumnHeader` instead of
+readings joined with "·". The parts a card is built from — `SectionHeading`, `Subheading`,
+`CardNote`, `ColumnHeader` — are nested in `PanelListView`, and its gallery story shows them
+together. A row that continues the one above it (a meter, a note) conforms to
+`SettingsCardContinuation` and takes no divider.

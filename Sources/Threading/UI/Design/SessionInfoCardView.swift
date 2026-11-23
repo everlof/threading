@@ -56,6 +56,13 @@ final class SessionInfoCardView: NSView {
         /// something the setting did not do. "Dormant" alone was true and unhelpful — the state
         /// is the one thing a user cannot act on without knowing which rule produced it.
         let dormancyReason: String?
+
+        /// The window this chat compacts at and where it comes from — "Auto-compact: 500k
+        /// (project setting)". On every Claude chat rather than only a differing one, because the
+        /// value most chats follow is a file in the repository that nothing else in the app names;
+        /// the row's conduct mark is what appears only once a chat chose its own. Defaulted so a
+        /// host that has no reading for it states nothing.
+        var autoCompactLine: String? = nil
     }
 
     private let info: Info
@@ -196,6 +203,17 @@ final class SessionInfoCardView: NSView {
             ))
         }
 
+        // Last of the configuration lines: it is what this chat was launched with, read with the
+        // rest of what it was set to and above the state it happens to be in.
+        if let autoCompactLine = info.autoCompactLine {
+            rows.append(row(
+                symbol: SessionPopoverDefaults.autoCompactSymbol,
+                classicGlyph: .status,
+                text: autoCompactLine,
+                emphasis: .secondary
+            ))
+        }
+
         rows.append(row(
             symbol: info.stateSymbol,
             classicGlyph: .status,
@@ -320,6 +338,9 @@ enum SessionPopoverDefaults {
     /// The hover card's line for a sound the chat does not inherit — the same speaker the
     /// Sounds submenu wears.
     static let soundSymbol = "speaker.wave.2"
+    /// A frame being squeezed: the context shrinking into a summary. The session menu's
+    /// Auto-Compact item wears the same mark.
+    static let autoCompactSymbol = "arrow.down.right.and.arrow.up.left"
     static let handoffSymbol = "arrow.left.arrow.right"
 
     /// One bounded provenance line for both desktop fact adapters. The session model keeps

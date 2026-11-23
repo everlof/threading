@@ -6,6 +6,12 @@ import AppKit
 /// Running-versus-dormant is conveyed by the row's text colour rather than a permanent dot,
 /// so the indicator is reserved for states that actually warrant attention.
 ///
+/// **The accent is kept for the marks that want the user.** It means "this session wants you"
+/// in the sidebar — the reason the Info panel draws running processes in the positive role — so
+/// work that needs nobody does not wear it: the working spinner and the background-work dot
+/// take the theme's secondary ink. A list of four agents at work drew four accent spinners,
+/// and the one session waiting on an answer was the fifth accent mark among them.
+///
 /// **The two dots are ranked by what they cost.** A session blocked on a question has stopped
 /// until it is answered, so it takes the filled warning dot; one that merely finished off screen
 /// is unread, not stuck, so it takes a hollow accent ring. Filled-versus-hollow carries the
@@ -191,6 +197,7 @@ final class SessionStatusIndicator: NSView {
         let spinner = ThemedSpinner()
         spinner.translatesAutoresizingMaskIntoConstraints = false
         spinner.setAccessibilityLabel(L10n.string("Session working"))
+        spinner.restingInk = .secondary
         spinner.hostGround = hostGround
         addSubview(spinner)
         NSLayoutConstraint.activate([
@@ -219,7 +226,7 @@ final class SessionStatusIndicator: NSView {
         switch dotStyle {
         case .background:
             attentionDot.applySurface(
-                fill: hostInk ?? Design.Surface.accent,
+                fill: hostInk ?? Design.Text.secondary,
                 radius: radius
             )
         case .blocked:
