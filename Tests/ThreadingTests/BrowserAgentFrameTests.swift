@@ -628,6 +628,85 @@ final class BrowserAgentFrameTests: HostedStoreTestCase {
         XCTAssertTrue(fill.text.contains("inside a frame"), fill.text)
     }
 
+    /// A throwaway login on this machine is the agent's to type; the frame case above is not.
+    func testALoopbackPageTakesTheAgentsOwnPassword() async throws {
+        let fixture = try await FrameFixture(path: "/sign-in")
+        defer { fixture.tearDown() }
+        let (user, pass) = try await fixture.signInRefs()
+
+        let typedUser = await fixture.call(.browserType(.init(
+            ref: user, selector: nil, text: "admin", slowly: nil, submit: nil
+        )))
+        XCTAssertFalse(typedUser.isError, typedUser.text)
+        let typedPassword = await fixture.call(.browserType(.init(
+            ref: pass, selector: nil, text: "local-test-secret", slowly: nil, submit: nil
+        )))
+        XCTAssertFalse(typedPassword.isError, typedPassword.text)
+        XCTAssertFalse(
+            typedPassword.text.contains("local-test-secret"),
+            "The value still stays out of what the agent reads back: \(typedPassword.text)"
+        )
+        let value = try await fixture.browser.evaluate(
+            "document.getElementById('pass').value"
+        ) as? String
+        XCTAssertEqual(value, "local-test-secret")
+        let inputs = try await fixture.events(named: "input")
+        XCTAssertEqual(inputs.map(\.detail), ["user", "pass"])
+        XCTAssertEqual(fixture.activations, 0, "Nothing is handed to the user")
+    }
+
+    func testAFormBatchFillsALoopbackSignIn() async throws {
+        let fixture = try await FrameFixture(path: "/sign-in")
+        defer { fixture.tearDown() }
+        let (user, pass) = try await fixture.signInRefs()
+
+        let fill = await fixture.call(.browserFillForm(.init(fields: [
+            .init(ref: user, selector: nil, value: "admin", label: nil, checked: nil),
+            .init(ref: pass, selector: nil, value: "local-test-secret", label: nil, checked: nil)
+        ])))
+        XCTAssertFalse(fill.isError, fill.text)
+        XCTAssertFalse(fill.text.contains("local-test-secret"), fill.text)
+        let values = try await fixture.browser.evaluate("""
+            [document.getElementById('user').value, document.getElementById('pass').value].join('|')
+            """) as? String
+        XCTAssertEqual(values, "admin|local-test-secret")
+        XCTAssertEqual(fixture.activations, 0, "Nothing is handed to the user")
+    }
+
+    /// Swift's answer is only half the check: the script compares it against its own `location`,
+    /// so a page that moved between the two cannot receive the text, and no answer is a refusal.
+    func testThePasswordScriptRefusesAnOriginItIsNotOn() async throws {
+        let fixture = try await FrameFixture(path: "/sign-in")
+        defer { fixture.tearDown() }
+        let (_, pass) = try await fixture.signInRefs()
+        let elsewhere = try XCTUnwrap(BrowserOrigin(url: fixture.widget.url(host: "127.0.0.1", path: "/")))
+
+        for origin: BrowserOrigin? in [nil, elsewhere] {
+            let typed = try await fixture.browser.agentType(
+                ref: pass,
+                selector: nil,
+                text: "local-test-secret",
+                slowly: false,
+                submit: false,
+                passwordOrigin: origin
+            )
+            XCTAssertFalse(typed.ok, typed.message)
+            XCTAssertTrue(typed.message.contains("outside loopback pages"), typed.message)
+            let batch = try await fixture.browser.agentFillForm(
+                fields: [.init(ref: pass, selector: nil, value: "local-test-secret", label: nil, checked: nil)],
+                passwordOrigin: origin
+            )
+            XCTAssertFalse(batch.ok, batch.message)
+            XCTAssertTrue(batch.message.contains("outside loopback pages"), batch.message)
+        }
+        let value = try await fixture.browser.evaluate(
+            "document.getElementById('pass').value"
+        ) as? String
+        XCTAssertEqual(value, "")
+        let inputs = try await fixture.events(named: "input")
+        XCTAssertTrue(inputs.isEmpty, "\(inputs)")
+    }
+
     /// The browser-level guard is what holds when target inspection cannot predict a handler.
     func testAnUnapprovedSubmissionInsideAFrameIsBlocked() async throws {
         let fixture = try await FrameFixture(path: "/host")
@@ -885,7 +964,8 @@ private final class FrameFixture {
                 <!doctype html><title>Same origin</title>
                 <iframe title="Same" srcdoc="<p>Same-origin content</p>"
                   style="width:300px;height:200px"></iframe>
-                """
+                """,
+            "/sign-in": Self.signInPage
         ])
 
         let root = NSViewController()
@@ -943,6 +1023,14 @@ private final class FrameFixture {
         let inner = await call(.browserSnapshot(.init(maximumNodes: nil, ref: frameRef, selector: nil)))
         XCTAssertFalse(inner.isError, inner.text)
         return inner.text
+    }
+
+    func signInRefs() async throws -> (user: String, pass: String) {
+        let snapshot = await call(.browserSnapshot(.init(maximumNodes: nil, ref: nil, selector: nil)))
+        return (
+            try XCTUnwrap(Self.ref(of: "textbox \"Username\"", in: snapshot.text), snapshot.text),
+            try XCTUnwrap(Self.ref(of: "textbox \"Password\"", in: snapshot.text), snapshot.text)
+        )
     }
 
     func navigateFrame(to url: URL) async throws {
@@ -1092,6 +1180,22 @@ private final class FrameFixture {
         addEventListener('message', event => {
           if (event.data && event.data.frameEvent) window.__frameEvents.push(event.data.frameEvent);
         });
+        </script>
+        """
+
+    /// A top-level loopback sign-in. It records its own input events rather than through
+    /// `reporter`, whose message listener would hear its own reports on a top page.
+    private static let signInPage = """
+        <!doctype html><title>Sign in</title>
+        \(collector)
+        <form id="sign-in" action="/host">
+          <input id="user" autocomplete="username" aria-label="Username">
+          <input id="pass" type="password" autocomplete="current-password" aria-label="Password">
+        </form>
+        <script>
+        const note = (name, detail = '') => window.__frameEvents.push({ name, detail: String(detail) });
+        document.addEventListener('input', event => note('input', event.target.id), true);
+        note('ready');
         </script>
         """
 

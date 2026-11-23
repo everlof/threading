@@ -659,7 +659,7 @@ extension AgentToolCoordinator {
                 "User-Agent changes affect future requests and require an explicit reload when server output matters.",
                 "Network diagnostics are metadata-only and cannot mock, rewrite, abort, or throttle requests.",
                 "Passkey and WebAuthentication prompts remain owned by WebKit and macOS.",
-                "Password fields transfer to visible user control; the agent cannot inspect, type, snapshot, or trace their values.",
+                "Password fields transfer to visible user control except on loopback pages, where the agent may type its own text; the agent cannot inspect, snapshot, or trace their values.",
                 "WebKit may offer system AutoFill on supported sites; Threading never requests password-manager plaintext itself."
             ]
         )

@@ -2426,6 +2426,8 @@ final class BrowserViewController: NSViewController {
         return try await callAgentActionScript(BrowserAgentScripts.drag, arguments: arguments)
     }
 
+    /// `passwordOrigin` is the loopback origin `BrowserPasswordEntryPolicy` allows a password on;
+    /// nil keeps every password field with the user. The script re-checks it at delivery.
     func agentType(
         ref: String?,
         selector: String?,
@@ -2433,12 +2435,14 @@ final class BrowserViewController: NSViewController {
         text: String,
         slowly: Bool,
         submit: Bool,
-        allowsFormSubmission: Bool = false
+        allowsFormSubmission: Bool = false,
+        passwordOrigin: BrowserOrigin? = nil
     ) async throws -> BrowserActionOutcome {
         var arguments = targetArguments(ref: ref, selector: selector, locator: locator)
         arguments["text"] = text
         arguments["slowly"] = slowly
         arguments["submit"] = submit
+        arguments["passwordOrigin"] = passwordOrigin?.key ?? ""
         return try await callAgentActionScript(
             BrowserAgentScripts.type,
             arguments: arguments,
@@ -2446,8 +2450,10 @@ final class BrowserViewController: NSViewController {
         )
     }
 
+    /// `passwordOrigin` means what it means for `agentType`.
     func agentFillForm(
-        fields: [BrowserFormFieldArguments]
+        fields: [BrowserFormFieldArguments],
+        passwordOrigin: BrowserOrigin? = nil
     ) async throws -> BrowserActionOutcome {
         let payload: [[String: Any]] = fields.map { field in
             var item: [String: Any] = [
@@ -2463,6 +2469,7 @@ final class BrowserViewController: NSViewController {
         var arguments = targetArguments(ref: nil, selector: nil, locator: nil)
         arguments["fields"] = payload
         arguments["maximumFields"] = BrowserAgentDefaults.maximumFormFields
+        arguments["passwordOrigin"] = passwordOrigin?.key ?? ""
         // One batch validates every field before changing any, which takes one document.
         let frameIDs = Set(fields.map { BrowserAgentFrameRef.frameID(of: $0.ref) })
         guard frameIDs.count == 1 else {

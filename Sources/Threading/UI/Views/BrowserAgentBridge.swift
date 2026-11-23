@@ -2053,6 +2053,38 @@ enum BrowserAgentScripts {
         });
         """#
 
+    /// A document's origin spelled as `BrowserOrigin.key` spells it, so a key from Swift compares
+    /// by string. `URL.host` drops an IPv6 literal's brackets and `location.hostname` keeps them,
+    /// so they are dropped here too — otherwise `[::1]` could never match itself.
+    private static let documentOriginPrelude = #"""
+        function documentOriginKey(place) {
+          const scheme = String(place?.protocol || '').replace(/:$/, '').toLowerCase();
+          const host = String(place?.hostname || '').toLowerCase().replace(/^\[(.*)\]$/, '$1');
+          return `${scheme}://${host}${place?.port ? ':' + place.port : ''}`;
+        }
+        """#
+
+    /// Whether the agent may type into this password field: only on the loopback origin Swift
+    /// named in `passwordOrigin`, and only while both this world's document and the field's own
+    /// still sit on it. Checked here rather than trusted from Swift for the reason
+    /// `fillCredentials` gives — the script runs against whatever document exists when WebKit
+    /// delivers it. An empty `passwordOrigin` is every page that is not loopback.
+    private static let passwordEntryPrelude = documentOriginPrelude + #"""
+        function agentMayEnterPassword(element) {
+          const expected = String(passwordOrigin || '');
+          return !!expected
+            && documentOriginKey(location) === expected
+            && documentOriginKey(element.ownerDocument?.location) === expected;
+        }
+        function isPasswordInput(element) {
+          const view = element.ownerDocument?.defaultView || globalThis;
+          return element instanceof view.HTMLInputElement
+            && clean(element.getAttribute('type')).toLowerCase() === 'password';
+        }
+        const passwordRefusal = 'Password fields require user control outside loopback pages; '
+          + 'type the secret in the visible browser.';
+        """#
+
     /// Fills one sign-in form from the credential the user stored for this exact origin.
     ///
     /// **The origin is verified in here, and that is the whole point of the script's shape.**
@@ -2071,11 +2103,9 @@ enum BrowserAgentScripts {
     ///
     /// Nothing about the values is returned, and neither value is interpolated into this source:
     /// they arrive in the arguments dictionary, because script text surfaces in error strings.
-    static let fillCredentials = targetPrelude + #"""
+    static let fillCredentials = targetPrelude + documentOriginPrelude + #"""
         function currentOriginKey() {
-          const scheme = String(location.protocol || '').replace(/:$/, '').toLowerCase();
-          const host = String(location.hostname || '').toLowerCase();
-          return `${scheme}://${host}${location.port ? ':' + location.port : ''}`;
+          return documentOriginKey(location);
         }
         const expected = String(expectedOrigin || '');
         function originMoved() {
@@ -2922,7 +2952,7 @@ enum BrowserAgentScripts {
         });
         """#
 
-    static let type = targetPrelude + #"""
+    static let type = targetPrelude + passwordEntryPrelude + #"""
         const element = resolveTarget();
         if (!element) {
             return JSON.stringify({ ok: false, message: targetFailure() });
@@ -2930,12 +2960,8 @@ enum BrowserAgentScripts {
         if (isOpaqueFrame(element)) {
           return JSON.stringify({ ok: false, message: frameBoundaryIssue(element) });
         }
-        const inputType = clean(element.getAttribute('type')).toLowerCase();
-        if (inputType === 'password') {
-          return JSON.stringify({
-            ok: false,
-            message: 'Password fields require user control; type the secret in the visible browser.'
-          });
+        if (isPasswordInput(element) && !agentMayEnterPassword(element)) {
+          return JSON.stringify({ ok: false, message: passwordRefusal });
         }
         const view = element.ownerDocument?.defaultView || globalThis;
         if (!(element instanceof view.HTMLInputElement)
@@ -2949,6 +2975,10 @@ enum BrowserAgentScripts {
         });
         if (actionability) {
           return JSON.stringify({ ok: false, message: actionability });
+        }
+        // The await above is a yield the page can navigate, or retype the field, inside.
+        if (isPasswordInput(element) && !agentMayEnterPassword(element)) {
+          return JSON.stringify({ ok: false, message: passwordRefusal });
         }
         element.focus({ preventScroll: true });
         const value = String(text || '');
@@ -2999,7 +3029,7 @@ enum BrowserAgentScripts {
         });
         """#
 
-    static let fillForm = targetPrelude + #"""
+    static let fillForm = targetPrelude + passwordEntryPrelude + #"""
         const requestedFields = Array.isArray(fields) ? fields : [];
         if (!requestedFields.length) {
           return JSON.stringify({ ok: false, message: 'Provide at least one form field.' });
@@ -3047,11 +3077,8 @@ enum BrowserAgentScripts {
           if ([hasValue, hasLabel, hasChecked].filter(Boolean).length !== 1) {
             return failure(index, 'Provide exactly one of value, label, or checked.');
           }
-          if (tag === 'input' && inputType === 'password') {
-            return failure(
-              index,
-              'Password fields require user control; type the secret in the visible browser.'
-            );
+          if (isPasswordInput(element) && !agentMayEnterPassword(element)) {
+            return failure(index, passwordRefusal);
           }
 
           const visibility = visibilityIssue(element);
@@ -3146,6 +3173,10 @@ enum BrowserAgentScripts {
             receivesEvents: field.kind !== 'text'
           });
           if (actionability) return failure(index, actionability, completed);
+          // The await above is a yield the page can navigate, or retype the field, inside.
+          if (isPasswordInput(element) && !agentMayEnterPassword(element)) {
+            return failure(index, passwordRefusal, completed);
+          }
           element.focus({ preventScroll: true });
 
           if (field.kind === 'text') {

@@ -5451,6 +5451,13 @@ value is unavailable to the agent, snapshots, waits, traces, and diagnostic logs
 WebAuthentication prompts remain WebKit/macOS system UI. Filling a password does not approve
 submission — the usual confirmation still applies.
 
+Pages on your own machine are the exception. On `localhost`, `127.0.0.1` (any `127.x.x.x`), `::1`
+or a `.localhost` name, an agent types usernames and passwords itself, the same as any other field,
+so a local sign-in flow it is building or testing does not stop for you each time. It types only
+what it was given — by you, a seed file or the test it is writing — and still never reads a
+password back. A password field inside a frame from another site still comes to you, and
+submitting still asks first.
+
 ### Visual baselines
 
 A baseline is a picture of a page you have decided is correct. **Browser Options ▸ Save as
@@ -5460,8 +5467,9 @@ Baseline…** with no shortcut assigned; give it one in **Settings ▸ Keyboard*
 
 Deciding what correct looks like is yours, not the agent's. It can capture and compare, and it can
 remove baselines it captured itself, but it can never replace, approve or delete one of yours. Some
-pages are only yours to capture at all: an agent cannot type in a password field, so anything behind
-a sign-in, a passkey or a two-factor prompt is a page only you can put a baseline on.
+pages are only yours to capture at all: outside pages on your own machine an agent cannot type in a
+password field, so anything behind such a sign-in, a passkey or a two-factor prompt is a page only
+you can put a baseline on.
 
 **Browser Options ▸ Visual Baselines…** lists the project's baselines with a thumbnail, the page they
 came from, the conditions they were captured under, when, and who captured them. Rename, delete or
@@ -5544,7 +5552,9 @@ empty rather than speculative.
 
 When an agent reaches a password field, Threading normally brings the browser forward, focuses that
 exact field, and waits for you — it never sees the value. That is right for a real account and
-tedious for a throwaway one you re-type all day.
+tedious for a throwaway one you re-type all day. (On a page on your own machine the agent can simply
+type a password you have told it; stored test credentials are for when you would rather it never
+knew the password at all, or for sites that are not local.)
 
 **Settings ▸ Tools ▸ Browser Sign-In** lets you change where sign-in values come from:
 

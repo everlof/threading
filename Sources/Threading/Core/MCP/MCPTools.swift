@@ -5493,8 +5493,10 @@ enum MCPTools {
       },
       description: """
         Enter text into an editable element, preferably by a browser_snapshot ref. \
-        Password fields are never filled by the agent; the user must type secrets in the \
-        visible browser. The result includes a fresh page snapshot.
+        Password fields accept text only on a loopback page (localhost, *.localhost, \
+        127.0.0.0/8, ::1), not in a frame from another origin; elsewhere the browser is \
+        revealed with the field focused for the user. Password values never appear in results. The result \
+        includes a fresh page snapshot.
         """,
       inputSchema: MCPInputSchema(
         properties: [
@@ -5617,7 +5619,8 @@ enum MCPTools {
         call. All targets and requested value kinds are checked before the first field is \
         changed. Use refs from one current browser_snapshot and prefer this over repeated \
         browser_type, browser_select, and browser_set_checked calls for a form. Password \
-        fields are never filled, and the batch cannot submit the form. Page-driven \
+        fields are filled only on a loopback page, as with browser_type, \
+        and the batch cannot submit the form. Page-driven \
         submission is blocked by the same browser-level guard as every other action. The \
         result includes one fresh snapshot after the complete batch.
         """,

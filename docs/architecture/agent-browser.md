@@ -808,7 +808,8 @@ shipping host and native overlay at their actual view frames. This avoids accept
 layer when WindowServer pauses its commits; it verifies appearance/layout, while native keyboard
 activation and live compositor timing remain separate checks.
 
-Password fields refuse agent typing and reveal the browser for user takeover. Form submissions,
+Password fields refuse agent typing and reveal the browser for user takeover, except on a loopback
+page (see [Passwords on loopback pages](#passwords-on-loopback-pages)). Form submissions,
 including Enter on a focused form control, require an app-owned confirmation whose description
 is derived from the live target rather than from agent prose. A short-lived, one-shot navigation
 guard also enforces that boundary in `WKNavigationDelegate`; target inspection alone is not trusted,
@@ -843,6 +844,39 @@ provider. Any system Password AutoFill that WebKit offers, plus WebAuthn and pas
 remains WebKit- and system-owned. Ordinary password values remain redacted from snapshots,
 unavailable to browser actions and waits, omitted from traces and diagnostics, and protected by
 the existing form-submission confirmation after the user fills them.
+
+## Passwords on loopback pages
+
+On a page served from this machine, `browser_type` and `browser_fill_form` type into password
+fields like any other field. The takeover protects a password the agent does not have; on
+`localhost:3000` the agent already holds the one it is about to type — the user gave it, a seed
+file holds it, or the agent is writing the test that sets it — so a human touch per sign-in
+protected nothing and stopped every local login flow an agent tried to exercise. Stored test
+credentials (next section) solve a different problem, a secret the agent should *not* hold, and
+remain the right tool for that.
+
+**Loopback is `BrowserOrigin.isLocal`**, the same parsed answer that skips the grant prompt —
+`localhost`, `*.localhost`, `127.0.0.0/8` and `::1` — so `127.evil.com` keeps the takeover.
+`BrowserPasswordEntryPolicy` decides it from the top document's URL, and refuses any target ref
+inside an entered frame whatever the frame's origin, as stored sign-ins do: a frame is another
+document under its own grant. A same-origin frame folded into the page is part of the page.
+
+**The origin is verified inside the script as well**, for the reason `fillCredentials` gives:
+`callAsyncJavaScript` runs against whichever document exists when WebKit delivers it. Swift passes
+the loopback origin as `passwordOrigin`, and the isolated-world script accepts a password field
+only while both its own `location` and the field's document match it — checked before the
+actionability await and again after it, since that await is a yield the page can navigate inside.
+An empty `passwordOrigin` is every other page, so the script's refusal stands on its own. Both
+sides spell an IPv6 literal without brackets (`documentOriginKey`), which also repaired
+`fillCredentials` on `[::1]`, where `location.hostname` kept the brackets and never matched.
+
+**What does not change.** Values stay redacted from snapshots and waits, and traces record only a
+character count; the agent supplied the text, so there is nothing to scrub. Submission keeps its
+confirmation. `browser_fill_credentials` is untouched. `browser_run_isolated` and
+`browser_attach_chrome` still refuse password fields — the first because its "nothing
+authenticated is reachable" promise depends on it, the second because it is the user's own Chrome
+profile. The Execution Audit keeps `browser_type` text as part of the exact call, so a loopback
+test password the agent types is in the ledger; it is already in the agent's own transcript.
 
 ## Test credentials
 

@@ -376,7 +376,12 @@ extension AgentToolCoordinator {
                         completion(.failure(target.message))
                         return
                     }
-                    guard !target.isPassword else {
+                    // A loopback page takes the agent's own password; any other hands it over.
+                    let passwordOrigin = BrowserPasswordEntryPolicy.origin(
+                        pageURL: browser.agentPageIdentity?.url,
+                        targetRefs: [arguments.ref]
+                    )
+                    guard !target.isPassword || passwordOrigin != nil else {
                         let focused = await self.beginPasswordTakeover(
                             for: sessionID,
                             browser: browser,
@@ -386,13 +391,13 @@ extension AgentToolCoordinator {
                         )
                         completion(.failure(
                             focused.ok
-                                ? "Password fields require user control. The browser is visible "
-                                    + "and the exact field is focused for system AutoFill, a "
-                                    + "password manager, or private user input. Its value remains "
-                                    + "unavailable to the agent."
-                                : "Password fields require user control. The browser is visible, "
-                                    + "but the page changed before Threading could focus the field: "
-                                    + focused.message
+                                ? "Password fields require user control outside loopback pages. "
+                                    + "The browser is visible and the exact field is focused for "
+                                    + "system AutoFill, a password manager, or private user input. "
+                                    + "Its value remains unavailable to the agent."
+                                : "Password fields require user control outside loopback pages. "
+                                    + "The browser is visible, but the page changed before "
+                                    + "Threading could focus the field: " + focused.message
                         ))
                         return
                     }
@@ -415,7 +420,8 @@ extension AgentToolCoordinator {
                         text: text,
                         slowly: arguments.slowly ?? false,
                         submit: arguments.submit ?? false,
-                        allowsFormSubmission: arguments.submit == true
+                        allowsFormSubmission: arguments.submit == true,
+                        passwordOrigin: passwordOrigin
                     )
                     completion(await self.browserActionResult(
                         outcome,
@@ -663,6 +669,10 @@ extension AgentToolCoordinator {
             }
             browser.runAgentOperation {
                 do {
+                    let passwordOrigin = BrowserPasswordEntryPolicy.origin(
+                        pageURL: browser.agentPageIdentity?.url,
+                        targetRefs: fields.map(\.ref)
+                    )
                     // Inspect every live target before changing the first one. The bridge repeats
                     // validation in its isolated world so a rerender between these calls remains
                     // a clean failure rather than acting on a stale element.
@@ -678,7 +688,7 @@ extension AgentToolCoordinator {
                             ))
                             return
                         }
-                        if target.isPassword {
+                        if target.isPassword, passwordOrigin == nil {
                             await self.beginPasswordTakeover(
                                 for: sessionID,
                                 browser: browser,
@@ -688,7 +698,8 @@ extension AgentToolCoordinator {
                             )
                             completion(.failure(
                                 "Field \(index + 1) is a password field. Passwords require user "
-                                    + "control; the visible browser is ready for private entry."
+                                    + "control outside loopback pages; the visible browser is "
+                                    + "ready for private entry."
                             ))
                             return
                         }
@@ -702,7 +713,10 @@ extension AgentToolCoordinator {
                         }
                     }
 
-                    let outcome = try await browser.agentFillForm(fields: fields)
+                    let outcome = try await browser.agentFillForm(
+                        fields: fields,
+                        passwordOrigin: passwordOrigin
+                    )
                     completion(await self.browserActionResult(
                         outcome,
                         browser: browser,

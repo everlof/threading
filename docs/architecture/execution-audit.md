@@ -95,7 +95,10 @@ not harmless. Ordinary `browser_type` text and `browser_fill_form` values are re
 are part of the exact tool call. Deterministically credential-shaped keys (passwords, tokens,
 authorization/cookie fields and payment verification codes) are replaced, as are image bytes; each
 replacement becomes a labelled placeholder with an explicit path and reason. Password values are
-already unavailable to browser tools, but the storage boundary does not rely on that upstream fact.
+unavailable to browser tools, but the storage boundary does not rely on that upstream fact. The one
+password a call can carry is one the agent types into a loopback page itself
+([`agent-browser.md`](agent-browser.md#passwords-on-loopback-pages)); it is ordinary `text`, kept
+like any other, and already sits in the agent's own transcript.
 The drawn process command applies the same policy to flags, environment assignments, HTTP headers,
 and URL user-info or sensitive query values before the panel can enter a screenshot.
 
