@@ -1063,6 +1063,14 @@ final class RemoteAppModel: ObservableObject {
         }
     }
 
+    /// `client` for a surface that outlives its first request, such as the Usage sheet: the
+    /// pairing's live route each time it is asked, and nil once another Mac is active, so the
+    /// surface neither keeps a route the app has left nor starts reading a different Mac.
+    func client(forHost hostID: String) -> RemoteClient? {
+        guard activeHostID == hostID else { return nil }
+        return client
+    }
+
     /// The route a new socket or request is given now. See ``MobileLiveRoutePolicy``.
     private func liveRoute(for host: PairedRemoteHost) -> MobileLiveRoute {
         MobileLiveRoutePolicy.route(

@@ -257,9 +257,13 @@ struct MobileSessionSettingsView: View {
             }
         }
         .sheet(isPresented: $showsUsage) {
-            if let link = model.activeHost?.link {
-                RemoteUsageDashboardView(link: link, isDemo: model.isDemo, focus: usageFocus)
-                    .mobileTheme(theme)
+            if let host = model.activeHost {
+                RemoteUsageDashboardView(
+                    client: { [weak model] in model?.client(forHost: host.id) },
+                    isDemo: model.isDemo,
+                    focus: usageFocus
+                )
+                .mobileTheme(theme)
             }
         }
         .task { await loadContinuationOptions() }

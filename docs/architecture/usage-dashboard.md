@@ -192,6 +192,20 @@ guest receives 403 and never sees the feature identifier; a revoked bearer follo
 401 path. The bridge omits raw transcript cells, filesystem paths, provider credentials, credit
 identity and the raw history journal.
 
+**Every one of those requests asks for its route when it is sent.** The sheet keeps no link: its
+presenter passes `RemoteAppModel.client(forHost:)`, which is the live route the chats and the
+event socket take (see `MobileLiveRoutePolicy` in
+[`REMOTE_ACCESS.md`](../REMOTE_ACCESS.md)), for the pairing the sheet opened on, and nothing once
+another Mac is active, so a host switch under the sheet cannot mix two Macs' usage. The sheet used
+to be handed the paired link when it opened. That is the private route that answered last, not
+the route the app is on, so while the phone was on the hosted tunnel the sheet dialled a LAN or
+tailnet address it usually cannot reach from there, and a request to an unreachable address
+waits out the twenty-second request timeout before it fails. The 2026-11-16 iOS report is that
+sheet still on "Loading current capacity…", filed from a chat whose socket answered over the
+tunnel. Asking per request also follows a tunnel negotiated again while the sheet is open.
+`RemoteUsageDashboardRouteTests` serves the two reads from two loopback origins and moves the
+route between them under one sheet.
+
 The phone's daily cost/token chart also uses Swift Charts only for axes, with one Canvas for
 prepared provider paths. Each band keeps its measured cumulative edges and the desktop chart's
 bounded monotone tangents; zero-cost providers, fractional-dollar ranges, and the VoiceOver
@@ -874,7 +888,8 @@ still alive when the next file opened.
 - `RemoteProtocolTests` and `RemoteServerIntegrationTests`: additive DTO compatibility, owner-only
   feature and route authorization, reset mutation replay, URL construction and response ceilings.
 - `RemoteUsageDashboardTests`: deterministic mobile range/chart budgets, fleet grouping/status,
-  plus positive, zero and unavailable banked-reset states.
+  plus positive, zero and unavailable banked-reset states. `RemoteUsageDashboardRouteTests` in the
+  same file: each request takes the route offered when it is sent, bound to one pairing.
 
 ### iPhone Totals scroll workload
 

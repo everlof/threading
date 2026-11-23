@@ -4000,9 +4000,13 @@ struct SessionDashboard: View {
     private var dashboardSheets: some View {
         dashboardNavigation
             .sheet(item: $model.widgetUsageRoute) { _ in
-                if model.widgetUsageFocusReady, model.canReadUsage, let link = model.client?.link {
-                    RemoteUsageDashboardView(link: link, isDemo: model.isDemo, focus: model.widgetUsageFocus)
-                        .mobileTheme(theme)
+                if model.widgetUsageFocusReady, model.canReadUsage, let host = model.activeHost {
+                    RemoteUsageDashboardView(
+                        client: { [weak model] in model?.client(forHost: host.id) },
+                        isDemo: model.isDemo,
+                        focus: model.widgetUsageFocus
+                    )
+                    .mobileTheme(theme)
                 } else {
                     NavigationStack {
                         Text("Connect your Mac to see usage.")
@@ -4040,9 +4044,12 @@ struct SessionDashboard: View {
                 .mobileTheme(theme)
             }
             .sheet(isPresented: $showsUsage) {
-                if let link = model.activeHost?.link {
-                    RemoteUsageDashboardView(link: link, isDemo: model.isDemo)
-                        .mobileTheme(theme)
+                if let host = model.activeHost {
+                    RemoteUsageDashboardView(
+                        client: { [weak model] in model?.client(forHost: host.id) },
+                        isDemo: model.isDemo
+                    )
+                    .mobileTheme(theme)
                 }
             }
             .sheet(isPresented: $showsAppearance) {

@@ -337,6 +337,18 @@ enum MobileUsageLimitChartProjection {
     }
 }
 
+/// The sheet was opened for a Mac that is no longer the active pairing, so it has no route.
+enum RemoteUsageDashboardError: LocalizedError {
+    case notConnected
+
+    var errorDescription: String? {
+        switch self {
+        case .notConnected:
+            return MobileL10n.string("Connect your Mac to see usage.")
+        }
+    }
+}
+
 @MainActor
 final class RemoteUsageDashboardModel: ObservableObject {
     @Published private(set) var dashboard: RemoteUsageDashboardDTO?
@@ -353,25 +365,36 @@ final class RemoteUsageDashboardModel: ObservableObject {
     @Published private(set) var limitErrorMessage: String?
     @Published var selectedLimitID: String?
 
-    private let client: RemoteClient
+    /// Asked for the route as each request is sent, never kept. The sheet used to be handed the
+    /// paired link once, and that is the private route that answered last, not the route the app
+    /// is on: over the hosted tunnel it dialled a LAN or tailnet address the phone usually cannot
+    /// reach from there, and waited out the request timeout on "Loading current capacity…" while
+    /// the chats answered over the tunnel (the 2026-11-16 iOS report). Asking per request also
+    /// follows a tunnel negotiated again while the sheet is open.
+    private let client: @MainActor () -> RemoteClient?
     private let isDemo: Bool
     private let fetchLimit: @MainActor (String, Int) async throws -> RemoteUsageLimitDTO
     private var presentedLimitKey: String?
     private var limitRequestGeneration: UInt64 = 0
 
     init(
-        link: RemoteConnectionLink,
         isDemo: Bool,
+        client: @escaping @MainActor () -> RemoteClient?,
         fetchLimit: (@MainActor (String, Int) async throws -> RemoteUsageLimitDTO)? = nil
     ) {
-        let client = RemoteClient(link: link)
         self.client = client
         self.isDemo = isDemo
         self.fetchLimit = fetchLimit ?? { seriesID, days in
             isDemo
                 ? try RemoteUsageDemo.limit(seriesID: seriesID, days: days)
-                : try await client.fetchUsageLimit(seriesID: seriesID, days: days)
+                : try await Self.route(from: client).fetchUsageLimit(seriesID: seriesID, days: days)
         }
+    }
+
+    /// The client for one request. None means the sheet's Mac is no longer the active pairing.
+    private static func route(from client: @MainActor () -> RemoteClient?) throws -> RemoteClient {
+        guard let route = client() else { throw RemoteUsageDashboardError.notConnected }
+        return route
     }
 
     func load() async {
@@ -406,7 +429,7 @@ final class RemoteUsageDashboardModel: ObservableObject {
         do {
             let page = isDemo
                 ? RemoteUsageDemo.dashboard(cursor: cursor)
-                : try await client.fetchUsage(cursor: cursor)
+                : try await Self.route(from: client).fetchUsage(cursor: cursor)
             guard !Task.isCancelled else { return }
             let known = Set(limitSeries.map(\.id))
             limitSeries.append(contentsOf: page.limitSeries.filter { !known.contains($0.id) })
@@ -471,7 +494,7 @@ final class RemoteUsageDashboardModel: ObservableObject {
                     owedContinuationCount: 1
                 )
             }
-            return try await client.fetchBankedUsageResetOffer(seriesID: seriesID)
+            return try await Self.route(from: client).fetchBankedUsageResetOffer(seriesID: seriesID)
         } catch is CancellationError {
             return nil
         } catch {
@@ -497,7 +520,7 @@ final class RemoteUsageDashboardModel: ObservableObject {
                     hasVerifiedHeadroom: true,
                     continuationReleaseFailed: false
                 )
-                : try await client.consumeBankedUsageReset(offer)
+                : try await Self.route(from: client).consumeBankedUsageReset(offer)
             bankedResetStatusMessage = Self.bankedResetMessage(result)
             guard !isDemo else { return }
             await fetchDashboard(initial: false)
@@ -549,7 +572,9 @@ final class RemoteUsageDashboardModel: ObservableObject {
         defer { if initial { isLoading = false } }
         errorMessage = nil
         do {
-            let value = isDemo ? RemoteUsageDemo.dashboard() : try await client.fetchUsage()
+            let value = isDemo
+                ? RemoteUsageDemo.dashboard()
+                : try await Self.route(from: client).fetchUsage()
             guard !Task.isCancelled else { return }
             dashboard = value
             limitSeries = value.limitSeries
@@ -586,8 +611,10 @@ struct RemoteUsageDashboardView: View {
     @State private var pendingBankedReset: RemoteBankedUsageResetOfferDTO?
     @State private var isConfirmingBankedReset = false
 
+    /// `client` is asked for the route on every request: pass the app model's live client for
+    /// the pairing the sheet opens on, never a stored link. See `RemoteUsageDashboardModel`.
     init(
-        link: RemoteConnectionLink,
+        client: @escaping @MainActor () -> RemoteClient?,
         isDemo: Bool,
         focus: MobileUsageAccountFocus? = nil,
         model: RemoteUsageDashboardModel? = nil
@@ -619,7 +646,7 @@ struct RemoteUsageDashboardView: View {
         demoStartsAtLimitHistory = false
 #endif
         _model = StateObject(
-            wrappedValue: model ?? RemoteUsageDashboardModel(link: link, isDemo: isDemo)
+            wrappedValue: model ?? RemoteUsageDashboardModel(isDemo: isDemo, client: client)
         )
     }
 

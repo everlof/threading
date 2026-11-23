@@ -1,7 +1,9 @@
 import XCTest
+import Network
 import SwiftUI
 import UIKit
 import ThreadingRemoteKit
+import os
 @testable import ThreadingMobile
 
 final class RemoteUsageDashboardTests: XCTestCase {
@@ -663,14 +665,13 @@ final class MobileUsagePeriodTests: XCTestCase {
     }
 
     func testPeriodRequestKeepsTheShippingSheetsScrollExtent() async throws {
-        let link = try XCTUnwrap(RemoteConnectionLink(string: "https://demo.invalid/#usage-test"))
         let loader = Loader()
-        let model = RemoteUsageDashboardModel(link: link, isDemo: true, fetchLimit: loader.fetch)
+        let model = RemoteUsageDashboardModel(isDemo: true, client: { nil }, fetchLimit: loader.fetch)
         await model.load()
         let id = try XCTUnwrap(model.limitSeries.first { $0.windowDuration == 7 * 86_400 }?.id)
         model.selectedLimitID = id
         await model.loadLimit(seriesID: id, days: 30)
-        let (window, sheet, scroll) = try await presentSheet(model, link: link)
+        let (window, sheet, scroll) = try await presentSheet(model)
         defer { window.isHidden = true }
         let picker = try XCTUnwrap(descendants(sheet, of: UISegmentedControl.self).first {
             $0.numberOfSegments == 3 && ($0.titleForSegment(at: 0)?.contains("7") == true)
@@ -714,16 +715,15 @@ final class MobileUsagePeriodTests: XCTestCase {
     /// displayed window's chart, legend and summary away. It starts on the window without a
     /// banked-reset button so the replacement can only grow the page.
     func testWindowRequestKeepsTheShippingSheetsScrollExtent() async throws {
-        let link = try XCTUnwrap(RemoteConnectionLink(string: "https://demo.invalid/#usage-test"))
         let loader = Loader()
-        let model = RemoteUsageDashboardModel(link: link, isDemo: true, fetchLimit: loader.fetch)
+        let model = RemoteUsageDashboardModel(isDemo: true, client: { nil }, fetchLimit: loader.fetch)
         await model.load()
         let weekly = model.limitSeries.filter { $0.windowDuration == 7 * 86_400 }
         let displayed = try XCTUnwrap(weekly.first { $0.canRedeemBankedReset != true }?.id)
         let requested = try XCTUnwrap(weekly.first { $0.canRedeemBankedReset == true }?.id)
         model.selectedLimitID = displayed
         await model.loadLimit(seriesID: displayed, days: 30)
-        let (window, _, scroll) = try await presentSheet(model, link: link)
+        let (window, _, scroll) = try await presentSheet(model)
         defer { window.isHidden = true }
         let bottom = scroll.contentSize.height + scroll.adjustedContentInset.bottom
             - scroll.bounds.height
@@ -752,9 +752,8 @@ final class MobileUsagePeriodTests: XCTestCase {
     }
 
     func testAnOlderPeriodResponseCannotReplaceTheLatestRequestOrClearItsLoadingState() async throws {
-        let link = try XCTUnwrap(RemoteConnectionLink(string: "https://demo.invalid/#usage-test"))
         let loader = Loader()
-        let model = RemoteUsageDashboardModel(link: link, isDemo: true, fetchLimit: loader.fetch)
+        let model = RemoteUsageDashboardModel(isDemo: true, client: { nil }, fetchLimit: loader.fetch)
         await model.load()
         let id = try XCTUnwrap(model.selectedLimitID)
         loader.heldDays = [7, 90]
@@ -773,9 +772,8 @@ final class MobileUsagePeriodTests: XCTestCase {
     }
 
     func testReturningToTheDisplayedPeriodRetiresAnInFlightRequest() async throws {
-        let link = try XCTUnwrap(RemoteConnectionLink(string: "https://demo.invalid/#usage-test"))
         let loader = Loader()
-        let model = RemoteUsageDashboardModel(link: link, isDemo: true, fetchLimit: loader.fetch)
+        let model = RemoteUsageDashboardModel(isDemo: true, client: { nil }, fetchLimit: loader.fetch)
         await model.load()
         let id = try XCTUnwrap(model.selectedLimitID)
         await model.loadLimit(seriesID: id, days: 30)
@@ -791,9 +789,8 @@ final class MobileUsagePeriodTests: XCTestCase {
     }
 
     func testSupersededFailureDoesNotCoverTheNewHistory() async throws {
-        let link = try XCTUnwrap(RemoteConnectionLink(string: "https://demo.invalid/#usage-test"))
         let loader = Loader()
-        let model = RemoteUsageDashboardModel(link: link, isDemo: true, fetchLimit: loader.fetch)
+        let model = RemoteUsageDashboardModel(isDemo: true, client: { nil }, fetchLimit: loader.fetch)
         await model.load()
         let id = try XCTUnwrap(model.selectedLimitID)
         loader.heldDays = [7]
@@ -809,11 +806,10 @@ final class MobileUsagePeriodTests: XCTestCase {
 
     /// The shipping sheet over a phone-sized window, settled, with the page's own scroller.
     private func presentSheet(
-        _ model: RemoteUsageDashboardModel,
-        link: RemoteConnectionLink
+        _ model: RemoteUsageDashboardModel
     ) async throws -> (window: UIWindow, sheet: UIView, scroll: UIScrollView) {
         let root = Color.black.sheet(isPresented: .constant(true)) {
-            RemoteUsageDashboardView(link: link, isDemo: true, model: model)
+            RemoteUsageDashboardView(client: { nil }, isDemo: true, model: model)
                 .mobileTheme(RemoteThemePalette(nil))
         }
         let controller = UIHostingController(rootView: root)
@@ -856,6 +852,173 @@ final class MobileUsagePeriodTests: XCTestCase {
         for _ in 0..<5 {
             try? await Task.sleep(for: .milliseconds(50))
             window.layoutIfNeeded()
+        }
+    }
+}
+
+/// Which way the Usage sheet's requests go: the route the app is on when each one is sent.
+///
+/// The 2026-11-16 iOS report is the sheet still on "Loading current capacity…", filed from a chat
+/// whose socket answered over the hosted tunnel. The sheet had been handed the paired link when it
+/// opened, which is the private route that answered last, so it dialled a LAN or tailnet address
+/// the phone usually cannot reach from there and waited out the request timeout.
+@MainActor
+final class RemoteUsageDashboardRouteTests: XCTestCase {
+    @MainActor
+    private final class OfferedRoute {
+        var client: RemoteClient?
+    }
+
+    func testEveryRequestTakesTheRouteOfferedWhenItIsSent() async throws {
+        let first = try UsageRouteFixtureServer()
+        let second = try UsageRouteFixtureServer()
+        let firstRoute = try await first.start()
+        let secondRoute = try await second.start()
+        defer {
+            first.stop()
+            second.stop()
+        }
+        let offered = OfferedRoute()
+        let model = RemoteUsageDashboardModel(isDemo: false, client: { offered.client })
+
+        await model.load()
+        XCTAssertNil(model.dashboard)
+        XCTAssertEqual(model.errorMessage, RemoteUsageDashboardError.notConnected.errorDescription)
+
+        offered.client = firstRoute
+        await model.load()
+        XCTAssertNotNil(model.dashboard, model.errorMessage ?? "")
+        XCTAssertEqual(first.paths, ["/api/usage"])
+
+        // A tunnel negotiated again while the sheet is open answers on another origin.
+        offered.client = secondRoute
+        let id = try XCTUnwrap(model.selectedLimitID)
+        await model.loadLimit(seriesID: id, days: 30)
+        XCTAssertEqual(model.limit?.series.id, id, model.limitErrorMessage ?? "")
+        XCTAssertEqual(first.paths, ["/api/usage"])
+        XCTAssertEqual(second.paths, ["/api/usage/limit"])
+    }
+
+    /// The sheet's route is bound to the Mac it opened for: that pairing's live client, and
+    /// nothing for any other, so a host switch under the sheet cannot mix two Macs' usage.
+    func testTheAppModelOffersARouteOnlyForTheActivePairing() async throws {
+        let host = PairedRemoteHost(
+            id: "usage-mac", name: "Usage Mac",
+            link: try XCTUnwrap(RemoteConnectionLink(
+                string: "https://usage.invalid:8443/#\(String(repeating: "a", count: 43))"
+            )),
+            lastConnectedAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        let bytes = try JSONEncoder().encode([host])
+        let suite = "RemoteUsageDashboardRouteTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let continuity = MobileSessionContinuityStore(defaults: defaults)
+        continuity.setActiveHostID(host.id)
+        let model = RemoteAppModel(
+            continuity: continuity,
+            newSessionDefaults: MobileNewSessionDefaultsStore(defaults: defaults),
+            themeCache: MobileThemeCacheStore(defaults: defaults),
+            dashboardCache: MobileDashboardCacheStore(suiteName: suite),
+            hostStore: RemoteHostStore(reader: { .success(bytes) }),
+            protectedDataAvailable: { true }
+        )
+        let restored = await model.restorePairedHostsIfNeeded()
+        XCTAssertTrue(restored)
+
+        let offered = try XCTUnwrap(model.client(forHost: host.id))
+        XCTAssertEqual(offered.link.baseURL, model.client?.link.baseURL)
+        XCTAssertEqual(offered.endpointKind, model.client?.endpointKind)
+        XCTAssertNil(model.client(forHost: "another-mac"))
+    }
+}
+
+/// One loopback origin standing in for a route to the Mac. It answers the two Usage reads with
+/// the demo payloads and records each request's path, so a test can see which route a request
+/// actually took.
+private final class UsageRouteFixtureServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "UsageRouteFixtureServer")
+    private let recorded = OSAllocatedUnfairLock(initialState: [String]())
+    private var sockets: [NWConnection] = []
+    var paths: [String] { recorded.withLock { $0 } }
+
+    init() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
+    }
+
+    /// Starts listening and returns a client whose route is this origin.
+    func start() async throws -> RemoteClient {
+        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            listener.stateUpdateHandler = { [self] status in
+                switch status {
+                case .ready:
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(returning: listener.port!.rawValue)
+                case let .failed(error):
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(throwing: error)
+                default:
+                    break
+                }
+            }
+            listener.newConnectionHandler = { [self] socket in
+                guard sockets.count < 16 else { socket.cancel(); return }
+                sockets.append(socket)
+                socket.start(queue: queue)
+                read(socket, buffer: Data())
+            }
+            listener.start(queue: queue)
+        }
+        let link = try XCTUnwrap(RemoteConnectionLink(
+            baseURL: try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/")),
+            token: "usage-route-fixture"
+        ))
+        return RemoteClient(link: link)
+    }
+
+    func stop() {
+        queue.async { self.listener.cancel(); self.sockets.forEach { $0.cancel() } }
+    }
+
+    private func read(_ socket: NWConnection, buffer: Data) {
+        socket.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [self] data, _, eof, error in
+            var buffer = buffer
+            if let data { buffer.append(data) }
+            guard buffer.count <= 32_768 else { socket.cancel(); return }
+            guard let end = buffer.range(of: Data("\r\n\r\n".utf8)) else {
+                if !eof, error == nil { read(socket, buffer: buffer) }
+                return
+            }
+            let head = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
+            let target = head.split(separator: " ", maxSplits: 2).dropFirst().first.map(String.init) ?? ""
+            let components = URLComponents(string: target)
+            let path = components?.path ?? target
+            recorded.withLock { $0.append(path) }
+            let body = Self.body(path: path, query: components?.queryItems ?? [])
+            let status = body == nil ? "404 Not Found" : "200 OK"
+            let payload = body ?? Data()
+            let response = Data(
+                "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n".utf8
+            ) + payload
+            socket.send(content: response, contentContext: .finalMessage, completion: .idempotent)
+        }
+    }
+
+    private static func body(path: String, query: [URLQueryItem]) -> Data? {
+        switch path {
+        case "/api/usage":
+            return try? JSONEncoder().encode(RemoteUsageDemo.dashboard())
+        case "/api/usage/limit":
+            guard let series = query.first(where: { $0.name == "series" })?.value,
+                  let days = query.first(where: { $0.name == "days" })?.value.flatMap(Int.init),
+                  let limit = try? RemoteUsageDemo.limit(seriesID: series, days: days)
+            else { return nil }
+            return try? JSONEncoder().encode(limit)
+        default:
+            return nil
         }
     }
 }

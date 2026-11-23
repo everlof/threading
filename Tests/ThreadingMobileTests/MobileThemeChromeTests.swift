@@ -1976,8 +1976,7 @@ final class MobileThemedPopoverRoomTests: XCTestCase {
 @MainActor
 final class MobileThemeGlowTests: XCTestCase {
     func testUsageSheetShadowLeavesCapacityContentUnchanged() async throws {
-        let link = try XCTUnwrap(RemoteConnectionLink(string: "https://demo.invalid/#shadow-test"))
-        let model = RemoteUsageDashboardModel(link: link, isDemo: true)
+        let model = RemoteUsageDashboardModel(isDemo: true, client: { nil })
         await model.load()
         let id = try XCTUnwrap(model.selectedLimitID)
         await model.loadLimit(seriesID: id, days: 30)
@@ -1988,7 +1987,7 @@ final class MobileThemeGlowTests: XCTestCase {
                 material: .init(panelRadius: 0, controlRadius: 0, borderWidth: 4, glow: glow)
             ))
             return Color.white.sheet(isPresented: .constant(true)) {
-                RemoteUsageDashboardView(link: link, isDemo: true, model: model)
+                RemoteUsageDashboardView(client: { nil }, isDemo: true, model: model)
                     .mobileTheme(theme)
             }
             .environment(\.locale, Locale(identifier: "en_US"))
