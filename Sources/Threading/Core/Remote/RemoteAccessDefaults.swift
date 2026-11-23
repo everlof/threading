@@ -206,17 +206,29 @@ enum RemoteAccessDefaults {
     // MARK: - Terminal mirror
 
     /// Per-session ring of the most recent raw PTY bytes, replayed verbatim into a joining
-    /// client so it sees roughly the current screen. Large enough to hold a full TUI repaint.
+    /// client that states no replay budget so it sees roughly the current screen. Large enough
+    /// to hold a full TUI repaint.
     static let ringBufferBytes = 512 * 1024
 
     /// The floor a stated replay budget is raised to.
     ///
-    /// This is a floor on *scrollback*, not on correctness: the fresh repaint the host sends
-    /// after a cut makes the visible screen exact at any tail length, so a tiny budget costs
-    /// history rather than a right-looking screen. It exists so a client that states a budget
-    /// still gets a tail worth scrolling through — far below this the tail is a few lines of a
-    /// wide grid and the ask is more plausibly a mistake than an intention.
+    /// This is a floor on *scrollback*, not on correctness: the screen is restated by its own
+    /// repaint whatever the history holds, so a tiny budget costs history rather than a
+    /// right-looking screen. It exists so a client that states a budget still gets history
+    /// worth scrolling through — far below this it is a few lines of a wide grid and the ask is
+    /// more plausibly a mistake than an intention.
     static let minimumTerminalReplayBudgetBytes = 16 * 1024
+
+    /// How much scrollback is copied from the Mac's emulator for a client that stated a replay
+    /// budget, in cells of the Mac's width: about 300 rows of a 135-column window.
+    ///
+    /// The copy and its encoding run on the main actor, under the terminal lock for the copy,
+    /// so they are bounded by cells and not only by the encoded bytes. This is one repaint of
+    /// the largest grid a client may lease (240×160), a cost attach already pays: 500 dense
+    /// 128-column rows measured 26 ms to copy and 22 ms to encode in a Debug build. It also
+    /// roughly fills the phone, which keeps SwiftTerm's default 500 rows of scrollback and wraps
+    /// a full 135-column row onto two of them.
+    static let terminalHistoryCellLimit = 240 * 160
 
     /// How long a released viewport lease keeps holding its grid before the Mac's own frame
     /// decides again.

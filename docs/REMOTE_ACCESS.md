@@ -1182,28 +1182,48 @@ trimmed down to that — 330–350 ms of main-thread time on every chat entry, m
 away. The `auth` frame may therefore carry `replayBudget`, a statement about the client's own
 emulator rather than a request for a privilege, and the Mac holds it to its own range like every
 inbound value: a stated budget is clamped up to `minimumTerminalReplayBudgetBytes` (16 KB, a
-floor on the tail so the ask still buys scrollback worth having — screen exactness never depends
-on it) and down to the ring, because no more history exists than the ring holds. A budget the
-ring already fits inside changes nothing, and the field must be a JSON integer: the auth decoder
-is strict, so a float would refuse the whole frame rather than just the field.
+floor on history so the ask still buys scrollback worth having — screen exactness never depends
+on it) and down to the ring's 512 KB, the most any client is replayed. The field must be a JSON
+integer: the auth decoder is strict, so a float would refuse the whole frame rather than just
+the field.
 
-When the budget does cut the ring, the replay becomes two binary frames instead of one: CAN
-(0x18) followed by the ring's newest `budget` bytes, then a freshly synthesized repaint of the
-visible screen. Both halves are load-bearing. CAN is there for the reason the mode seed also
-begins with one — a byte window over a raw PTY stream can end inside an escape sequence, and
-cutting the head off the ring means it can now *begin* inside one too. The fresh repaint is what
-keeps the visible screen exact: the ring was seeded at capture with a repaint of the screen as it
-stood then, and that seed lives at the head, which is precisely the part a budget cuts away. The
-tail exists to give the client scrollback — but it is raw output, and its emulator side effects
-persist except where the two seeds restate them, which is why the repaint selects ASCII into G0
-before painting (a tail can end inside a line-drawing burst that CAN does not undo) and why it is
-sent from the main queue *behind* any broadcast the ring had not yet absorbed — the emulator runs
-ahead of the ring, and a repaint containing bytes the client then receives again would apply
-them twice. The mode seed still has the last word. A truncated replay records
-`Remote replay bounded` in the journal with the ring size and the budget applied. Back-compat
-runs both ways with no protocol bump: a client that omits the field — every earlier build, and
-the browser client — receives the whole ring byte for byte, and a host that predates the field
-ignores it and does the same.
+**A client that states a budget is sent history, not output.** The budget used to cut the ring,
+and the phone got its newest bytes behind CAN. But the ring is raw output drawn for whatever grid
+the PTY had when it was written — the Mac's window whenever no phone held the viewport, which
+includes the repaint after every phone that left and an overnight compaction's re-render — and
+the phone parsed it at its own grid. Claude Code reaches every run of text with an absolute column
+move (`CSI n G`). At 68 columns each move past the edge stopped on the last column, so every word
+beyond it put its first letter at the right edge and the rest on a line of its own ("P|er
+O|lsson h|ade" down the screen), once for each repaint in the tail; a repaint of the Mac's
+135-column screen wrapped its rows and scrolled them into the history as well. No tail can be
+made right afterwards, because the grid it needed is gone.
+
+So the history is rendered from the Mac's emulator, which read every byte at the grid it was
+written for (`RemoteScreenSeed.history`). The newest scrollback rows that fit in
+`terminalHistoryCellLimit` cells are copied under the same lock as the screen — one repaint of
+the largest leasable grid, about 300 rows of a 135-column window, because the copy and its
+encoding run on the main actor and cost what the cells cost. Each logical line — a row and the rows an
+auto-wrap continued it into — goes out as text with its attributes and a CRLF, newest first
+within the budget so a cut drops whole lines from the oldest end, and the client wraps each at its
+own width. A row Claude drew for the Mac's width still reads at that width; the phone wraps it as
+any narrowed terminal would, with every word intact. The seed starts from nothing: CAN for a
+parser that queued output left mid-sequence, the normal buffer, ASCII in G0, an erased screen and
+an erased scrollback. Its lines are written inside a scrolling region over the top two rows,
+where each line feed at the region's bottom moves the top row into scrollback, so every line
+lands in history whatever the client's height and the screen is left blank — the repaint that
+follows erases in place and would drop anything left on it. The history is read from the
+emulator, which runs one main-queue hop ahead of the ring, so it is sent from the main queue
+*behind* any broadcast the ring had not yet absorbed, and erases whatever those bytes drew.
+`Remote history replayed` records its size and the budget in the journal.
+
+An interactive client that will lease its own grid is not sent a repaint of the Mac's at attach:
+in a smaller grid the Mac's rows would wrap and scroll into the history just written, and its
+hydration boundary (below) restates the screen at the leased grid before reveal. A view-only
+client and a standalone shell, which have no boundary, get the repaint after the history; it
+selects ASCII into G0 before painting for the same reason the history does. The mode seed still
+has the last word. Back-compat runs both ways with no protocol bump: a client that omits the
+field — every earlier build, and the browser client — receives the whole ring byte for byte, and
+a host that predates synthesized history cuts the ring for a budget as it did before.
 
 **A current host says when initial terminal presentation is complete.** Replay completion alone
 is not enough for an interactive phone: its first final-width viewport sends SIGWINCH, and Codex

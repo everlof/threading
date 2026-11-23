@@ -99,12 +99,14 @@ struct RemoteTerminalState: Equatable, Sendable {
 
 /// The bounded state needed to attach a frontend to an already-running terminal.
 ///
-/// `screenSeed` is a self-contained repaint of the visible grid, not scrollback. The application
-/// capability does not expose the terminal emulator, PTY, or presentation controller that
-/// produced it.
+/// `screenSeed` is a self-contained repaint of the visible grid, not scrollback. `historySeed`
+/// is the scrollback above it as width-independent lines (`RemoteScreenSeed.history`), and is
+/// empty unless a history budget was asked for. The application capability does not expose the
+/// terminal emulator, PTY, or presentation controller that produced either.
 struct RemoteTerminalSnapshot: Equatable, Sendable {
     let state: RemoteTerminalState
     let screenSeed: Data
+    let historySeed: Data
 
     var grid: RemoteTerminalGrid { state.grid }
     var title: String { state.title }
@@ -115,6 +117,7 @@ struct RemoteTerminalSnapshot: Equatable, Sendable {
         grid: RemoteTerminalGrid,
         title: String,
         screenSeed: Data,
+        historySeed: Data = Data(),
         remoteViewport: RemoteTerminalGrid?,
         modes: RemoteTerminalModes = .plain
     ) {
@@ -125,6 +128,7 @@ struct RemoteTerminalSnapshot: Equatable, Sendable {
             modes: modes
         )
         self.screenSeed = screenSeed
+        self.historySeed = historySeed
     }
 }
 
@@ -155,9 +159,18 @@ protocol RemoteTerminalSurface: AnyObject, Sendable {
     var remoteTerminalState: RemoteTerminalState { get }
     var remoteTerminalSnapshot: RemoteTerminalSnapshot { get }
 
+    /// The snapshot with its scrollback encoded as `historySeed`, within `historyByteBudget`.
+    func remoteTerminalSnapshot(historyByteBudget: Int) -> RemoteTerminalSnapshot
     func setRemoteOutputSink(_ sink: RemoteTerminalOutputSink?)
     func sendRemoteInput(_ bytes: [UInt8])
     func setRemoteViewport(_ grid: RemoteTerminalGrid?)
+}
+
+extension RemoteTerminalSurface {
+    /// A surface with no emulator behind it has no scrollback to offer.
+    func remoteTerminalSnapshot(historyByteBudget: Int) -> RemoteTerminalSnapshot {
+        remoteTerminalSnapshot
+    }
 }
 
 /// Lookup supplied by the runtime owner. Implementations query only state they already own;
@@ -186,8 +199,15 @@ protocol RemoteTerminalApplicationCapability: Sendable {
     /// This synthesizes one O(grid) repaint, which is the whole reason `state(for:)` and the
     /// snapshot are separate types: input, resize and every other high-frequency path reads the
     /// cheap state so none of them pays for a repaint. Reach for this only at attach frequency —
-    /// a client joining, or a replay the host had to cut and must now make whole again.
+    /// a client joining, or a hydration boundary restating the screen.
     func currentSnapshot(for identity: TerminalInstanceIdentity) -> RemoteTerminalCaptureResult
+    /// The same snapshot plus the scrollback above the screen as `historySeed`, the history a
+    /// joining client that stated a replay budget receives instead of raw PTY output. Copying
+    /// history is bounded by cells as well as by `historyByteBudget`, and is attach-only work.
+    func currentSnapshot(
+        for identity: TerminalInstanceIdentity,
+        historyByteBudget: Int
+    ) -> RemoteTerminalCaptureResult
     func beginCapture(
         for identity: TerminalInstanceIdentity,
         output: @escaping RemoteTerminalOutputSink
@@ -232,6 +252,28 @@ extension RemoteTerminalApplicationCapability {
 
     func currentSnapshot(for terminalID: TerminalID) -> RemoteTerminalCaptureResult {
         currentSnapshot(for: .projectTerminal(terminalID))
+    }
+
+    /// A capability with no emulator behind it has no scrollback to offer.
+    func currentSnapshot(
+        for identity: TerminalInstanceIdentity,
+        historyByteBudget: Int
+    ) -> RemoteTerminalCaptureResult {
+        currentSnapshot(for: identity)
+    }
+
+    func currentSnapshot(
+        for sessionID: SessionID,
+        historyByteBudget: Int
+    ) -> RemoteTerminalCaptureResult {
+        currentSnapshot(for: .agentSession(sessionID), historyByteBudget: historyByteBudget)
+    }
+
+    func currentSnapshot(
+        for terminalID: TerminalID,
+        historyByteBudget: Int
+    ) -> RemoteTerminalCaptureResult {
+        currentSnapshot(for: .projectTerminal(terminalID), historyByteBudget: historyByteBudget)
     }
 
     func beginCapture(
@@ -307,6 +349,14 @@ final class LiveRemoteTerminalApplicationCapability: RemoteTerminalApplicationCa
     func currentSnapshot(for identity: TerminalInstanceIdentity) -> RemoteTerminalCaptureResult {
         guard let surface = runningSurface(for: identity) else { return .unavailable }
         return .captured(surface.remoteTerminalSnapshot)
+    }
+
+    func currentSnapshot(
+        for identity: TerminalInstanceIdentity,
+        historyByteBudget: Int
+    ) -> RemoteTerminalCaptureResult {
+        guard let surface = runningSurface(for: identity) else { return .unavailable }
+        return .captured(surface.remoteTerminalSnapshot(historyByteBudget: historyByteBudget))
     }
 
     func beginCapture(

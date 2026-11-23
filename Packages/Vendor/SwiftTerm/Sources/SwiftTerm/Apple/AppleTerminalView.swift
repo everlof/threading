@@ -1280,6 +1280,23 @@ public struct TerminalVisibleRowSnapshot: Sendable, Equatable {
     }
 }
 
+/// A copied scrollback row from the normal buffer, above its live screen.
+///
+/// Cells stop after the last one anything was written to, so the unwritten tail of a short row
+/// is neither copied nor sent.
+public struct TerminalHistoryRowSnapshot: Sendable, Equatable {
+    /// True when an auto-wrap continued the row above into this one, so together they are one
+    /// logical line rather than two.
+    public let isWrapped: Bool
+    /// Copied cells, including attributes and wide-character placeholders.
+    public let cells: [TerminalVisibleCellSnapshot]
+
+    public init(isWrapped: Bool, cells: [TerminalVisibleCellSnapshot]) {
+        self.isWrapped = isWrapped
+        self.cells = cells
+    }
+}
+
 /// Which rows accompany the terminal's live cursor and modes in a state snapshot.
 public enum TerminalSnapshotOrigin: Sendable {
     /// The user's current scroll position, for inspection and diagnostics.
@@ -1310,6 +1327,8 @@ public struct TerminalViewStateSnapshot: Sendable {
     public let scrollBottom: Int
     public let userScrolling: Bool
     public let visibleRows: [TerminalVisibleRowSnapshot]
+    /// The newest normal-buffer scrollback rows, oldest first. Empty unless requested.
+    public let historyRows: [TerminalHistoryRowSnapshot]
 }
 
 /// Delivers input to one main-actor sink in FIFO order.
@@ -1743,10 +1762,16 @@ extension TerminalView {
     }
 
     /// Returns copied terminal state for status displays and diagnostics.
+    ///
+    /// `historyCellLimit` also copies the newest normal-buffer scrollback rows that fit in that
+    /// many cells at the current width, under the same lock as the screen, so the two cannot
+    /// disagree about a row that scrolled between separate reads. The limit is in cells because
+    /// the copy's cost is: a wide grid gets fewer rows.
     public nonisolated func terminalStateSnapshot(
-        origin: TerminalSnapshotOrigin = .viewport
+        origin: TerminalSnapshotOrigin = .viewport,
+        historyCellLimit: Int = 0
     ) -> TerminalViewStateSnapshot {
-        renderOwner.stateSnapshot(origin: origin)
+        renderOwner.stateSnapshot(origin: origin, historyCellLimit: historyCellLimit)
     }
 
     /// Encodes a custom accessory key through SwiftTerm's live keyboard state.

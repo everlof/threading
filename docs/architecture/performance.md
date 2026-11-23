@@ -2445,6 +2445,20 @@ every chat entry, cellular transfer down by the same factor. Absent budget (olde
 browser client) replays the full ring unchanged. `RemoteTerminalReplayTests` pins the replay
 composition and the policy bounds; the truncation writes `Remote replay bounded` to the journal.
 
+On 2026-11-23 the tail was replaced for any client that states a budget. It was raw output drawn
+for whatever grid the PTY had — the Mac's window between phone leases — and the phone parsed it at
+its own 68 columns, which shredded Claude's words at the right edge (see the replay section of
+[`REMOTE_ACCESS.md`](../REMOTE_ACCESS.md)). The client now gets `RemoteScreenSeed.history`,
+rendered from the Mac's emulator. Measured in a Debug test host on a dense fixture (2,000
+Claude-shaped 135-column rows with SGR runs and a `CSI n G` per word, a 135×82 Mac, a 68×57
+client, nine runs each): the CAN + 128 KB tail + repaint (148 KB) parsed in 111 ms median, the
+history at `terminalHistoryCellLimit` (284 rows, 59 KB) in 51 ms. The Mac pays for it on the main
+actor: 24.8 ms for the snapshot with history (the screen alone is 10 ms) and 12.5 ms to encode,
+against the 13.6 ms attach repaint an interactive client no longer receives. 500 rows had cost
+26 ms to copy and 22 ms to encode, which is why the copy is limited in cells — one 240×160
+repaint — rather than rows. The journal entry is now `Remote history replayed`, with the bytes
+sent.
+
 The same report surfaced a second event-frequency defect on the phone:
 `TerminalViewRepresentable.updateUIView` reapplied the terminal theme on every published
 connection change (presence, typing, canSend, the grid), and `installColors` clears the

@@ -329,7 +329,10 @@ final class TerminalRenderOwner: Sendable {
         }
     }
 
-    func stateSnapshot(origin: TerminalSnapshotOrigin) -> TerminalViewStateSnapshot {
+    func stateSnapshot(
+        origin: TerminalSnapshotOrigin,
+        historyCellLimit: Int = 0
+    ) -> TerminalViewStateSnapshot {
         guard let terminal = currentSession()?.terminal else {
             return TerminalViewStateSnapshot(
                 dimensions: TerminalDimensions(cols: 0, rows: 0),
@@ -351,7 +354,8 @@ final class TerminalRenderOwner: Sendable {
                 scrollTop: 0,
                 scrollBottom: 0,
                 userScrolling: false,
-                visibleRows: [])
+                visibleRows: [],
+                historyRows: [])
         }
         return terminal.terminalLock.withLock {
                 let buffer = terminal.displayBuffer
@@ -404,7 +408,35 @@ final class TerminalRenderOwner: Sendable {
                     scrollTop: buffer.scrollTop,
                     scrollBottom: buffer.scrollBottom,
                     userScrolling: terminal.userScrolling,
-                    visibleRows: visibleRows)
+                    visibleRows: visibleRows,
+                    historyRows: Self.historyRowsLocked(of: terminal, cellLimit: historyCellLimit))
+        }
+    }
+
+    /// The newest scrollback rows above the normal buffer's live screen, oldest first, whichever
+    /// buffer is showing: an alternate-screen program has no scrollback of its own, so the
+    /// history around it is the normal buffer's. Each row costs a full width to scan, so
+    /// `cellLimit` bounds the rows read, never how deep the scrollback is.
+    private static func historyRowsLocked(
+        of terminal: Terminal,
+        cellLimit: Int
+    ) -> [TerminalHistoryRowSnapshot] {
+        terminal.terminalLock.preconditionLocked()
+        guard terminal.cols > 0 else { return [] }
+        let buffer = terminal.normalBuffer
+        let end = min(buffer.yBase, buffer.lines.count)
+        let start = max(0, end - max(cellLimit, 0) / terminal.cols)
+        return (start..<end).map { lineIndex in
+            let line = buffer.lines[lineIndex]
+            let used = min(line.getTrimmedLength(), terminal.cols)
+            let cells = (0..<used).map { column in
+                let cell = line[column]
+                return TerminalVisibleCellSnapshot(
+                    character: cell.getCharacter(),
+                    width: Int(cell.width),
+                    attribute: cell.attribute)
+            }
+            return TerminalHistoryRowSnapshot(isWrapped: line.isWrapped, cells: cells)
         }
     }
 

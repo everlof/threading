@@ -130,7 +130,7 @@ waiting on.
 Reopen when any of these appears:
 
 - a diagnostics trace or issue report where join-to-first-paint on a non-LAN route is dominated
-  by transfer rather than parse (the journal's `Remote replay bounded` size against the
+  by transfer rather than parse (the journal's `Remote history replayed` size against the
   socket timing gives this directly);
 - a metered-data complaint from real cellular use;
 - a relay/WAN transport being promoted to a headline path, where every byte crosses a paid hop;

@@ -1452,7 +1452,27 @@ extension TerminalSession: RemoteTerminalSurface {
     }
 
     var remoteTerminalSnapshot: RemoteTerminalSnapshot {
-        let terminal = terminalView.terminalStateSnapshot(origin: .liveScreen)
+        remoteTerminalSnapshot(
+            of: terminalView.terminalStateSnapshot(origin: .liveScreen),
+            historySeed: Data()
+        )
+    }
+
+    func remoteTerminalSnapshot(historyByteBudget: Int) -> RemoteTerminalSnapshot {
+        let terminal = terminalView.terminalStateSnapshot(
+            origin: .liveScreen,
+            historyCellLimit: RemoteAccessDefaults.terminalHistoryCellLimit
+        )
+        return remoteTerminalSnapshot(
+            of: terminal,
+            historySeed: RemoteScreenSeed.history(of: terminal, byteBudget: historyByteBudget)
+        )
+    }
+
+    private func remoteTerminalSnapshot(
+        of terminal: TerminalViewStateSnapshot,
+        historySeed: Data
+    ) -> RemoteTerminalSnapshot {
         let state = RemoteTerminalState(
             grid: RemoteTerminalGrid(
                 cols: terminal.dimensions.cols,
@@ -1466,6 +1486,7 @@ extension TerminalSession: RemoteTerminalSurface {
             grid: state.grid,
             title: state.title,
             screenSeed: RemoteScreenSeed.repaint(of: terminal),
+            historySeed: historySeed,
             remoteViewport: state.remoteViewport,
             modes: state.modes
         )

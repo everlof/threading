@@ -2,18 +2,17 @@ import XCTest
 @testable import Threading
 
 /// A joining client states how much terminal replay it can usefully keep, and the Mac decides
-/// how much of the ring it is owed: nothing, the ring whole, or a CAN-prefixed tail that a fresh
-/// repaint follows. The decision and the budget policy are tested directly, because the failures
-/// they prevent — a client whose parser starts mid-sequence, or one refused a budget it could
-/// have been given — are invisible until a person looks at a phone. When the repaint is sent is
-/// `attachTerminal`'s business, not this decision's.
+/// what its history is made of: nothing, the ring whole, or history synthesized from the Mac's
+/// emulator. The decision and the budget policy are tested directly, because the failures they
+/// prevent — a phone parsing output drawn for another grid, or one refused a budget it could
+/// have been given — are invisible until a person looks at a phone. When the history is read is
+/// `attachTerminal`'s business, not this decision's; what it renders is `RemoteScreenSeed`'s.
 @MainActor
 final class RemoteTerminalReplayTests: XCTestCase {
 
     // MARK: - Constants
 
     private enum Fixture {
-        static let cancel: UInt8 = 0x18
         static let budget = 16 * 1024
     }
 
@@ -37,50 +36,41 @@ final class RemoteTerminalReplayTests: XCTestCase {
         )
     }
 
-    func testAnEmptyRingReplaysNothingAtAll() {
-        XCTAssertEqual(
-            RemoteSessionMirrorRegistry.terminalReplay(ring: Data(), budget: Fixture.budget),
-            .nothing
-        )
+    func testAnEmptyRingReplaysNothingToAClientWithoutABudget() {
         XCTAssertEqual(
             RemoteSessionMirrorRegistry.terminalReplay(ring: Data(), budget: nil),
             .nothing
         )
     }
 
-    func testARingInsideTheBudgetIsSentUncutAndUnannounced() {
-        let ring = Self.ring(bytes: Fixture.budget - 1)
+    /// The ring is output drawn for whatever grid the PTY had, and a client with a budget is a
+    /// phone drawing at a grid of its own. However little the ring holds, none of it is sent.
+    func testABudgetedClientGetsSynthesizedHistoryWhateverTheRingHolds() {
+        let rings = [
+            Data(),
+            Self.ring(bytes: Fixture.budget - 1),
+            Self.ring(bytes: Fixture.budget),
+            Self.ring(bytes: 3 * Fixture.budget),
+        ]
 
-        XCTAssertEqual(
-            RemoteSessionMirrorRegistry.terminalReplay(ring: ring, budget: Fixture.budget),
-            .whole(ring),
-            "An uncut ring is byte-for-byte what it always was, with no CAN in front of it"
-        )
+        for ring in rings {
+            XCTAssertEqual(
+                RemoteSessionMirrorRegistry.terminalReplay(ring: ring, budget: Fixture.budget),
+                .history(byteBudget: Fixture.budget),
+                "A \(ring.count)-byte ring must not reach a phone as raw output"
+            )
+        }
     }
 
-    func testARingAtExactlyTheBudgetIsStillSentWhole() {
-        let ring = Self.ring(bytes: Fixture.budget)
+    func testABudgetedClientDoesNotCostACopyOfTheRing() {
+        var copiedRing = false
 
-        XCTAssertEqual(
-            RemoteSessionMirrorRegistry.terminalReplay(ring: ring, budget: Fixture.budget),
-            .whole(ring)
-        )
-    }
-
-    func testACutRingCarriesItsNewestBytesBehindCAN() throws {
-        let ring = Self.ring(bytes: 3 * Fixture.budget)
-
-        let replay = RemoteSessionMirrorRegistry.terminalReplay(
-            ring: ring,
+        _ = RemoteSessionMirrorRegistry.terminalReplay(
+            ring: { copiedRing = true; return Self.ring(bytes: Fixture.budget) }(),
             budget: Fixture.budget
         )
 
-        guard case .cut(let tail) = replay else {
-            return XCTFail("A ring larger than the budget must be cut, got \(replay)")
-        }
-        XCTAssertEqual(tail.first, Fixture.cancel, "The cut can land inside an escape sequence")
-        XCTAssertEqual(tail.count, Fixture.budget + 1)
-        XCTAssertEqual(Array(tail.dropFirst()), Array(ring.suffix(Fixture.budget)))
+        XCTAssertFalse(copiedRing, "Synthesized history never reads the ring")
     }
 
     func testANonPositiveBudgetIsReadAsNoBudgetRatherThanNoHistory() {

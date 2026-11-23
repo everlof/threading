@@ -26,7 +26,12 @@ import SwiftTerm
 /// streamed is aimed at, and resetting them would misplace everything that arrives after the
 /// seed in order to tidy what came before it.
 ///
-/// A pure function over a copied terminal snapshot, so the byte stream is unit-tested directly
+/// `history` renders the scrollback above that screen the same way, but as lines rather than
+/// rows, for a client whose width differs from the Mac's. It leaves the scrolling region at the
+/// whole screen, because it needs one of its own to reach scrollback; it replaces the client's
+/// state instead of following a cut stream, so no armed region came before it to keep.
+///
+/// Pure functions over a copied terminal snapshot, so the byte stream is unit-tested directly
 /// without exposing SwiftTerm's mutable parser storage.
 enum RemoteScreenSeed {
 
@@ -34,12 +39,24 @@ enum RemoteScreenSeed {
 
     private enum Sequence {
         static let enterAlternateBuffer = "\u{1b}[?1049h"
+        /// 1047, not 1049: leaving with 1049 also restores the saved cursor, and a client that
+        /// never saved one restores a default state with autowrap off — every history line
+        /// would then overwrite the last column instead of wrapping.
+        static let leaveAlternateBuffer = "\u{1b}[?1047l"
+        /// CAN, which returns a client's escape-sequence parser to ground.
+        static let cancelPendingSequence = "\u{18}"
         /// Designates ASCII into G0. See `repaint`.
         static let selectAsciiG0 = "\u{1b}(B"
         static let clearScreen = "\u{1b}[H\u{1b}[2J"
+        static let clearScrollback = "\u{1b}[3J"
         static let resetAttributes = "\u{1b}[0m"
         static let hideCursor = "\u{1b}[?25l"
         static let rowSeparator = "\r\n"
+        static let lineFeed = "\n"
+        /// DECSTBM over the top two rows. See `history`.
+        static let historyScrollRegion = "\u{1b}[1;2r"
+        /// DECSTBM with no parameters: the whole screen again.
+        static let fullScrollRegion = "\u{1b}[r"
         static let blankCell: Character = " "
     }
 
@@ -111,15 +128,97 @@ enum RemoteScreenSeed {
         return Data((out + Sequence.hideCursor).utf8)
     }
 
+    /// The scrollback above the live screen, as lines a client of any width wraps for itself.
+    ///
+    /// The ring cannot be a phone's history. It is raw PTY output drawn for whatever grid the
+    /// PTY had at the time — the Mac's own window whenever no phone held the viewport, which
+    /// includes the repaint after every phone that left — and a client parses it at the grid it
+    /// has now. Claude Code moves over blank cells with an absolute column jump (`CSI n G`); a
+    /// narrower client stops each jump at its last column, so every word past that column put
+    /// its first letter at the right edge and broke onto a line of its own. The Mac's emulator
+    /// has already read each byte at the grid it was written for, so its rows are the truth.
+    /// Each logical line — a row and the rows an auto-wrap continued it into — goes out as text
+    /// with its attributes and a CRLF, and the client wraps it at its own width.
+    ///
+    /// The lines are written inside a scrolling region over the top two rows. A line feed at the
+    /// region's bottom moves the region's top row into scrollback (`Terminal.scroll`), so every
+    /// line reaches history whatever the client's height, and the screen is left blank. That
+    /// matters because the repaint that follows erases in place: rows still on screen would be
+    /// lost rather than kept. The region is the whole screen again afterwards.
+    ///
+    /// It starts from nothing — CAN for a parser that queued output left mid-sequence, the
+    /// normal buffer, an erased screen and an erased scrollback — so it replaces whatever the
+    /// client held. Bounded twice: the snapshot's cell limit bounds the copy, and `byteBudget`
+    /// the encoded lines, newest first, so a cut drops whole lines from the oldest end.
+    static func history(of terminal: TerminalViewStateSnapshot, byteBudget: Int) -> Data {
+        var out = Sequence.cancelPendingSequence + Sequence.leaveAlternateBuffer
+            + Sequence.selectAsciiG0 + Sequence.resetAttributes
+            + Sequence.clearScreen + Sequence.clearScrollback
+
+        let rows = terminal.historyRows
+        var newestFirst: [String] = []
+        var bytes = 0
+        for range in logicalLineRanges(of: rows).reversed() {
+            let line = render(line: rows[range])
+            let cost = line.utf8.count + Sequence.rowSeparator.utf8.count
+            guard bytes + cost <= byteBudget else { break }
+            newestFirst.append(line)
+            bytes += cost
+        }
+        guard !newestFirst.isEmpty else { return Data(out.utf8) }
+
+        out += Sequence.historyScrollRegion
+        for line in newestFirst.reversed() {
+            out += line + Sequence.rowSeparator
+        }
+        // The last line's final row is still on the region's top row; one more feed keeps it.
+        out += Sequence.lineFeed + Sequence.fullScrollRegion
+        return Data(out.utf8)
+    }
+
     // MARK: - Private Methods
 
     /// One row, trimmed of its trailing blanks and emitted as runs of equal attributes.
+    private static func render(_ line: [TerminalVisibleCellSnapshot], cols: Int) -> String {
+        render(line, through: min(trimmedLength(of: line), min(line.count, cols)))
+    }
+
+    /// Row ranges of whole logical lines, oldest first. Rows continuing a line that began before
+    /// the copy are dropped rather than sent as a line of their own.
+    private static func logicalLineRanges(of rows: [TerminalHistoryRowSnapshot]) -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        var start: Int?
+        for (index, row) in rows.enumerated() where !row.isWrapped {
+            if let start {
+                ranges.append(start..<index)
+            }
+            start = index
+        }
+        if let start {
+            ranges.append(start..<rows.count)
+        }
+        return ranges
+    }
+
+    /// One logical line as continuous text. An auto-wrap filled every row but the last, so those
+    /// go out whole — a trailing space there is the gap between two words — and only the last
+    /// is trimmed the way a screen row is.
+    private static func render(line rows: ArraySlice<TerminalHistoryRowSnapshot>) -> String {
+        guard let last = rows.indices.last else { return "" }
+        var out = ""
+        for index in rows.indices {
+            let cells = rows[index].cells
+            out += render(cells, through: index == last ? trimmedLength(of: cells) : cells.count)
+        }
+        return out
+    }
+
+    /// The cells before `end`, emitted as runs of equal attributes.
     ///
     /// Every row starts and ends on default attributes — `repaint` resets before the first one
     /// and this resets after any row that set something — so a plain row costs no escape bytes
     /// at all and a coloured run cannot bleed into the row below.
-    private static func render(_ line: [TerminalVisibleCellSnapshot], cols: Int) -> String {
-        let end = min(trimmedLength(of: line), min(line.count, cols))
+    private static func render(_ line: [TerminalVisibleCellSnapshot], through end: Int) -> String {
         guard end > 0 else { return "" }
 
         var out = ""

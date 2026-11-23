@@ -1400,30 +1400,35 @@ final class RemoteSessionMirrorRegistry {
             features: []
         )))
 
-        let ringSnapshot = terminalMirrors[terminalID]?.ring.snapshot() ?? Data()
-        let budget = connection.authenticatedPeer?.terminalReplayBudget
-        let replay = Self.terminalReplay(ring: ringSnapshot, budget: budget)
+        let replay = Self.terminalReplay(
+            ring: terminalMirrors[terminalID]?.ring.snapshot() ?? Data(),
+            budget: connection.authenticatedPeer?.terminalReplayBudget
+        )
         switch replay {
-        case .nothing: break
+        case .nothing, .history: break
         case let .whole(ring): connection.sendBinary(ring)
-        case let .cut(tail): connection.sendBinary(tail)
         }
 
-        guard case .cut = replay, let budget else {
+        guard case let .history(byteBudget) = replay else {
             connection.sendBinary(RemoteTerminalModeSeed.bytes(for: snapshot.modes))
             return true
         }
-        EventLog.shared.record(.remote, "Remote replay bounded", [
-            "terminal": terminalID.uuidString,
-            "ring": String(ringSnapshot.count),
-            "budget": String(budget),
-        ])
+        // Behind queued broadcasts for the reason `attachTerminal(_:sessionID:capability:)`
+        // gives. A standalone shell has no hydration boundary to restate its screen at a leased
+        // grid, so the Mac's screen is always sent here.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             var modes = snapshot.modes
             if case let .captured(fresh) = self.terminalApplication?.currentSnapshot(
-                for: terminalID
+                for: terminalID,
+                historyByteBudget: byteBudget
             ) {
+                self.sendHistory(
+                    fresh,
+                    budget: byteBudget,
+                    to: connection,
+                    journal: ["terminal": terminalID.uuidString]
+                )
                 connection.sendBinary(fresh.screenSeed)
                 modes = fresh.modes
             }
@@ -1557,47 +1562,42 @@ final class RemoteSessionMirrorRegistry {
         }.map(\.rawValue)
     }
 
-    /// CAN, which returns a client's escape-sequence parser to ground.
-    private static let cancelPendingSequence: UInt8 = 0x18
-
-    /// What a joining client's replay is made of: nothing, the ring whole, or a cut tail.
+    /// What a joining client's replay is made of: nothing, the ring whole, or history the host
+    /// synthesizes from its emulator.
     ///
-    /// A cut carries only the tail. What has to follow it — a freshly synthesized repaint — is
-    /// the caller's business rather than this decision's, because the caller is the only thing
-    /// that knows *when* it may be read; see `attachTerminal`.
+    /// Synthesized history is only the decision here. Reading it — and the repaint that may
+    /// follow it — is the caller's business, because the caller is the only thing that knows
+    /// *when* the emulator may be read; see `attachTerminal`.
     enum TerminalReplay: Equatable {
-        /// The ring is empty, so there is no history to replay at all.
+        /// The ring is empty and the client stated no budget, so there is nothing to replay.
         case nothing
         /// The ring in full, byte for byte.
         case whole(Data)
-        /// The ring's newest bytes within budget, behind CAN. A fresh repaint owes to follow.
-        case cut(tail: Data)
+        /// Scrollback rendered from the Mac's emulator within the stated budget.
+        case history(byteBudget: Int)
     }
 
-    /// How much of the ring a joining client is owed, given the budget it stated.
+    /// How a joining client's history is made, given the budget it stated.
     ///
     /// Without a budget the client gets the ring whole, which is the only correct answer when it
-    /// has not said what it can hold. With one, it gets the ring's newest `budget` bytes behind
-    /// CAN, and a freshly synthesized repaint follows. Both halves of that are load-bearing:
+    /// has not said what it can hold, and what every earlier build and the browser expect.
     ///
-    /// - CAN comes first for the reason the mode seed also begins with one. A byte window over a
-    ///   raw PTY stream can end inside an escape sequence, and cutting the head off the ring
-    ///   means it can now *begin* inside one too; without CAN the client's parser eats the first
-    ///   bytes of real output as the tail of a sequence it never saw the start of.
-    /// - The fresh repaint is what keeps the visible screen exact. The ring was seeded at capture
-    ///   with a repaint of the screen as it stood then, and that seed sits at the head — the
-    ///   part a budget cuts away. Replaying a tail alone reproduces only the output since some
-    ///   arbitrary byte offset, so the screen has to be restated as it is now.
-    ///
-    /// The tail is not inert history. It is raw output, and every side effect it has on the
-    /// client's emulator persists except where the two seeds that follow restate it — the
-    /// repaint restates buffer, charset, attributes, contents and cursor; the mode seed restates
-    /// the sticky modes. What the tail is *for* is scrollback; what makes the visible screen
-    /// right is the repaint.
-    static func terminalReplay(ring: Data, budget: Int?) -> TerminalReplay {
-        guard !ring.isEmpty else { return .nothing }
-        guard let budget, budget > 0, ring.count > budget else { return .whole(ring) }
-        return .cut(tail: Data([Self.cancelPendingSequence]) + ring.suffix(budget))
+    /// A client that states one gets no raw output at all, however small the ring. That client
+    /// is the phone, and the phone draws at a grid of its own, while the ring holds output drawn
+    /// for whatever grid the PTY had when it was written — the Mac's window whenever no phone
+    /// held the viewport, which includes the repaint after every phone that left. Parsed at the
+    /// phone's narrower grid, every absolute column move a TUI makes past the phone's right edge
+    /// stops at that edge, and Claude Code moves over blank cells that way: each word put its
+    /// first letter at the edge and broke onto a line of its own, a whole screen at a time, once
+    /// for every repaint in the tail. The Mac's emulator already read each byte at its own
+    /// grid, so the history is rendered from it as lines the phone wraps for itself
+    /// (`RemoteScreenSeed.history`).
+    static func terminalReplay(ring: @autoclosure () -> Data, budget: Int?) -> TerminalReplay {
+        if let budget, budget > 0 {
+            return .history(byteBudget: budget)
+        }
+        let ring = ring()
+        return ring.isEmpty ? .nothing : .whole(ring)
     }
 
     private func attachTerminal(
@@ -1628,19 +1628,18 @@ final class RemoteSessionMirrorRegistry {
         sendCurrentRunPlan(to: connection, sessionID: sessionID)
         sendLatestWorkspaceActivity(to: connection, sessionID: sessionID)
 
-        let ringSnapshot = mirrors[sessionID]?.ring.snapshot() ?? Data()
-        let budget = connection.authenticatedPeer?.terminalReplayBudget
-        let replay = Self.terminalReplay(ring: ringSnapshot, budget: budget)
+        let replay = Self.terminalReplay(
+            ring: mirrors[sessionID]?.ring.snapshot() ?? Data(),
+            budget: connection.authenticatedPeer?.terminalReplayBudget
+        )
         switch replay {
-        case .nothing:
+        case .nothing, .history:
             break
         case let .whole(ring):
             connection.sendBinary(ring)
-        case let .cut(tail):
-            connection.sendBinary(tail)
         }
 
-        guard case .cut = replay, let budget else {
+        guard case let .history(byteBudget) = replay else {
             // After the ring rather than before it. The ring is replayed history: it can arm
             // mouse tracking the program has since dropped, and — far more often — it holds no
             // arming sequence at all, because a TUI sends that once at startup and 512 KB of
@@ -1653,37 +1652,68 @@ final class RemoteSessionMirrorRegistry {
             return true
         }
 
-        EventLog.shared.record(.remote, "Remote replay bounded", [
-            "session": sessionID.uuidString,
-            "ring": String(ringSnapshot.count),
-            "budget": String(budget),
-        ])
         // The ring lags the emulator by one main-queue hop: the capture sink hands its bytes to
         // `broadcast` through `DispatchQueue.main.async`, so output SwiftTerm has already applied
         // to the emulator can still be queued and unbroadcast at the moment a client attaches.
-        // The tail therefore has to go now, ahead of those bytes, and the repaint has to go
-        // after them. That asymmetry is exactly-once reasoning: a repaint is idempotent against
-        // output the client has already applied, so restating a screen that already includes
-        // those bytes is harmless — but the bytes themselves are incremental, and applying them
-        // twice is not. A line-oriented TUI answers a second application with duplicated rows.
-        // One continuation carries both seeds, so the modes remain the last word.
+        // History and screen are both read from the emulator, so both go after those bytes:
+        // the history erases whatever they drew on the client before writing, and a repaint is
+        // idempotent against output the client has already applied. The bytes themselves are
+        // incremental, and applying them twice is not — a line-oriented TUI answers a second
+        // application with duplicated rows. One continuation carries the seeds, so the modes
+        // remain the last word.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             var modes = snapshot.modes
-            if case let .captured(fresh) =
-                self.terminalApplication?.currentSnapshot(for: sessionID)
-            {
-                connection.sendBinary(fresh.screenSeed)
+            if case let .captured(fresh) = self.terminalApplication?.currentSnapshot(
+                for: sessionID,
+                historyByteBudget: byteBudget
+            ) {
+                self.sendHistory(
+                    fresh,
+                    budget: byteBudget,
+                    to: connection,
+                    journal: ["session": sessionID.uuidString]
+                )
+                // A client about to lease its own grid is not sent the Mac's. A repaint of a
+                // wider or taller grid wraps and scrolls in a smaller client, pushing the Mac's
+                // rows into the history just written; its hydration boundary restates the
+                // screen at the leased grid before the client reveals it.
+                if !self.leasesOwnViewport(connection, sessionID: sessionID) {
+                    connection.sendBinary(fresh.screenSeed)
+                }
                 modes = fresh.modes
             }
             // Stated even when the terminal has gone in the meantime: a client that attached to
-            // a live session must not be left wearing whatever modes the tail happened to arm.
+            // a live session must not be left wearing whatever modes queued output armed.
             connection.sendBinary(RemoteTerminalModeSeed.bytes(for: modes))
             if capability == .view {
                 connection.sendText(self.encode(RemoteTerminalReadyDTO()))
             }
         }
         return true
+    }
+
+    /// Whether a joining client will lease its own grid, and so is shown the screen by its
+    /// hydration boundary at that grid rather than by a repaint of the Mac's.
+    private func leasesOwnViewport(_ connection: RemoteConnection, sessionID: SessionID) -> Bool {
+        guard let authorization = connection.authenticatedPeer?.authorization else { return false }
+        return canWrite(sessionID: sessionID, authorization: authorization)
+    }
+
+    /// Sends synthesized history and records its size, which is what a slow chat entry is
+    /// judged against: the bytes the phone had to parse before it could reveal.
+    private func sendHistory(
+        _ snapshot: RemoteTerminalSnapshot,
+        budget: Int,
+        to connection: RemoteConnection,
+        journal identity: [String: String]
+    ) {
+        guard !snapshot.historySeed.isEmpty else { return }
+        connection.sendBinary(snapshot.historySeed)
+        EventLog.shared.record(.remote, "Remote history replayed", identity.merging([
+            "bytes": String(snapshot.historySeed.count),
+            "budget": String(budget),
+        ]) { current, _ in current })
     }
 
     private func attachConversation(
