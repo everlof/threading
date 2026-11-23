@@ -51,15 +51,27 @@ enum ClaudeStatusLineSettings {
     /// launch with no `statusLine` at all). Shell builtins only on the common path; `mkdir` runs
     /// once, and the write is a temporary file renamed into place so a reader never sees half a
     /// payload. Failures are silenced: a feed that cannot write must not print into the line.
-    static func feedCommand(writingTo file: URL, then command: String?) -> String {
+    ///
+    /// With a `report` destination the same input is also saved for that one chat on every
+    /// refresh, stamped with the launch's choice — see `ClaudeTerminalRunReport`. Every refresh
+    /// rather than only once usage arrives, because the first input of a run already names its
+    /// model, and an input that is not a JSON object keeps the last good report.
+    static func feedCommand(
+        writingTo file: URL,
+        reporting report: ClaudeTerminalRunReport.Destination? = nil,
+        then command: String?
+    ) -> String {
         let directory = MCPBridgeLocation.shellQuoted(file.deletingLastPathComponent().path)
         let target = MCPBridgeLocation.shellQuoted(file.path)
         let input = ClaudeSettingsDefaults.feedInputVariable
 
-        let save = "\(input)=$(cat); case \"$\(input)\" in *'\"rate_limits\"'*) "
+        var save = "\(input)=$(cat); case \"$\(input)\" in *'\"rate_limits\"'*) "
             + "( umask 077; [ -d \(directory) ] || mkdir -p \(directory); "
             + "printf '%s' \"$\(input)\" > \(target).$$ && mv -f \(target).$$ \(target) ) "
             + ">/dev/null 2>&1 ;; esac"
+        if let report {
+            save += "; " + reportCommand(saving: input, to: report)
+        }
 
         guard let command else { return save }
         return "\(save); printf '%s' \"$\(input)\" | { \(command) ; }"
@@ -77,6 +89,26 @@ enum ClaudeStatusLineSettings {
     /// would be a chain that could go stale in one place and not the others.
     static func resolvedCommand(account: AgentAccount, projectDirectory: String) -> String? {
         ClaudeSettings.statusLineCommand(account: account, projectDirectory: projectDirectory)
+    }
+
+    // MARK: - Private Methods
+
+    /// Saves the input held in `input` as one chat's report, the launch stamp first. The stamp is
+    /// a quoted argument rather than part of the format, so nothing in a model id is read as a
+    /// `printf` directive.
+    private static func reportCommand(
+        saving input: String,
+        to report: ClaudeTerminalRunReport.Destination
+    ) -> String {
+        let directory = MCPBridgeLocation.shellQuoted(report.file.deletingLastPathComponent().path)
+        let target = MCPBridgeLocation.shellQuoted(report.file.path)
+        let launch = MCPBridgeLocation.shellQuoted(ClaudeTerminalRunReport.launchJSON(report.launch))
+        let format = MCPBridgeLocation.shellQuoted(ClaudeTerminalRunReportDefaults.envelopeFormat)
+
+        return "case \"$\(input)\" in '{'*) "
+            + "( umask 077; [ -d \(directory) ] || mkdir -p \(directory); "
+            + "printf \(format) \(launch) \"$\(input)\" > \(target).$$ && mv -f \(target).$$ \(target) ) "
+            + ">/dev/null 2>&1 ;; esac"
     }
 }
 

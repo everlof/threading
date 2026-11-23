@@ -277,7 +277,8 @@ enum MCPDefaults {
     /// Also cleaned up when a session is deleted. Kept alongside the retained tokens so a
     /// revoked endpoint leaves no settings file pointing at it.
     static let cleanupDirectories = [
-        configDirectoryName, settingsDirectoryName, bridgeCacheDirectoryName
+        configDirectoryName, settingsDirectoryName, bridgeCacheDirectoryName,
+        statusLineReportDirectoryName
     ]
 
     /// Where per-session Claude `--mcp-config` files are written, under Application Support.
@@ -292,6 +293,13 @@ enum MCPDefaults {
     /// rather than a leak — every sweep that revokes a session (`retainOnly`, `remove`,
     /// `endAdHoc`) already removes one file per directory named here.
     static let bridgeCacheDirectoryName = "bridge-catalogues"
+
+    /// Where each Claude terminal's status line saves what it last reported running.
+    ///
+    /// Its own directory for the bridge cache's reason: the writer is the CLI's status-line
+    /// command, not the app (`ClaudeTerminalRunReport`). Being in `cleanupDirectories` is what
+    /// makes it a per-session file rather than a leak.
+    static let statusLineReportDirectoryName = "status-line"
 
     /// The full Claude-side name of one tool.
     static func allowedToolName(_ tool: String) -> String {

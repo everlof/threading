@@ -548,6 +548,10 @@ struct AgentSession: Codable, Identifiable {
 
   /// Model the session was started with, passed again on resume so it does not drift.
   /// Nil uses whatever the CLI defaults to.
+  ///
+  /// The chat's own change outranks it: a Claude terminal switched with `/model` is relaunched
+  /// on what it ran last, not on this, because the flag would win over the CLI's saved choice.
+  /// See `ClaudeTerminalRunReport`.
   var model: String?
 
   /// A per-conversation reasoning-effort override.

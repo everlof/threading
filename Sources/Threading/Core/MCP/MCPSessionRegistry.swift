@@ -727,6 +727,13 @@ enum MCPSessionRegistry {
         supportFile(sessionID, in: MCPDefaults.bridgeCacheDirectoryName)
     }
 
+    /// Where a Claude terminal's status line saves what this session last reported running.
+    /// Named here, beside the session's other per-session files, so every revocation sweep
+    /// removes it with them. See `ClaudeTerminalRunReport`.
+    static func statusLineReportFile(for sessionID: SessionID) -> URL {
+        supportFile(sessionID, in: MCPDefaults.statusLineReportDirectoryName)
+    }
+
     /// Opting out must leave neither a launch argument nor an older token-bearing file behind.
     /// Keep the in-memory token until ordinary session cleanup so changing the preference cannot
     /// invalidate hooks belonging to a process that is still winding down.

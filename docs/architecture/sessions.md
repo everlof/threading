@@ -1845,6 +1845,53 @@ quit path, so the marker survived them and Reset Settings — which does not mov
 directory — read as an unclean exit here: held workspace, crash notice, for a button the user had
 just pressed. `PreviousLaunchOutcome.intentional` restores in full and says nothing.
 
+### Model and effort changed inside a terminal
+
+A conversation's stored `model` and `reasoningEffort` are launch arguments, stated again at every
+launch as `--model` and `--effort`. The CLI ranks a flag above every settings layer, including the
+default `/model` writes, so the stored values used to win over a choice the chat had made itself.
+A user's report (November 2026, CLI 2.1.304) measured the cost. One chat stored `sonnet` and
+`xhigh` from the composer; the user switched it to Opus with `/model`, which prints "saved as your
+default for new sessions", and to `max` with `/effort`, which lasts "this session only". Every
+relaunch — an app restart, a checkout move, an idle-stopped agent woken by a prompt — put both
+back. About 1,050 replies ran on Sonnet, every Opus stretch began with a `/model` and ended at the
+next launch, and nothing said so.
+
+The terminal is where the change is made, and Claude already tells it: every status-line refresh
+carries `model.id` and `effort.level`. `ClaudeStatusLineSettings.feedCommand`, which Threading
+writes into every local Claude terminal anyway, therefore also saves each input for that one chat
+at `status-line/<session-id>.json`, stamped with the choice the launch stated
+(`ClaudeTerminalRunReport`). Every input, not only one carrying usage, because the first input of
+a run already names its model; an input that is not a JSON object keeps the last good file. The
+directory is in `MCPDefaults.cleanupDirectories`, so deleting a chat removes the file with its
+other per-session files.
+
+Before a relaunch, `AgentSessionViewController` reads that file off the main actor and re-enters
+the launch with the stored choice corrected (`ClaudeTerminalRunReport.correctedChoice`):
+
+- **A stamp the record no longer matches is not evidence.** The native surface's picker can
+  replace the choice between two terminal runs, and the newer choice stands.
+- **A pinned model the chat no longer runs is dropped, not replaced.** With no `--model` the CLI
+  resumes on what `/model` saved, `[1m]` included, which `model.id` does not carry; naming the
+  reported id instead would freeze an alias at one version. Tier and version decide the
+  comparison, so `sonnet` running as `claude-sonnet-5-5` is no change, and a model `ModelName`
+  cannot read, such as `opusplan`, is never judged.
+- **A pinned effort the chat no longer runs is replaced by the one it does,** because `/effort`
+  lasts the session and the stored value is the only thing that can carry it across a relaunch.
+- **Nothing pinned is nothing to correct.** Without a flag the CLI's own defaults decide, as they
+  do for `claude --resume` outside Threading.
+
+A first launch is not delayed, since nothing has run that could have changed it. A correction is
+journalled as `Relaunch follows the model and effort chosen in the chat` with both choices and the
+reported model. `Session started from composer` now records the model it pinned as well: the
+report could not say where its `sonnet` came from, because that entry recorded the effort and not
+the model. A chat whose last run predates the report file has nothing to read, so its first
+relaunch on a build with this keeps the stored choice and every later one follows the chat.
+
+Two gaps remain. A chat switched to the native surface after a terminal run reads no report there,
+because the native launch fixes its model and effort when the surface is built, so a `/model` made
+in the terminal does not cross that switch. `/fast` has the same shape and is not corrected either.
+
 ### Startup speed, per runtime and per conversation
 
 Fast already had two per-conversation delivery mechanisms and no app-wide starting decision.

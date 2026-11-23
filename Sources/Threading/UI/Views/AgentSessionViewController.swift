@@ -76,6 +76,9 @@ final class AgentSessionViewController: NSViewController {
     /// While the off-main process-table preflight decides whether another CLI owns this resume
     /// identifier. It is also the duplicate-launch guard for clicks arriving before that answer.
     private var externalResumePreflightID: UUID?
+    /// While the off-main read of this chat's run report decides whether the stored model and
+    /// effort still describe it. Also a duplicate-launch guard, like the one above.
+    private var runReportPreflightID: UUID?
     private var identifierLaunchDate: Date?
 
     /// When this controller's current process started, for every launch rather than only the
@@ -462,14 +465,18 @@ final class AgentSessionViewController: NSViewController {
     func launch(initialPrompt: String? = nil) {
         guard !isRunning else { return }
         launchRefusal = nil
-        guard externalResumePreflightID == nil else { return }
+        guard externalResumePreflightID == nil, runReportPreflightID == nil else { return }
         continueLaunch(initialPrompt: initialPrompt, checksExternalOwner: true)
     }
 
-    /// The main-actor half of launch. A successful external-owner check re-enters here with that
-    /// one check suppressed; every store and filesystem preflight is intentionally asked again
-    /// because the process-table read crossed an executor boundary.
-    private func continueLaunch(initialPrompt: String?, checksExternalOwner: Bool) {
+    /// The main-actor half of launch. A successful external-owner check or run-report read
+    /// re-enters here with that one step suppressed; every store and filesystem preflight is
+    /// intentionally asked again because the off-main read crossed an executor boundary.
+    private func continueLaunch(
+        initialPrompt: String?,
+        checksExternalOwner: Bool,
+        readsRunReport: Bool = true
+    ) {
         guard !isRunning, !SessionTerminalRestart.shared.contains(sessionID),
               !SessionMigration.isMoving(sessionID) else { return }
 
@@ -528,6 +535,22 @@ final class AgentSessionViewController: NSViewController {
         // Recording it as a launch failure is what makes the pane say so.
         if let refusal = AgentLauncher.resumeRefusal(for: agentSession, in: project) {
             recordLaunchRefusal(refusal)
+            return
+        }
+
+        // A Claude terminal can change its own model and effort (`/model`, `/effort`), and this
+        // launch would state the stored ones over the top of that choice. Its status line saved
+        // what the last run ended on; reading it is file work, so it happens off the main actor
+        // and comes back here with the stored choice already corrected. A first launch has no
+        // run to have changed, so it is not delayed. See `ClaudeTerminalRunReport`.
+        if readsRunReport,
+           remoteHost == nil,
+           agentSession.hasLaunched,
+           agentSession.kind.supports(.statusLine) {
+            beginRunReportPreflight(
+                initialPrompt: initialPrompt,
+                checksExternalOwner: checksExternalOwner
+            )
             return
         }
 
@@ -641,9 +664,66 @@ final class AgentSessionViewController: NSViewController {
                     return
                 }
 
-                self.continueLaunch(initialPrompt: initialPrompt, checksExternalOwner: false)
+                self.continueLaunch(
+                    initialPrompt: initialPrompt,
+                    checksExternalOwner: false,
+                    readsRunReport: false
+                )
             }
         }
+    }
+
+    private func beginRunReportPreflight(initialPrompt: String?, checksExternalOwner: Bool) {
+        let requestID = UUID()
+        runReportPreflightID = requestID
+        let file = MCPSessionRegistry.statusLineReportFile(for: sessionID)
+
+        Task { @MainActor [weak self] in
+            let report = await Task.detached(priority: .userInitiated) {
+                ClaudeTerminalRunReport.read(from: file)
+            }.value
+            guard let self, self.runReportPreflightID == requestID else { return }
+            self.runReportPreflightID = nil
+            guard !self.isRunning else { return }
+
+            if let report { self.adoptChoice(from: report) }
+            self.continueLaunch(
+                initialPrompt: initialPrompt,
+                checksExternalOwner: checksExternalOwner,
+                readsRunReport: false
+            )
+        }
+    }
+
+    /// Stores the model and effort the chat's last run ended on, when the chat changed its own.
+    /// Judged against the record as it is now, after the queue hop, so a choice made meanwhile
+    /// is never undone.
+    private func adoptChoice(from report: ClaudeTerminalRunReport.Reading) {
+        guard let record = projectStore.session(withID: sessionID) else { return }
+        let current = ClaudeTerminalRunReport.Choice(record)
+        guard let corrected = ClaudeTerminalRunReport.correctedChoice(
+            stored: current,
+            report: report
+        ) else { return }
+
+        let mutation = projectStore.update(sessionID: sessionID) { stored in
+            stored.model = corrected.model
+            stored.setReasoningEffort(corrected.reasoningEffort)
+        }
+        guard mutation.succeeded else {
+            ThreadingLogger.agent.error(
+                "Kept the stored model and effort for session \(self.sessionID, privacy: .public): project state could not be saved"
+            )
+            return
+        }
+        let inherited = "inherit"
+        EventLog.shared.record(.session, "Relaunch follows the model and effort chosen in the chat", [
+            "session": sessionID.uuidString,
+            "model": "\(current.model ?? inherited) → \(corrected.model ?? inherited)",
+            "reasoningEffort":
+                "\(current.reasoningEffort ?? inherited) → \(corrected.reasoningEffort ?? inherited)",
+            "reported": report.model ?? "unknown"
+        ])
     }
 
     private func recordLaunchRefusal(_ refusal: SessionLaunchFailure) {
@@ -663,6 +743,7 @@ final class AgentSessionViewController: NSViewController {
         pendingLaunchPlan = nil
         clearPendingRemoteLaunch()
         externalResumePreflightID = nil
+        runReportPreflightID = nil
         if remoteReconnect != nil {
             // The path to the host is gone, so no stop can reach the agent from here; what ends is
             // this Mac's attempt to take it back. The session is dormant and resumable as usual.
@@ -730,6 +811,7 @@ final class AgentSessionViewController: NSViewController {
         pendingLaunchPlan = nil
         clearPendingRemoteLaunch()
         externalResumePreflightID = nil
+        runReportPreflightID = nil
 
         session.hostPlacement = placement
         session.hostTransportFactory = PTYHostPolicy.attachingTransportFactory(

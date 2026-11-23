@@ -265,15 +265,17 @@ enum AgentLauncher {
         return fast
     }
 
-    /// The status line this terminal launch writes: Threading's usage feed, followed by the
-    /// account's own command — silenced when the user suppresses the line.
+    /// The status line this terminal launch writes: Threading's usage feed and this chat's run
+    /// report, followed by the account's own command — silenced when the user suppresses the line.
     ///
     /// Written for every Claude terminal whose account resolves, whether or not the user has a
     /// line of their own, because the feed is the usage source that stays fresh after every turn
-    /// without a credential (`ClaudeStatusLineSettings.feedCommand`). With no command of the
-    /// account's own it prints nothing, which the CLI draws as no line at all. The account's
-    /// command keeps running inside the wrapper because these commands are commonly bridges
-    /// with side effects the app itself relies on — see `ClaudeStatusLineSettings.silencedCommand`.
+    /// without a credential (`ClaudeStatusLineSettings.feedCommand`), and the report is how a
+    /// relaunch learns that the chat changed its own model or effort
+    /// (`ClaudeTerminalRunReport`). With no command of the account's own it prints nothing,
+    /// which the CLI draws as no line at all. The account's command keeps running inside the
+    /// wrapper because these commands are commonly bridges with side effects the app itself
+    /// relies on — see `ClaudeStatusLineSettings.silencedCommand`.
     ///
     /// Terminal launches only. A native conversation runs `--print`, where the CLI never
     /// draws a status line, so its settings file has nothing to say about one. A remote launch
@@ -297,6 +299,7 @@ enum AgentLauncher {
 
         return ClaudeStatusLineSettings.feedCommand(
             writingTo: ClaudeUsageCache.feedFileURL(forConfigPath: account.configPath),
+            reporting: ClaudeTerminalRunReport.destination(for: session),
             then: ownCommand
         )
     }

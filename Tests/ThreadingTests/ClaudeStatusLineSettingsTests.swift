@@ -95,6 +95,70 @@ final class ClaudeStatusLineSettingsTests: XCTestCase {
         XCTAssertLessThan(abs(usage.observedAt.timeIntervalSinceNow), 60)
     }
 
+    // MARK: - Run Report
+
+    /// What Claude Code 2.1.304 hands the line before a session's first API response, trimmed:
+    /// the model and effort the run is on are already there, usage is not.
+    private let inputBeforeUsage = #"{"session_id":"s","version":"2.1.304","model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"},"effort":{"level":"max"}}"#
+
+    /// Every input reaches the chat's report — not only one carrying usage — stamped with the
+    /// launch's choice and owner-only like the feed, while the account's feed still waits for
+    /// usage. An input that is not a JSON object keeps the last good report.
+    func testReportSavesEveryInputForTheChatStampedWithItsLaunch() throws {
+        let directory = try makeDirectory(named: "status-report")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let feed = directory.appendingPathComponent("feed/profile.json")
+        let destination = ClaudeTerminalRunReport.Destination(
+            file: directory.appendingPathComponent("not-yet-created/session.json"),
+            launch: .init(model: "sonnet", reasoningEffort: "xhigh")
+        )
+        let command = ClaudeStatusLineSettings.feedCommand(
+            writingTo: feed,
+            reporting: destination,
+            then: nil
+        )
+
+        XCTAssertEqual(try run(command, input: inputBeforeUsage), "")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: feed.path))
+        XCTAssertEqual(
+            ClaudeTerminalRunReport.read(from: destination.file),
+            ClaudeTerminalRunReport.Reading(
+                launch: destination.launch,
+                model: "claude-opus-5-5",
+                reasoningEffort: "max"
+            )
+        )
+        let mode = try FileManager.default
+            .attributesOfItem(atPath: destination.file.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600, "the input names the session's paths; it stays the user's")
+
+        XCTAssertEqual(try run(command, input: ""), "")
+        XCTAssertEqual(
+            ClaudeTerminalRunReport.read(from: destination.file)?.model,
+            "claude-opus-5-5",
+            "an input that is not an object keeps the last good report"
+        )
+    }
+
+    /// The stamp is an argument, not part of the format: a quote or a `printf` directive in a
+    /// stored model reads back exactly, and the account's own line still draws from the input.
+    func testReportStampSurvivesQuotesAndPrintfDirectives() throws {
+        let directory = try makeDirectory(named: "status-report-quoting")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let destination = ClaudeTerminalRunReport.Destination(
+            file: directory.appendingPathComponent("session.json"),
+            launch: .init(model: "it's 100%s\\n", reasoningEffort: nil)
+        )
+        let command = ClaudeStatusLineSettings.feedCommand(
+            writingTo: directory.appendingPathComponent("profile.json"),
+            reporting: destination,
+            then: "cat; printf ' drawn'"
+        )
+
+        XCTAssertEqual(try run(command, input: inputBeforeUsage), inputBeforeUsage + " drawn")
+        XCTAssertEqual(ClaudeTerminalRunReport.read(from: destination.file)?.launch, destination.launch)
+    }
+
     // MARK: - Resolution
 
     /// Resolution follows the CLI's own layer order, most-specific-first: a project's

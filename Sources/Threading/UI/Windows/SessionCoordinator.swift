@@ -1243,12 +1243,15 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
 
         // The mode is recorded as chosen — nil included, which reads as "inherit" rather than
         // as a mode. Reading the resolved flag back belongs to the "Launching agent" entry,
-        // which carries the whole command line.
+        // which carries the whole command line. The model is recorded the same way because it
+        // is stated again at every relaunch, so where a pinned model came from is a question a
+        // report asks.
         environment.eventLog.record(.composer, "Session started from composer", [
             "session": session.id.uuidString,
             "project": targetProjectID.uuidString,
             "agent": kind.rawValue,
             "account": accountHandle.name,
+            "model": model ?? "inherit",
             "reasoningEffort": reasoningEffort ?? "inherit",
             "speed": fastMode.map { $0 ? "fast" : "standard" } ?? "inherit",
             "permissionMode": permissionMode?.rawValue ?? "inherit",

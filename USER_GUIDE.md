@@ -5952,6 +5952,12 @@ moves the line the next time the card refreshes. The card says what it knows whe
 own Claude status line already prints the same thing, so a line that names the model shows it
 twice — once there, once on the card.
 
+**A model or effort you change inside a Claude terminal stays with the chat.** After `/model` or
+`/effort`, the chat resumes on your new choice whenever Threading starts it again — after a restart
+of Threading, a move to another checkout, or a wake from idle — even if the composer had pinned
+another one. For the model the pin is dropped, so the chat follows what `/model` saved; the effort
+is kept on the chat, because `/effort` otherwise lasts one session only.
+
 **A bolt at the end of that line means the chat is running in Fast mode.** Standard speed shows
 nothing — it is what a chat runs at unless you asked otherwise, so it costs no ink. VoiceOver reads
 the state as the word "Fast" in the bolt's place. Only runtimes whose speed Threading sets can show
