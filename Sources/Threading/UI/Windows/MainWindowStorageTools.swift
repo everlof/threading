@@ -273,6 +273,7 @@ extension AgentToolCoordinator {
                 }
                 StorageCleanupProposalSheet.present(
                     batch,
+                    for: sessionID,
                     in: window,
                     owners: owners,
                     among: projects,

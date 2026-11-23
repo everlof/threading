@@ -72,7 +72,7 @@ struct RemoteBrowserFollowView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !workspace.browserTabs.isEmpty && workspace.browserPermission == nil {
+            if !workspace.browserTabs.isEmpty && browserGrant == nil {
                 browserHeader
                 Divider()
                     .overlay(theme.divider)
@@ -222,9 +222,15 @@ struct RemoteBrowserFollowView: View {
         .background(theme.surface)
     }
 
+    /// Only the browser's own grants belong here; any other question the Mac is asking is shown
+    /// over the chat (`MobileBrowserPermissionPrompt`).
+    private var browserGrant: RemoteBrowserPermissionDTO? {
+        workspace.browserPermission.flatMap { $0.isBrowserGrant ? $0 : nil }
+    }
+
     @ViewBuilder
     private var browserContent: some View {
-        if let permission = workspace.browserPermission {
+        if let permission = browserGrant {
             permissionContent(permission)
         } else if workspace.browserTabs.isEmpty {
             ContentUnavailableView {

@@ -3834,9 +3834,14 @@ network access. A Mac-only localhost page can still be previewed here even if th
 browser cannot reach it. Links from private tabs are unavailable on the iPhone. If the agent
 needs browser permission, a prompt appears automatically over the open chat with the same
 approval choices as the Mac. Workspace → Browser also keeps the pending question available. You can approve or deny from your paired owner iPhone; answering there also dismisses
-the Mac's prompt. Sensitive browser actions and website-data clearing work the same way. Requests
-expire after five minutes and are cancelled when the turn ends. macOS and Keychain system prompts
-still require the Mac. The Workspace is
+the Mac's prompt. Sensitive browser actions and website-data clearing work the same way, and so
+does every other question Threading asks on an agent's behalf: control of a Simulator, a Device
+Logs tap, moving the chat to another checkout, deleting build output, a traffic-capture client and
+the warning before a macOS permission. They appear over the chat they belong to, and the chat reads
+**Blocked on an approval** until someone answers. Requests expire after five minutes and are
+cancelled when the turn ends. macOS and Keychain system prompts still require the Mac, but while a
+chat is working your iPhone is told **Your Mac is showing a security prompt**, so it does not wait
+unnoticed. The Workspace is
 available only to a paired owner device, not one-chat
 guest links. Attachment files are still fetched only when you choose one, and only if the file
 remains inside that session's checkout.

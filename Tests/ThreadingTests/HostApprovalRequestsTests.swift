@@ -4,7 +4,7 @@ import ThreadingRemoteKit
 @testable import Threading
 
 @MainActor
-final class BrowserPermissionRequestsTests: HostedStoreTestCase {
+final class HostApprovalRequestsTests: HostedStoreTestCase {
     func testRealOriginPromptCanBeAnsweredByPhoneWithoutShowingAWindow() throws {
         let session = SessionID()
         let window = NSWindow(
@@ -21,16 +21,16 @@ final class BrowserPermissionRequestsTests: HostedStoreTestCase {
         coordinator.authorizeBrowserAccess(to: url, for: session, purpose: "open and interact with") {
             answers.append($0)
         }
-        defer { BrowserPermissionRequests.shared.cancel(sessionID: session) }
-        let request = try XCTUnwrap(BrowserPermissionRequests.shared.pending(for: session))
+        defer { HostApprovalRequests.shared.cancel(sessionID: session) }
+        let request = try XCTUnwrap(HostApprovalRequests.shared.pending(for: session))
         XCTAssertTrue(request.message.contains("https://example.com/account"))
         XCTAssertFalse(request.message.contains("secret"))
-        XCTAssertTrue(BrowserPermissionRequests.shared.resolve(
+        XCTAssertTrue(HostApprovalRequests.shared.resolve(
             sessionID: session, id: request.id, decision: .allowOnce
         ))
         XCTAssertEqual(answers, [true])
         XCTAssertTrue(coordinator.hasBrowserAccess(to: url, for: session))
-        XCTAssertFalse(BrowserPermissionRequests.shared.resolve(
+        XCTAssertFalse(HostApprovalRequests.shared.resolve(
             sessionID: session, id: request.id, decision: .deny
         ))
         window.orderOut(nil)
@@ -55,14 +55,14 @@ final class BrowserPermissionRequestsTests: HostedStoreTestCase {
             to: requestedURL, for: session, purpose: "open and interact with"
         ) { answers.append($0) }
         defer {
-            BrowserPermissionRequests.shared.cancel(sessionID: session)
+            HostApprovalRequests.shared.cancel(sessionID: session)
             coordinator.browserAccessStore.revoke(sessionID: session)
         }
 
-        let request = try XCTUnwrap(BrowserPermissionRequests.shared.pending(for: session))
+        let request = try XCTUnwrap(HostApprovalRequests.shared.pending(for: session))
         XCTAssertEqual(request.allSitesTitle, "Always Allow This Agent")
         XCTAssertTrue(request.message.contains("every website"))
-        XCTAssertTrue(BrowserPermissionRequests.shared.resolve(
+        XCTAssertTrue(HostApprovalRequests.shared.resolve(
             sessionID: session, id: request.id, decision: .allowAllSites
         ))
         XCTAssertEqual(answers, [true])
@@ -126,7 +126,7 @@ final class BrowserPermissionRequestsTests: HostedStoreTestCase {
     }
 
     func testPhoneAnswerRetiresIdentityBeforeMacDismissalAndSettlesExactlyOnce() throws {
-        let store = BrowserPermissionRequests()
+        let store = HostApprovalRequests()
         let session = SessionID()
         var results: [RemoteBrowserPermissionDecision] = []
         var id = ""
@@ -143,7 +143,7 @@ final class BrowserPermissionRequestsTests: HostedStoreTestCase {
 
     func testNoRememberedDecisionForOneTimeActionAndCancellationDoesNotAnnounceSuccessors() throws {
         var announcements = 0
-        let store = BrowserPermissionRequests(changed: { _, announce in
+        let store = HostApprovalRequests(changed: { _, announce in
             if announce { announcements += 1 }
         })
         let session = SessionID()
@@ -163,10 +163,10 @@ final class BrowserPermissionRequestsTests: HostedStoreTestCase {
     }
 
     func testQueuesAreBoundedAndNextRequestIsPromoted() throws {
-        let store = BrowserPermissionRequests()
+        let store = HostApprovalRequests()
         let session = SessionID()
         var denied = 0
-        for _ in 0..<BrowserPermissionRequests.maximumPerSession {
+        for _ in 0..<HostApprovalRequests.maximumPerSession {
             XCTAssertNotNil(store.enqueue(sessionID: session, title: "Host", message: "Page", dismiss: {}, settle: {
                 if $0 == .deny { denied += 1 }
             }))
@@ -178,26 +178,26 @@ final class BrowserPermissionRequestsTests: HostedStoreTestCase {
         XCTAssertTrue(store.resolve(sessionID: session, id: first, decision: .allowOnce))
         XCTAssertNotEqual(store.pending(for: session)?.id, first)
         store.cancel(sessionID: session)
-        XCTAssertEqual(denied, BrowserPermissionRequests.maximumPerSession - 1)
+        XCTAssertEqual(denied, HostApprovalRequests.maximumPerSession - 1)
     }
 
     func testExpiredRequestCannotGrantEvenBeforeItsTimerRuns() throws {
         var now = ContinuousClock.now
-        let store = BrowserPermissionRequests(now: { now })
+        let store = HostApprovalRequests(now: { now })
         let session = SessionID()
         var answer: RemoteBrowserPermissionDecision?
         let id = try XCTUnwrap(store.enqueue(
             sessionID: session, title: "Host", message: "Page", dismiss: {}, settle: { answer = $0 }
         ))
-        now = now.advanced(by: BrowserPermissionRequests.lifetime)
+        now = now.advanced(by: HostApprovalRequests.lifetime)
         XCTAssertFalse(store.resolve(sessionID: session, id: id, decision: .allowRemembered))
         XCTAssertEqual(answer, .deny)
         XCTAssertNil(store.pending(for: session))
     }
 
     func testGlobalStressBoundRefusesOverflowWithoutEvictingPendingRequests() {
-        let store = BrowserPermissionRequests()
-        let sessions = (0..<BrowserPermissionRequests.maximumPending).map { _ in SessionID() }
+        let store = HostApprovalRequests()
+        let sessions = (0..<HostApprovalRequests.maximumPending).map { _ in SessionID() }
         for session in sessions {
             XCTAssertNotNil(store.enqueue(sessionID: session, title: "Host", message: "Page", dismiss: {}, settle: { _ in }))
         }

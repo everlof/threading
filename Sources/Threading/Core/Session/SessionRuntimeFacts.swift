@@ -116,6 +116,20 @@ struct SessionRuntimeSnapshot: Equatable, Sendable {
         )
     }
 
+    /// Compose a host-owned approval (`HostApprovalRequests`) with provider facts. An agent whose
+    /// tool call is waiting on a sheet Threading put up is blocked on its person exactly as one
+    /// waiting on its own permission prompt is, and says so with the same state: a native card
+    /// pending inside a turn is `awaitingUser`, and after it `needsAttention`. A usage limit and a
+    /// dead process keep their own answers; neither is waiting on anyone.
+    func awaitingHostApproval(_ isPending: Bool) -> Self {
+        guard isPending, process != .dormant, blocker != .usageLimit else { return self }
+        return Self(
+            process: process, turn: turn, continuation: continuation, blocker: .awaitingUser,
+            activity: hasOpenTurn ? .awaitingUser : .needsAttention,
+            reportsOwnTurns: reportsOwnTurns, dependency: dependency
+        )
+    }
+
     var canInterrupt: Bool { process == .ready && hasOpenTurn }
     var hasWorkAtRisk: Bool { hasPendingOutcome }
 }

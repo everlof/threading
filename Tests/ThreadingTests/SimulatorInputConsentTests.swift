@@ -9,7 +9,7 @@ final class SimulatorInputConsentTests: XCTestCase {
         let (defaults, name) = scratchDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         let id = SimulatorDeviceID(UUID().uuidString)!
-        let controller = SimulatorInputConsentController(store: defaults) { _, _, _ in
+        let controller = SimulatorInputConsentController(store: defaults) { _, _, _, _ in
             XCTFail("Creating an empty test device already authorizes its control.")
         }
         controller.grantControlForCreatedDevice(id)
@@ -23,7 +23,7 @@ final class SimulatorInputConsentTests: XCTestCase {
     func testCreationGrantCannotAuthorizePhysicalHardwareOrOverrideADenial() {
         let (defaults, name) = scratchDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
-        let controller = SimulatorInputConsentController(store: defaults) { _, _, complete in complete(false) }
+        let controller = SimulatorInputConsentController(store: defaults) { _, _, _, complete in complete(false) }
         let phone = SimulatorDeviceID("android-usb:phone")!
         controller.grantControlForCreatedDevice(phone)
         XCTAssertNil(controller.decision(for: phone))
@@ -97,7 +97,7 @@ final class SimulatorInputConsentTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
 
         let deviceID = SimulatorDeviceID(UUID().uuidString)!
-        let controller = SimulatorInputConsentController(store: defaults) { _, _, completion in
+        let controller = SimulatorInputConsentController(store: defaults) { _, _, _, completion in
             completion(false) // The user denies.
         }
 

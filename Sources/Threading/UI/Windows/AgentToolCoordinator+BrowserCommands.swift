@@ -344,8 +344,8 @@ extension AgentToolCoordinator {
             message: message,
             confirmTitle: L10n.string("Clear Website Data")
         )
-        BrowserPermissionPresenter.confirm(
-            request, for: sessionID, in: browserPresentationWindow(for: sessionID),
+        HostApprovalPresenter.ask(
+            request, source: .browser, for: sessionID, in: browserPresentationWindow(for: sessionID),
             completion: completion
         )
     }

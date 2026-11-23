@@ -1,27 +1,45 @@
 import Foundation
 import ThreadingRemoteKit
 
-/// One authority for Mac and paired-owner answers. Only the head of each bounded queue is
-/// projected to the phone; removal precedes callbacks so competing devices cannot settle twice.
+/// Every host-owned approval an agent waits on, with one authority for Mac and paired-owner
+/// answers.
+///
+/// A question Threading itself puts to the person on an agent's behalf — a browser grant, control
+/// of a simulator, moving the chat to another checkout, deleting build output — used to be a sheet
+/// on the Mac and nothing else, so a person following the chat from their phone saw it "working"
+/// while the agent sat waiting for a click nobody could give from there. Each one is enqueued here
+/// instead, beside the sheet: only the head of each bounded per-session queue is projected to the
+/// phone, the session reads as waiting for its person (`AgentRuntime.runtimeSnapshot`) for as long
+/// as anything is queued, and removal precedes callbacks so competing devices cannot settle twice.
+///
+/// The wire shape is the browser grant's, `RemoteBrowserPermissionDTO`, with a `source` saying
+/// what is asking: the phone keeps browser grants in Workspace → Browser and shows the rest over
+/// the chat, and an older phone shows every source as it shows a browser grant.
 @MainActor
-final class BrowserPermissionRequests {
+final class HostApprovalRequests {
     static let maximumPending = 128
     static let maximumPerSession = 8
     static let maximumTitleBytes = 512
     static let maximumMessageBytes = 8_192
     static let lifetime: Duration = .seconds(300)
-    static let shared: BrowserPermissionRequests = BrowserPermissionRequests(
+    static let shared: HostApprovalRequests = HostApprovalRequests(
         observesLifecycle: true, changed: publishChange
     )
 
     private static func publishChange(sessionID: SessionID, announces: Bool) {
+        let head = HostApprovalRequests.shared.pending(for: sessionID)
+        // Only a browser grant earns the Browser tab's unread hint. Every source still sends the
+        // invalidation, which is what makes an open chat on the phone fetch the new question.
         RemoteSessionMirrorRegistry.shared.workspaceBrowserChanged(
-            sessionID, announcesActivity: announces
+            sessionID, announcesActivity: announces && head?.isBrowserGrant == true
         )
-        if announces {
-            RemoteNotificationService.shared.browserPermissionRequested(sessionID: sessionID)
-        } else if BrowserPermissionRequests.shared.pending(for: sessionID) == nil {
-            RemoteNotificationService.shared.browserPermissionResolved(sessionID: sessionID)
+        AgentRuntime.shared.publishRuntimeChange(sessionID: sessionID)
+        if announces, let head {
+            RemoteNotificationService.shared.hostApprovalRequested(
+                sessionID: sessionID, source: head.source ?? .browser
+            )
+        } else if head == nil {
+            RemoteNotificationService.shared.hostApprovalResolved(sessionID: sessionID)
         }
     }
 
@@ -69,6 +87,16 @@ final class BrowserPermissionRequests {
         queues[sessionID]?.first.flatMap { requests[$0]?.request }
     }
 
+    /// Whether a question this long can be put to the phone at all. A caller with a longer one
+    /// asks on the Mac alone rather than enqueueing, which would refuse it as a denial.
+    static func fits(title: String, message: String) -> Bool {
+        title.utf8.count <= maximumTitleBytes && message.utf8.count <= maximumMessageBytes
+    }
+
+    func hasPending(for sessionID: SessionID) -> Bool {
+        queues[sessionID]?.isEmpty == false
+    }
+
     /// Queue saturation refuses the new call; it never evicts an unanswered grant.
     @discardableResult
     func enqueue(
@@ -79,6 +107,7 @@ final class BrowserPermissionRequests {
         rememberTitle: String? = "Always Allow This Host",
         allSitesTitle: String? = nil,
         denyTitle: String = "Deny",
+        source: RemoteHostApprovalSource = .browser,
         dismiss: @escaping () -> Void,
         settle: @escaping (RemoteBrowserPermissionDecision) -> Void
     ) -> String? {
@@ -95,7 +124,8 @@ final class BrowserPermissionRequests {
             sessionID: sessionID,
             request: .init(id: id, title: title, message: message,
                            allowTitle: allowTitle, rememberTitle: rememberTitle,
-                           allSitesTitle: allSitesTitle, denyTitle: denyTitle),
+                           allSitesTitle: allSitesTitle, denyTitle: denyTitle,
+                           source: source),
             settle: settle, dismiss: dismiss, deadline: now().advanced(by: Self.lifetime)
         )
         queues[sessionID, default: []].append(id)
@@ -139,5 +169,11 @@ final class BrowserPermissionRequests {
             request.settle(.deny)
         }
         if !pending.isEmpty { changed(sessionID, false) }
+    }
+
+    /// The asker no longer needs the answer — a capture stopped, a device went away. The request
+    /// settles as a denial, exactly as closing its sheet would have.
+    func withdraw(sessionID: SessionID, id: String) {
+        resolve(sessionID: sessionID, id: id, decision: .deny)
     }
 }

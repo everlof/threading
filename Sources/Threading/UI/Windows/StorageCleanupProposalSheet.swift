@@ -26,6 +26,7 @@ enum StorageCleanupProposalSheet {
     /// re-reading the caches here would group this proposal by what is left instead.
     static func present(
         _ batch: StorageCleanupLedger.Batch,
+        for sessionID: SessionID,
         in window: NSWindow,
         owners: [String: Project],
         among projects: [Project],
@@ -62,7 +63,10 @@ enum StorageCleanupProposalSheet {
             )
         )
 
-        ConfirmationAlert.ask(request, in: window) { approved in
+        HostApprovalPresenter.ask(
+            request, source: .storage, for: sessionID, in: window,
+            remoteMessage: remoteMessage(request.message, artifacts: artifacts)
+        ) { approved in
             guard approved else {
                 ThreadingLogger.agent.info(
                     "Agent cleanup declined: \(artifacts.count, privacy: .public) directories"
@@ -110,6 +114,16 @@ enum StorageCleanupProposalSheet {
     }
 
     // MARK: - Content
+
+    /// The phone's copy: the outline has no view there, so every directory is written out — the
+    /// whole path, because the phone has no grouping to fold a shared prefix into. A proposal
+    /// too long for that is asked on the Mac alone (`HostApprovalPresenter`).
+    static func remoteMessage(_ message: String, artifacts: [ReclaimableArtifact]) -> String {
+        let lines = artifacts.map {
+            "• \($0.url.path) — \(StorageCleanupOutline.size($0.byteCount))"
+        }
+        return ([message] + lines).joined(separator: "\n\n")
+    }
 
     /// The proposal, grouped the way the Storage page groups the same findings.
     private static func outline(

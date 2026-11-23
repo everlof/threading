@@ -65,7 +65,9 @@ final class DeviceLogTapConsentController: DeviceLogTapAuthorizing {
             confirmTitle: L10n.string("Allow"),
             style: .warning
         )
-        ConfirmationAlert.ask(request, in: window) { [weak self] approved in
+        HostApprovalPresenter.ask(
+            request, source: .deviceLogs, for: sessionID, in: window
+        ) { [weak self] approved in
             guard let self else { return }
             remember(approved, for: sessionID)
             let waiting = pending.removeValue(forKey: sessionID) ?? []

@@ -111,6 +111,23 @@
         }
       }
     },
+    "%@ and other chats may be waiting for it. Only the Mac can answer it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ and other chats may be waiting for it. Only the Mac can answer it."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ och andra chattar kanske väntar på den. Bara Macen kan besvara den."
+          }
+        }
+      }
+    },
     "%@ are here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -272,6 +289,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ väntar. Öppna chatten för att granska begäran."
+          }
+        }
+      }
+    },
+    "%@ may be waiting for it. Only the Mac can answer it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ may be waiting for it. Only the Mac can answer it."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kanske väntar på den. Bara Macen kan besvara den."
           }
         }
       }
@@ -1456,6 +1490,40 @@
         }
       }
     },
+    "A checkout move is waiting. Open the chat to review the request." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A checkout move is waiting. Open the chat to review the request."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En flytt till en annan utcheckning väntar. Öppna chatten för att granska begäran."
+          }
+        }
+      }
+    },
+    "A cleanup is waiting. Open the chat to review the request." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A cleanup is waiting. Open the chat to review the request."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En rensning väntar. Öppna chatten för att granska begäran."
+          }
+        }
+      }
+    },
     "A deterministic debug surface for visual review and future UI tests." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1485,6 +1553,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ett långtryck på en skickande textsnutt-tangent infogar texten utan att köra den."
+          }
+        }
+      }
+    },
+    "A macOS permission is waiting. Open the chat to review the request." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A macOS permission is waiting. Open the chat to review the request."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En macOS-behörighet väntar. Öppna chatten för att granska begäran."
           }
         }
       }
@@ -5638,6 +5723,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utveckling"
+          }
+        }
+      }
+    },
+    "Device Logs is waiting. Open the chat to review the request." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device Logs is waiting. Open the chat to review the request."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enhetsloggar väntar. Öppna chatten för att granska begäran."
           }
         }
       }
@@ -14087,6 +14189,23 @@
         }
       }
     },
+    "Simulator control is waiting. Open the chat to review the request." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulator control is waiting. Open the chat to review the request."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Styrning av simulatorn väntar. Öppna chatten för att granska begäran."
+          }
+        }
+      }
+    },
     "Simulators" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17813,6 +17932,23 @@
         }
       }
     },
+    "Traffic capture is waiting. Open the chat to review the request." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traffic capture is waiting. Open the chat to review the request."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trafikinspelning väntar. Öppna chatten för att granska begäran."
+          }
+        }
+      }
+    },
     "Tried in this order until one answers." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19385,6 +19521,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Din Mac"
+          }
+        }
+      }
+    },
+    "Your Mac is showing a security prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac is showing a security prompt"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din Mac visar en säkerhetsfråga"
           }
         }
       }

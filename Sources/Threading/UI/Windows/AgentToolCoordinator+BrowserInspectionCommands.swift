@@ -507,7 +507,9 @@ extension AgentToolCoordinator {
             embeddedIn: embeddingPage.flatMap(BrowserOrigin.init(url:))
         )
 
-        BrowserPermissionPresenter.choose(request, for: sessionID, in: browserPresentationWindow(for: sessionID)) { chosen in
+        HostApprovalPresenter.choose(
+            request, source: .browser, for: sessionID, in: browserPresentationWindow(for: sessionID)
+        ) { chosen in
             switch chosen {
             case 0: applyDecision(.allowOnce)
             case 1: applyDecision(.allowPersistently)
@@ -714,8 +716,9 @@ extension AgentToolCoordinator {
                 cancelTitle: L10n.string("Deny")
             )
             return await withCheckedContinuation { continuation in
-                BrowserPermissionPresenter.confirm(
+                HostApprovalPresenter.ask(
                     request,
+                    source: .browser,
                     for: sessionID,
                     in: self.browserPresentationWindow(for: sessionID)
                 ) { allowed in
@@ -731,8 +734,9 @@ extension AgentToolCoordinator {
         )
 
         return await withCheckedContinuation { continuation in
-            BrowserPermissionPresenter.choose(
+            HostApprovalPresenter.choose(
                 request,
+                source: .browser,
                 for: sessionID,
                 in: self.browserPresentationWindow(for: sessionID)
             ) { chosen in

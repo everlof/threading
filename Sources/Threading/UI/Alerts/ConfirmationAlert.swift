@@ -91,6 +91,7 @@ enum ConfirmationAlert {
         _ request: ConfirmationRequest,
         in window: NSWindow?,
         settings: AppSettings,
+        presentation: ConfirmationPresentation? = nil,
         completion: @escaping @MainActor (Bool) -> Void
     ) {
         guard settings.asks(before: request.prompt) else {
@@ -98,6 +99,7 @@ enum ConfirmationAlert {
             return
         }
         let alert = makeAlert(request)
+        presentation?.alert = alert
         present(alert, in: window) { response in
             completion(accepted(response, for: request.prompt, in: alert, settings: settings))
         }

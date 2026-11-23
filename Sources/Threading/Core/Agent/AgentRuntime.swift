@@ -607,6 +607,7 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
             ?? conversations[sessionID]?.runtimeSnapshot
             ?? .dormant
         return provider.awaiting(sessionDependency(sessionID))
+            .awaitingHostApproval(HostApprovalRequests.shared.hasPending(for: sessionID))
     }
 
     /// A live process and every already-known fact needed by the bounded retention policy.
@@ -1166,7 +1167,7 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
         id: String,
         decision: RemoteBrowserPermissionDecision
     ) -> Bool {
-        BrowserPermissionRequests.shared.resolve(sessionID: sessionID, id: id, decision: decision)
+        HostApprovalRequests.shared.resolve(sessionID: sessionID, id: id, decision: decision)
     }
 
     func resolveRemotePermission(

@@ -422,7 +422,7 @@ private struct SessionWorkspaceItemRow: View {
         guard let workspace else {
             return MobileL10n.string("Follow browser tabs opened on your Mac.")
         }
-        if workspace.browserPermission != nil {
+        if workspace.browserPermission?.isBrowserGrant == true {
             return MobileL10n.string("Browser permission needed")
         }
         guard !workspace.browserTabs.isEmpty else {

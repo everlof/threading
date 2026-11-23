@@ -2348,7 +2348,9 @@ final class SimulatorPaneViewController: NSViewController {
 
     private func inputAuthorization(for device: SimulatorDevice) async -> Bool {
         await withCheckedContinuation { continuation in
-            inputAuthorizer.authorize(device: device, in: interactionWindow) {
+            inputAuthorizer.authorize(
+                device: device, for: annotationSessionID, in: interactionWindow
+            ) {
                 continuation.resume(returning: $0)
             }
         }

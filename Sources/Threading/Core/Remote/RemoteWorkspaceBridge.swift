@@ -58,7 +58,7 @@ enum RemoteWorkspaceBridge {
               ) else {
             return nil
         }
-        let permission = BrowserPermissionRequests.shared.pending(for: sessionID)
+        let permission = HostApprovalRequests.shared.pending(for: sessionID)
         guard provider != nil || permission != nil || !simulators.isEmpty else { return nil }
         return RemoteWorkspaceDTO(
             browserTabs: provider?.remoteBrowserTabs(for: sessionID) ?? [],

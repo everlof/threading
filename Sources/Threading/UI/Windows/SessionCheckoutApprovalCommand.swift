@@ -28,7 +28,9 @@ enum SessionCheckoutApprovalCommand {
                     confirmTitle: L10n.string("Move Chat"),
                     style: .informational
                 )
-                ConfirmationAlert.ask(request, in: window) { approved in
+                HostApprovalPresenter.ask(
+                    request, source: .checkout, for: sessionID, in: window
+                ) { approved in
                     finish(service.setSessionCheckout(
                         arguments,
                         for: sessionID,
@@ -84,7 +86,9 @@ enum SessionWorktreeCommand {
                     confirmTitle: L10n.string("Move Chat"),
                     style: .informational
                 )
-                ConfirmationAlert.ask(request, in: window) { approved in
+                HostApprovalPresenter.ask(
+                    request, source: .checkout, for: sessionID, in: window
+                ) { approved in
                     // The answer is spent on a *move*, never by calling back into creation. The
                     // worktree exists by now, so a second create refuses on `destinationExists`
                     // — which would have turned every approval into a failure while the

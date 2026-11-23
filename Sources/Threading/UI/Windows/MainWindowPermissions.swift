@@ -55,15 +55,23 @@ extension MainWindowController {
     ) {
         let session = ProjectStore.shared.session(withID: request.sessionID)
 
-        ConfirmationAlert.ask(
-            Self.systemGrantConfirmation(
-                permission: permission,
-                agent: session?.kind.displayName,
-                command: request.summary,
-                sessionName: session?.displayTitle,
-                projectName: ProjectStore.shared.project(forSessionID: request.sessionID)?.name
-            ),
-            in: window
+        let confirmation = Self.systemGrantConfirmation(
+            permission: permission,
+            agent: session?.kind.displayName,
+            command: request.summary,
+            sessionName: session?.displayTitle,
+            projectName: ProjectStore.shared.project(forSessionID: request.sessionID)?.name
+        )
+        // Continuing from the phone is still worth offering — Deny unblocks the agent from
+        // anywhere — but the system's own prompt that follows is the Mac's alone.
+        HostApprovalPresenter.ask(
+            confirmation,
+            source: .systemGrant,
+            for: request.sessionID,
+            in: window,
+            remoteMessage: confirmation.message + "\n\n" + L10n.string(
+                "macOS shows its own prompt on the Mac, and it can only be answered there."
+            )
         ) { accepted in proceed(accepted) }
 
         // The agent is blocked until this is answered, and the sheet may be on a window behind

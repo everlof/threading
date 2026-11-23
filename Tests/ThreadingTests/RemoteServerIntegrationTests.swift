@@ -1264,9 +1264,9 @@ final class RemoteServerIntegrationTests: HostedStoreTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let project = try XCTUnwrap(ProjectStore.shared.addProject(folderURL: directory))
         let session = try XCTUnwrap(ProjectStore.shared.addSession(to: project.id, kind: .claude))
-        defer { BrowserPermissionRequests.shared.cancel(sessionID: session.id) }
+        defer { HostApprovalRequests.shared.cancel(sessionID: session.id) }
         var decisions: [RemoteBrowserPermissionDecision] = []
-        let id = try XCTUnwrap(BrowserPermissionRequests.shared.enqueue(
+        let id = try XCTUnwrap(HostApprovalRequests.shared.enqueue(
             sessionID: session.id, title: "Allow example.com?", message: "https://example.com",
             dismiss: {}, settle: { decisions.append($0) }
         ))

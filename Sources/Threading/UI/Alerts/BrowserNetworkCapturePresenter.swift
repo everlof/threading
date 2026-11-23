@@ -17,7 +17,7 @@ enum BrowserNetworkCapturePresenter {
             }
             let enabled = BrowserNetworkCaptureField.allCases
                 .filter { proposed[$0] }.map { L10n.string($0.title) }.joined(separator: "\n")
-            BrowserPermissionPresenter.confirm(ConfirmationRequest(
+            HostApprovalPresenter.ask(ConfirmationRequest(
                 prompt: .approveBrowserNetworkCapture,
                 title: L10n.string("Change Browser Network Capture?"),
                 message: L10n.format(
@@ -25,7 +25,7 @@ enum BrowserNetworkCapturePresenter {
                     enabled.isEmpty ? L10n.string("Metadata only") : enabled
                 ),
                 confirmTitle: L10n.string("Apply Capture Settings")
-            ), for: sessionID, in: window, completion: settle)
+            ), source: .browser, for: sessionID, in: window, completion: settle)
         }, completion: completion)
     }
 }

@@ -22,6 +22,10 @@ final class RemoteNotificationService {
             recordsPersistenceDiagnostics: true
         )
         service.mirrorInviteIsCurrent = { PhoneMirrorCoordinator.shared.isInviteCurrent(eventID: $0) }
+        if NSClassFromString("XCTestCase") == nil {
+            // After `shared` exists: the watcher's first look asks it for subscriptions.
+            Task { @MainActor in SystemDialogWatcher.shared.start() }
+        }
         return service
     }()
 
@@ -729,8 +733,13 @@ final class RemoteNotificationService {
         deliverResponseRequest(event)
     }
 
-    func browserPermissionRequested(sessionID: SessionID) {
+    /// A host-owned approval (`HostApprovalRequests`) is waiting in this chat. Owner devices
+    /// only, like the request itself, and in words that name what is asking but nothing of what
+    /// it asks: a path, an origin or an address belongs behind authentication, not on a lock
+    /// screen.
+    func hostApprovalRequested(sessionID: SessionID, source: RemoteHostApprovalSource) {
         guard let session = ProjectStore.shared.session(withID: sessionID) else { return }
+        let body = Self.hostApprovalBody(source)
         let event = RemoteNotificationEventDTO(
             kind: .permissionRequest,
             hostID: RemoteHostIdentity.current.id,
@@ -739,21 +748,76 @@ final class RemoteNotificationService {
                 "\(session.presentedTitle) needs permission",
                 bytes: RemoteAccessDefaults.maximumNotificationTitleBytes
             ),
-            body: "Browser is waiting. Open the chat to review the request.",
+            body: body.key,
             titleLocalization: .init(
                 key: "%@ needs permission",
                 arguments: [Self.safeText(session.presentedTitle, bytes: RemoteAccessDefaults.maximumNotificationTitleBytes)]
             ),
-            bodyLocalization: .init(
-                key: "Browser is waiting. Open the chat to review the request."
-            )
+            bodyLocalization: body
         )
-        deliverResponseRequest(event, ownerOnly: true, scope: .browser)
+        deliverResponseRequest(event, ownerOnly: true, scope: .host)
     }
 
-    func browserPermissionResolved(sessionID: SessionID) {
+    func hostApprovalResolved(sessionID: SessionID) {
         responseDeliveryCoordinator.resolve(
-            sessionID: sessionID.uuidString, kind: .permissionRequest, scope: .browser
+            sessionID: sessionID.uuidString, kind: .permissionRequest, scope: .host
+        )
+    }
+
+    /// One whole sentence per asker, so the phone translates all of it. Literal keys, so the
+    /// localization lint can hold the phone's catalogue to them.
+    static func hostApprovalBody(_ source: RemoteHostApprovalSource) -> RemoteLocalizedTextDTO {
+        switch source {
+        case .browser, .unknown:
+            .init(key: "Browser is waiting. Open the chat to review the request.")
+        case .simulator:
+            .init(key: "Simulator control is waiting. Open the chat to review the request.")
+        case .deviceLogs:
+            .init(key: "Device Logs is waiting. Open the chat to review the request.")
+        case .checkout:
+            .init(key: "A checkout move is waiting. Open the chat to review the request.")
+        case .storage:
+            .init(key: "A cleanup is waiting. Open the chat to review the request.")
+        case .proxy:
+            .init(key: "Traffic capture is waiting. Open the chat to review the request.")
+        case .systemGrant:
+            .init(key: "A macOS permission is waiting. Open the chat to review the request.")
+        }
+    }
+
+    /// macOS put up a security prompt while these chats had a turn open (`SystemDialogWatcher`).
+    /// One alert, routed to the most recently used of them, saying what is known and no more:
+    /// that a prompt only the Mac can answer is up, and that these chats *may* be waiting for it.
+    func systemDialogAppeared(sessionIDs: [SessionID]) {
+        guard let sessionID = sessionIDs.first,
+              let session = ProjectStore.shared.session(withID: sessionID) else { return }
+        let chat = Self.safeText(
+            session.presentedTitle, bytes: RemoteAccessDefaults.maximumNotificationTitleBytes
+        )
+        // Literal keys, so the localization lint can hold the phone's catalogue to them.
+        let body: RemoteLocalizedTextDTO = sessionIDs.count == 1
+            ? .init(key: "%@ may be waiting for it. Only the Mac can answer it.", arguments: [chat])
+            : .init(key: "%@ and other chats may be waiting for it. Only the Mac can answer it.", arguments: [chat])
+        let event = RemoteNotificationEventDTO(
+            kind: .permissionRequest,
+            hostID: RemoteHostIdentity.current.id,
+            sessionID: sessionID.uuidString,
+            title: "Your Mac is showing a security prompt",
+            body: body.key.replacingOccurrences(of: "%@", with: chat),
+            titleLocalization: .init(key: "Your Mac is showing a security prompt"),
+            bodyLocalization: body
+        )
+        ThreadingLogger.remote.info(
+            "System prompt on screen; alerting for \(sessionIDs.count, privacy: .public) working chat(s)"
+        )
+        deliverResponseRequest(event, ownerOnly: true, scope: .system)
+    }
+
+    func systemDialogDismissed(sessionIDs: [SessionID]) {
+        guard let sessionID = sessionIDs.first else { return }
+        ThreadingLogger.remote.info("System prompt gone; withdrawing its alert")
+        responseDeliveryCoordinator.resolve(
+            sessionID: sessionID.uuidString, kind: .permissionRequest, scope: .system
         )
     }
 
@@ -816,10 +880,11 @@ final class RemoteNotificationService {
     private func questionRequested(sessionID: SessionID) {
         guard let session = ProjectStore.shared.session(withID: sessionID) else { return }
 
-        // Native permission requests already have a dedicated, safer notification that names
-        // the tool and reaches only people allowed to decide it.
+        // Native permission requests and host-owned approvals already have a dedicated, safer
+        // notification that names what is asking and reaches only people allowed to decide it.
         if AgentRuntime.shared.remoteConversationSurface(for: sessionID)?
-            .remoteSnapshot.permission != nil {
+            .remoteSnapshot.permission != nil
+            || HostApprovalRequests.shared.hasPending(for: sessionID) {
             return
         }
 

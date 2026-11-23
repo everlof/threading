@@ -39,13 +39,23 @@ enum ProxyClientApprovalPresenter {
         return scroll
     }
 
+    /// The phone sees no accessory, so a host list long enough to move below the message on the
+    /// Mac is written into the phone's copy of it instead.
+    static func remoteMessage(for request: ChoiceRequest, scope: ProxyLaunchScope) -> String {
+        guard request.accessory != nil else { return request.message }
+        return request.message + "\n\n" + L10n.string("HTTPS inspection hosts") + ":\n"
+            + scope.hosts.joined(separator: "\n")
+    }
+
     static func present(_ client: ProxyClientRequest, scope: ProxyLaunchScope, sessionID: SessionID,
                         in window: NSWindow?, completion: @escaping @MainActor (ProxyClientDecision) -> Void) -> (@MainActor () -> Void)? {
         guard let window else { return nil }
-        let presentation = ConfirmationPresentation()
         let title = ProjectStore.shared.session(withID: sessionID)?.displayTitle ?? L10n.string("Traffic capture")
-        ConfirmationAlert.choose(request(address: client.address, scope: scope, sessionTitle: title),
-                                 in: window, presentation: presentation) { index in
+        let choice = request(address: client.address, scope: scope, sessionTitle: title)
+        return HostApprovalPresenter.choose(
+            choice, source: .proxy, for: sessionID, in: window,
+            remoteMessage: remoteMessage(for: choice, scope: scope)
+        ) { index in
             let decision: ProxyClientDecision
             switch index {
             case 0: decision = .once
@@ -55,6 +65,5 @@ enum ProxyClientApprovalPresenter {
             }
             completion(decision)
         }
-        return { presentation.dismiss() }
     }
 }

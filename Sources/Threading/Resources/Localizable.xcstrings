@@ -82296,6 +82296,17 @@
         }
       }
     },
+    "macOS shows its own prompt on the Mac, and it can only be answered there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS visar sin egen fråga på Macen, och den kan bara besvaras där."
+          }
+        }
+      }
+    },
     "macOS will ask next, and its prompt will say Threading rather than %@: a program Threading launches is approved against Threading's own grant. Nothing is granted by continuing — the system asks separately, and you can refuse it there too." : {
       "extractionState" : "manual",
       "localizations" : {

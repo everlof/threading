@@ -3148,7 +3148,12 @@ public struct RemoteBrowserLinkDTO: Codable, Equatable, Sendable {
     }
 }
 
-/// An app-owned browser grant, separate from a provider's tool permission.
+/// An app-owned approval an agent is waiting on, separate from a provider's tool permission.
+///
+/// Named for the browser grant it first carried; any host-owned question with up to three
+/// affirmative answers and a way out now travels in it, and `source` says which. The three answer
+/// slots keep their wire names: `allowTitle`, `rememberTitle` and `allSitesTitle` are the first,
+/// second and third option, whatever the request calls them.
 public struct RemoteBrowserPermissionDTO: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let title: String
@@ -3157,13 +3162,17 @@ public struct RemoteBrowserPermissionDTO: Codable, Equatable, Identifiable, Send
     public let rememberTitle: String?
     public let allSitesTitle: String?
     public let denyTitle: String
+    /// Optional so an older phone decodes a newer Mac's request, and an older Mac's request
+    /// (always the browser) decodes here.
+    public let source: RemoteHostApprovalSource?
 
     public init(
         id: String, title: String, message: String,
         allowTitle: String = "Allow Once",
         rememberTitle: String? = "Always Allow This Host",
         allSitesTitle: String? = nil,
-        denyTitle: String = "Deny"
+        denyTitle: String = "Deny",
+        source: RemoteHostApprovalSource? = nil
     ) {
         self.id = id
         self.title = title
@@ -3172,6 +3181,7 @@ public struct RemoteBrowserPermissionDTO: Codable, Equatable, Identifiable, Send
         self.rememberTitle = rememberTitle
         self.allSitesTitle = allSitesTitle
         self.denyTitle = denyTitle
+        self.source = source
     }
 }
 

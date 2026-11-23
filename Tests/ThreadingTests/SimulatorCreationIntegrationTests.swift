@@ -13,7 +13,7 @@ final class SimulatorCreationIntegrationTests: HostedStoreTestCase {
         let suite = "\(PreferenceStore.hostedTestSuitePrefix).simulator-creation.\(UUID().uuidString)"
         let store = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { store.removePersistentDomain(forName: suite) }
-        let authorizer = SimulatorInputConsentController(store: store) { _, _, complete in
+        let authorizer = SimulatorInputConsentController(store: store) { _, _, _, complete in
             XCTFail("A background agent was asked to approve its own empty Simulator.")
             complete(false)
         }

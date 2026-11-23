@@ -6,7 +6,10 @@ import ThreadingRemoteKit
 /// do no scans: a deadline reads the shared scalar activity timestamp and reschedules itself.
 @MainActor
 final class RemoteResponseNotificationCoordinator {
-    enum Scope: Hashable, CaseIterable { case session, browser }
+    /// A provider's own permission card, a host-owned approval (`HostApprovalRequests`) and a
+    /// macOS security prompt (`SystemDialogWatcher`) can all be waiting in one chat; each keeps
+    /// its own lifetime so answering one does not withdraw another's alert.
+    enum Scope: Hashable, CaseIterable { case session, host, system }
 
     typealias Target = RemoteNotificationTargetIdentity
 

@@ -73,6 +73,11 @@ struct MobileBrowserPermissionPromptRefresh: Equatable {
 }
 
 /// Host-owned approval over the shipping session, using the shared themed dialog boundary.
+///
+/// Every question the Mac is asking on this chat's behalf arrives here — a browser grant, control
+/// of a simulator, a checkout move, a cleanup — with its own title, words and answers, so the
+/// person following the chat from this phone is not left watching "working" while the agent
+/// waits on a sheet on the Mac.
 struct MobileBrowserPermissionPrompt: ViewModifier {
     let sessionID: String
     let client: RemoteClient?

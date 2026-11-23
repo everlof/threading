@@ -17,12 +17,30 @@ protocol SimulatorInputAuthorizing: AnyObject {
         in window: NSWindow?,
         completion: @escaping @MainActor (Bool) -> Void
     )
+
+    /// The same decision, asked on behalf of the chat whose pane shows the device, so the owner's
+    /// phone can answer it too (`HostApprovalRequests`). Without a chat it is the Mac's alone.
+    func authorize(
+        device: SimulatorDevice,
+        for sessionID: SessionID?,
+        in window: NSWindow?,
+        completion: @escaping @MainActor (Bool) -> Void
+    )
 }
 
 extension SimulatorInputAuthorizing {
     func decision(for deviceID: SimulatorDeviceID) -> Bool? { nil }
     func resetDecision(for deviceID: SimulatorDeviceID) {}
     func grantControlForCreatedDevice(_ deviceID: SimulatorDeviceID) {}
+
+    func authorize(
+        device: SimulatorDevice,
+        for sessionID: SessionID?,
+        in window: NSWindow?,
+        completion: @escaping @MainActor (Bool) -> Void
+    ) {
+        authorize(device: device, in: window, completion: completion)
+    }
 }
 
 /// One decision for one exact device, remembered across launches. Existing devices ask; a fresh
@@ -52,6 +70,7 @@ final class SimulatorInputConsentController: SimulatorInputAuthorizing {
     /// takes its settings by injection.
     typealias Present = @MainActor (
         _ request: ConfirmationRequest,
+        _ sessionID: SessionID?,
         _ window: NSWindow?,
         _ completion: @escaping @MainActor (Bool) -> Void
     ) -> Void
@@ -65,7 +84,7 @@ final class SimulatorInputConsentController: SimulatorInputAuthorizing {
     /// than the developer's own preferences, exactly as every other stored user choice does.
     init(
         store: UserDefaults = PreferenceStore.shared,
-        present: @escaping Present = { ConfirmationAlert.ask($0, in: $1, completion: $2) }
+        present: @escaping Present = SimulatorInputConsentController.presentEverywhere
     ) {
         self.store = store
         self.present = present
@@ -94,8 +113,35 @@ final class SimulatorInputConsentController: SimulatorInputAuthorizing {
         forgetGrant(deviceID)
     }
 
+    /// The sheet on the Mac, and for a device shown in a chat's pane the same question on the
+    /// owner's phone: an agent driving a simulator from a chat followed remotely otherwise stops
+    /// at a sheet nobody there can see.
+    static func presentEverywhere(
+        _ request: ConfirmationRequest,
+        sessionID: SessionID?,
+        window: NSWindow?,
+        completion: @escaping @MainActor (Bool) -> Void
+    ) {
+        guard let sessionID else {
+            ConfirmationAlert.ask(request, in: window, completion: completion)
+            return
+        }
+        HostApprovalPresenter.ask(
+            request, source: .simulator, for: sessionID, in: window, completion: completion
+        )
+    }
+
     func authorize(
         device: SimulatorDevice,
+        in window: NSWindow?,
+        completion: @escaping @MainActor (Bool) -> Void
+    ) {
+        authorize(device: device, for: nil, in: window, completion: completion)
+    }
+
+    func authorize(
+        device: SimulatorDevice,
+        for sessionID: SessionID?,
         in window: NSWindow?,
         completion: @escaping @MainActor (Bool) -> Void
     ) {
@@ -129,7 +175,7 @@ final class SimulatorInputConsentController: SimulatorInputAuthorizing {
             confirmTitle: L10n.string("Allow Control"),
             style: .warning
         )
-        present(request, window) { [weak self] approved in
+        present(request, sessionID, window) { [weak self] approved in
             guard let self else { return }
             decisions[device.id] = approved
             // Only an approval is durable. A denial stays in memory for this launch so the sheet

@@ -1019,6 +1019,28 @@ development push provider. Native-tool and
 browser permission notifications have separate internal lifetimes. System-owned macOS and
 Keychain prompts are not remotely answerable.
 
+**Every host-owned approval an agent waits on reaches the phone the same way** (2026-11-16).
+Control of a simulator, a Device Logs tap, moving the chat to another checkout, deleting build
+output, a traffic-capture client and the warning before a macOS permission are queued in
+`HostApprovalRequests` beside their Mac sheet (`HostApprovalPresenter` is the drop-in for
+`ConfirmationAlert` wherever the answer unblocks an agent), and the first device to answer settles
+them. The request keeps the browser grant's wire shape, `RemoteBrowserPermissionDTO`, with a
+`source`: the phone keeps browser grants in Workspace → Browser and shows every other source over
+the chat, and a phone that predates the field shows them all as it shows a browser grant. Only the
+title, the message and the button titles cross; what a sheet holds in an accessory view is written
+into the phone's copy (`remoteMessage`), and a question too long for the phone is asked on the Mac
+alone rather than shortened. While anything is queued the chat reads as waiting for its person
+(`awaitingHostApproval`), and each source has its own whole alert sentence, localized on the phone.
+
+**A macOS security prompt is at least announced** (`SystemDialogWatcher`). SecurityAgent publishes
+no accessibility tree to other processes and ignores synthetic input, so a Keychain or
+administrator prompt can only be answered at the Mac, and which process raised it is not
+observable. While a chat has a turn open and a paired phone can be told, Threading looks once every
+two seconds, off the main actor, for an on-screen SecurityAgent window the size of a prompt (owner
+names need no Screen Recording grant; titles are never read). Two agreeing looks raise one alert,
+**Your Mac is showing a security prompt**, routed to the most recently used of those chats and
+naming them as ones that *may* be waiting; two agreeing misses withdraw it.
+
 When an agent opens or navigates a browser
 tab, the phone never changes screens: the account disc takes one quiet breath (a scale phase,
 since a brand mark is not a symbol and takes no symbol effect) and an unread
