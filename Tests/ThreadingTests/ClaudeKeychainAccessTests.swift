@@ -226,8 +226,9 @@ final class ClaudeKeychainAccessTests: XCTestCase {
         XCTAssertEqual(granted.footerTextForTesting, "Updated just now · via Claude's status-line feed")
     }
 
-    /// Only the waiting login's card carries the row, and its height is measured with it.
-    func testFleetOffersTheGrantOnlyOnTheWaitingLoginsCard() throws {
+    /// The fleet's one **Allow…** asks for the waiting login and no other — under the cards rather
+    /// than inside one, so a glance at the fleet is not a column of the same notice.
+    func testFleetOffersTheGrantOnlyForTheWaitingLogin() throws {
         let waiting = fixture("fleet-waiting")
         let readable = fixture("fleet-readable")
         let fleet = AccountUsageFleetView(
@@ -251,7 +252,36 @@ final class ClaudeKeychainAccessTests: XCTestCase {
         fleet.layoutSubtreeIfNeeded()
 
         XCTAssertEqual(fleet.keychainGrantAccountIDsForTesting, [waiting.id])
+        XCTAssertEqual(fleet.keychainNoticeForTesting, "Live usage needs keychain access.")
         XCTAssertEqual(ThemeBoundaryAudit.violations(in: fleet), [])
+    }
+
+    /// Several waiting logins share the one row, which counts them and asks for each in the
+    /// fleet's order.
+    func testFleetAsksForEveryWaitingLoginWithOneAllow() throws {
+        let first = fixture("fleet-a-waiting")
+        let second = fixture("fleet-b-waiting")
+        let readable = fixture("fleet-c-readable")
+        let waitingPaths: Set<String> = [first.configPath, second.configPath]
+        let fleet = AccountUsageFleetView(
+            maximumHeight: 600,
+            limitsProvider: { _ in [] },
+            keychainAccess: ClaudeKeychainAccess(
+                settings: try settings(readsKeychain: true),
+                observedAvailability: { waitingPaths.contains($0) ? .needsGrant : .granted }
+            )
+        )
+        fleet.show([second, readable, first].map {
+            AccountUsageFleetItem(
+                account: $0,
+                reading: .current(usage(source: .api)),
+                isCurrent: false,
+                allowsHandoff: false
+            )
+        }, at: now)
+
+        XCTAssertEqual(fleet.keychainGrantAccountIDsForTesting, [first.id, second.id])
+        XCTAssertEqual(fleet.keychainNoticeForTesting, "Live usage needs keychain access for 2 logins.")
     }
 
     // MARK: - Rendered State

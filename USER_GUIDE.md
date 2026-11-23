@@ -2620,7 +2620,13 @@ Hover it for the full picture: every rate-limit window (the 5-hour session windo
 weekly one), each with its own bar, percentage and reset countdown, plus how fresh the
 reading is. The detail opens immediately and stays open while you move into it and use its
 button or scroll its windows. It closes shortly after you leave both the pill and the popup.
-Click the pill to pin it; Escape closes it. Option-click shows all accounts.
+Click the pill to pin it; Escape closes it. Option-click shows all accounts at a glance: one
+compact card per login, its name over its plan and how old the reading is, beside one line per
+window — the bar with a tick for how much of the window's time has passed, the percentage used,
+how long until it resets and when (`2h 30m  14:20`, `2d 22h  Wed 10:00`). Every card lines its
+columns up with the others, so the logins compare by eye; the header names the next reset across
+all of them. Hover a login's name for its email and where the reading came from, and use the
+circled arrow beside it to move the chat you are in to that login.
 
 For Claude accounts the freshest numbers come from **Settings ▸ Privacy ▸ Live usage from
 your Claude login**. Without it, any Claude terminal session Threading runs still reports the
@@ -2630,8 +2636,9 @@ for a login with no session running. The freshness line says which one you are l
 is current to the last turn, while "from the Claude CLI's last saved reading" is a copy the CLI
 updates on its own schedule and can be days old. If live usage is on but a login has not yet
 let Threading read its keychain sign-in — typically one added after you turned the switch on —
-the popover and the all-accounts view say **Live usage needs keychain access** with an
-**Allow…** button; click it, answer **Always Allow** in the macOS prompt, and the reading
+the popover says **Live usage needs keychain access** with an **Allow…** button (the
+all-accounts view gathers every such login into one line under its cards, and its **Allow…**
+asks for each in turn); click it, answer **Always Allow** in the macOS prompt, and the reading
 refreshes at once. Refreshes are polite by design: they run when a turn finishes — the only moment the
 number moves — and back off whenever the usage service asks for a pause, so watching the
 pill never eats into the limits it reports.

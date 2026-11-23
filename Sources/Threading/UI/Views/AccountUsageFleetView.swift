@@ -9,6 +9,29 @@ struct AccountUsageFleetItem: Equatable {
     let reading: AccountUsageReading
     let isCurrent: Bool
     let allowsHandoff: Bool
+
+    /// The name a card leads with. The provider is the mark beside it, so it is not repeated.
+    @MainActor var visibleName: String { account.presentation(in: .usage).visibleName }
+
+    /// The line under the name: whether this is the chat's own login, its plan and how old the
+    /// reading is — `Current · Max · 11m ago`. Where the reading came from is the tooltip's.
+    func status(at now: Date) -> String {
+        let usage = reading.usage
+        var parts: [String] = []
+        if isCurrent { parts.append(L10n.string("Current")) }
+        if let plan = usage?.planLabel, !plan.isEmpty { parts.append(plan) }
+        if let usage { parts.append(UsageFormat.age(of: usage.observedAt, at: now)) }
+        if case .stale = reading { parts.append(L10n.string("stale")) }
+        return parts.joined(separator: UsageDefaults.segmentSeparator)
+    }
+
+    /// The active windows a card draws, at most `maximumWindowsPerAccount` of them.
+    @MainActor func visibleWindows(at now: Date) -> [AccountUsage.Window] {
+        guard let usage = reading.usage else { return [] }
+        return Array(usage.allWindows.lazy
+            .filter { !$0.isExpired(at: now) }
+            .prefix(Design.AccountUsageFleet.maximumWindowsPerAccount))
+    }
 }
 
 /// Aggregate language for unlike provider windows.
@@ -260,6 +283,13 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     private let summaryTitle = NSTextField(labelWithString: "")
     private let summaryStatus = NSTextField(labelWithString: "")
     private let summaryReset = NSTextField(labelWithString: "")
+    private let keychainNotice = NSTextField(labelWithString: "")
+    private lazy var keychainButton = ThemedButton(
+        title: UsageFormat.keychainGrantAction,
+        target: self,
+        action: #selector(allowKeychainClicked)
+    )
+    private let keychainRow = NSStackView()
     private let limitLegend = UsageLimitLegendView()
     private let table = ThemedTableView()
     private var scroll: ThemedScrollView?
@@ -267,9 +297,17 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     private var items: [AccountUsageFleetItem] = []
     private var indexByAccountID: [AccountID: Int] = [:]
     private var limitsByAccountID: [AccountID: [CustomLimit]] = [:]
-    /// Whether each card offers **Allow…**, fixed when its row was last measured so the height
-    /// the table was told and the card it draws can never disagree.
-    private var offersGrantByAccountID: [AccountID: Bool] = [:]
+    /// The logins whose keychain item still refuses Threading. The fleet asks for all of them
+    /// with one **Allow…** under the cards rather than a notice inside each one: on a glance
+    /// surface the same sentence repeated per card was most of what there was to read.
+    private var waitingGrantAccountIDs: Set<AccountID> = []
+    private var columns = AccountUsageFleetColumns(
+        identity: 0,
+        windowName: 0,
+        value: 0,
+        countdown: 0,
+        moment: 0
+    )
     private var summaryIndex = AccountUsageFleetSummaryIndex()
     private var estimatedContentHeight: CGFloat = 0
     private var now = Date()
@@ -299,15 +337,20 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     }
     var hasInternalScrollViewForTesting: Bool { scroll?.superview != nil }
     var showsLimitLegendForTesting: Bool { !limitLegend.isHidden }
-    /// The accounts whose materialized card offers **Allow…**.
+    /// The logins the fleet's one **Allow…** asks for, in fleet order — empty while it is hidden.
     var keychainGrantAccountIDsForTesting: [AccountID] {
-        items.indices.compactMap { row in
-            guard let host = table.view(atColumn: 0, row: row, makeIfNecessary: false) else {
-                return nil
-            }
-            let offers = host.subviews.contains { ($0 as? AccountUsageFleetCardView)?.offersKeychainGrant == true }
-            return offers ? items[row].account.id : nil
+        keychainRow.isHidden ? [] : waitingGrantAccounts().map(\.id)
+    }
+    var keychainNoticeForTesting: String { keychainNotice.stringValue }
+    var summaryResetForTesting: String { summaryReset.stringValue }
+    var columnsForTesting: AccountUsageFleetColumns { columns }
+    /// The window lines of the card in `row`, materializing it if it is not on screen.
+    func glanceRowsForTesting(row: Int) -> [UsageWindowGlanceRow] {
+        guard let host = table.view(atColumn: 0, row: row, makeIfNecessary: true) else { return [] }
+        func lines(in view: NSView) -> [UsageWindowGlanceRow] {
+            view.subviews.flatMap { ($0 as? UsageWindowGlanceRow).map { [$0] } ?? lines(in: $0) }
         }
+        return lines(in: host)
     }
 
     init(
@@ -344,14 +387,16 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         limitsByAccountID = Dictionary(uniqueKeysWithValues: items.map {
             ($0.account.id, limitsProvider($0.account.id))
         })
-        offersGrantByAccountID = Dictionary(uniqueKeysWithValues: items.map {
-            ($0.account.id, keychainAccess.offersGrant(for: $0.account))
-        })
+        waitingGrantAccountIDs = Set(items.lazy
+            .filter { self.keychainAccess.offersGrant(for: $0.account) }
+            .map(\.account.id))
+        columns = AccountUsageFleetColumns.measured(for: items, now: now)
         summaryIndex.rebuild(items: items, now: now)
         estimatedContentHeight = items.reduce(CGFloat.zero) { partial, item in
             partial + estimatedHeight(for: item)
         } + CGFloat(max(items.count - 1, 0)) * Design.AccountUsageFleet.accountGap
         applySummary()
+        applyKeychainGrant()
         applyLimitLegend()
         updateTableBindingForCurrentHost()
         if tableIsBound { table.reloadData() }
@@ -375,26 +420,31 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         )
         let previousHeight = estimatedHeight(for: previous)
         items[index] = updated
-        offersGrantByAccountID[accountID] = keychainAccess.offersGrant(for: updated.account)
+        if keychainAccess.offersGrant(for: updated.account) {
+            waitingGrantAccountIDs.insert(accountID)
+        } else {
+            waitingGrantAccountIDs.remove(accountID)
+        }
+        let widened = columns.widen(toFit: updated, now: now)
         summaryIndex.update(item: updated, now: now)
         estimatedContentHeight += estimatedHeight(for: updated) - previousHeight
         applySummary()
+        applyKeychainGrant()
         applyLimitLegend()
         applyContentHeight()
 
         if tableIsBound {
             let rows = IndexSet(integer: index)
             table.noteHeightOfRows(withIndexesChanged: rows)
-            table.reloadData(
-                forRowIndexes: rows,
-                columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns)
-            )
+            // A wider column moves every bar, so the cards already on screen take the new
+            // widths too; the rest pick them up when they are materialized.
+            reloadCards(widened ? rows.union(visibleRows()) : rows)
         }
         return true
     }
 
-    /// Re-draws the one card whose login's keychain answer changed — its height and its
-    /// **Allow…** row — without rebuilding the fleet.
+    /// Re-draws the one card whose login's keychain answer changed, and the fleet's **Allow…**
+    /// with it, without rebuilding the fleet.
     private func keychainAccessChanged(configPath: String) {
         guard let index = items.firstIndex(where: { $0.account.configPath == configPath })
         else { return }
@@ -407,8 +457,51 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         summaryTitle.stringValue = L10n.format("All Accounts · %d", summary.accountCount)
         summaryStatus.stringValue = summary.statusText
         summaryReset.stringValue = summary.nextReset.map {
-            L10n.format("Next reset in %@", UsageFormat.remaining(until: $0, from: now))
+            [
+                L10n.format("Next reset in %@", UsageFormat.remaining(until: $0, from: now)),
+                UsageFormat.glanceMoment($0, from: now)
+            ].joined(separator: UsageDefaults.segmentSeparator)
         } ?? ""
+    }
+
+    /// One notice and one **Allow…** for every login still waiting on its keychain item. The
+    /// tooltip names them; the button asks macOS for each in fleet order, one prompt per login.
+    private func applyKeychainGrant() {
+        let waiting = waitingGrantAccounts()
+        keychainRow.isHidden = waiting.isEmpty
+        guard !waiting.isEmpty else { return }
+        keychainNotice.stringValue = waiting.count == 1
+            ? UsageFormat.keychainGrantNotice
+            : L10n.format("Live usage needs keychain access for %d logins.", waiting.count)
+        keychainRow.toolTip = ListFormatter.localizedString(byJoining: waiting.map {
+            $0.presentation(in: .usage).visibleName
+        })
+    }
+
+    /// The waiting logins in fleet order. Bounded by how many are waiting, not by the fleet.
+    private func waitingGrantAccounts() -> [AgentAccount] {
+        waitingGrantAccountIDs
+            .compactMap { id in indexByAccountID[id].map { (id, $0) } }
+            .sorted { $0.1 < $1.1 }
+            .map { items[$0.1].account }
+    }
+
+    @objc private func allowKeychainClicked() {
+        keychainAccess.requestAccess(for: waitingGrantAccounts())
+    }
+
+    private func visibleRows() -> IndexSet {
+        let range = table.rows(in: table.visibleRect)
+        return IndexSet(integersIn: range.location..<(range.location + range.length))
+    }
+
+    private func reloadCards(_ rows: IndexSet) {
+        let rows = rows.filteredIndexSet { items.indices.contains($0) }
+        guard !rows.isEmpty else { return }
+        table.reloadData(
+            forRowIndexes: rows,
+            columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns)
+        )
     }
 
     private func applyLimitLegend() {
@@ -482,7 +575,7 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         table.selectionHighlightStyle = .none
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.intercellSpacing = NSSize(width: 0, height: Design.AccountUsageFleet.accountGap)
-        table.rowHeight = Design.AccountUsageFleet.estimatedBaseRowHeight
+        table.rowHeight = AccountUsageFleetCardView.minimumHeight + Design.AccountUsageFleet.cellInset * 2
         // Every child has a bounded, fixed line shape. Returning that height from the cheap item
         // value avoids AppKit retaining an automatic-height measured at the table's pre-popover
         // fitting width, which otherwise leaves phantom space between recycled cards.
@@ -513,7 +606,20 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             accountRows = table
         }
 
-        let content = NSStackView(views: [summaryRow, accountRows, limitLegend])
+        keychainNotice.applyFont(.caption)
+        keychainNotice.textColor = Design.Text.secondary
+        keychainNotice.lineBreakMode = .byTruncatingTail
+        keychainNotice.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        keychainButton.emphasis = .secondary
+        keychainButton.setAccessibilityIdentifier(AccountUsageFleetDefaults.keychainGrantIdentifier)
+        keychainButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        keychainRow.setViews([keychainNotice, keychainButton], in: .leading)
+        keychainRow.orientation = .horizontal
+        keychainRow.alignment = .centerY
+        keychainRow.spacing = Design.Spacing.small
+        keychainRow.isHidden = true
+
+        let content = NSStackView(views: [summaryRow, accountRows, keychainRow, limitLegend])
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = Design.Spacing.small
@@ -533,6 +639,7 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             content.bottomAnchor.constraint(equalTo: bottomAnchor),
             summaryRow.widthAnchor.constraint(equalTo: content.widthAnchor),
             accountRows.widthAnchor.constraint(equalTo: content.widthAnchor),
+            keychainRow.widthAnchor.constraint(equalTo: content.widthAnchor),
             limitLegend.widthAnchor.constraint(equalTo: content.widthAnchor),
             contentHeight
         ])
@@ -610,25 +717,14 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard items.indices.contains(row) else {
-            return Design.AccountUsageFleet.estimatedBaseRowHeight
-        }
+        guard items.indices.contains(row) else { return table.rowHeight }
         return estimatedHeight(for: items[row])
     }
 
+    /// Exact rather than estimated: every line of a card is `lineHeight`, so its height is its
+    /// line count, and the table never measures a card to learn it.
     private func estimatedHeight(for item: AccountUsageFleetItem) -> CGFloat {
-        let windows = min(
-            item.reading.usage?.allWindows.filter { !$0.isExpired(at: now) }.count ?? 0,
-            Design.AccountUsageFleet.maximumWindowsPerAccount
-        )
-        let action = item.allowsHandoff ? Design.AccountUsageFleet.estimatedActionHeight : 0
-        let grant = offersGrantByAccountID[item.account.id] == true
-            ? Design.AccountUsageFleet.estimatedActionHeight
-            : 0
-        return Design.AccountUsageFleet.estimatedBaseRowHeight
-            + CGFloat(windows) * Design.AccountUsageFleet.estimatedWindowRowHeight
-            + action
-            + grant
+        AccountUsageFleetCardView.height(for: item, at: now) + Design.AccountUsageFleet.cellInset * 2
     }
 
     func tableView(
@@ -646,222 +742,31 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             item: item,
             now: now,
             limits: limitsByAccountID[item.account.id] ?? [],
-            offersKeychainGrant: offersGrantByAccountID[item.account.id] == true
+            columns: columns
         )
         card.onHandoff = { [weak self] account in self?.onHandoff?(account) }
-        card.onAllowKeychainAccess = { [weak self] account in
-            self?.keychainAccess.requestAccess(for: [account])
-        }
         host.install(
             card,
             columnWidth: tableView.tableColumns.first?.width ?? tableView.bounds.width,
             // These cards deliberately use a non-glowing panel surface, so the 48-point halo
             // clearance used by glowing settings panels would only become empty row padding.
-            horizontalInset: Design.Spacing.hairline,
-            topInset: Design.Spacing.hairline,
-            bottomInset: Design.Spacing.hairline
+            horizontalInset: Design.AccountUsageFleet.cellInset,
+            topInset: Design.AccountUsageFleet.cellInset,
+            bottomInset: Design.AccountUsageFleet.cellInset
         )
         return host
     }
 }
 
-private final class AccountUsageFleetCardView: NSView {
-    private let item: AccountUsageFleetItem
-    private let now: Date
-    private let limits: [CustomLimit]
-    let offersKeychainGrant: Bool
-    var onHandoff: ((AgentAccount) -> Void)?
-    var onAllowKeychainAccess: ((AgentAccount) -> Void)?
+// MARK: - ThemeDerivedContent
 
-    init(
-        item: AccountUsageFleetItem,
-        now: Date,
-        limits: [CustomLimit],
-        offersKeychainGrant: Bool
-    ) {
-        self.item = item
-        self.now = now
-        self.limits = limits
-        self.offersKeychainGrant = offersKeychainGrant
-        super.init(frame: .zero)
-        setupViews()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    private func setupViews() {
-        wantsLayer = true
-        applySurface(fill: Design.Surface.panel, radius: .panel, border: Design.Surface.border)
-
-        let icon = NSImageView(image: AccountBadge.mark(for: item.account, surface: .usage) ?? NSImage())
-        icon.imageScaling = .scaleProportionallyDown
-        icon.contentTintColor = Design.Text.secondary
-        icon.translatesAutoresizingMaskIntoConstraints = false
-
-        let title = NSTextField(
-            labelWithString: L10n.format("%@ — %@", item.account.provider.displayName, item.account.presentation(in: .usage).visibleName)
-        )
-        title.applyFont(.body)
-        title.textColor = Design.Text.label
-        title.lineBreakMode = .byTruncatingTail
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let details = [item.account.presentation(in: .usage).email, item.reading.usage?.planLabel]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-        let subtitle = NSTextField(labelWithString: details)
-        subtitle.applyFont(.caption)
-        subtitle.textColor = Design.Text.secondary
-        subtitle.lineBreakMode = .byTruncatingTail
-
-        let labels = NSStackView(views: [title, subtitle])
-        labels.orientation = .vertical
-        labels.alignment = .leading
-        labels.spacing = Design.Spacing.hairline
-
-        let status = NSTextField(labelWithString: item.isCurrent ? L10n.string("Current") : "")
-        status.applyFont(.caption)
-        status.textColor = Design.Text.tertiary
-
-        let header = NSStackView(views: [icon, labels, status])
-        header.orientation = .horizontal
-        header.alignment = .centerY
-        header.spacing = Design.Spacing.small
-
-        var content: [NSView] = [header]
-        if let usage = item.reading.usage {
-            let activeWindows = usage.allWindows.filter { !$0.isExpired(at: now) }
-            let windows = Array(activeWindows.prefix(
-                Design.AccountUsageFleet.maximumWindowsPerAccount
-            ))
-            content.append(contentsOf: windows.map {
-                UsageWindowRow(
-                    window: $0,
-                    now: now,
-                    limits: limits
-                )
-            })
-            if windows.isEmpty {
-                content.append(caption(L10n.string("No active windows")))
-            }
-            let hidden = activeWindows.count - windows.count
-            if hidden > 0 {
-                content.append(caption(L10n.format("%d more windows", hidden)))
-            }
-        }
-
-        content.append(caption(footerText))
-
-        if offersKeychainGrant {
-            content.append(keychainGrantRow())
-        }
-
-        if item.allowsHandoff {
-            let button = ThemedButton(
-                title: L10n.string("Move to Account"),
-                target: self,
-                action: #selector(handoffClicked)
-            )
-            button.emphasis = .secondary
-            button.setAccessibilityIdentifier("usage.handoff.\(item.account.id.rawValue)")
-            content.append(button)
-        }
-
-        let stack = NSStackView(views: content)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Design.Spacing.small
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: Design.AccountUsageFleet.providerIconSize),
-            icon.heightAnchor.constraint(equalToConstant: Design.AccountUsageFleet.providerIconSize),
-            header.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            stack.topAnchor.constraint(
-                equalTo: topAnchor,
-                constant: Design.AccountUsageFleet.accountCardInset
-            ),
-            stack.bottomAnchor.constraint(
-                equalTo: bottomAnchor,
-                constant: -Design.AccountUsageFleet.accountCardInset
-            ),
-            stack.leadingAnchor.constraint(
-                equalTo: leadingAnchor,
-                constant: Design.AccountUsageFleet.accountCardInset
-            ),
-            stack.trailingAnchor.constraint(
-                equalTo: trailingAnchor,
-                constant: -Design.AccountUsageFleet.accountCardInset
-            )
-        ])
-        for row in content.dropFirst() {
-            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel("\(item.account.provider.displayName), \(item.account.displayName)")
-    }
-
-    private var footerText: String {
-        if let usage = item.reading.usage {
-            var parts = [L10n.format("Updated %@", UsageFormat.age(of: usage.observedAt))]
-            if let note = UsageFormat.sourceNote(usage.source) {
-                parts.append(note)
-            }
-            if case .stale = item.reading { parts.append(L10n.string("stale")) }
-            return parts.joined(separator: " · ")
-        }
-        return item.reading.error?.message ?? L10n.string("Fetching usage…")
-    }
-
-    private func caption(_ text: String) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.applyFont(.caption)
-        label.textColor = Design.Text.tertiary
-        label.maximumNumberOfLines = 2
-        label.lineBreakMode = .byTruncatingTail
-        return label
-    }
-
-    /// The notice and its answer on one line, so the card keeps the fixed height the fleet's
-    /// virtual table states for it.
-    private func keychainGrantRow() -> NSView {
-        let notice = NSTextField(labelWithString: UsageFormat.keychainGrantNotice)
-        notice.applyFont(.caption)
-        notice.textColor = Design.Text.secondary
-        notice.lineBreakMode = .byTruncatingTail
-        notice.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let button = ThemedButton(
-            title: UsageFormat.keychainGrantAction,
-            target: self,
-            action: #selector(allowKeychainClicked)
-        )
-        button.emphasis = .secondary
-        button.setAccessibilityIdentifier("usage.keychainGrant.\(item.account.id.rawValue)")
-        button.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        let row = NSStackView(views: [notice, button])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = Design.Spacing.small
-        return row
-    }
-
-    @objc private func handoffClicked() {
-        onHandoff?(item.account)
-    }
-
-    @objc private func allowKeychainClicked() {
-        onAllowKeychainAccess?(item.account)
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        AppThemeRefresh.repaint(self)
+extension AccountUsageFleetView: ThemeDerivedContent {
+    /// A theme or a font override changes what every column measures. The fleet measures again
+    /// and redraws the cards on screen; the rest take the new widths when they are materialized.
+    func rederiveThemedContent() {
+        let remeasured = AccountUsageFleetColumns.measured(for: items, now: now)
+        guard remeasured != columns else { return }
+        columns = remeasured
+        if tableIsBound { reloadCards(visibleRows()) }
     }
 }

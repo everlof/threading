@@ -131,7 +131,7 @@ final class UsageWindowRow: NSView {
 
     /// What a reader who cannot see the bar is told: the window, its number, and the user's own
     /// line when one binds it.
-    private static func spoken(
+    static func spoken(
         window: AccountUsage.Window,
         expired: Bool,
         rule: CustomLimit?
@@ -142,13 +142,13 @@ final class UsageWindowRow: NSView {
             + CustomLimitReceipt.name(for: rule, windowName: window.label)
     }
 
-    private static func value(for window: AccountUsage.Window, expired: Bool) -> String {
+    static func value(for window: AccountUsage.Window, expired: Bool) -> String {
         guard !expired, let percent = window.percent else { return UsageDefaults.unknownValue }
         return "\(percent)%"
     }
 
     /// Both the countdown and the absolute local time — "Resets in 3h 12m · 3:45 PM".
-    private static func reset(
+    static func reset(
         for window: AccountUsage.Window,
         expired: Bool,
         now: Date = Date()

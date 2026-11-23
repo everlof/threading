@@ -35123,6 +35123,17 @@
         }
       }
     },
+    "Live usage needs keychain access for %d logins." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liveanvändning behöver åtkomst till nyckelringen för %d inloggningar."
+          }
+        }
+      }
+    },
     "Live usage needs keychain access." : {
       "extractionState" : "manual",
       "localizations" : {

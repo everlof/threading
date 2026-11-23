@@ -55,6 +55,37 @@ viewport. It therefore neither clips a card nor puts a scroller inside the page'
 pinned toolbar popover instead gives the same table its own bounded viewport because there is no
 parent scroller.
 
+**Each account is a glance, not a page.** The first fleet drew every account the way the
+one-account popover does — a title and subtitle, three lines per window, a freshness line, a
+keychain notice and a full-width Move to Account button — so the 380-point popover held about
+two accounts, and with eight logins the question it exists for (which login has room, and when
+does each come back) took a scroll per account. `AccountUsageFleetCardView` now keeps who the
+account is in a left column — mark and name over `Current · plan · age` — and gives each active
+window one `UsageWindowGlanceRow`: compact name, the bar with its time and limit marks, the
+percentage, the countdown and the reset moment. `UsageFormat.glanceMoment` prints the time alone
+within a day and the weekday within the week; "tomorrow" is left to the countdown beside it, so
+the column keeps one width. Every line is `lineHeight` tall, so a row's height is its line count
+and the table is told it exactly rather than estimating. Eight logins with a five-hour and a
+weekly window each fit the popover's viewport without scrolling.
+
+The cards line up because their columns are not theirs. `AccountUsageFleetColumns` measures the
+widest name and status, window name, value, countdown and moment once per `show` and every card
+takes those widths, which leaves every bar the same length in the same place; a fill and its
+time mark then compare across accounts by eye, which is the point of the surface. The bar stops
+growing at `maximumBarWidth`: on the Settings page an unbounded fill put each percentage most of
+a page away from the window it names. The numeric
+columns use tabular figures, so they are measured once per string *shape*; opening the fleet costs
+two text measurements per account plus a handful, not one per printed value. A reading that needs
+more room widens the columns in O(that account) and reloads only the cards on screen; a theme or
+font switch measures again through `ThemeDerivedContent`. The identity column is bounded
+(96–160 points) so one long name truncates rather than taking every bar's width, and a realistic
+fleet — a long address, a move button and a model-scoped window — still leaves the bar more than
+60 points (`AccountUsageGlanceTests`). What the card no longer writes out is one hover away: the
+identity column's tooltip names the provider, email, plan, reading age and source, and each
+line's tooltip is `UsageWindowRow`'s full reset sentence. Move to Account is an inline icon
+button in the identity column, and the keychain notice is a single row under the cards for every
+waiting login.
+
 That scaling discipline continues after open. `AccountUsageDidChange` already carries an
 `AccountID`, so both hosts replace only that identity's cached item and reload only its table row.
 Status counts update

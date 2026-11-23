@@ -133,8 +133,9 @@ final class AccountUsageFleetTests: XCTestCase {
 
     func testSettingsFleetContributesItsCompleteLogicalHeightInsteadOfClippingCards() {
         let fleet = AccountUsageFleetView(scrollHost: .nestedPage)
-        fleet.show((0..<5).map { index in
-            item("settings-\(index)", fraction: Double(index + 1) / 10)
+        // Enough compact cards to run past the height a standalone fleet would stop at.
+        fleet.show((0..<12).map { index in
+            item("settings-\(index)", fraction: Double(index + 1) / 20)
         }, at: now)
 
         XCTAssertGreaterThan(
@@ -378,11 +379,12 @@ final class AccountUsageFleetTests: XCTestCase {
         let previousTheme = AppThemePalette.current
         defer { AppThemePalette.set(previousTheme) }
         let items = [
-            item("Default", fraction: 0.75, isCurrent: true),
-            item("nhartley", fraction: 0.02, resetsIn: 14_100),
-            item("ikeller", fraction: 0.26, resetsIn: 6 * 86_400),
-            item("Work", provider: .codex, fraction: 0.41),
-            item("Personal", provider: .codex, fraction: 0.94)
+            item("Default", fraction: 0.75, weekly: 0.62, isCurrent: true),
+            item("nhartley", fraction: 0.02, resetsIn: 14_100, weekly: 0.05),
+            item("ikeller", fraction: 0.26, resetsIn: 6 * 86_400, weekly: 0.81),
+            item("Work", provider: .codex, fraction: 0.41, weekly: 0.33),
+            item("Personal", provider: .codex, fraction: 0.94, weekly: 0.97),
+            item("Unread", reading: .notFetched)
         ]
         let currentID = items[0].account.id
         let handoffIDs = Set(items.dropFirst().prefix(2).map(\.account.id))
@@ -466,6 +468,7 @@ final class AccountUsageFleetTests: XCTestCase {
         provider: AgentKind = .claude,
         fraction: Double? = 0.20,
         resetsIn: TimeInterval = 3_600,
+        weekly: Double? = nil,
         reading: AccountUsageReading? = nil,
         isCurrent: Bool = false
     ) -> AccountUsageFleetItem {
@@ -475,16 +478,26 @@ final class AccountUsageFleetTests: XCTestCase {
             configPath: "/tmp/usage-fleet-\(name)",
             displayName: name
         )
+        let fiveHour = AccountUsage.Window(
+            id: "5h",
+            label: "5-hour",
+            fraction: fraction,
+            resetsAt: now.addingTimeInterval(resetsIn),
+            windowDuration: 5 * 3_600
+        )
+        // The weekly window stands three days and a bit from its reset, so its time mark sits
+        // past half way and a fill on either side of it reads as ahead of or behind the clock.
+        let sevenDay = weekly.map {
+            AccountUsage.Window(
+                id: "7d",
+                label: "Weekly",
+                fraction: $0,
+                resetsAt: now.addingTimeInterval(3 * 86_400 + 7_200),
+                windowDuration: 7 * 86_400
+            )
+        }
         let resolvedReading = reading ?? .current(AccountUsage(
-            windows: [
-                AccountUsage.Window(
-                    id: "5h",
-                    label: "5-hour",
-                    fraction: fraction,
-                    resetsAt: now.addingTimeInterval(resetsIn),
-                    windowDuration: 5 * 3_600
-                )
-            ],
+            windows: [fiveHour] + [sevenDay].compactMap { $0 },
             planLabel: "Pro",
             observedAt: now,
             source: .api

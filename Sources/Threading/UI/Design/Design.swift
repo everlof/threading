@@ -1296,19 +1296,36 @@ public enum Design {
     public enum AccountUsageFleet {
         public static let settingsMaximumHeight: CGFloat = 430
         public static let popoverMaximumHeight: CGFloat = 520
-        public static let popoverWidth: CGFloat = 380
-        public static let estimatedBaseRowHeight: CGFloat = 86
-        public static let estimatedWindowRowHeight: CGFloat = 50
-        public static let estimatedActionHeight: CGFloat = Size.chipHeight + Spacing.small
+        /// Wide enough that a window line keeps a bar worth comparing beside the account's name,
+        /// its percentage, countdown and reset moment.
+        public static let popoverWidth: CGFloat = 540
         public static let maximumWindowsPerAccount = 6
         /// A detached embedded table may bind this many cheap rows before an enclosing page clip
         /// exists. Larger fleets wait for the real Settings viewport, or AppKit would correctly
         /// consider their complete logical height visible and eagerly ask for every cell.
         public static let embeddedEagerRowCap = 12
         public static let minimumViewportHeight: CGFloat = 112
-        public static let providerIconSize: CGFloat = 18
-        public static let accountCardInset = Spacing.inset
+        public static let accountIconSize: CGFloat = 14
         public static let accountGap = Spacing.small
+        /// Every line of a card — the name, the plan and freshness under it, each window — is
+        /// this tall, so a card's height follows from its line count and is never measured.
+        public static let lineHeight: CGFloat = 18
+        public static let lineGap = Spacing.hairline
+        /// The name over its plan and freshness. Also the common two-window card's height, so
+        /// neither column waits on the other.
+        public static let identityLines = 2
+        /// The identity column fits the fleet's longest name between these bounds; a longer
+        /// one truncates rather than taking the bars' width.
+        public static let minimumIdentityWidth: CGFloat = 96
+        public static let maximumIdentityWidth: CGFloat = 160
+        public static let columnGap = Spacing.medium
+        /// Where a window line's bar stops growing on a wide page, so its reading stays near
+        /// its name rather than a page-width away.
+        public static let maximumBarWidth: CGFloat = 280
+        public static let cardHorizontalInset = Spacing.medium
+        public static let cardVerticalInset = Spacing.small
+        /// The cell's own inset around each card.
+        public static let cellInset = Spacing.hairline
     }
 
     /// The two lines drawn across a provider usage gauge. Time is neutral chronology; a custom

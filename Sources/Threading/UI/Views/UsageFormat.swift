@@ -115,6 +115,21 @@ public enum UsageFormat {
         return "\(dayFormatter.string(from: date)), \(time)"
     }
 
+    /// The reset moment for a line that prints the countdown beside it: the time alone within a
+    /// day, the weekday and time within the week, else a dated form. "Tomorrow" is left to the
+    /// countdown — `21h 3m` beside `09:15` already says which 09:15 — so a column of these keeps
+    /// one width.
+    public static func glanceMoment(_ date: Date, from now: Date = Date()) -> String {
+        let time = timeFormatter.string(from: date)
+        let ahead = date.timeIntervalSince(now)
+        if ahead < glanceTimeOnlySpan { return time }
+        if ahead < glanceWeekdaySpan { return "\(weekdayFormatter.string(from: date)) \(time)" }
+        return "\(dayFormatter.string(from: date)), \(time)"
+    }
+
+    private static let glanceTimeOnlySpan: TimeInterval = 24 * 60 * 60
+    private static let glanceWeekdaySpan: TimeInterval = 7 * 24 * 60 * 60
+
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.timeStyle = .short

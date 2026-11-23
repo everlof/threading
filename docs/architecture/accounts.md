@@ -640,11 +640,15 @@ rate-limit pressure: a ring gauging the peak window beside every window's own va
 red past 92%, each value tinted by its own window's severity. Hovering opens the compact current-
 account reading. The hover popup grants a short grace to cross from the pill and stays open while
 the pointer is inside, so native keychain grants and scrollable windows remain reachable even
-without extension content. A plain click pins it, and Option-click opens the pinned, scrollable all-account
-fleet also used at the top of Usage settings. Option is deliberate: Control-click remains the
-platform's secondary-click convention. The fleet shows active windows only and, when the current
-conversation passes `SessionMigration`'s provider/transcript safety checks, offers the existing
-Move to Account operation on eligible destinations; presentation never broadens migration rules.
+without extension content. A plain click pins it, and Option-click opens the pinned all-account
+fleet also used at the top of Usage settings: a glance, one compact card per login with each
+window on one line, so every login's room and reset can be read without scrolling (the card's
+anatomy is in [`usage-dashboard.md`](usage-dashboard.md#three-layers-one-page)). Option is
+deliberate: Control-click remains the platform's secondary-click convention. The fleet shows
+active windows only and, when the current conversation passes `SessionMigration`'s
+provider/transcript safety checks, offers the existing Move to Account operation on eligible
+destinations as an inline button beside the login's name; presentation never broadens migration
+rules.
 
 The pill also keeps a reset-arrow/count beside its window reading. A known zero stays visible;
 missing inventory is an em dash, never inferred zero. The same hover list virtualizes reset
@@ -785,8 +789,10 @@ status line's "toggle off and on". Now:
   `ClaudeKeychainAccessDidChange` when it changes.
 - `ClaudeKeychainAccess` is the one host operation and the one predicate. `offersGrant` is true
   when the opt-in is on and the item last refused; no provider check is needed because only the
-  Claude fetcher reads these items. The usage popover and the fleet card show **Allow…** beside
-  the reading; the Privacy row names the waiting logins and carries the same button; the palette
+  Claude fetcher reads these items. The usage popover shows **Allow…** beside the reading; the
+  fleet shows one notice and one **Allow…** under its cards for every waiting login, asking for
+  each in fleet order — on a glance surface the same sentence inside each card was most of what
+  there was to read; the Privacy row names the waiting logins and carries the same button; the palette
   command `app.allowClaudeKeychainAccess` covers every login; and a verified Claude Add Login
   (`AgentAccountSetupProvider.didVerifyLogin`) asks at once when the opt-in is on — the one
   prompt without a button, because the user has just finished a sign-in they started.
@@ -1335,8 +1341,10 @@ resolutions:
   popover, where the pane's height is not at stake.
 
 `UsageWindowRow` and `UsageBarView` belong to the toolbar's popover and the usage settings page
-now. `AccountUsageFleetView` composes those rows into a current-first, virtualized multi-account
-surface shared by Settings and the toolbar's Option-click popover. Its aggregate reports account
+now. `AccountUsageFleetView` lays the same readings out as glance lines — `UsageWindowGlanceRow`
+puts a window's name, bar, value, countdown and reset moment on one line — inside one
+`AccountUsageFleetCardView` per login: a current-first, virtualized multi-account surface shared
+by Settings and the toolbar's Option-click popover. Its aggregate reports account
 states and the next reset, never an average across incompatible windows. A custom-limit mark is
 keyed once in each host's footer rather than repeated under every window or account card.
 `AccountUsage.readings` is the structured reading every tinting surface consumes — the
