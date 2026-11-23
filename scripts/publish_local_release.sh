@@ -191,7 +191,11 @@ say "Verifying the remote host components before publishing refs"
 python3 "$ROOT/scripts/check_remote_components.py"
 
 say "Running the Mac release quality gate before publishing refs"
-"$ROOT/scripts/ci.sh" --mac-release
+if [[ -n "${THREADING_RELEASE_QUALITY_RECEIPT:-}" ]]; then
+    python3 "$ROOT/scripts/release_quality.py" "$THREADING_RELEASE_QUALITY_RECEIPT"
+else
+    "$ROOT/scripts/ci.sh" --mac-release
+fi
 
 # Tests are long enough for another local process or chat to move the branch or edit the shared
 # checkout. Never substitute whatever HEAD happens to mean now for the commit preflighted above.

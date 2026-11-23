@@ -40,7 +40,16 @@ def sh(*arguments)
     raise "wrong Sentry destination" unless arguments[1..2] == ["SENTRY_ORG=threading", "SENTRY_PROJECT=threading-ios"]
     record("sentry:#{arguments[4]}", arguments.drop(5))
   else
-    record(arguments.first == "node" ? "production" : "ci")
+    name = if arguments.first == "node"
+      "production"
+    elsif arguments.first == "python3"
+      "quality-receipt"
+    elsif arguments.first.end_with?("/check_secrets.sh")
+      "secrets"
+    else
+      "ci"
+    end
+    record(name)
   end
 end
 def build_for_app_store
@@ -228,7 +237,7 @@ puts JSON.generate(value: value, failure: failure)
 
     def run_lane(self, **environment):
         env = {key: value for key, value in os.environ.items()
-               if key not in {"FAIL_AT", "DIRTY_AT", "CHANGE_AT"}}
+               if key not in {"FAIL_AT", "DIRTY_AT", "CHANGE_AT", "THREADING_RELEASE_QUALITY_RECEIPT"}}
         env.update(environment)
         result = subprocess.run(
             ["ruby", "-e", HARNESS, str(ROOT / "fastlane/Fastfile")],
@@ -267,6 +276,19 @@ puts JSON.generate(value: value, failure: failure)
                 result = self.run_lane(FAIL_AT=gate)
                 self.assertIsNotNone(result["failure"])
                 self.assertNotIn("upload", [call["name"] for call in result["calls"]])
+
+    def test_full_release_evidence_replaces_ci_but_keeps_live_and_secret_checks(self):
+        variables = {"THREADING_RELEASE_QUALITY_RECEIPT": "/fixture/quality.json"}
+        result = self.run_lane(**variables)
+        self.assertIsNone(result["failure"])
+        names = [call["name"] for call in result["calls"]]
+        self.assertNotIn("ci", names)
+        for name in ["quality-receipt", "secrets", "sentry:check", "production"]:
+            self.assertLess(names.index(name), names.index("upload"))
+        for gate in ["quality-receipt", "secrets"]:
+            refused = self.run_lane(**variables, FAIL_AT=gate)
+            self.assertIsNotNone(refused["failure"])
+            self.assertNotIn("upload", [call["name"] for call in refused["calls"]])
 
     def test_failed_upload_does_not_record_a_deploy(self):
         result = self.run_lane(FAIL_AT="upload")

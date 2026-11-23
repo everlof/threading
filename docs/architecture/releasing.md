@@ -5,7 +5,8 @@ For an agent driving both Apple apps, start with
 It keeps logs on disk, reports compact checkpoints, runs the complete Mac/iOS quality gate and
 GUI journeys before committing, refreshes stale remote-host components, publishes the Mac app,
 uploads the exact iOS archive and optionally submits it to App Review. The existing publishers
-retain their checks. `ci.sh --full-release` includes the entire Mac plan and the mobile lanes;
+retain their live and artifact checks. A local `quality.json` receipt lets both publishers verify
+the same successful full CI run rather than repeat it. `ci.sh --full-release` includes the entire Mac plan and the mobile lanes;
 `--mac-release` retains its direct-distribution scope.
 
 How a distributable Threading.app is produced, and how Sparkle updates it. Sparkle is wired in:
@@ -27,7 +28,12 @@ ref moves, then proves the checkout remained unchanged during that check. Only t
 the outer repository and annotated tag, temporarily prevent the tag workflow from racing a second
 signed build, and invoke the same publisher locally.
 The gate's `--mac-release` mode runs `Threading-All` once in fresh DerivedData with complete
-concurrency checking and the warning ratchet. This includes the tests formerly run by the
+concurrency checking and the warning ratchet. Under the full-release driver, the local publisher
+can instead verify `THREADING_RELEASE_QUALITY_RECEIPT` with `scripts/release_quality.py`.
+Only a successful `ci.sh --full-release` can issue this receipt. Its source tree, submodules,
+toolchain, simulator, build overrides and retained CI log hash must still match. Commit creation
+may change HEAD while preserving the tested tree. Invalid evidence stops publication; an absent
+receipt retains the standalone Mac gate. This includes the tests formerly run by the
 driver's separate `mac-all` invocation as well as the off-screen plan; package, service and
 repository checks remain in the same gate. Ordinary CI still selects the off-screen Mac plan.
 The publisher's duplicate quality-gate invocation is skipped only inside that driver, after the
@@ -1419,6 +1425,11 @@ before the long test gate. It then checks Sentry project access, runs `scripts/c
 iOS), and verifies the production service and report intake. `sentry-release.sh prepare` then
 uses that archive's app and dSYMs with `SENTRY_PROJECT=threading-ios`; only a successful TestFlight
 upload records a deploy, in `production` to match the Release SDK configuration.
+
+When the full-release driver supplies `THREADING_RELEASE_QUALITY_RECEIPT`, the lane verifies that
+complete CI evidence instead of starting a second CI run. It still checks Sentry, scans committed
+history for secrets and probes production. There is no boolean skip flag: missing or stale supplied
+evidence fails closed. Standalone `beta` without a receipt runs CI normally.
 
 `allow_dirty:true` no longer bypasses validation. The checkout, including untracked files, must
 be clean before the archive and remain at the same commit after archive validation, the quality

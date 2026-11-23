@@ -566,9 +566,12 @@ tag as explicit refspecs and disables recursion in both configuration and the pu
 push primitive into a convenience command. The full-release driver
 `scripts/release_all.py` also publishes an explicit, nonrecursive outer-master source ref when
 stale remote-host components require it, after its full Mac/iOS and GUI gates. It never pushes
-submodules. Before either app-release ref moves the local publisher runs both `scripts/test.sh
-all` and `scripts/ci.sh`, then proves the clean checkout still points at the commit those gates
-tested; the locally invoked publisher skips only that duplicate quality-gate run.
+submodules. Before either app-release ref moves the local publisher runs `ci.sh --mac-release`
+(including the complete Mac plan), or verifies the full-release driver's complete Mac/iOS CI
+receipt against the exact tree, submodules, tools, simulator and retained log. It then proves the
+clean checkout is still the one validated. The same full-release receipt can satisfy Fastlane's
+duplicate CI invocation; live, credential, secret and artifact checks remain mandatory. Missing
+or stale supplied evidence fails closed; standalone publishers without it retain their own tests.
 
 **Fast is defined by "orders a window on screen", not by "is UI".** Almost every UI test here —
 all the `*RenderTests`, the themed component tests, the pane header/footer tests — builds an

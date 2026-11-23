@@ -14,10 +14,14 @@ import os
 from pathlib import Path
 import re
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_quality as quality
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "everlof/threading"
@@ -41,11 +45,7 @@ def git(*arguments: str, env=None) -> str:
 
 def checkout_tree() -> str:
     """Hash exactly what --commit-all would stage, without touching the real index."""
-    with tempfile.TemporaryDirectory(prefix="threading-release-index-") as directory:
-        env = dict(os.environ, GIT_INDEX_FILE=str(Path(directory) / "index"))
-        git("read-tree", "HEAD", env=env)
-        git("add", "-A", env=env)
-        return git("write-tree", env=env)
+    return quality.source_tree(ROOT)
 
 
 def save_json(path: Path, value: dict) -> None:
@@ -53,6 +53,12 @@ def save_json(path: Path, value: dict) -> None:
     temporary.write_text(json.dumps(value, indent=2) + "\n")
     temporary.chmod(0o600)
     temporary.replace(path)
+
+
+def require_disk_space() -> None:
+    free = shutil.disk_usage(ROOT).free
+    if free < 30 * 1024**3:
+        raise ReleaseError(f"Release needs at least 30 GiB free before starting; available: {free / 1024**3:.1f} GiB")
 
 
 def mobile_test_destination() -> str:
@@ -133,7 +139,8 @@ class Release:
             self.event(step=name, status="already-passed")
             return
         log = self.directory / f"{name}-{time.time_ns()}.log"
-        record = {"status": "running", "input": key, "log": str(log), "started": time.time()}
+        record = {"status": "running", "input": key, "command": command,
+                  "log": str(log), "started": time.time()}
         self.state["steps"][name] = record
         save_json(self.state_path, self.state)
         self.event(step=name, status="running", log=str(log))
@@ -157,9 +164,10 @@ class Release:
                 record["status"] = "interrupted"
                 save_json(self.state_path, self.state)
                 raise
-        record.update(status="passed" if code == 0 else "failed", exit_code=code)
+        record.update(status="passed" if code == 0 else "failed", exit_code=code,
+                      seconds=round(time.time() - record["started"], 1))
         save_json(self.state_path, self.state)
-        self.event(step=name, status=record["status"], log=str(log))
+        self.event(step=name, status=record["status"], seconds=record["seconds"], log=str(log))
         if code:
             # Keep diagnostics on disk; even failure output stays bounded for small agents.
             with log.open("rb") as stream:
@@ -176,9 +184,24 @@ class Release:
             raise ReleaseError("Submodule source changed during validation; rerun after other writers finish")
 
     def validate(self) -> tuple[str, str]:
-        capture("docker", "info", "--format", "{{.ServerVersion}}")
+        require_disk_space()
+        docker_version = capture("docker", "info", "--format", "{{.ServerVersion}}")
         revision, tree = git("rev-parse", "HEAD"), checkout_tree()
-        key = tree + ":" + capture("xcodebuild", "-version") + ":" + os.environ.get("THREADING_MOBILE_TEST_DESTINATION", "")
+        inputs = quality.fingerprint(ROOT, tree=tree)
+        key = quality.input_key(inputs)
+        # This is a compile check, not a shipping artifact. Bound its disk lifetime even on failure.
+        with tempfile.TemporaryDirectory(prefix="ios-release-preflight-", dir=self.directory) as derived_data:
+            self.step("ios-release-build", ["xcodebuild", "-project", "Threading.xcodeproj",
+                      "-scheme", "ThreadingMobile", "-configuration", "Release",
+                      "-destination", "generic/platform=iOS", "-derivedDataPath",
+                      derived_data, "build", "CODE_SIGNING_ALLOWED=NO",
+                      "COMPILER_INDEX_STORE_ENABLE=NO"], key)
+        try:
+            self.assert_snapshot(revision, tree)
+        except ReleaseError:
+            self.state["steps"]["ios-release-build"]["status"] = "invalidated"
+            save_json(self.state_path, self.state)
+            raise
         for name, command in [("linux-runners", ["python3", "-m", "unittest", "discover", "-s", "Platforms/Linux/tests"]),
                               ("proxy", ["python3", "scripts/test-proxy.py"]),
                               ("linux-bundle", ["Platforms/Linux/bundle-smoke.sh"]),
@@ -192,13 +215,22 @@ class Release:
                 self.event(step=name, status="omitted", reason=self.omit_ui_reason)
                 self.assert_snapshot(revision, tree)
                 continue
-            self.step(name, command, key)
+            reuse = True
+            if name == "quality":
+                try:
+                    quality.verify_receipt(ROOT, self.directory / "quality.json", inputs=inputs, allow_dirty=True)
+                except quality.ReceiptError:
+                    reuse = False
+            step_key = key + ":docker:" + docker_version if name in {"linux-runners", "proxy", "linux-bundle"} else key
+            self.step(name, command, step_key, cache=reuse)
             try:
                 self.assert_snapshot(revision, tree)
             except ReleaseError:
                 self.state["steps"][name]["status"] = "invalidated"
                 save_json(self.state_path, self.state)
                 raise
+            if name == "quality":
+                quality.write_receipt(ROOT, self.directory / "quality.json", self.state["steps"].get(name, {}), inputs)
             if name == "ui" and self.state.pop("ui_omission", None) is not None:
                 save_json(self.state_path, self.state)
         return revision, tree
@@ -268,15 +300,16 @@ class Release:
             revision = self.commit(f"Prepare Threading {version}", revision, tree)
         revision = self.publish_components(revision, tree)
         tree = git("rev-parse", "HEAD^{tree}")
-        # Every existing publishing gate still runs. Checkpoints save agent tokens, not checks.
+        # Publishers verify complete CI evidence instead of repeating the same suite.
+        publication_env = dict(os.environ, THREADING_RELEASE_QUALITY_RECEIPT=str(self.directory / "quality.json"))
         self.assert_snapshot(revision, tree)
-        self.step("macos", ["scripts/publish_local_release.sh", self.tag], revision)
+        self.step("macos", ["scripts/publish_local_release.sh", self.tag], revision, env=publication_env)
         self.assert_snapshot(revision, tree)
         self.step("public-sdk", ["scripts/verify_published_plugin_sdk.sh", self.tag, version], revision)
         self.assert_snapshot(revision, tree)
         receipt = self.directory / "ios.json"
         fastlane = ["bundle", "exec", "fastlane", "ios"]
-        lane_env = dict(os.environ, FASTLANE_SKIP_UPDATE_CHECK="1", FASTLANE_SKIP_DOCS="1",
+        lane_env = dict(publication_env, FASTLANE_SKIP_UPDATE_CHECK="1", FASTLANE_SKIP_DOCS="1",
                         FASTLANE_DISABLE_COLORS="1")
         self.step("ios", fastlane + ["beta", f"receipt:{receipt}"], revision, env=lane_env)
         self.assert_snapshot(revision, tree)
@@ -326,6 +359,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ReleaseError, KeyboardInterrupt) as error:
+    except (ReleaseError, quality.ReceiptError, KeyboardInterrupt) as error:
         print(json.dumps({"status": "stopped", "reason": str(error) or "interrupted"}), file=sys.stderr)
         sys.exit(1)

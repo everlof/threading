@@ -34,6 +34,9 @@ class FullReleaseDriverTests(unittest.TestCase):
         self.events = patch.object(self.release, "event")
         self.events.start()
         self.addCleanup(self.events.stop)
+        context = patch.object(driver.quality, "runtime_context", return_value={"xcode": "fixture"})
+        context.start()
+        self.addCleanup(context.stop)
 
     def test_tree_includes_untracked_content_without_staging_and_survives_commit(self):
         old = driver.checkout_tree()
@@ -132,6 +135,8 @@ class FullReleaseDriverTests(unittest.TestCase):
             return real_capture(*command, **kwargs)
 
         with patch.object(driver, "capture", side_effect=capture), \
+             patch.object(driver, "require_disk_space"), \
+             patch.object(driver.quality, "write_receipt"), \
              patch.object(self.release, "step") as step:
             self.release.validate()
             self.assertIn("ui", [call.args[0] for call in step.call_args_list])
@@ -141,7 +146,7 @@ class FullReleaseDriverTests(unittest.TestCase):
             self.release.state["steps"]["ui"] = failed
             self.release.validate()
         self.assertEqual([call.args[0] for call in step.call_args_list],
-                         ["linux-runners", "proxy", "linux-bundle", "quality"])
+                         ["ios-release-build", "linux-runners", "proxy", "linux-bundle", "quality"])
         recorded = json.loads(self.release.state_path.read_text())
         self.assertEqual(recorded["steps"]["ui"], failed)
         self.assertEqual(recorded["ui_omission"]["reason"], self.release.omit_ui_reason)
@@ -152,6 +157,56 @@ class FullReleaseDriverTests(unittest.TestCase):
             with self.assertRaisesRegex(driver.ReleaseError, "--commit-all"):
                 self.release.run(commit_all=False, submit_review=True, verify_only=False)
             validate.assert_not_called()
+
+    def test_low_disk_stops_before_any_build_or_service_call(self):
+        from types import SimpleNamespace
+        with patch.object(driver.shutil, "disk_usage", return_value=SimpleNamespace(free=1024**3)), \
+             patch.object(driver, "capture") as capture, patch.object(self.release, "step") as step:
+            with self.assertRaisesRegex(driver.ReleaseError, "30 GiB"):
+                self.release.validate()
+        capture.assert_not_called()
+        step.assert_not_called()
+
+    def test_release_compile_failure_stops_before_linux_and_full_ci(self):
+        with patch.object(driver, "require_disk_space"), \
+             patch.object(driver, "capture", return_value="docker-fixture"), \
+             patch.object(self.release, "step", side_effect=driver.ReleaseError("Release compilation failed")) as step:
+            with self.assertRaisesRegex(driver.ReleaseError, "Release compilation failed"):
+                self.release.validate()
+        self.assertEqual(step.call_count, 1)
+        self.assertEqual(step.call_args.args[0], "ios-release-build")
+        self.assertIn("Release", step.call_args.args[1])
+        self.assertEqual(list(self.release.directory.glob("ios-release-preflight-*")), [])
+
+    def test_quality_runs_once_across_commit_publish_checks_and_retry_but_bad_log_reruns_it(self):
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        ci = scripts / "ci.sh"
+        ci.write_text("#!/bin/sh\nprintf x >> build/ci-count\nprintf 'fixture complete gate passed\\n'\n")
+        ci.chmod(0o755)
+        (self.root / "phone-source").write_text("candidate source")
+        real_step = self.release.step
+        real_capture = driver.capture
+
+        def step(name, command, key, **kwargs):
+            if name == "quality":
+                real_step(name, command, key, **kwargs)
+
+        self.release.omit_ui_reason = "fixture has no GUI"
+        with patch.object(driver, "require_disk_space"), \
+             patch.object(driver, "capture", side_effect=lambda *args, **kw: "docker-fixture" if args[0] == "docker" else real_capture(*args, **kw)), \
+             patch.object(self.release, "step", side_effect=step):
+            self.release.validate()
+            driver.git("add", "-A")
+            driver.git("commit", "-m", "same tested tree")
+            receipt = self.release.directory / "quality.json"
+            for _ in range(2):  # The Mac and iOS consumers use this same verifier.
+                driver.quality.verify_receipt(self.root, receipt)
+            self.release.validate()
+            self.assertEqual((self.root / "build/ci-count").read_text(), "x")
+            Path(self.release.state["steps"]["quality"]["log"]).write_text("damaged evidence")
+            self.release.validate()
+            self.assertEqual((self.root / "build/ci-count").read_text(), "xx")
 
     def test_failed_child_is_not_cached_and_changed_input_runs_again(self):
         with self.assertRaises(driver.ReleaseError):
@@ -195,6 +250,10 @@ class FullReleaseDriverTests(unittest.TestCase):
         submit = step.call_args_list[5].args[1][-1]
         self.assertEqual(upload, submit)
         self.assertTrue(upload.startswith("receipt:"))
+        mac_env = step.call_args_list[0].kwargs["env"]
+        ios_env = step.call_args_list[2].kwargs["env"]
+        self.assertEqual(mac_env["THREADING_RELEASE_QUALITY_RECEIPT"],
+                         ios_env["THREADING_RELEASE_QUALITY_RECEIPT"])
 
 
 if __name__ == "__main__":

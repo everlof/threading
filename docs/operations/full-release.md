@@ -5,7 +5,7 @@ only when a failing step requires a code change.
 
 1. Wait for any work the user named to finish. Stop if another session is still editing this
    checkout. Review `git status --short`, release notes, and the user's publication scope.
-   The Mac must be unlocked with its display awake for the visible-window tests. The driver
+   Keep at least 30 GiB free. The Mac must be unlocked with its display awake for the visible-window tests. The driver
    checks this before starting, keeps automatic display sleep off for its lifetime, and restores
    normal idle behavior when it exits. It never changes saved settings or unlocks the screen.
    If a submodule changed, test and commit it in its owning repository first, explicitly publish
@@ -40,7 +40,9 @@ Only when the user explicitly declines further UI automation, add
 omission separately, and reports `ui_verified: false`. Report that limitation with the release;
 never use the option merely to get past a failing test. All other gates still run.
 
-The driver checks Docker first, then runs the Linux runner contracts, portable proxy tests and
+The driver checks free space and Docker, then compiles the iOS Release configuration for a generic
+physical device without signing. A Release-only compile failure stops before the long tests.
+That check's temporary DerivedData is removed on both success and failure. It then runs the Linux runner contracts, portable proxy tests and
 the complete packaged Linux preview suite. It runs all Mac and iOS test targets,
 repository/package/controller/service checks and warning ceilings through `ci.sh --full-release`,
 then the app-level XCUITest journeys. Hardware, live-provider, APNs and specialist performance
@@ -53,9 +55,18 @@ on a particular iPhone model name or install into a developer's existing simulat
 destination reaches the quality gate and Fastlane's later validation.
 
 All nonignored changes are tested before the requested commit. A private temporary index hashes
-the complete candidate tree without altering the real index. Checkpoints bind to that tree;
-changed input reruns tests. Publication still uses the existing macOS and TestFlight gates. No
-publication gate is skipped by a checkpoint from the precommit checks.
+the complete candidate tree without altering the real index. Creating a commit of that same tree
+does not invalidate the results. A successful `ci.sh --full-release` writes `quality.json`, bound
+to the tree, submodules, Xcode/Swift and supporting tool versions, simulator and build overrides.
+It also hashes the successful CI log. Both publishers verify this evidence instead of repeating
+the same complete CI suite. Missing, damaged or stale evidence makes the driver rerun CI; a
+publisher given invalid evidence refuses publication. Without a receipt, standalone publishers
+run their ordinary tests. Source changes conservatively invalidate the full receipt; this is not
+yet per-platform dependency caching.
+
+UI journeys remain a separate gate and never become passed through a quality receipt. Signing,
+credential checks, secret scanning, public component verification and live production contracts
+remain publication prerequisites. Only the duplicate local CI run is replaced by verified evidence.
 
 Stale remote-host components trigger an explicit, nonrecursive push of the tested outer master
 commit, builds/tests for both Linux architectures, publication and download verification, then
@@ -67,7 +78,8 @@ Local credentials are the existing Keychain, ignored `.release-local/`, `.sentry
 `fastlane/.env` setup described in `docs/architecture/releasing.md`. Never print or commit them.
 Fastlane's `beta receipt:<path>` builds and validates the Release archive before its long test
 gate, then records the IPA hash, source commit, version and build number. Retries retain that
-archive even when CI failed; every publication check still runs. They never select Apple's changing latest
+archive even when CI failed. Its quality gate verifies the full-release evidence when supplied,
+or runs CI itself otherwise; live and secret checks still run. They never select Apple's changing latest
 build. A confirmed upload is never repeated while Apple's build list catches up. An existing
 build without a confirmed upload receipt stops for reconciliation rather
 than claiming an unrelated upload. `submit_review receipt:<path>` requires the recorded upload

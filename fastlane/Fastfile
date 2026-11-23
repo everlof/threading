@@ -368,7 +368,13 @@ end
 
 def testflight_quality_gate
   sentry_ios("check")
-  sh(File.join(REPOSITORY, "scripts/ci.sh"))
+  receipt = ENV["THREADING_RELEASE_QUALITY_RECEIPT"]
+  if receipt && !receipt.empty?
+    sh("python3", File.join(REPOSITORY, "scripts/release_quality.py"), receipt)
+    sh(File.join(REPOSITORY, "scripts/check_secrets.sh"))
+  else
+    sh(File.join(REPOSITORY, "scripts/ci.sh"))
+  end
   sh("node", File.join(REPOSITORY, "Service/ThreadingControlPlane/scripts/verify-production.mjs"))
 end
 
