@@ -505,7 +505,7 @@ final class RemoteAppModel: ObservableObject {
     }
     private var deferredHostOpen: DeferredHostOpen?
 
-    private let hostedConnections = HostedRemoteConnectionManager()
+    private let hostedConnections: HostedRemoteConnectionManager
     /// Browses for paired Macs on this network while the app is in front of somebody.
     private let discovery = RemoteHostDiscovery()
     /// Where each paired Mac was last found on this network. In memory only: it is a fact about
@@ -655,9 +655,11 @@ final class RemoteAppModel: ObservableObject {
         themeCache: MobileThemeCacheStore = MobileThemeCacheStore(),
         dashboardCache: MobileDashboardCacheStore = MobileDashboardCacheStore(),
         hostStore: RemoteHostStore = RemoteHostStore(),
+        hostedConnections: HostedRemoteConnectionManager = HostedRemoteConnectionManager(),
         protectedDataAvailable: @escaping () -> Bool = { UIApplication.shared.isProtectedDataAvailable }
     ) {
         self.store = hostStore
+        self.hostedConnections = hostedConnections
         self.protectedDataAvailable = protectedDataAvailable
         self.continuity = continuity
         self.newSessionDefaults = newSessionDefaults
@@ -3788,7 +3790,9 @@ final class RemoteAppModel: ObservableObject {
         let route: HostedRemoteRoute
         do {
             let routable = await hostedRouteRecord(for: host, trace: trace)
-            guard let prepared = try await hostedConnections.route(for: routable, trace: trace) else {
+            guard let prepared = try await hostedConnections.route(
+                for: routable, retention: hostedRetention(for: host.id), trace: trace
+            ) else {
                 MobileDiagnostics.recordConnectivity(
                     .hostRouteEnded,
                     level: .warning,
@@ -3944,7 +3948,7 @@ final class RemoteAppModel: ObservableObject {
     /// tunnel — prepared here, when the walk reaches it, rather than before the first request —
     /// then the Mac's other addresses in wave order. Only the last attempt replays a lost
     /// response on its own address; every earlier one is replayed by the address after it.
-    private func performMutation<Response>(
+    func performMutation<Response>(
         for hostID: String,
         operation: (RemoteClient, String) async throws -> Response
     ) async throws -> Response {
@@ -4124,7 +4128,11 @@ final class RemoteAppModel: ObservableObject {
                     if candidate.isHosted { await hostedConnectionFailed(hostID: host.id) }
                     continue
                 }
-                if candidate.isHosted { await hostedConnectionFailed(hostID: host.id) }
+                // A refusal about one chat is still a valid answer over the shared tunnel.
+                // Only an unreadable response leaves this non-failover route suspect.
+                if candidate.isHosted, case .invalidResponse = error {
+                    await hostedConnectionFailed(hostID: host.id)
+                }
                 throw error
             } catch {
                 noteRouteFailure()
@@ -4179,7 +4187,9 @@ final class RemoteAppModel: ObservableObject {
         )
         do {
             let routable = await hostedRouteRecord(for: host, trace: trace)
-            guard let prepared = try await hostedConnections.route(for: routable, trace: trace) else {
+            guard let prepared = try await hostedConnections.route(
+                for: routable, retention: hostedRetention(for: host.id), trace: trace
+            ) else {
                 MobileDiagnostics.recordConnectivity(
                     .hostRouteEnded,
                     level: .warning,
@@ -4220,7 +4230,7 @@ final class RemoteAppModel: ObservableObject {
     }
 
     private func hostedConnectionFailed(hostID: String) async {
-        await hostedConnections.invalidate(hostID: hostID)
+        await hostedConnections.invalidate(pairingID: hostID)
         hostedRoute.clear(for: hostID)
     }
 
@@ -4416,6 +4426,13 @@ final class RemoteAppModel: ObservableObject {
             }
             return false
         }
+    }
+
+    /// Whether a tunnel to `hostID` is the one the app is showing, and so outlives the walk that
+    /// asked for it. A notification registration or withdrawal for another pairing borrows a
+    /// transient tunnel that never takes the shown pairing's place (`HostedRemoteConnectionManager`).
+    private func hostedRetention(for hostID: String) -> HostedRemoteConnectionManager.Retention {
+        activeHostID == hostID ? .selected : .transient
     }
 
     /// The record a hosted route is prepared with. An account-backed membership near the end of

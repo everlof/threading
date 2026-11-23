@@ -293,6 +293,203 @@ final class HostedRemoteConnectionManagerTests: XCTestCase {
         } catch is CancellationError {}
     }
 
+    func testGuestRecoveryInvalidatesItsPairingRatherThanTheMacIdentity() async throws {
+        let guest = try guest()
+        let tunnel = HostedTunnelFixture()
+        let manager = HostedRemoteConnectionManager { _, _, _ in tunnel }
+        _ = try await manager.route(for: guest)
+
+        await manager.invalidate(pairingID: "mac:share:another-member")
+        XCTAssertTrue(tunnel.isActive, "another membership must not tear down this guest's tunnel")
+        await manager.invalidate(pairingID: guest.id)
+        XCTAssertFalse(tunnel.isActive, "recovery must retire the failed guest tunnel before retrying")
+        await manager.invalidate()
+    }
+
+    func testGuestRecoveryRejectsAPendingTunnelAfterInvalidation() async throws {
+        let guest = try guest()
+        let tunnel = HostedTunnelFixture()
+        let gate = HostedTunnelGate(tunnel: tunnel)
+        let started = expectation(description: "guest connector started")
+        let manager = HostedRemoteConnectionManager { _, _, _ in
+            started.fulfill()
+            return await gate.connect()
+        }
+        let connecting = Task { try await manager.route(for: guest) }
+        await fulfillment(of: [started], timeout: 2)
+        await manager.invalidate(pairingID: guest.id)
+        await gate.open()
+        do {
+            _ = try await connecting.value
+            XCTFail("a cancelled guest attempt must not restore its tunnel")
+        } catch is CancellationError {}
+        XCTAssertFalse(tunnel.isActive)
+        await manager.invalidate()
+    }
+
+    // MARK: One slot per pairing
+
+    /// The 2026-11-23 incident. A phone held a workroom membership and a shared chat on one Mac,
+    /// both reached only through the hosted service. Registering the chat for notifications at
+    /// launch installed its own tunnel, and installing it stopped the workroom's under the inbox.
+    func testAnotherPairingsWalkLeavesTheShownPairingsTunnelStanding() async throws {
+        let bank = HostedTunnelBank()
+        let manager = HostedRemoteConnectionManager { _, credential, _ in bank.connect(credential) }
+        let workroom = try guest("workroom")
+        let chat = try guest("chat")
+
+        let shown = try await routed(manager, workroom)
+        let borrowed = try await routed(manager, chat, .transient)
+        XCTAssertTrue(shown.isActive, "the chat's registration must not stop the workroom's tunnel")
+        XCTAssertTrue(borrowed.isActive)
+        XCTAssertNotEqual(shown.link.baseURL, borrowed.link.baseURL)
+
+        let again = try await routed(manager, workroom)
+        XCTAssertEqual(again.link.baseURL, shown.link.baseURL, "the workroom keeps its own tunnel")
+        XCTAssertEqual(bank.connections(for: "guest-workroom"), 1)
+        XCTAssertEqual(bank.connections(for: "guest-chat"), 1)
+        await manager.invalidate()
+        XCTAssertFalse(shown.isActive)
+        XCTAssertFalse(borrowed.isActive)
+    }
+
+    /// The other half of the single slot: asking for a second pairing cancelled the first one's
+    /// negotiation, so a launch whose registration overlapped the first refresh lost that refresh.
+    func testAnotherPairingDoesNotCancelTheShownPairingsNegotiation() async throws {
+        let bank = HostedTunnelBank()
+        let workroomTunnel = HostedTunnelFixture(origin: URL(string: "https://127.0.0.1:53830")!)
+        let gate = HostedTunnelGate(tunnel: workroomTunnel)
+        let started = expectation(description: "the workroom's connector started")
+        let manager = HostedRemoteConnectionManager { _, credential, _ in
+            guard credential.deviceID == "guest-workroom" else { return bank.connect(credential) }
+            started.fulfill()
+            return await gate.connect()
+        }
+        let workroom = try guest("workroom")
+        let negotiating = Task { try await manager.route(for: workroom) }
+        await fulfillment(of: [started], timeout: 2)
+
+        _ = try await manager.route(for: guest("chat"), retention: .transient)
+        await gate.open()
+        let route = try await negotiating.value
+        XCTAssertTrue(try XCTUnwrap(route).isActive)
+        XCTAssertTrue(workroomTunnel.isActive)
+        await manager.invalidate()
+    }
+
+    func testATransientTunnelEndsAfterItsLifetimeWhileTheShownOneStands() async throws {
+        let bank = HostedTunnelBank()
+        let manager = HostedRemoteConnectionManager(transientLifetime: .milliseconds(100)) { _, credential, _ in
+            bank.connect(credential)
+        }
+        let shown = try await routed(manager, guest("workroom"))
+        let borrowed = try await routed(manager, guest("chat"), .transient)
+
+        let ended = try await eventually { !borrowed.isActive }
+        XCTAssertTrue(ended, "nothing asked for the chat's tunnel again, so it ends")
+        XCTAssertTrue(shown.isActive, "the shown pairing's tunnel has no lifetime")
+        await manager.invalidate()
+    }
+
+    func testTheFormerSelectionEndsLikeATransientTunnel() async throws {
+        let bank = HostedTunnelBank()
+        let manager = HostedRemoteConnectionManager(transientLifetime: .milliseconds(100)) { _, credential, _ in
+            bank.connect(credential)
+        }
+        let former = try await routed(manager, guest("workroom"))
+        let current = try await routed(manager, guest("chat"))
+        XCTAssertTrue(former.isActive, "a request still in flight on the former selection is not cut")
+
+        let ended = try await eventually { !former.isActive }
+        XCTAssertTrue(ended)
+        XCTAssertTrue(current.isActive)
+        await manager.invalidate()
+    }
+
+    func testATransientRouteToTheShownPairingIsItsOwnTunnel() async throws {
+        let bank = HostedTunnelBank()
+        let manager = HostedRemoteConnectionManager(transientLifetime: .milliseconds(100)) { _, credential, _ in
+            bank.connect(credential)
+        }
+        let workroom = try guest("workroom")
+        let shown = try await routed(manager, workroom)
+        let walked = try await routed(manager, workroom, .transient)
+        XCTAssertEqual(walked.link.baseURL, shown.link.baseURL, "one pairing never holds two tunnels")
+        XCTAssertEqual(bank.connections(for: "guest-workroom"), 1)
+
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(shown.isActive, "a walk to the shown pairing does not make its tunnel transient")
+        await manager.invalidate()
+    }
+
+    func testTransientTunnelsAreBoundedOldestFirst() async throws {
+        let bank = HostedTunnelBank()
+        let manager = HostedRemoteConnectionManager { _, credential, _ in bank.connect(credential) }
+        let shown = try await routed(manager, guest("workroom"))
+        var borrowed: [HostedRemoteRoute] = []
+        for label in ["first", "second", "third"] {
+            borrowed.append(try await routed(manager, guest(label), .transient))
+        }
+        XCTAssertEqual(HostedRemoteConnectionLimits.maximumTransientTunnels, 2)
+        XCTAssertFalse(borrowed[0].isActive, "the oldest transient tunnel goes first")
+        XCTAssertTrue(borrowed[1].isActive)
+        XCTAssertTrue(borrowed[2].isActive)
+        XCTAssertTrue(shown.isActive, "the bound never counts or retires the shown pairing's tunnel")
+        await manager.invalidate()
+    }
+
+    func testInvalidatingEveryPairingEndsTransientTunnelsToo() async throws {
+        let bank = HostedTunnelBank()
+        let manager = HostedRemoteConnectionManager { _, credential, _ in bank.connect(credential) }
+        let shown = try await routed(manager, guest("workroom"))
+        let borrowed = try await routed(manager, guest("chat"), .transient)
+        await manager.invalidate(pairingID: "mac:share:chat")
+        XCTAssertFalse(borrowed.isActive)
+        XCTAssertTrue(shown.isActive)
+        _ = try await manager.route(for: guest("chat"), retention: .transient)
+        await manager.invalidate()
+        XCTAssertFalse(shown.isActive)
+        XCTAssertTrue(bank.all.allSatisfy { !$0.isActive })
+    }
+
+    /// A route that must exist: every fixture's credential is usable.
+    private func routed(
+        _ manager: HostedRemoteConnectionManager,
+        _ host: PairedRemoteHost,
+        _ retention: HostedRemoteConnectionManager.Retention = .selected
+    ) async throws -> HostedRemoteRoute {
+        let route = try await manager.route(for: host, retention: retention)
+        return try XCTUnwrap(route)
+    }
+
+    /// Polls a synchronous fact about the tunnels until it holds or `timeout` passes.
+    private func eventually(
+        within timeout: Duration = .seconds(3),
+        _ condition: () -> Bool
+    ) async throws -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    private func guest(_ label: String = "member") throws -> PairedRemoteHost {
+        let owner = try host()
+        var guest = PairedRemoteHost(
+            id: "mac:share:\(label)", hostID: "mac", shareID: label, scope: "session",
+            name: "Mac", link: owner.link, lastConnectedAt: Date(),
+            hostedServiceURL: owner.hostedServiceURL
+        )
+        guest.hostedCredential = PeerDeviceServiceCredential(
+            hostID: "mac", deviceID: "guest-\(label)",
+            credential: try PeerControlPlaneBearer("fixture-guest-credential"),
+            expiresAt: Date().addingTimeInterval(3600)
+        )
+        return guest
+    }
+
     private func host() throws -> PairedRemoteHost {
         PairedRemoteHost(
             id: "mac", hostID: "mac", shareID: "my-devices", scope: "all", name: "Mac",
@@ -309,6 +506,165 @@ final class HostedRemoteConnectionManagerTests: XCTestCase {
             )
         )
     }
+}
+
+@MainActor
+final class MobileHostedMutationTests: XCTestCase {
+    func testAChatRefusalDoesNotDisconnectTheMac() async throws {
+        for guest in [false, true] {
+            for status in [403, 404, 409, 422] {
+                try await assertMutationFailure(
+                    RemoteClientError.server(status: status), guest: guest, keepsTunnel: true
+                )
+            }
+        }
+    }
+
+    func testTransportAndUnreadableResponsesStillRetireTheFailedTunnel() async throws {
+        let failures: [any Error] = [
+            URLError(.networkConnectionLost),
+            RemoteClientError.invalidResponse,
+            RemoteClientError.server(status: 503),
+        ]
+        for guest in [false, true] {
+            for failure in failures {
+                try await assertMutationFailure(failure, guest: guest, keepsTunnel: false)
+            }
+        }
+    }
+
+    /// The incident through the model: at launch the notification sync registers every pairing,
+    /// and a pairing the app is not showing now borrows a tunnel of its own. The shown pairing's
+    /// tunnel, the one under the workroom inbox, stands.
+    func testARegistrationForAnotherPairingKeepsTheShownPairingsTunnel() async throws {
+        let bank = HostedTunnelBank()
+        let manager = HostedRemoteConnectionManager { _, credential, _ in bank.connect(credential) }
+        let suite = "MobileHostedMutationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let workroom = try pairing("workroom", scope: RemoteShareScope.workroom.rawValue)
+        let chat = try pairing("chat", scope: "session")
+        let bytes = try JSONEncoder().encode([workroom, chat])
+        let model = RemoteAppModel(
+            continuity: MobileSessionContinuityStore(defaults: defaults),
+            newSessionDefaults: MobileNewSessionDefaultsStore(defaults: defaults),
+            themeCache: MobileThemeCacheStore(defaults: defaults),
+            dashboardCache: MobileDashboardCacheStore(suiteName: suite),
+            hostStore: RemoteHostStore(reader: { .success(bytes) }, writer: { _ in }),
+            hostedConnections: manager,
+            protectedDataAvailable: { true }
+        )
+        let restored = await model.restorePairedHostsIfNeeded()
+        XCTAssertTrue(restored)
+        XCTAssertEqual(model.activeHostID, workroom.id)
+
+        let shownRoute = await model.hostedRegistrationRoute(for: workroom)
+        let shown = try XCTUnwrap(shownRoute)
+        let borrowedRoute = await model.hostedRegistrationRoute(for: chat)
+        let borrowed = try XCTUnwrap(borrowedRoute)
+        XCTAssertTrue(shown.isActive, "the chat's registration must leave the inbox's tunnel standing")
+        XCTAssertTrue(borrowed.isActive)
+        let againRoute = await model.hostedRegistrationRoute(for: workroom)
+        let again = try XCTUnwrap(againRoute)
+        XCTAssertEqual(again.link.baseURL, shown.link.baseURL)
+        XCTAssertEqual(bank.connections(for: "guest-workroom"), 1)
+        XCTAssertEqual(bank.connections(for: "guest-chat"), 1)
+        await manager.invalidate()
+    }
+
+    private func pairing(_ label: String, scope: String) throws -> PairedRemoteHost {
+        PairedRemoteHost(
+            id: "mac:share:\(label)", hostID: "mac", shareID: label, scope: scope, name: "Mac",
+            link: try XCTUnwrap(RemoteConnectionLink(
+                baseURL: URL(string: "https://127.0.0.1:53999")!, token: "fixture-\(label)-bearer",
+                pinnedFingerprintCode: RemoteHostFingerprint(certificateDER: Data("fixture".utf8)).pairingCode
+            )),
+            lastConnectedAt: Date(), endpoints: [], activeEndpointKind: .hosted,
+            hostedServiceURL: URL(string: "https://service.example"),
+            hostedCredential: PeerDeviceServiceCredential(
+                hostID: "mac", deviceID: "guest-\(label)",
+                credential: try PeerControlPlaneBearer("fixture-service-credential"),
+                expiresAt: Date().addingTimeInterval(3600)
+            )
+        )
+    }
+
+    private func assertMutationFailure(
+        _ failure: any Error, guest: Bool, keepsTunnel: Bool
+    ) async throws {
+        let tunnel = HostedTunnelFixture()
+        let manager = HostedRemoteConnectionManager { _, _, _ in tunnel }
+        let suite = "MobileHostedMutationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let host = PairedRemoteHost(
+            id: guest ? "mac:share:member" : "mac", hostID: "mac",
+            shareID: guest ? "member" : "owner", scope: guest ? "session" : "all", name: "Mac",
+            link: try XCTUnwrap(RemoteConnectionLink(
+                baseURL: tunnel.origin, token: "fixture-bearer",
+                pinnedFingerprintCode: RemoteHostFingerprint(certificateDER: Data("fixture".utf8)).pairingCode
+            )),
+            lastConnectedAt: Date(), endpoints: [], activeEndpointKind: .hosted,
+            hostedServiceURL: URL(string: "https://service.example"),
+            hostedCredential: PeerDeviceServiceCredential(
+                hostID: "mac", deviceID: guest ? "guest-member" : RemoteDeviceIdentity.current,
+                credential: try PeerControlPlaneBearer("fixture-service-credential"),
+                expiresAt: Date().addingTimeInterval(3600)
+            )
+        )
+        let bytes = try JSONEncoder().encode([host])
+        let model = RemoteAppModel(
+            continuity: MobileSessionContinuityStore(defaults: defaults),
+            newSessionDefaults: MobileNewSessionDefaultsStore(defaults: defaults),
+            themeCache: MobileThemeCacheStore(defaults: defaults),
+            dashboardCache: MobileDashboardCacheStore(suiteName: suite),
+            hostStore: RemoteHostStore(reader: { .success(bytes) }, writer: { _ in }),
+            hostedConnections: manager,
+            protectedDataAvailable: { true }
+        )
+        let restored = await model.restorePairedHostsIfNeeded()
+        XCTAssertTrue(restored)
+        do {
+            let _: Void = try await model.performMutation(for: host.id) { client, _ in
+                XCTAssertEqual(client.link.baseURL, host.link.baseURL)
+                XCTAssertEqual(client.link.token, host.link.token)
+                throw failure
+            }
+            XCTFail("the refusal must reach the caller")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, failure.localizedDescription)
+        }
+        XCTAssertEqual(tunnel.isActive, keepsTunnel, "guest=\(guest), failure=\(failure)")
+        if keepsTunnel {
+            let link = try await model.performMutation(for: host.id) { client, _ in client.link }
+            XCTAssertEqual(link.baseURL, host.link.baseURL, "the next request reuses the answering route")
+            XCTAssertEqual(link.token, host.link.token)
+        }
+        await manager.invalidate()
+    }
+}
+
+/// One tunnel per connection, each on its own loopback port, remembered by the device identity
+/// it was negotiated for, so a test can tell which pairing's tunnel stopped.
+private final class HostedTunnelBank: @unchecked Sendable {
+    private let lock = NSLock()
+    private var tunnels: [(deviceID: String, tunnel: HostedTunnelFixture)] = []
+    private var nextPort = 53_900
+
+    func connect(_ credential: PeerDeviceServiceCredential) -> HostedTunnelFixture {
+        lock.withLock {
+            nextPort += 1
+            let tunnel = HostedTunnelFixture(origin: URL(string: "https://127.0.0.1:\(nextPort)")!)
+            tunnels.append((credential.deviceID, tunnel))
+            return tunnel
+        }
+    }
+
+    func connections(for deviceID: String) -> Int {
+        lock.withLock { tunnels.filter { $0.deviceID == deviceID }.count }
+    }
+
+    var all: [HostedTunnelFixture] { lock.withLock { tunnels.map { $0.tunnel } } }
 }
 
 private final class HostedTunnelFixture: HostedRemoteTunnel, @unchecked Sendable {

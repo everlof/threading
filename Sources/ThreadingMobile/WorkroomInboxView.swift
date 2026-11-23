@@ -162,7 +162,7 @@ struct WorkroomInboxView: View {
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
-        .refreshable { await reload() }
+        .refreshable { await pullToRefresh() }
         .background(theme.ground.ignoresSafeArea())
         // While its Mac is told (`RemoteAppModel.forget`, bounded by its budget), the membership
         // is on its way out: said in words, with nothing left to press, until the record goes.
@@ -468,7 +468,8 @@ struct WorkroomInboxView: View {
     // MARK: Loading
 
     /// Loads, then asks for the cheap fingerprint while the screen is in front and the app is
-    /// active, and reloads only when it moved. Leaving the screen cancels the loop.
+    /// active, and reloads when it moved — or when the Mac answers again after a load that
+    /// failed. Leaving the screen cancels the loop.
     private func poll() async {
         await reload()
         while !Task.isCancelled {
@@ -476,7 +477,11 @@ struct WorkroomInboxView: View {
             guard !Task.isCancelled else { return }
             guard UIApplication.shared.applicationState == .active else { continue }
             guard let state = try? await model.fetchWorkroomState(sessionID: sessionID) else { continue }
-            if state.version != shownVersion { await reload() }
+            if WorkroomInboxRefreshPolicy.reloads(
+                answered: state.version, shown: shownVersion, showsRefreshFailure: refreshFailure != nil
+            ) {
+                await reload()
+            }
         }
     }
 
@@ -543,8 +548,26 @@ struct WorkroomInboxView: View {
     private func retry() async {
         failure = nil
         failureIsRevocation = false
-        if isRoot, model.phase != .online { await model.refresh(reason: .userCheck) }
+        await reachMacIfConnectionFailed()
         await reload()
+    }
+
+    /// Pulling the list down is asking for it again, the way Try Again does.
+    private func pullToRefresh() async {
+        await reachMacIfConnectionFailed()
+        await reload()
+    }
+
+    /// A person's own screens refresh the connection before they load when it is not known to
+    /// stand: the model can still say online after the route under it ended, and a membership
+    /// reached only through the hosted tunnel then has no other way in until a refresh
+    /// negotiates one. A healthy event socket is the proof that the route stands.
+    private func reachMacIfConnectionFailed() async {
+        guard isRoot || model.showsWorkroomInbox, let hostID = model.activeHostID else { return }
+        guard WorkroomInboxRefreshPolicy.reachesMacFirst(
+            isOnline: model.phase == .online, eventSocketHealthy: model.isEventSocketHealthy(for: hostID)
+        ) else { return }
+        await model.refresh(reason: .userCheck)
     }
 
     private func loadMore(_ kind: RemoteWorkroomSectionKind) async {
@@ -576,6 +599,26 @@ struct WorkroomInboxView: View {
                 actionError = WorkroomRefusal.message(for: error)
             }
         }
+    }
+}
+
+/// When the inbox loads again by itself, and when a person's Try Again or pull reaches the Mac
+/// before it loads. Pure, so both rules are tested without a screen.
+enum WorkroomInboxRefreshPolicy {
+    /// After a poll the Mac answered: a moved fingerprint is news, and so is any answer at all
+    /// while the last load's failure is still said above the rows. The connection that failed
+    /// recovers underneath them — the app's own reconnection negotiates a new tunnel — and
+    /// the warning used to stay until something on the Mac changed, which for a person whose
+    /// questions are all answered is never: a TLS error from a tunnel replaced at launch was
+    /// still on screen six minutes later.
+    static func reloads(answered: String, shown: String?, showsRefreshFailure: Bool) -> Bool {
+        answered != shown || showsRefreshFailure
+    }
+
+    /// The model can say online while the route under it has ended, so online alone is not
+    /// enough to skip the refresh; a healthy event socket is.
+    static func reachesMacFirst(isOnline: Bool, eventSocketHealthy: Bool) -> Bool {
+        !isOnline || !eventSocketHealthy
     }
 }
 

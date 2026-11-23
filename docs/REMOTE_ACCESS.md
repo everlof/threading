@@ -565,6 +565,42 @@ now owns both connection and installation and returns the installed route to eve
 Invalidation still rejects and stops a late result, and an already ended result is never installed.
 `HostedRemoteConnectionManagerTests` covers concurrent callers and both disposal paths.
 
+Tunnel ownership is keyed by the local pairing record (`PairedRemoteHost.id`), not just the Mac's
+service identity (`hostID`). One Mac can have an owner pairing and several guest memberships;
+recovery must invalidate the exact record that started the active or pending tunnel. Comparing
+a guest's composite pairing ID with the credential's Mac ID silently leaves its failed tunnel
+alive. Another membership's invalidation must leave the current tunnel alone.
+
+**Each pairing has its own slot, and only the one the app shows keeps its tunnel.** The manager
+used to hold one active and one pending tunnel for the whole phone, so a route for any pairing
+replaced the other's. On 2026-11-23 that broke a Linked Workroom: the person's phone also held a
+shared chat on the same Mac, both reachable only through the hosted service, and every cold
+launch registered both for notifications — the registration ledger is in memory and a new APNs
+token resets it. The chat's registration walk negotiated its own tunnel, installing it stopped
+the workroom's under the inbox, and the inbox's request failed with "A TLS error caused the
+secure connection to fail": `url.-1200`, because the loopback proxy closed the socket in the
+middle of the handshake. The app's own reconnection restored the route; the warning stayed
+above the answered questions. Now `HostedRemoteConnectionManager.route(for:retention:)` serves
+each pairing from its own slot and never stops, replaces or cancels another pairing's tunnel or
+negotiation. The model asks `.selected` for the pairing it shows and
+`.transient` for any other (`hostedRetention(for:)`); a transient tunnel ends
+`HostedRemoteConnectionLimits.transientLifetime` (three request timeouts) after the last walk
+asked for it, at most two stand beside the selected one, and the oldest goes first. A pairing
+that loses the selection keeps its tunnel only as long as a transient one would, so a request
+in flight on it is not cut. One pairing never holds two tunnels, which matters on the Mac: its
+listener keeps one tunnel per device identity and would end the older. The inbox stops
+trusting a stale warning too: `WorkroomInboxRefreshPolicy` reloads as soon as a poll is
+answered after a failed load, and Try Again or a pull reaches the Mac first unless the event
+socket proves the route stands. `HostedRemoteConnectionManagerTests` covers the slots, the
+lifetime, the bound and the incident; `MobileHostedMutationTests` covers it through the model.
+
+A mutation refused by the Mac does not prove transport loss. An authoritative HTTP refusal is
+returned to the action without stopping the shared Direct tunnel that also carries the dashboard
+and other chat sockets. Unreadable responses, transport failures and gateway failures eligible
+for route failover still retire the failed tunnel. `MobileHostedMutationTests` exercises the
+production mutation walk with a controlled tunnel, while `HostedRemoteConnectionManagerTests`
+covers active and pending guest invalidation.
+
 The boundaries: `MobileLiveRoutePolicyTests` and `MobileSocketRecoveryBackoffTests` in the
 `software` connectivity lane, `PeerHostedTunnelLifetimeTests` in the package's own suite,
 `HostedRouteMirror` as the only reader of the stored hosted route, and an architecture check that

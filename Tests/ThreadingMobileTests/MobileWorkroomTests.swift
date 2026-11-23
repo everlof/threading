@@ -284,6 +284,25 @@ final class MobileWorkroomTests: XCTestCase {
         XCTAssertTrue(finished, "an operation that ends first is waited for")
     }
 
+    /// "Couldn't update: A TLS error caused the secure connection to fail" stayed above a
+    /// participant's answered questions six minutes after the connection had recovered: only a
+    /// moved fingerprint reloaded, and nothing on the Mac moved.
+    func testTheInboxReloadsWhenTheMacAnswersAfterAFailedLoad() {
+        XCTAssertTrue(WorkroomInboxRefreshPolicy.reloads(answered: "v1", shown: "v1", showsRefreshFailure: true))
+        XCTAssertFalse(WorkroomInboxRefreshPolicy.reloads(answered: "v1", shown: "v1", showsRefreshFailure: false))
+        XCTAssertTrue(WorkroomInboxRefreshPolicy.reloads(answered: "v2", shown: "v1", showsRefreshFailure: false))
+        XCTAssertTrue(WorkroomInboxRefreshPolicy.reloads(answered: "v1", shown: nil, showsRefreshFailure: false))
+    }
+
+    /// Online is what the model last concluded, not proof that the route under it stands: Try
+    /// Again and a pull reach the Mac first unless the event socket is delivering.
+    func testTryAgainReachesTheMacFirstUnlessTheEventSocketProvesTheRoute() {
+        XCTAssertTrue(WorkroomInboxRefreshPolicy.reachesMacFirst(isOnline: true, eventSocketHealthy: false))
+        XCTAssertTrue(WorkroomInboxRefreshPolicy.reachesMacFirst(isOnline: false, eventSocketHealthy: true))
+        XCTAssertTrue(WorkroomInboxRefreshPolicy.reachesMacFirst(isOnline: false, eventSocketHealthy: false))
+        XCTAssertFalse(WorkroomInboxRefreshPolicy.reachesMacFirst(isOnline: true, eventSocketHealthy: true))
+    }
+
     func testTheBadgeCountsOnlyWorkroomMembershipsAndNeverGoesNegative() throws {
         let workroom = try host(id: "w", scope: RemoteShareScope.workroom.rawValue)
         let owner = try host(id: "o", scope: RemoteShareScope.all.rawValue)

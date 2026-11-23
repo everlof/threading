@@ -421,6 +421,17 @@ from their own phone.
   showed workroom questions asked and not one `notificationRegistrationReceived`. Opening a
   question clears its delivered alerts (`clearWorkroomNotifications(questionID:)`), as opening a
   chat clears the chat's.
+- **The inbox keeps its tunnel, and says so only while it is true.** A person often holds a chat
+  the owner shared with them beside the membership, on the same Mac and reached only through the
+  hosted service. Until 2026-11-23 the phone kept one hosted tunnel for every pairing, so the
+  chat's notification registration at each cold launch replaced the workroom's tunnel, and the
+  inbox's request on it failed with "A TLS error caused the secure connection to fail". The
+  connection came back by itself; the warning stayed above questions that were all answered,
+  because the poll reloaded only when the Mac's fingerprint moved. Each pairing now has its own
+  tunnel and only the one on screen keeps it
+  ([`REMOTE_ACCESS.md`](../REMOTE_ACCESS.md)); the poll reloads as soon as the Mac answers after a
+  failed load, and Try Again or a pull reaches the Mac first unless the event socket is delivering
+  (`WorkroomInboxRefreshPolicy`).
 - **One vocabulary.** The wire spells field kinds, states and fixed answers exactly as the form
   stores them (`RemoteWorkroomYesNo` beside `WorkroomYesNo`, and so on); a test pins each pair.
 
