@@ -104,6 +104,7 @@ final class ComponentGalleryViewController: NSViewController {
         "AudioSpectrumView",
         "FactSheetView",
         "SettingsFeatureView",
+        "SettingsFormSection",
         "ThemedIconTile",
         "ThemedStatusBadge",
         "AnnotationSendBar",
@@ -1019,6 +1020,12 @@ final class ComponentGalleryViewController: NSViewController {
                     "A way in as one row: its badge, its “?” and its switch, and the facts that "
                         + "fold out under its name.",
                     makeFeatureSample()
+                ),
+                story(
+                    "SettingsFormSection",
+                    "A small fixed editor section in the Settings vocabulary: a titled card whose "
+                        + "fields share one label column, as the automation editor builds them.",
+                    makeFormSectionSample()
                 ),
                 story(
                     "ThemedSegmentedControl",
@@ -3799,6 +3806,15 @@ final class ComponentGalleryViewController: NSViewController {
         row.orientation = .horizontal
         row.spacing = Design.Spacing.medium
         return row
+    }
+
+    /// One section of the automation editor: its title and symbol over the fields it groups.
+    private func makeFormSectionSample() -> NSView {
+        let section = SettingsFormSection(title: L10n.string("When"), symbol: "clock")
+        let cadence = ThemedTextField()
+        cadence.stringValue = L10n.string("Every day")
+        section.addField("Repeat", control: cadence, preferredWidth: SettingsUIDefaults.controlWidth)
+        return section
     }
 
     /// Two ways in as Remote Access sets them: one open on its facts, one folded.

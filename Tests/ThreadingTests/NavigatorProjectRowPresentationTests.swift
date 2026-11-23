@@ -37,7 +37,7 @@ final class NavigatorProjectRowPresentationTests: XCTestCase {
 
         row.configureAsBranch(named: "main")
         XCTAssertEqual(title.stringValue, "main")
-        XCTAssertTrue(icon.isHidden)
+        XCTAssertFalse(icon.isHidden, "a branch heading shows the branch symbol in the tile's slot")
         XCTAssertEqual(title.font, Design.FontRole.caption.resolved())
 
         row.configure(with: project)

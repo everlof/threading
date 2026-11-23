@@ -8016,6 +8016,7 @@ final class ThemedControlTests: HostedStoreTestCase {
                 "AudioSpectrumView",
                 "FactSheetView",
                 "SettingsFeatureView",
+                "SettingsFormSection",
                 "ThemedIconTile",
                 "ThemedStatusBadge",
                 "AnnotationSendBar",
@@ -8281,6 +8282,7 @@ final class ThemedControlTests: HostedStoreTestCase {
             "brand-interactions": ["SidebarBrandContentView"],
             "subagent-account-approval": ["SubagentAccountApprovalCard", "SidebarSubagentSummaryView",
                                           "SidebarSubagentConnectorView"],
+            "session-permissions": ["SessionPermissionsViewController"],
             "sidebar-session-rows": ["SidebarNavigatorContentView", "SidebarSessionRowAssembly",
                                      "SidebarSessionTrailingSlot", "SidebarTerminalRowAssembly"],
             "session-menu": ["ThemedMenuPanelView", "ThemedMenuDocumentView",
@@ -8294,14 +8296,18 @@ final class ThemedControlTests: HostedStoreTestCase {
                                         "ComposerWelcomeStackView", "PromptContentView",
                                         "PromptAttachmentStripView", "PromptAttachmentThumbnail"],
             "conversation-pane-width": ["ConversationPaneContentView"],
-            "conversation-working-turn": ["ConversationMessageActionPlate", "ConversationUserRowView"],
+            // A tool row's size or "running…" slot, and the clause a run's fold opens for its call.
+            "conversation-working-turn": ["ConversationMessageActionPlate", "ConversationUserRowView",
+                                          "InFlightLabel"],
             "attachment-subagents": ["SessionAttachmentsContentView", "SessionAttachmentListView",
                                      "SessionAttachmentRowView", "SessionAttachmentHeaderRow",
                                      "SessionAttachmentTurnHeaderView"],
             // The toolbar pill's reset count and the popover's reset section, captured in the
             // shipping main-window header and its hover popover.
             "account-usage-window-popover": ["UsageResetCountView", "UsageResetListRow",
-                                             "UsageResetSummaryRow", "UsageResetGrantRow"]
+                                             "UsageResetSummaryRow", "UsageResetGrantRow"],
+            // Each login's card and its one line per window, captured in the Option-click fleet.
+            "account-usage-fleet-popover": ["AccountUsageFleetCardView", "UsageWindowGlanceRow"]
         ]
         let coverageURL = root.appendingPathComponent("Tests/UIEvidence/coverage.json")
         let coverage = try XCTUnwrap(

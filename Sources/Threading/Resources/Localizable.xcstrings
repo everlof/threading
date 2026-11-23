@@ -5776,6 +5776,17 @@
         }
       }
     },
+    "A small fixed editor section in the Settings vocabulary: a titled card whose fields share one label column, as the automation editor builds them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En liten, fast redigeringssektion i inställningarnas vokabulär: ett kort med rubrik vars fält delar en etikettkolumn, så som automatiseringsredigeraren bygger dem."
+          }
+        }
+      }
+    },
     "A standing cleanup report at half progress. Its determinate bar is content, not the dwell countdown on the card edge; completion updates this same band and starts the ordinary receipt clock." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -57266,6 +57277,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SettingsFeatureView"
+          }
+        }
+      }
+    },
+    "SettingsFormSection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SettingsFormSection"
           }
         }
       }

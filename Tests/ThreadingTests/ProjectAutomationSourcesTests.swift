@@ -66,8 +66,10 @@ final class ProjectAutomationSourcesTests: HostedStoreTestCase {
         [view.accessibilityIdentifier()].filter { !$0.isEmpty } + view.subviews.flatMap(identifiers)
     }
 
+    /// What a row says, including its status, which is a badge that draws its own words.
     private static func texts(_ view: NSView) -> [String] {
-        ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(texts)
+        let own = (view as? NSTextField)?.stringValue ?? (view as? ThemedStatusBadge)?.text
+        return (own.map { [$0] } ?? []) + view.subviews.flatMap(texts)
     }
 
     private static func buttons(_ view: NSView) -> [String] {
