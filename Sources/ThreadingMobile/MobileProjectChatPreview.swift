@@ -62,6 +62,10 @@ struct MobileProjectChatPreview {
         workingCount = working
     }
 
+    /// Whether the row offers Show fewer beside its offer of more: once the list is past its first
+    /// page, folding back never waits for the rest to be opened first.
+    var showsFewerBesideMore: Bool { stage != .compact && hiddenCount > 0 }
+
     var title: String {
         if isExpanded { return MobileL10n.string("Show fewer") }
         if nextStage == .all {
@@ -86,18 +90,48 @@ struct MobileProjectChatPreview {
 
 }
 
-/// The collection's existing plate owns the ground and outline. This button only owns its
-/// pressed wash and content, and occupies one ordinary reusable, Dynamic Type-sized row.
+/// The collection's existing plate owns the ground and outline. Each button only owns its
+/// pressed wash and content, and together they occupy one ordinary reusable, Dynamic Type-sized
+/// row.
+///
+/// Between the first page and the last, Show fewer stands at the trailing edge beside the offer
+/// of more. It is the other half of the same disclosure and the row has the room, so a person who
+/// opened one page too many never has to open the rest before they can close it. Once everything
+/// shows, the whole row is Show fewer, as before.
 struct MobileProjectChatDisclosure: View {
     let preview: MobileProjectChatPreview
     let projectTitle: String
-    let action: () -> Void
+    /// Moves the preview to a stage: the leading offer's next one, or back to the first page.
+    let move: (MobileProjectChatPreview.Stage) -> Void
     @Environment(\.remoteTheme) private var theme
 
     var body: some View {
+        Group {
+            if preview.showsFewerBesideMore {
+                // Judged on the offer's title alone (the activity line has no width of its own),
+                // so Show fewer keeps its words wherever the title does; when it cannot, it keeps
+                // its chevron, its spoken label and the minimum tap target.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        offer
+                        fewer(spellsItOut: true)
+                    }
+                    HStack(spacing: 0) {
+                        offer
+                        fewer(spellsItOut: false)
+                    }
+                }
+            } else {
+                offer
+            }
+        }
+        .onAppear { MobileButtonFeedback.shared.prepare() }
+    }
+
+    /// The leading button: the next page, the rest, or — once everything shows — Show fewer.
+    private var offer: some View {
         Button {
-            MobileButtonFeedback.shared.perform()
-            action()
+            press(preview.nextStage)
         } label: {
             HStack(spacing: MobileDesign.Spacing.medium) {
                 Image(systemName: preview.isExpanded ? "chevron.up" : "chevron.down")
@@ -131,6 +165,7 @@ struct MobileProjectChatDisclosure: View {
                             }
                         }
                         .font(.caption2)
+                        .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .lineLimit(1)
@@ -143,7 +178,6 @@ struct MobileProjectChatDisclosure: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(MobileProjectDisclosureButtonStyle())
-        .onAppear { MobileButtonFeedback.shared.prepare() }
         .accessibilityLabel(MobileL10n.string(
             preview.isExpanded ? "Show fewer chats in %@" : "Show more chats in %@",
             projectTitle
@@ -151,6 +185,39 @@ struct MobileProjectChatDisclosure: View {
         .accessibilityValue([preview.title, preview.activityDescription]
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityIdentifier("project-chat-disclosure.\(projectTitle)")
+    }
+
+    /// Folds straight back to the first page. Its chevron sits at the outer edge, mirroring the
+    /// offer's: down at the leading end opens more, up at the trailing end folds back.
+    private func fewer(spellsItOut: Bool) -> some View {
+        Button {
+            press(.compact)
+        } label: {
+            HStack(spacing: MobileDesign.Spacing.tight) {
+                if spellsItOut {
+                    Text(MobileL10n.string("Show fewer"))
+                        .font(.subheadline.weight(.medium))
+                }
+                Image(systemName: "chevron.up")
+                    .font(.caption.weight(.semibold))
+            }
+            .lineLimit(1)
+            .foregroundStyle(theme.accent)
+            .padding(.horizontal, MobileDesign.Spacing.medium)
+            .frame(minWidth: MobileDesign.Size.minimumTapTarget, maxHeight: .infinity)
+            .frame(minHeight: MobileDesign.Size.minimumTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MobileProjectDisclosureButtonStyle())
+        // Its own width, never a share of the row: the offer beside it is what stretches.
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel(MobileL10n.string("Show fewer chats in %@", projectTitle))
+        .accessibilityIdentifier("project-chat-disclosure.fewer.\(projectTitle)")
+    }
+
+    private func press(_ stage: MobileProjectChatPreview.Stage) {
+        MobileButtonFeedback.shared.perform()
+        move(stage)
     }
 }
 

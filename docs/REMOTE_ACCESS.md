@@ -676,19 +676,23 @@ ordering, and `MobileDashboardCacheStoreTests` the cached and legacy paths.
 The project overview previews three chats per expanded project. `MobileProjectChatPreview`
 caps the ordered value models before collection rows are made; pins count toward the cap, with
 stable ID ordering breaking equal activity timestamps. A stable project disclosure row reveals
-the rest inline, retaining the existing plate and viewport reuse. Terminals are independent of
+the rest inline in stages — five more, five more again, then the remainder — retaining the
+existing plate and viewport reuse. Past the first page the same row also carries Show fewer at
+its trailing edge, so folding back never requires opening the whole project first; once every
+chat shows, the row itself is Show fewer. Terminals are independent of
 the chat cap. Full project destinations, recent/type organization, archive, snoozed and search
 remain uncapped. Hidden activity counts use only live catalogue facts: working requires
 availability; awaiting-user, needs-attention and limit-reached contribute to the attention count.
 Expanding does not acknowledge activity or read a hidden chat.
 
-`MobileProjectDisclosureStore` keeps full-preview identities in memory, scoped to Mac/project,
+`MobileProjectDisclosureStore` keeps each preview's stage in memory, scoped to Mac/project,
 separate from persistent whole-project folding. Navigation, fold/unfold and reconnect preserve
 the preview choice; a new dashboard lifetime starts compact. Only explicit preview presses
-animate snapshot differences, honoring Reduce Motion. Expand keeps the visible anchor; Show fewer
-returns to the project header, clamped to the valid scroll extent. The light button haptic runs
-at activation, never from catalogue publication or animation. Presentation stays in the existing
-mobile theme boundary and these navigation semantics remain host-owned.
+animate snapshot differences, honoring Reduce Motion. Expand keeps the visible anchor. Show fewer
+leaves an on-screen project header where it stands, so only the rows beneath it close up, and
+returns a header scrolled past to the top; both clamp to the valid scroll extent. The light
+button haptic runs at activation, never from catalogue publication or animation. Presentation
+stays in the existing mobile theme boundary and these navigation semantics remain host-owned.
 
 Project Hide/Show uses the Mac's durable `Project.isHidden` flag, published as an optional
 `RemoteProjectChoiceDTO.isHidden` (absent means visible). The owner-only

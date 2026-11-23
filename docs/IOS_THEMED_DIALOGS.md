@@ -449,9 +449,15 @@ The project dashboard's Show more/Show fewer control occupies one reusable item 
 existing plate. `MobileProjectChatDisclosure` owns its text, chevron, accessible count and live
 hidden-activity summary; the collection decoration retains sole ownership of the panel and
 outline. Its divider starts at `DashboardRowMetrics.textLeadingEdge`, and the final item clips
-its pressed wash to the panel's bottom corners. `MobileProjectDisclosureButtonStyle` gives
-both preview and whole-project disclosure a themed pressed response. Preview, fold and new-chat
-buttons use `MobileButtonFeedback` on activation, with no haptic on mount or catalogue changes.
+its pressed wash to the panel's bottom corners. Between the first and last page the item holds
+two buttons, each with its own pressed wash: the offer of more, and Show fewer at the trailing
+edge, its chevron mirrored to the outer edge. Whether Show fewer keeps its words is judged from
+the offer's title alone — the activity line contributes no ideal width — so it gives way to its
+chevron (keeping its spoken label and the minimum tap target) only where the title needs the
+room, and a hidden chat starting or finishing work never toggles it.
+`MobileProjectDisclosureButtonStyle` gives both preview and whole-project disclosure a themed
+pressed response. Preview, fold and new-chat buttons use `MobileButtonFeedback` on activation,
+with no haptic on mount or catalogue changes.
 The full-height hit target and two-line row sizing follow the existing Dynamic Type metrics.
 When the full activity sentence does not fit, `ViewThatFits` uses an attention symbol and count
 beside the working count instead of truncating away one of them. The full spoken description

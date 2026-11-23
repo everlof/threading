@@ -1064,6 +1064,10 @@ private final class MobileDashboardCollectionViewController: UIViewController, U
         let userChange = previewChange.flatMap { $0.id == lastPreviewChange ? nil : $0 }
         lastPreviewChange = previewChange?.id
         let previousAnchor = isViewLoaded ? visibleAnchor() : nil
+        // Read before the new layout goes in, while the header stands where the person saw it.
+        let foldAnchor = isViewLoaded
+            ? userChange.flatMap { $0.isExpanded ? nil : anchorForFolding(projectKey: $0.projectKey) }
+            : nil
         let structureChanged = self.sections != sections
         let themeChanged = self.theme != theme
         let bottomInsetChanged = self.bottomContentInset != bottomContentInset
@@ -1089,12 +1093,8 @@ private final class MobileDashboardCollectionViewController: UIViewController, U
             collectionView.setCollectionViewLayout(makeLayout(), animated: false)
             applySnapshot(
                 preservingVisibleAnchor: true,
-                requestedAnchor: userChange.map { change in
-                    change.isExpanded ? previousAnchor : VisibleAnchor(
-                        item: .projectHeader(change.projectKey),
-                        offset: collectionView.adjustedContentInset.top
-                    )
-                } ?? previousAnchor,
+                requestedAnchor: userChange.map { $0.isExpanded ? previousAnchor : foldAnchor }
+                    ?? previousAnchor,
                 animated: userChange != nil && !UIAccessibility.isReduceMotionEnabled
             )
         } else {
@@ -1323,6 +1323,22 @@ private final class MobileDashboardCollectionViewController: UIViewController, U
     private struct VisibleAnchor {
         let item: DashboardCollectionItemID
         let offset: CGFloat
+    }
+
+    /// Where Show fewer leaves the project's header: where it stands while it is on screen, so
+    /// nothing above it moves and only the rows below close up, and at the top when the person
+    /// had scrolled past it into the open list.
+    private func anchorForFolding(projectKey: String) -> VisibleAnchor {
+        let header = DashboardCollectionItemID.projectHeader(projectKey)
+        let top = collectionView.adjustedContentInset.top
+        guard let indexPath = dataSource.indexPath(for: header),
+              let attributes = collectionView.layoutAttributesForItem(at: indexPath) else {
+            return VisibleAnchor(item: header, offset: top)
+        }
+        return VisibleAnchor(
+            item: header,
+            offset: max(top, attributes.frame.minY - collectionView.contentOffset.y)
+        )
     }
 
     private func visibleAnchor() -> VisibleAnchor? {
@@ -3162,10 +3178,20 @@ struct MobileDashboardChatPreviewMetrics {
     let expandedMountMilliseconds: Double
 }
 
+/// The project header's distance below the visible top, either side of Show fewer.
+struct MobileDashboardChatPreviewFoldMetrics {
+    let headerOffsetBeforeFold: CGFloat
+    let headerOffsetAfterFold: CGFloat
+}
+
 @MainActor
 enum MobileDashboardChatPreviewProbe {
     static func exercise(rowCount: Int) async -> MobileDashboardChatPreviewMetrics {
         await MobileDashboardCollectionViewController.exerciseChatPreview(rowCount: rowCount)
+    }
+
+    static func exerciseFoldFromSecondPage(rowCount: Int) async -> MobileDashboardChatPreviewFoldMetrics {
+        await MobileDashboardCollectionViewController.exerciseChatPreviewFold(rowCount: rowCount)
     }
 }
 
@@ -3199,7 +3225,7 @@ private extension MobileDashboardCollectionViewController {
         let content: @MainActor (DashboardCollectionItemID) -> AnyView = { item in
             if case .projectChatDisclosure = item {
                 return AnyView(MobileProjectChatDisclosure(preview: preview,
-                    projectTitle: "Probe", action: {}).mobileTheme(theme))
+                    projectTitle: "Probe", move: { _ in }).mobileTheme(theme))
             }
             return AnyView(Text("Probe").frame(height: 44))
         }
@@ -3247,6 +3273,80 @@ private extension MobileDashboardCollectionViewController {
         return MobileDashboardChatPreviewMetrics(itemCounts: counts, maximumMountedCells: mounted,
             headerOffsetAfterCollapse: offset, expansionAnchorDelta: anchorDelta,
             projectionMilliseconds: projectionMilliseconds, expandedMountMilliseconds: mountMilliseconds)
+    }
+
+    /// Show fewer pressed on the second page while the project's header is on screen, below
+    /// other chrome and above a long rest of the list — so the fold could scroll if it wanted to.
+    static func exerciseChatPreviewFold(rowCount: Int) async -> MobileDashboardChatPreviewFoldMetrics {
+        let source = (0..<rowCount).map {
+            RemoteSessionSummaryDTO(id: "preview-fold-probe:\($0)", title: "Chat \($0)",
+                agentKind: "codex", surface: .conversation, state: .idle, projectName: "Probe")
+        }
+        let theme = RemoteThemePalette(nil)
+        let leadHeight: CGFloat = 240
+        let tailHeight: CGFloat = 1_200
+        var preview = MobileProjectChatPreview(sessions: source, stage: .firstBatch, isLive: true)
+        var rows: [String: DashboardCollectionRow] = [:]
+        func sections(stage: MobileProjectChatPreview.Stage) -> [DashboardCollectionSection] {
+            preview = MobileProjectChatPreview(sessions: source, stage: stage, isLive: true)
+            rows = [:]
+            let items = preview.sessions.enumerated().map { index, session in
+                let row = DashboardRowItem.chat(session)
+                rows[row.id] = DashboardCollectionRow(item: row, hasDivider: index > 0,
+                    isFirst: index == 0, isLast: false)
+                return DashboardCollectionItemID.row(row.id)
+            } + [DashboardCollectionItemID.projectChatDisclosure("probe")]
+            return [
+                .init(id: "lead", kind: .chrome(estimatedHeight: leadHeight),
+                      items: [.loading], spacingAfter: 0),
+                .init(id: "header", kind: .chrome(estimatedHeight: 44),
+                      items: [.projectHeader("probe")], spacingAfter: 0),
+                .init(id: "plate", kind: .plate, items: items, spacingAfter: 0),
+                .init(id: "tail", kind: .chrome(estimatedHeight: tailHeight),
+                      items: [.empty], spacingAfter: 0),
+            ]
+        }
+        let content: @MainActor (DashboardCollectionItemID) -> AnyView = { item in
+            switch item {
+            case .loading: AnyView(Color.clear.frame(height: leadHeight))
+            case .empty: AnyView(Color.clear.frame(height: tailHeight))
+            case .projectChatDisclosure: AnyView(MobileProjectChatDisclosure(preview: preview,
+                projectTitle: "Probe", move: { _ in }).mobileTheme(theme))
+            default: AnyView(Text("Probe").frame(height: 44))
+            }
+        }
+        let configuration: @MainActor (String) -> DashboardUIKitRowConfiguration? = { id in
+            guard let row = rows[id] else { return nil }
+            return DashboardUIKitRowConfiguration(row: row, theme: theme, isArchived: false,
+                isCatalogueLive: true, showsProjectName: false, activate: nil,
+                swipeAction: nil, contextMenu: nil)
+        }
+        let controller = MobileDashboardCollectionViewController(sections: sections(stage: .firstBatch),
+            theme: theme, bottomContentInset: 0, content: content,
+            rowConfiguration: configuration, refresh: {})
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        controller.view.layoutIfNeeded()
+        func headerOffset() -> CGFloat {
+            let header = controller.dataSource.indexPath(for: .projectHeader("probe"))!
+            return controller.collectionView.layoutAttributesForItem(at: header)!.frame.minY
+                - controller.collectionView.contentOffset.y
+                - controller.collectionView.adjustedContentInset.top
+        }
+        // Part of the lead scrolled away, the header well inside the viewport.
+        controller.collectionView.setContentOffset(
+            CGPoint(x: 0, y: leadHeight / 2 - controller.collectionView.adjustedContentInset.top),
+            animated: false
+        )
+        controller.collectionView.layoutIfNeeded()
+        let before = headerOffset()
+        controller.update(sections: sections(stage: .compact), theme: theme, bottomContentInset: 0,
+            content: content, rowConfiguration: configuration, refresh: {},
+            previewChange: .init(projectKey: "probe", isExpanded: false))
+        controller.view.layoutIfNeeded()
+        try? await Task.sleep(for: .milliseconds(500))
+        return MobileDashboardChatPreviewFoldMetrics(
+            headerOffsetBeforeFold: before, headerOffsetAfterFold: headerOffset())
     }
 }
 
@@ -3712,13 +3812,12 @@ struct SessionDashboard: View {
                     MobileProjectChatDisclosure(
                         preview: preview,
                         projectTitle: collectionModel.projectTitles[key] ?? "",
-                        action: {
-                            let expanded = preview.nextStage != .compact
+                        move: { stage in
                             projectDisclosure.setChatPreviewStage(
-                                preview.nextStage, hostID: model.activeHostID, projectKey: key
+                                stage, hostID: model.activeHostID, projectKey: key
                             )
                             previewChange = DashboardPreviewChange(
-                                projectKey: key, isExpanded: expanded
+                                projectKey: key, isExpanded: stage != .compact
                             )
                         }
                     )

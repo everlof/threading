@@ -3447,13 +3447,17 @@ across navigation, reconnects and app launches, separately for each paired Mac. 
 name to open its full list, or **+** to start a chat even while the group is collapsed.
 Collapsing changes only this phone’s navigation; it does not archive or stop chats.
 
-Expanded projects initially show three chats, with pinned chats first. **Show more (N)** reveals
-the remaining chats in the same card; **Show fewer** returns to the compact preview and brings
-that project back into view. The preview remembers your choice while navigating and reconnecting,
-separately for each Mac, and starts compact on a fresh app launch. Hidden chats working or needing
-attention are summarized below Show more while the catalogue is live. These buttons, the project
-fold arrow and **+** respond with a light haptic. Standalone terminals remain visible independently;
-the full project list, Search, Recent, By type, Archived and Snoozed retain their complete lists.
+Expanded projects initially show three chats, with pinned chats first. **Show 5 more** reveals
+five more in the same card, a second press five more again, then **Show remaining (N)** the rest.
+Once more than three are showing, **Show fewer** sits at the right end of the same row, so you can
+go back to three at any point without opening the whole list first; when every chat shows, the
+row itself becomes **Show fewer**. Showing fewer leaves the project's name where it is while it is
+on screen, and brings it back into view if you had scrolled past it. The preview remembers your
+choice while navigating and reconnecting, separately for each Mac, and starts compact on a fresh
+app launch. Hidden chats working or needing attention are summarized below Show more while the
+catalogue is live. These buttons, the project fold arrow and **+** respond with a light haptic.
+Standalone terminals remain visible independently; the full project list, Search, Recent, By
+type, Archived and Snoozed retain their complete lists.
 
 Use a standalone terminal row's **… > Share Terminal…** to give somebody access to that terminal
 alone. **View only** follows output from an already-running shell and cannot type, resize or start

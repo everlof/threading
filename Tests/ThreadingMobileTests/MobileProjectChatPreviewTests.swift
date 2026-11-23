@@ -1,3 +1,4 @@
+import SwiftUI
 import ThreadingRemoteKit
 import XCTest
 @testable import ThreadingMobile
@@ -88,6 +89,129 @@ final class MobileProjectChatPreviewTests: XCTestCase {
                 stage = preview.nextStage
             }
         }
+    }
+
+    func testShowFewerStandsBesideMoreBetweenTheFirstPageAndTheLast() {
+        // Each walk runs from the first page to the one where the whole row has become Show fewer.
+        let walks: [(count: Int, besideMore: [Bool])] = [
+            (4, [false, false]),               // 3, then all four
+            (9, [false, true, false]),         // 3, 8 of 9, then all
+            (14, [false, true, true, false]),  // 3, 8, 13 of 14, then all
+        ]
+        for walk in walks {
+            let source = (0..<walk.count).map { session(id: String($0)) }
+            var stage = MobileProjectChatPreview.Stage.compact
+            var observed: [Bool] = []
+            for _ in 0...MobileProjectChatPreview.Stage.all.rawValue {
+                let preview = MobileProjectChatPreview(sessions: source, stage: stage, isLive: true)
+                observed.append(preview.showsFewerBesideMore)
+                if preview.isExpanded { break }
+                stage = preview.nextStage
+            }
+            XCTAssertEqual(observed, walk.besideMore, "\(walk.count) chats")
+        }
+    }
+
+    func testShowFewerFromTheSecondPageLeavesAnOnScreenHeaderWhereItStands() async {
+        let metrics = await MobileDashboardChatPreviewProbe.exerciseFoldFromSecondPage(rowCount: 40)
+        // The header started well inside the viewport, under chrome the fold has no reason to move.
+        XCTAssertGreaterThan(metrics.headerOffsetBeforeFold, MobileDesign.Size.minimumTapTarget)
+        XCTAssertEqual(metrics.headerOffsetAfterFold, metrics.headerOffsetBeforeFold, accuracy: 1)
+    }
+
+    /// The row at each stage, light and dark, at the default size and at an accessibility size
+    /// where Show fewer has to give up its words. The pictures land in `THREADING_RENDER_OUT`
+    /// when it names a folder; the trailing quarter is asserted from their ink.
+    func testRendersShowFewerAtTheTrailingEdgeOnlyBetweenTheFirstPageAndTheLast() throws {
+        let quiet = (0..<20).map { session(id: String($0)) }
+        // Two of the chats past the second page are busy, so its row also carries the activity line.
+        let busy = Array(quiet.prefix(10)) + [session(id: "attention", state: .needsAttention),
+                                              session(id: "working", state: .working)]
+            + Array(quiet.dropFirst(10))
+        let states: [(name: String, preview: MobileProjectChatPreview, trailingInk: Bool)] = [
+            ("first-page", .init(sessions: quiet, stage: .compact, isLive: true), false),
+            ("second-page", .init(sessions: quiet, stage: .firstBatch, isLive: true), true),
+            ("second-page-activity", .init(sessions: busy, stage: .firstBatch, isLive: true), true),
+            ("last-page", .init(sessions: quiet, stage: .all, isLive: true), false),
+        ]
+        let sizes: [(name: String, size: DynamicTypeSize, category: UIContentSizeCategory)] = [
+            ("default", .large, .large),
+            ("accessibility", .accessibility3, .accessibilityExtraLarge),
+        ]
+        for (theme, dto) in [("light", RemoteAppModel.demoLightTheme), ("dark", RemoteAppModel.demoTheme)] {
+            let palette = RemoteThemePalette(dto)
+            for size in sizes {
+                for state in states {
+                    let name = "project-chat-disclosure-\(state.name)-\(size.name)-\(theme)"
+                    let height = DashboardRowMetrics.height(
+                        compatibleWith: UITraitCollection(preferredContentSizeCategory: size.category),
+                        dividerWidth: palette.borderWidth
+                    )
+                    let renderer = ImageRenderer(content: MobileProjectChatDisclosure(
+                        preview: state.preview, projectTitle: "Probe", move: { _ in }
+                    )
+                    .frame(width: Self.plateWidth, height: height)
+                    .background(palette.panel)
+                    .background(palette.ground)
+                    .environment(\.dynamicTypeSize, size.size)
+                    .mobileTheme(palette))
+                    renderer.scale = Self.renderScale
+                    let image = try XCTUnwrap(renderer.uiImage, name)
+                    try save(image, named: name)
+                    let ink = try accentPixels(in: image, accent: palette.uiAccent,
+                                               fromFraction: Self.trailingQuarter)
+                    if state.trailingInk {
+                        XCTAssertGreaterThan(ink, Self.minimumGlyphPixels, name)
+                    } else {
+                        XCTAssertEqual(ink, 0, name)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// A 402-point iPhone less the plate's insets on both sides.
+    private static let plateWidth: CGFloat = 402 - 2 * MobileDesign.Spacing.large
+    private static let renderScale: CGFloat = 3
+    private static let trailingQuarter: CGFloat = 0.75
+    /// Well under one glyph's solid ink at three times scale, well over stray antialiasing.
+    private static let minimumGlyphPixels = 40
+    private static let accentTolerance = 24
+
+    /// Pixels in the accent colour from `fraction` of the width to the trailing edge.
+    private func accentPixels(in image: UIImage, accent: UIColor, fromFraction fraction: CGFloat) throws -> Int {
+        let cgImage = try XCTUnwrap(image.cgImage)
+        let width = cgImage.width
+        let height = cgImage.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        accent.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        let target = [red, green, blue].map { Int(($0 * 255).rounded()) }
+        var count = 0
+        for y in 0..<height {
+            for x in Int(CGFloat(width) * fraction)..<width {
+                let offset = (y * width + x) * 4
+                if (0..<3).allSatisfy({ abs(Int(bytes[offset + $0]) - target[$0]) <= Self.accentTolerance }) {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
+    private func save(_ image: UIImage, named name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["THREADING_RENDER_OUT"],
+              !folder.isEmpty else { return }
+        let directory = URL(fileURLWithPath: folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try XCTUnwrap(image.pngData()).write(to: directory.appendingPathComponent("\(name).png"))
     }
 
     private func session(id: String, state: RemoteSessionActivity = .idle,
