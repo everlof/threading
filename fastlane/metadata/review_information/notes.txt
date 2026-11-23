@@ -4,6 +4,10 @@ To review without a Mac, tap Try the demo on the first screen. It opens an examp
 
 To review with a Mac, install Threading for Mac from https://github.com/everlof/threading/releases, open Settings > Remote Access, turn it on, and scan the QR code it shows with the app.
 
+Business model: Threading Remote and Threading for Mac are free, with no in-app purchases, subscriptions, paid features, advertising or accounts. The coding agents users run on their Mac (for example Claude Code from Anthropic or Codex from OpenAI) are third-party tools that users sign in to on the Mac, on plans bought directly from those providers. Threading Remote never signs in to them and has no purchase flows or links. The Usage screen and widget show how much of each provider account's usage limit is left, with a cost estimate at published list prices that is for information only. If OpenAI has issued usage-limit reset credits to a Codex account, the Usage screen can ask the Mac to use one after a confirmation. Threading does not sell or issue these credits.
+
+Widgets: a Usage widget (Home Screen small and medium; Lock Screen circular, rectangular and inline) shows the remaining usage limit of one provider account from the paired Mac, and a Mirror Live Activity appears while the paired Mac shows a web page full screen on the iPhone. The widget needs a paired Mac (Settings > Widgets > Use this Mac for widgets); in the demo it shows "Set up widgets in Threading". The app is iPhone-only.
+
 VPN clarification: Threading Remote does not provide VPN functionality. It connects an iPhone to the user's paired Mac to access coding-agent sessions. It does not create or manage VPN connections or route other applications' traffic.
 
 References to VPN and Tailscale in the app description describe optional, independently installed networking software users may already use to reach their own Mac. Threading Remote does not implement either service.
