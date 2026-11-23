@@ -83,15 +83,29 @@ struct SecretApprovalEnrollmentKeychainStore: SecretApprovalEnrollmentStoring {
     }
 }
 
+
 // MARK: - Broker
 
-/// Approval of one secret use at a time, by one enrolled iPhone.
+/// Approval of secret uses by one enrolled iPhone, and word of what only the Mac can answer.
 ///
 /// Three callers, three doors: the Mac's own settings (enable, enroll, forget), a local client
-/// over `SecretApprovalLocalServer` (seal a secret to the phone; ask the phone to open one) and
-/// the paired phone over the pinned remote route (enroll, read the pending request, approve or
-/// deny it). The broker never holds a secret beyond handing an opened one to the client that
-/// asked for it, and there is no remote route to enable anything.
+/// over `SecretApprovalLocalServer` (seal a secret to the phone; ask the phone to open one; say
+/// what waits at the Mac) and the paired phone over the pinned remote route (enroll, read what
+/// waits, approve or deny). The broker never holds a secret beyond handing an opened one to the
+/// client that asked for it, and there is no remote route to enable anything.
+///
+/// **Several requests may wait, each for up to ten minutes** (local protocol 2). Someone on their
+/// phone answers when the alert reaches them, not within keyvault's original two minutes, and two
+/// chats can each be waiting on a key. The phone is still only ever handed a window it accepts:
+/// each copy it reads expires at most `approvalLifetime` after it was read, and the broker
+/// remembers the windows it handed out, so a phone build that predates protocol 2 — which refuses
+/// anything expiring later than that — approves a ten-minute request too. A phone never signs
+/// anything good for longer: the signature covers exactly what was shown, only `expiresAt`
+/// differs between windows, and only windows the broker made and that have not run out count.
+/// `waiting` lists each request with its real deadline, for the phone to show, not to sign.
+///
+/// **A request nobody waits for any more is withdrawn.** Cancelling the task that asked removes
+/// it before the phone can approve it, so Face ID is never spent on a key no one will receive.
 actor SecretApprovalBroker {
     static let shared = SecretApprovalBroker()
 
@@ -108,11 +122,54 @@ actor SecretApprovalBroker {
         let isShellReachable: Bool
         /// When the enrollment code stops working; nil without a live code.
         var enrollmentExpiresAt: Date? = nil
-        /// When the waiting request expires; nil without one.
+        /// When the oldest waiting request expires; nil without one.
         var pendingExpiresAt: Date? = nil
+        /// Requests waiting behind the oldest, and notices of what waits at the Mac.
+        var morePending = 0
+        var notices = 0
+    }
+
+    /// The chat a request or notice was asked from, resolved from the client's session token.
+    /// It decides where the phone shows it and which chat reads as waiting — never whether it
+    /// may be approved.
+    struct Attribution: Equatable, Sendable {
+        let sessionID: SessionID
+        let chat: String
+    }
+
+    /// What waits on each chat, oldest first and approvals before notices, for the main actor
+    /// (`SecretApprovalAttention`). `generation` orders snapshots that cross actors.
+    struct Attention: Equatable, Sendable {
+        enum Kind: String, Sendable { case approval, notice }
+
+        struct Item: Equatable, Sendable {
+            let id: UUID
+            let kind: Kind
+        }
+
+        var generation: UInt64 = 0
+        var bySession: [SessionID: [Item]] = [:]
     }
 
     // MARK: Properties
+
+    /// Windows remembered per request. The phone looks every two seconds while its screen is
+    /// open, and a window lasts two minutes, so about sixty can be live at once.
+    static let maximumWindows = 128
+
+    /// One request and what the Mac keeps beside it. `request.expiresAt` is its real deadline.
+    private struct Waiting {
+        let request: RemoteSecretApproval.Pending
+        let attribution: Attribution?
+        /// The `expiresAt` of every window handed to the phone, oldest first.
+        var windows: [Int64] = []
+        var waiter: CheckedContinuation<Data, Error>?
+    }
+
+    private struct Held {
+        let notice: RemoteSecretApproval.Notice
+        let attribution: Attribution?
+    }
 
     private let store: any SecretApprovalEnrollmentStoring
     private let now: @Sendable () -> Date
@@ -122,11 +179,14 @@ actor SecretApprovalBroker {
     private var attempts = 0
     private var loaded = false
     private var enrollment: SecretApprovalEnrollment?
-    private var pending: RemoteSecretApproval.Pending?
-    private var waiter: CheckedContinuation<Data, Error>?
+    private var waiting: [Waiting] = []
+    private var notices: [Held] = []
+    private var attentionGeneration: UInt64 = 0
     /// Told of each new request so the enrolled iPhone can be alerted. It gets the request as the
     /// phone will see it; the envelope inside stays sealed to the phone.
     private var onRequest: (@Sendable (RemoteSecretApproval.Pending, _ shareID: String) -> Void)?
+    /// Told of every change to what waits on which chat.
+    private var onAttention: (@Sendable (Attention) -> Void)?
 
     // MARK: Initialization
 
@@ -144,6 +204,11 @@ actor SecretApprovalBroker {
         onRequest = observer
     }
 
+    func observeAttention(_ observer: (@Sendable (Attention) -> Void)?) {
+        onAttention = observer
+        publishAttention()
+    }
+
     func status() -> Status {
         // A code past its deadline or out of attempts is gone, not merely refused: the page must
         // never show a code the phone can no longer use.
@@ -152,10 +217,12 @@ actor SecretApprovalBroker {
             ThreadingLogger.secretApproval.info("Enrollment code expired unused")
         }
         expireIfDue()
+        let head = waiting.first?.request
         return Status(enabled: isEnabled(), enrollmentCode: enrollmentCode, enrollment: try? currentEnrollment(),
-                      pendingTitle: pending?.title, isShellReachable: store.isShellReachable,
+                      pendingTitle: head?.title, isShellReachable: store.isShellReachable,
                       enrollmentExpiresAt: enrollmentCode == nil ? nil : enrollmentDeadline,
-                      pendingExpiresAt: pending.map { Date(timeIntervalSince1970: TimeInterval($0.expiresAt)) })
+                      pendingExpiresAt: head.map { Date(timeIntervalSince1970: TimeInterval($0.expiresAt)) },
+                      morePending: max(0, waiting.count - 1), notices: notices.count)
     }
 
     /// Local only: an eight-digit code the phone types within five minutes, five attempts.
@@ -174,21 +241,24 @@ actor SecretApprovalBroker {
         enrollmentCode = nil
     }
 
-    /// Forgetting the phone also refuses whatever it was about to approve. Envelopes sealed to it
-    /// become useless; the client re-seals after a new enrollment.
+    /// Forgetting the phone also refuses whatever it was about to approve, and takes down what it
+    /// was being told. Envelopes sealed to it become useless; the client re-seals after a new
+    /// enrollment.
     func forgetDevice() throws {
         try store.remove()
         enrollment = nil
         loaded = true
         enrollmentCode = nil
         ThreadingLogger.secretApproval.notice("iPhone forgotten on this Mac")
-        finish(throwing: Failure.wrongDevice)
+        finishAll(throwing: Failure.wrongDevice)
+        dropNotices()
     }
 
     /// Turning the feature off keeps the enrollment but ends anything in flight.
     func disabled() {
         enrollmentCode = nil
-        finish(throwing: Failure.disabled)
+        finishAll(throwing: Failure.disabled)
+        dropNotices()
     }
 
     // MARK: Local client
@@ -201,10 +271,15 @@ actor SecretApprovalBroker {
         return try RemoteSecretEnvelope.seal(secret, to: recipient)
     }
 
-    /// Waits until the phone approves (the opened secret), denies, or the request expires. One
-    /// request at a time: a second one is refused rather than queued behind a person's decision.
+    /// Waits until the phone approves (the opened secret), denies, or the request expires. At
+    /// most `maximumWaiting` wait at once; one more is refused rather than queued behind a
+    /// person's decisions. `lifetime` is clamped to what protocol 2 allows; `queued` hears the
+    /// request's id once the phone has been told. Cancelling the calling task withdraws it.
     func unwrap(client: String, title: String, lines: [String], requester: String,
-                envelope: RemoteSecretApproval.Envelope) async throws -> Data {
+                envelope: RemoteSecretApproval.Envelope,
+                lifetime: Int64 = RemoteSecretApproval.approvalLifetime,
+                attribution: Attribution? = nil,
+                queued: (@Sendable (UUID) -> Void)? = nil) async throws -> Data {
         guard isEnabled() else {
             ThreadingLogger.secretApproval.notice("Request from \(client, privacy: .public) refused: Face ID approvals are off")
             throw Failure.disabled
@@ -218,25 +293,64 @@ actor SecretApprovalBroker {
             throw Failure.wrongDevice
         }
         expireIfDue()
-        guard pending == nil else {
-            ThreadingLogger.secretApproval.notice("Request from \(client, privacy: .public) refused: another is waiting")
+        guard waiting.count < RemoteSecretApproval.maximumWaiting else {
+            ThreadingLogger.secretApproval.notice("Request from \(client, privacy: .public) refused: \(self.waiting.count, privacy: .public) already waiting")
             throw Failure.busy
         }
+        let lifetime = min(max(lifetime, RemoteSecretApproval.minimumLifetime), RemoteSecretApproval.maximumLifetime)
         let request = RemoteSecretApproval.Pending(
-            id: UUID(), deviceID: enrollment.deviceID,
-            expiresAt: Int64(now().timeIntervalSince1970) + RemoteSecretApproval.approvalLifetime,
+            id: UUID(), deviceID: enrollment.deviceID, expiresAt: seconds() + lifetime,
             client: client, title: title, lines: lines, requester: requester, envelope: envelope)
         guard request.isWellFormed else { throw Failure.malformed }
-        pending = request
-        ThreadingLogger.secretApproval.notice(
-            "Request from \(client, privacy: .public), asked by \(requester, privacy: .private(mask: .hash)), waits \(RemoteSecretApproval.approvalLifetime, privacy: .public) s for the iPhone")
-        onRequest?(request, enrollment.shareID)
         let id = request.id
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(RemoteSecretApproval.approvalLifetime) * 1_000_000_000)
-            await self?.expire(id)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                waiting.append(Waiting(request: request, attribution: attribution, waiter: continuation))
+                ThreadingLogger.secretApproval.notice(
+                    "Request from \(client, privacy: .public), asked by \(requester, privacy: .private(mask: .hash)), waits \(lifetime, privacy: .public) s for the iPhone\(attribution == nil ? "" : " in a chat", privacy: .public)")
+                onRequest?(request, enrollment.shareID)
+                queued?(id)
+                publishAttention()
+                expireLater(after: lifetime)
+            }
+        } onCancel: {
+            Task { await self.withdraw(id) }
         }
-        return try await withCheckedThrowingContinuation { waiter = $0 }
+    }
+
+    /// Puts up a notice that something waits at the Mac, until `release` or its lifetime ends.
+    func hold(client: String, title: String, lines: [String], requester: String,
+              lifetime: Int64 = RemoteSecretApproval.maximumNoticeLifetime,
+              attribution: Attribution? = nil) throws -> UUID {
+        guard isEnabled() else { throw Failure.disabled }
+        guard try currentEnrollment() != nil else { throw Failure.notEnrolled }
+        expireIfDue()
+        guard notices.count < RemoteSecretApproval.maximumNotices else { throw Failure.busy }
+        let lifetime = min(max(lifetime, RemoteSecretApproval.minimumLifetime), RemoteSecretApproval.maximumNoticeLifetime)
+        let since = seconds()
+        let notice = RemoteSecretApproval.Notice(
+            id: UUID(), client: client, title: title, lines: lines, requester: requester,
+            since: since, expiresAt: since + lifetime)
+        guard notice.isWellFormed else { throw Failure.malformed }
+        notices.append(Held(notice: notice, attribution: attribution))
+        ThreadingLogger.secretApproval.notice(
+            "Notice from \(client, privacy: .public): waiting at the Mac for up to \(lifetime, privacy: .public) s\(attribution == nil ? "" : " in a chat", privacy: .public)")
+        publishAttention()
+        expireLater(after: lifetime)
+        return notice.id
+    }
+
+    /// The client's Mac prompt was answered, or it gave up.
+    func release(_ id: UUID) {
+        guard let index = notices.firstIndex(where: { $0.notice.id == id }) else { return }
+        notices.remove(at: index)
+        ThreadingLogger.secretApproval.info("Notice taken down")
+        publishAttention()
+    }
+
+    func isHeld(_ id: UUID) -> Bool {
+        expireIfDue()
+        return notices.contains { $0.notice.id == id }
     }
 
     // MARK: Remote (the paired phone)
@@ -265,36 +379,46 @@ actor SecretApprovalBroker {
             loaded = true
             enrollmentCode = nil
             ThreadingLogger.secretApproval.notice("iPhone enrolled, key \(candidate.fingerprint, privacy: .public)")
-            finish(throwing: Failure.wrongDevice)     // anything sealed to a previous phone
+            finishAll(throwing: Failure.wrongDevice)     // anything sealed to a previous phone
             return .init()
         case .pending:
             try requireEnrolled(device: device, share: share)
             expireIfDue()
-            ThreadingLogger.secretApproval.debug("The iPhone checked: \(self.pending == nil ? "nothing waiting" : "a request is waiting", privacy: .public)")
-            return .init(pending: pending)
+            // A phone that names a request (from the chat it is in) gets that one or nothing; one
+            // that names none gets the oldest, which is all a phone before protocol 2 ever asks.
+            let index = request.requestID.map { id in waiting.firstIndex { $0.request.id == id } }
+                ?? (waiting.isEmpty ? nil : 0)
+            ThreadingLogger.secretApproval.debug("The iPhone checked: \(self.waiting.count, privacy: .public) waiting, \(self.notices.count, privacy: .public) notice(s)")
+            return .init(pending: index.map { window(at: $0) }, waiting: waiting.map(\.request),
+                         notices: notices.map(\.notice), chats: chats())
         case .approve:
             let enrolled = try requireEnrolled(device: device, share: share)
             expireIfDue()
-            guard let pending, request.requestID == pending.id,
+            guard let id = request.requestID,
+                  let index = waiting.firstIndex(where: { $0.request.id == id }),
                   let bytes = request.signature, bytes.count <= RemoteSecretApproval.maximumSignatureBytes,
                   let signature = try? P256.Signing.ECDSASignature(derRepresentation: bytes),
                   let key = try? P256.Signing.PublicKey(x963Representation: enrolled.signingKey),
-                  key.isValidSignature(signature, for: try pending.signingData()),
+                  shownCopies(at: index).contains(where: { copy in
+                      (try? copy.signingData()).map { key.isValidSignature(signature, for: $0) } == true
+                  }),
                   let secret = request.secret, !secret.isEmpty,
                   secret.count <= RemoteSecretApproval.maximumSecretBytes,
                   isAuthorized() else {
-                ThreadingLogger.secretApproval.notice("Approval refused: not the request shown, or a bad signature")
+                ThreadingLogger.secretApproval.notice("Approval refused: not a request shown, or a bad signature")
                 throw Failure.approvalRefused
             }
             ThreadingLogger.secretApproval.notice("Approved with Face ID on the iPhone")
-            finish(returning: secret)
-            return .init(receipt: pending.id)
+            finish(id, returning: secret)
+            return .init(receipt: id)
         case .deny:
             try requireEnrolled(device: device, share: share)
-            guard let pending, request.requestID == pending.id else { throw Failure.approvalRefused }
+            guard let id = request.requestID, waiting.contains(where: { $0.request.id == id }) else {
+                throw Failure.approvalRefused
+            }
             ThreadingLogger.secretApproval.notice("Denied on the iPhone")
-            finish(throwing: Failure.denied)
-            return .init(receipt: pending.id)
+            finish(id, throwing: Failure.denied)
+            return .init(receipt: id)
         }
     }
 
@@ -306,6 +430,8 @@ actor SecretApprovalBroker {
             && (try? P256.Signing.PublicKey(x963Representation: enrollment.signingKey)) != nil
             && (try? P256.KeyAgreement.PublicKey(x963Representation: enrollment.agreementKey)) != nil
     }
+
+    private func seconds() -> Int64 { Int64(now().timeIntervalSince1970) }
 
     private func currentEnrollment() throws -> SecretApprovalEnrollment? {
         if !loaded {
@@ -329,33 +455,98 @@ actor SecretApprovalBroker {
         return enrolled
     }
 
+    /// The copy the phone reads now: the request as it is, expiring at most `approvalLifetime`
+    /// from now. Remembered, so a signature over it is accepted until it runs out.
+    private func window(at index: Int) -> RemoteSecretApproval.Pending {
+        let current = seconds()
+        let request = waiting[index].request
+        let expiresAt = min(request.expiresAt, current + RemoteSecretApproval.approvalLifetime)
+        var windows = waiting[index].windows.filter { $0 > current }
+        if windows.last != expiresAt { windows.append(expiresAt) }
+        waiting[index].windows = Array(windows.suffix(Self.maximumWindows))
+        return request.expiring(at: expiresAt)
+    }
+
+    /// Every window of a request the broker handed out that has not run out.
+    private func shownCopies(at index: Int) -> [RemoteSecretApproval.Pending] {
+        let current = seconds()
+        let entry = waiting[index]
+        return entry.windows.filter { $0 > current }.map { entry.request.expiring(at: $0) }
+    }
+
+    private func chats() -> [String: String]? {
+        var chats: [String: String] = [:]
+        for entry in waiting { if let attribution = entry.attribution { chats[entry.request.id.uuidString] = attribution.chat } }
+        for held in notices { if let attribution = held.attribution { chats[held.notice.id.uuidString] = attribution.chat } }
+        return chats.isEmpty ? nil : chats
+    }
+
     private func expireIfDue() {
-        if let pending, Int64(now().timeIntervalSince1970) >= pending.expiresAt {
+        let current = seconds()
+        for id in waiting.filter({ current >= $0.request.expiresAt }).map(\.request.id) {
             ThreadingLogger.secretApproval.notice("Request expired unanswered")
-            finish(throwing: Failure.expired)
+            finish(id, throwing: Failure.expired)
+        }
+        let lapsed = notices.filter { current >= $0.notice.expiresAt }
+        if !lapsed.isEmpty {
+            notices.removeAll { current >= $0.notice.expiresAt }
+            ThreadingLogger.secretApproval.info("\(lapsed.count, privacy: .public) notice(s) lapsed")
+            publishAttention()
         }
     }
 
-    private func expire(_ id: UUID) {
-        if pending?.id == id {
-            ThreadingLogger.secretApproval.notice("Request expired unanswered")
-            finish(throwing: Failure.expired)
+    /// Re-checks once the deadline has passed, so an unanswered request or notice ends on time
+    /// even when nobody looks.
+    private func expireLater(after lifetime: Int64) {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(lifetime, 0)) * 1_000_000_000)
+            await self?.expireIfDue()
         }
+    }
+
+    private func withdraw(_ id: UUID) {
+        guard waiting.contains(where: { $0.request.id == id }) else { return }
+        ThreadingLogger.secretApproval.notice("Request withdrawn: the client stopped waiting")
+        finish(id, throwing: CancellationError())
     }
 
     /// Consumes the request before resuming: an approval can never be used twice.
-    private func finish(returning secret: Data) {
-        let waiting = waiter
-        pending = nil
-        waiter = nil
-        waiting?.resume(returning: secret)
+    private func finish(_ id: UUID, returning secret: Data) {
+        guard let index = waiting.firstIndex(where: { $0.request.id == id }) else { return }
+        let entry = waiting.remove(at: index)
+        publishAttention()
+        entry.waiter?.resume(returning: secret)
     }
 
-    private func finish(throwing failure: Failure) {
-        let waiting = waiter
-        pending = nil
-        waiter = nil
-        waiting?.resume(throwing: failure)
+    private func finish(_ id: UUID, throwing failure: Error) {
+        guard let index = waiting.firstIndex(where: { $0.request.id == id }) else { return }
+        let entry = waiting.remove(at: index)
+        publishAttention()
+        entry.waiter?.resume(throwing: failure)
+    }
+
+    private func finishAll(throwing failure: Failure) {
+        for id in waiting.map(\.request.id) { finish(id, throwing: failure) }
+    }
+
+    private func dropNotices() {
+        guard !notices.isEmpty else { return }
+        notices.removeAll()
+        publishAttention()
+    }
+
+    private func publishAttention() {
+        attentionGeneration &+= 1
+        var attention = Attention(generation: attentionGeneration)
+        for entry in waiting {
+            guard let sessionID = entry.attribution?.sessionID else { continue }
+            attention.bySession[sessionID, default: []].append(.init(id: entry.request.id, kind: .approval))
+        }
+        for held in notices {
+            guard let sessionID = held.attribution?.sessionID else { continue }
+            attention.bySession[sessionID, default: []].append(.init(id: held.notice.id, kind: .notice))
+        }
+        onAttention?(attention)
     }
 }
 

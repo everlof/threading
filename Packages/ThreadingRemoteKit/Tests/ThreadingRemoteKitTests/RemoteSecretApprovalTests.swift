@@ -99,4 +99,52 @@ final class RemoteSecretApprovalTests: XCTestCase {
         XCTAssertFalse(pending(lines: [String(repeating: "x", count: RemoteSecretApproval.maximumLineBytes + 1)]).isWellFormed)
         XCTAssertFalse(pending(requester: String(repeating: "x", count: RemoteSecretApproval.maximumRequesterBytes + 1)).isWellFormed)
     }
+
+    /// A window differs from the request in its expiry alone, and that difference is signed.
+    func testAWindowChangesOnlyTheExpiryAndItsSignedBytes() throws {
+        let envelope = try RemoteSecretEnvelope.seal(secret, to: P256.KeyAgreement.PrivateKey().publicKey)
+        let request = RemoteSecretApproval.Pending(
+            id: UUID(), deviceID: "device", expiresAt: 1_900_000_600, client: "keyvault",
+            title: "Approve kv-1a2b3c4d", lines: ["item: AuthKey_ABCDE12345.p8"],
+            requester: "nc<keyvault<claude", envelope: envelope)
+        let window = request.expiring(at: 1_900_000_120)
+        XCTAssertEqual(window.expiresAt, 1_900_000_120)
+        XCTAssertEqual(window.expiring(at: request.expiresAt), request)
+        XCTAssertNotEqual(try window.signingData(), try request.signingData())
+    }
+
+    /// An older phone decodes a protocol-2 answer, and a protocol-2 phone decodes an older Mac's.
+    func testResponsesDecodeAcrossProtocolVersions() throws {
+        let envelope = try RemoteSecretEnvelope.seal(secret, to: P256.KeyAgreement.PrivateKey().publicKey)
+        let request = RemoteSecretApproval.Pending(
+            id: UUID(), deviceID: "device", expiresAt: 1_900_000_120, client: "keyvault", title: "t",
+            lines: [], requester: "r", envelope: envelope)
+        let notice = RemoteSecretApproval.Notice(
+            id: UUID(), client: "keyvault", title: "Passphrase at the Mac", lines: ["item: sparkle"],
+            requester: "nc<keyvault", since: 1_900_000_000, expiresAt: 1_900_000_900)
+        let full = RemoteSecretApproval.Response(pending: request, waiting: [request.expiring(at: 1_900_000_600)],
+                                                 notices: [notice], chats: [request.id.uuidString: "App Store-koll"])
+        let encoded = try JSONEncoder().encode(full)
+        struct OlderResponse: Decodable { let pending: RemoteSecretApproval.Pending?; let receipt: UUID? }
+        XCTAssertEqual(try JSONDecoder().decode(OlderResponse.self, from: encoded).pending, request)
+        let decoded = try JSONDecoder().decode(RemoteSecretApproval.Response.self, from: encoded)
+        XCTAssertEqual(decoded.notices, [notice])
+        XCTAssertEqual(decoded.chats?[request.id.uuidString], "App Store-koll")
+        let older = try JSONEncoder().encode(RemoteSecretApproval.Response(pending: request))
+        let fromOlder = try JSONDecoder().decode(RemoteSecretApproval.Response.self, from: older)
+        XCTAssertNil(fromOlder.waiting)
+        XCTAssertNil(fromOlder.notices)
+        XCTAssertEqual(fromOlder.pending, request)
+    }
+
+    func testANoticeHasARequestsBounds() {
+        func notice(title: String = "t", lines: [String] = [], since: Int64 = 1, expiresAt: Int64 = 2) -> RemoteSecretApproval.Notice {
+            .init(id: UUID(), client: "keyvault", title: title, lines: lines, requester: "r",
+                  since: since, expiresAt: expiresAt)
+        }
+        XCTAssertTrue(notice().isWellFormed)
+        XCTAssertFalse(notice(title: "").isWellFormed)
+        XCTAssertFalse(notice(lines: Array(repeating: "x", count: RemoteSecretApproval.maximumLines + 1)).isWellFormed)
+        XCTAssertFalse(notice(since: 3, expiresAt: 2).isWellFormed)
+    }
 }

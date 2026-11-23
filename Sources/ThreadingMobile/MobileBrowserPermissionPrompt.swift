@@ -7,6 +7,10 @@ import ThreadingRemoteKit
 final class MobileBrowserPermissionPromptState: ObservableObject {
     @Published private(set) var request: RemoteBrowserPermissionDTO?
     @Published var isPresented = false
+    /// keyvault waiting on this chat (`RemoteWorkspaceDTO.keyApproval`) that this phone has not
+    /// shown yet. Once shown and closed, the same one does not come back by itself.
+    @Published private(set) var keyApproval: RemoteKeyApprovalHintDTO?
+    private var shownKeyApprovals: Set<String> = []
     @Published private(set) var isSubmitting = false
     @Published private(set) var error: String?
     private var revision = 0
@@ -56,11 +60,17 @@ final class MobileBrowserPermissionPromptState: ObservableObject {
         }
     }
 
+    func keyApprovalShown(_ id: String) {
+        shownKeyApprovals.insert(id)
+        if keyApproval?.id == id { keyApproval = nil }
+    }
+
     private func apply(_ workspace: RemoteWorkspaceDTO) {
         onWorkspace(workspace)
         if request?.id != workspace.browserPermission?.id { error = nil }
         request = workspace.browserPermission
         isPresented = request != nil
+        keyApproval = workspace.keyApproval.flatMap { shownKeyApprovals.contains($0.id) ? nil : $0 }
     }
 }
 
@@ -84,6 +94,11 @@ struct MobileBrowserPermissionPrompt: ViewModifier {
     let isEnabled: Bool
     let refresh: MobileBrowserPermissionPromptRefresh
     @StateObject private var state: MobileBrowserPermissionPromptState
+    @EnvironmentObject private var model: RemoteAppModel
+    @Environment(\.remoteTheme) private var theme
+    /// What keyvault is waiting on in this chat, open over it. Only on the phone enrolled for
+    /// Face ID approvals: any other phone could do nothing with it.
+    @State private var keyApproval: RemoteKeyApprovalHintDTO?
 
     init(
         sessionID: String,
@@ -113,6 +128,34 @@ struct MobileBrowserPermissionPrompt: ViewModifier {
             .task(id: refresh) {
                 guard isEnabled, refresh.isActive, let client else { return }
                 await state.refresh { try await client.workspace(sessionID: sessionID) }
+            }
+            .task(id: state.keyApproval?.id) {
+                guard let hint = state.keyApproval, keyApproval == nil, model.secretApprovalOpen == nil,
+                      let hostID = model.activeHostID,
+                      await MobileSecretApprovalKeys().isEnrolled(hostID: hostID) else { return }
+                keyApproval = hint
+            }
+            .sheet(item: Binding(
+                get: { keyApproval },
+                set: { shown in
+                    // Closed by a swipe as well as by Done: either way this one has been seen.
+                    if shown == nil, let closed = keyApproval { state.keyApprovalShown(closed.id) }
+                    keyApproval = shown
+                }
+            )) { hint in
+                NavigationStack {
+                    MobileSecretApprovals(focus: UUID(uuidString: hint.id))
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") {
+                                    state.keyApprovalShown(hint.id)
+                                    keyApproval = nil
+                                }
+                            }
+                        }
+                }
+                .environmentObject(model)
+                .mobileTheme(theme)
             }
     }
 

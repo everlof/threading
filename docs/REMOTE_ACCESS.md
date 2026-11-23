@@ -3423,8 +3423,9 @@ holds the secret: it seals it to the phone and hands back what the phone opened.
 - **Asking.** A local client connects to `~/Library/Application Support/Threading/approvals/
   approvals.sock` (`0700` directory) and sends `unwrap` with the envelope, a title and at most
   twelve short lines. The broker adds `requester`, the connecting process chain as the kernel
-  reports it (`LOCAL_PEERPID`), so the phone shows who asks rather than who claims to. One request
-  at a time; it expires after 120 seconds.
+  reports it (`LOCAL_PEERPID`), so the phone shows who asks rather than who claims to. Up to
+  eight requests wait at once, each for 120 seconds unless the client asks for longer (local
+  protocol 2, below).
 - **Telling the phone.** A request raises a `secretApproval` notification for the enrolled device
   and owner grant only. Its words are fixed ("Face ID approval waiting"); what is asked, and by
   whom, is read inside the app over the pinned route, never in the alert. It goes live to an open
@@ -3437,12 +3438,62 @@ holds the secret: it seals it to the phone and hands back what the phone opened.
   after one Face ID opens the envelope and signs the request's canonical bytes (domain
   `Threading.SecretApproval.v1`). The Mac verifies the signature against the enrolled key,
   consumes the request, and returns the opened secret to the waiting client only. The client
-  checks it again itself: keyvault refuses anything but its own biometric key.
+  checks it again itself: keyvault refuses anything but its own biometric key, and a token's
+  copy is checked against the token it was sealed from.
 - **Denying, forgetting, switching off** each refuse what is waiting. Forgetting the phone makes
   every envelope sealed to it useless.
 
 Like Touch ID, this is a person's decision per use, not a sandbox: any process running as the
 user may connect and ask, and the phone shows who did.
+
+### Where the person is: local protocol 2 (2026-11-23)
+
+keyvault's own audit log, 26 September to 23 November, with Face ID Approvals on and the phone
+enrolled the whole time: all twenty key loans were approved at the Mac, nine of them more than
+fifteen minutes after they were asked and three overnight; seven of fifty token requests gave up
+unanswered; and every use of the thirty-two tokens that ask each time raised a Keychain dialog the
+phone never heard of, while the chat read **Working**. keyvault asked the Mac unless told
+`--via iphone`, and the agent asking had no way to know. Protocol 2 is what keyvault needs to
+find the person where they are; keyvault's side (asking the phone on its own, `keyvault wait`,
+Face ID copies of ask-every-use tokens, routing by presence with fallback) lives in keyvault.
+
+- **`status` says where the owner is.** `protocol: 2`, `maxLifetime` (600), `maxNotice` (900)
+  and `presence`: `mac` while this Mac counts as in use under **Quiet while you use this Mac** —
+  the rule that defers the owner's alerts, read from `RemoteNotificationService.ownerIsUsingMac`
+  — and `away` otherwise, always `away` with that setting off. keyvault asks where the person is
+  first and falls back to the other side when that goes unanswered.
+- **Ten minutes, several at once, and the phone only ever signs a window.** `unwrap` takes
+  `lifetime` (clamped to 30–600 s, default 120). A phone build before protocol 2 refuses any
+  request expiring more than two minutes out, so each copy the phone reads is a window: the
+  same request with `expiresAt` at most 120 s from the read. The broker remembers the windows it
+  made and accepts a signature over one that has not run out; nothing good for longer is ever
+  signed, the request's own deadline included (`waiting` lists it for display). A newer phone
+  takes a fresh window of the same request just before Face ID, and only if nothing but the expiry
+  differs from what is on screen.
+- **A request nobody waits for is withdrawn.** With `progress`, the server sends
+  `{"ok":true,"state":"waiting","id":…}` once the phone has been told and repeats the state line
+  every five seconds; the final line carries `secret` or `error`. A write that fails means the
+  client is gone, and cancelling its task withdraws the request before anyone can approve it.
+  Measured: macOS `nc -U` shuts its write side down as soon as its input ends, so the server
+  reads EOF at once from a client that is very much alive — EOF says nothing, a failed write does.
+  keyvault cancels this way when the person approves at the Mac instead.
+- **The chat that asked.** `session` carries the asking chat's `THREADING_SESSION_TOKEN`,
+  resolved through `MCPSessionRegistry`. The request then belongs to that chat: it reads as
+  **Waiting for an approval** on the Mac and the phone (`SecretApprovalAttention`, read by
+  `AgentRuntime.runtimeSnapshot` beside the host-approval queue), its workspace names it
+  (`RemoteWorkspaceDTO.keyApproval`, an id and a kind, nothing else), and the enrolled phone opens
+  Face ID Approvals over the chat focused on it. The token decides where, never whether: the
+  requester the phone shows is still the kernel's account of the caller, read at accept time,
+  which is why a client handing its wait to a detached process waits for the first `state` line
+  before it exits.
+- **Notices.** `notice` says that something only the Mac can answer is waiting — a passphrase, a
+  value to paste, a Keychain dialog with no phone copy — for as long as the client keeps the
+  connection (at most 900 s), with the same keepalive. Nothing is approved from the phone and
+  nothing is signed. An attributed notice marks its chat waiting and raises **keyvault is waiting
+  for you at your Mac** through the response-request path: deferred while the owner uses the Mac
+  and delivered once they stop, so a wrong guess that they were there still reaches them, and
+  withdrawn when the notice comes down. The system-dialog alert stays quiet for a chat keyvault
+  has already explained.
 
 The Mac logs each step under the `secret-approval` category of `codes.threading`: a code issued
 or expired, an enrollment accepted or refused and why, each request with its client, the phone

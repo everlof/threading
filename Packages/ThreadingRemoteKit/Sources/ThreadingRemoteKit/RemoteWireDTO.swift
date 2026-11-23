@@ -3208,18 +3208,39 @@ public struct RemoteWorkspaceDTO: Codable, Equatable, Sendable {
     /// The simulators the chat shows, each with what this viewer may do. Absent from a Mac that
     /// does not advertise `RemoteRESTFeature.simulatorSharing`.
     public let simulators: [RemoteSimulatorDTO]?
+    /// What keyvault is waiting on in this chat, if anything. Absent from a Mac before local
+    /// approvals protocol 2.
+    public let keyApproval: RemoteKeyApprovalHintDTO?
 
     public init(
         browserTabs: [RemoteBrowserTabDTO],
         latestActivityID: String? = nil,
         browserPermission: RemoteBrowserPermissionDTO? = nil,
-        simulators: [RemoteSimulatorDTO]? = nil
+        simulators: [RemoteSimulatorDTO]? = nil,
+        keyApproval: RemoteKeyApprovalHintDTO? = nil
     ) {
         self.browserTabs = browserTabs
         self.latestActivityID = latestActivityID
         self.browserPermission = browserPermission
         self.simulators = simulators
+        self.keyApproval = keyApproval
     }
+}
+
+/// keyvault is waiting on a chat: an approval the enrolled phone gives with Face ID, or a notice
+/// of something only the Mac can answer. The workspace names it and no more; what is asked, and
+/// by whom, is read from `RemoteSecretApproval.path`, which answers the enrolled phone alone.
+public struct RemoteKeyApprovalHintDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    /// `approval` or `notice`. A string, so a kind a newer Mac adds cannot fail the workspace.
+    public let kind: String
+
+    public init(id: String, kind: String) {
+        self.id = id
+        self.kind = kind
+    }
+
+    public var isApproval: Bool { kind == "approval" }
 }
 
 /// The state a device is in while it awaits approval or after denial, returned as a 403 body.

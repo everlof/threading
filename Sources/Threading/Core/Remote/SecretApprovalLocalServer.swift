@@ -19,22 +19,36 @@ enum SecretApprovalLocalDefaults {
     static let receiveTimeoutSeconds = 5
     static let requesterDepth = 5
     static let queueLabel = "codes.threading.secret-approval.local"
+    /// What `status` reports, so a client can tell this build from one that answers protocol 1.
+    static let protocolVersion = 2
+    /// How often a waiting request or a notice repeats its state line. Measured on macOS 26:
+    /// `nc -U` shuts its write side down as soon as its input ends, so the server reads EOF at
+    /// once from a client that is very much alive; a write that fails is the only sign one has
+    /// gone, and this is how soon a withdrawn request leaves the phone.
+    static let keepalive: Duration = .seconds(5)
 }
 
 // MARK: - Wire
 
 /// What a local client (keyvault) sends: one JSON object on one line.
 struct SecretApprovalLocalRequest: Decodable, Sendable {
-    enum Operation: String, Decodable, Sendable { case status, wrap, unwrap }
+    enum Operation: String, Decodable, Sendable { case status, wrap, unwrap, notice }
     let op: Operation
     let secret: Data?
     let client: String?
     let title: String?
     let lines: [String]?
     let envelope: RemoteSecretApproval.Envelope?
+    /// Protocol 2: how long to wait for the person, in seconds.
+    let lifetime: Int64?
+    /// Protocol 2: the asking chat's `THREADING_SESSION_TOKEN`, which decides where the phone
+    /// shows the request and which chat reads as waiting. Never whether it may be approved.
+    let session: String?
+    /// Protocol 2: send `state` lines while waiting, the first as soon as the phone is told.
+    let progress: Bool?
 }
 
-/// One JSON object on one line back, then the connection closes.
+/// One JSON object per line back; the connection closes after the last.
 struct SecretApprovalLocalResponse: Encodable, Sendable {
     var ok: Bool
     var error: String?
@@ -43,6 +57,20 @@ struct SecretApprovalLocalResponse: Encodable, Sendable {
     var fingerprint: String?
     var envelope: RemoteSecretApproval.Envelope?
     var secret: Data?
+    var protocolVersion: Int?
+    /// `mac` while the owner is using this Mac, `away` otherwise.
+    var presence: String?
+    var maxLifetime: Int64?
+    var maxNotice: Int64?
+    /// `waiting` (an unwrap the phone was told about) or `shown` (a notice that is up).
+    var state: String?
+    var id: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case ok, error, enabled, enrolled, fingerprint, envelope, secret
+        case protocolVersion = "protocol"
+        case presence, maxLifetime, maxNotice, state, id
+    }
 
     static func failure(_ error: Error) -> Self {
         let name: String
@@ -74,6 +102,30 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
     /// `errno` exactly as the call left it: no guessing which POSIX case it was meant to be.
     enum Failure: Error, Equatable { case pathTooLong, socket(errno: Int32) }
 
+    /// What the server asks of the rest of the app, injectable so the socket is testable alone.
+    struct Environment: Sendable {
+        /// Whether the owner is using this Mac now (`RemoteNotificationService.ownerIsUsingMac`).
+        var isOwnerUsingMac: @Sendable () async -> Bool
+        /// The chat a session token belongs to, or nil for an unknown or absent one.
+        var attribute: @Sendable (String?) async -> SecretApprovalBroker.Attribution?
+        /// How often a waiting request or a notice repeats its state line.
+        var keepalive: Duration = SecretApprovalLocalDefaults.keepalive
+
+        static let app = Environment(
+            isOwnerUsingMac: { await MainActor.run { RemoteNotificationService.shared.ownerIsUsingMac() } },
+            attribute: { token in
+                guard let token, !token.isEmpty, let sessionID = MCPSessionRegistry.session(forToken: token) else {
+                    return nil
+                }
+                return await MainActor.run {
+                    ProjectStore.shared.session(withID: sessionID).map {
+                        SecretApprovalBroker.Attribution(sessionID: sessionID, chat: $0.presentedTitle)
+                    }
+                }
+            }
+        )
+    }
+
     // MARK: Properties
 
     static var directory: URL {
@@ -87,6 +139,7 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
 
     private let path: String
     private let broker: SecretApprovalBroker
+    private let environment: Environment
     private let queue = DispatchQueue(label: SecretApprovalLocalDefaults.queueLabel)
     private let lock = NSLock()
     private var descriptor: Int32 = -1
@@ -94,9 +147,11 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
 
     // MARK: Initialization
 
-    init(path: String = SecretApprovalLocalServer.socketPath, broker: SecretApprovalBroker = .shared) {
+    init(path: String = SecretApprovalLocalServer.socketPath, broker: SecretApprovalBroker = .shared,
+         environment: Environment = .app) {
         self.path = path
         self.broker = broker
+        self.environment = environment
     }
 
     deinit { stop() }
@@ -168,43 +223,152 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         var noSignal: Int32 = 1
         setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
+        // At accept time, while the asker's ancestors are all still alive: a client that hands
+        // its wait to a detached process waits for the first `state` line before it exits.
         let requester = Self.requester(of: client)
+        let connection = Connection(client)
         // Reading and the wait for a person happen off the accept queue.
-        DispatchQueue.global(qos: .userInitiated).async { [broker] in
+        DispatchQueue.global(qos: .userInitiated).async { [broker, environment] in
             guard let line = Self.readLine(client) else {
-                Self.reply(.init(ok: false, error: "malformed"), to: client)
+                connection.finish(.init(ok: false, error: "malformed"))
                 return
             }
             Task {
-                let response = await Self.respond(to: line, requester: requester, broker: broker)
-                Self.reply(response, to: client)
+                await Self.serve(line, requester: requester, broker: broker, environment: environment,
+                                 connection: connection)
             }
         }
     }
 
-    static func respond(to line: Data, requester: String, broker: SecretApprovalBroker) async -> SecretApprovalLocalResponse {
+    static func serve(_ line: Data, requester: String, broker: SecretApprovalBroker,
+                      environment: Environment, connection: Connection) async {
+        guard let request = try? JSONDecoder().decode(SecretApprovalLocalRequest.self, from: line) else {
+            connection.finish(.init(ok: false, error: "malformed"))
+            return
+        }
+        switch request.op {
+        case .unwrap where request.progress == true:
+            await waitWithProgress(request, requester: requester, broker: broker, environment: environment,
+                                   connection: connection)
+        case .notice:
+            await holdNotice(request, requester: requester, broker: broker, environment: environment,
+                             connection: connection)
+        default:
+            connection.finish(await respond(to: request, requester: requester, broker: broker,
+                                            environment: environment))
+        }
+    }
+
+    /// The one-line exchanges: everything protocol 1 knew, and `status`'s protocol-2 facts.
+    static func respond(to line: Data, requester: String, broker: SecretApprovalBroker,
+                        environment: Environment = .app) async -> SecretApprovalLocalResponse {
         guard let request = try? JSONDecoder().decode(SecretApprovalLocalRequest.self, from: line) else {
             return .init(ok: false, error: "malformed")
         }
+        return await respond(to: request, requester: requester, broker: broker, environment: environment)
+    }
+
+    private static func respond(to request: SecretApprovalLocalRequest, requester: String,
+                                broker: SecretApprovalBroker,
+                                environment: Environment) async -> SecretApprovalLocalResponse {
         do {
             switch request.op {
             case .status:
                 let status = await broker.status()
                 return .init(ok: true, enabled: status.enabled, enrolled: status.enrollment != nil,
-                             fingerprint: status.enrollment?.fingerprint)
+                             fingerprint: status.enrollment?.fingerprint,
+                             protocolVersion: SecretApprovalLocalDefaults.protocolVersion,
+                             presence: await environment.isOwnerUsingMac() ? "mac" : "away",
+                             maxLifetime: RemoteSecretApproval.maximumLifetime,
+                             maxNotice: RemoteSecretApproval.maximumNoticeLifetime)
             case .wrap:
                 guard let secret = request.secret else { return .init(ok: false, error: "malformed") }
                 return .init(ok: true, envelope: try await broker.wrap(secret))
             case .unwrap:
                 guard let client = request.client, let title = request.title,
                       let envelope = request.envelope else { return .init(ok: false, error: "malformed") }
-                let secret = try await broker.unwrap(client: client, title: title, lines: request.lines ?? [],
-                                                     requester: requester, envelope: envelope)
+                let secret = try await broker.unwrap(
+                    client: client, title: title, lines: request.lines ?? [], requester: requester,
+                    envelope: envelope, lifetime: request.lifetime ?? RemoteSecretApproval.approvalLifetime,
+                    attribution: await environment.attribute(request.session))
                 return .init(ok: true, secret: secret)
+            case .notice:
+                return .init(ok: false, error: "malformed")     // always served by `holdNotice`
             }
         } catch {
             return .failure(error)
         }
+    }
+
+    /// An unwrap whose client wants to hear as soon as the phone has been told, and then every
+    /// `keepalive` until the answer. A write that fails means the client is gone, and the request
+    /// is withdrawn before anyone can approve it.
+    private static func waitWithProgress(_ request: SecretApprovalLocalRequest, requester: String,
+                                         broker: SecretApprovalBroker, environment: Environment,
+                                         connection: Connection) async {
+        guard let client = request.client, let title = request.title, let envelope = request.envelope else {
+            connection.finish(.init(ok: false, error: "malformed"))
+            return
+        }
+        let attribution = await environment.attribute(request.session)
+        let work = Task {
+            try await broker.unwrap(
+                client: client, title: title, lines: request.lines ?? [], requester: requester,
+                envelope: envelope, lifetime: request.lifetime ?? RemoteSecretApproval.approvalLifetime,
+                attribution: attribution
+            ) { id in
+                _ = connection.send(.init(ok: true, state: "waiting", id: id))
+            }
+        }
+        let keepalive = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: environment.keepalive)
+                guard !Task.isCancelled else { return }
+                if !connection.send(.init(ok: true, state: "waiting")) {
+                    work.cancel()
+                    return
+                }
+            }
+        }
+        let result = await work.result
+        keepalive.cancel()
+        switch result {
+        case .success(let secret): connection.finish(.init(ok: true, secret: secret))
+        case .failure(let error) where error is CancellationError: connection.close()
+        case .failure(let error): connection.finish(.failure(error))
+        }
+    }
+
+    /// Something only the Mac can answer, shown on the phone while the client keeps the
+    /// connection: it closes it once its own prompt is answered.
+    private static func holdNotice(_ request: SecretApprovalLocalRequest, requester: String,
+                                   broker: SecretApprovalBroker, environment: Environment,
+                                   connection: Connection) async {
+        guard let client = request.client, let title = request.title else {
+            connection.finish(.init(ok: false, error: "malformed"))
+            return
+        }
+        let id: UUID
+        do {
+            id = try await broker.hold(
+                client: client, title: title, lines: request.lines ?? [], requester: requester,
+                lifetime: request.lifetime ?? RemoteSecretApproval.maximumNoticeLifetime,
+                attribution: await environment.attribute(request.session))
+        } catch {
+            connection.finish(.failure(error))
+            return
+        }
+        var line = SecretApprovalLocalResponse(ok: true, state: "shown", id: id)
+        while connection.send(line) {
+            line = .init(ok: true, state: "shown")
+            try? await Task.sleep(for: environment.keepalive)
+            guard await broker.isHeld(id) else {
+                connection.finish(.init(ok: false, error: "expired"))
+                return
+            }
+        }
+        await broker.release(id)
+        connection.close()
     }
 
     private static func readLine(_ client: Int32) -> Data? {
@@ -220,20 +384,6 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
             buffer.append(contentsOf: chunk[0..<count])
         }
         return nil
-    }
-
-    private static func reply(_ response: SecretApprovalLocalResponse, to client: Int32) {
-        defer { close(client) }
-        guard var data = try? JSONEncoder().encode(response) else { return }
-        data.append(UInt8(ascii: "\n"))
-        data.withUnsafeBytes { bytes in
-            var offset = 0
-            while offset < bytes.count {
-                let written = write(client, bytes.baseAddress! + offset, bytes.count - offset)
-                guard written > 0 else { return }
-                offset += written
-            }
-        }
     }
 
     /// `nc<keyvault<claude<zsh`: the connecting process and its ancestors, named by what they run
@@ -269,5 +419,59 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
             return (script as NSString).lastPathComponent
         }
         return program.isEmpty ? fallback : program
+    }
+}
+
+// MARK: - Connection
+
+extension SecretApprovalLocalServer {
+    /// One client's socket, written from whichever task has something to say. Lines never
+    /// interleave, nothing is written after the close, and a failed write closes it.
+    final class Connection: @unchecked Sendable {
+        private let lock = NSLock()
+        private var descriptor: Int32
+
+        init(_ descriptor: Int32) {
+            self.descriptor = descriptor
+        }
+
+        deinit { close() }
+
+        /// Writes one line; false once the client has gone, after which the connection is closed.
+        @discardableResult
+        func send(_ response: SecretApprovalLocalResponse) -> Bool {
+            guard var data = try? JSONEncoder().encode(response) else { return false }
+            data.append(UInt8(ascii: "\n"))
+            return lock.withLock {
+                guard descriptor >= 0 else { return false }
+                let written = data.withUnsafeBytes { bytes -> Bool in
+                    var offset = 0
+                    while offset < bytes.count {
+                        let count = write(descriptor, bytes.baseAddress! + offset, bytes.count - offset)
+                        guard count > 0 else { return false }
+                        offset += count
+                    }
+                    return true
+                }
+                if !written {
+                    Darwin.close(descriptor)
+                    descriptor = -1
+                }
+                return written
+            }
+        }
+
+        func finish(_ response: SecretApprovalLocalResponse) {
+            send(response)
+            close()
+        }
+
+        func close() {
+            lock.withLock {
+                guard descriptor >= 0 else { return }
+                Darwin.close(descriptor)
+                descriptor = -1
+            }
+        }
     }
 }

@@ -170,6 +170,10 @@ actor MobileSecretApprovalKeys {
 /// way round. While the screen is open and the app in front it looks for one every two seconds,
 /// and a notification opens it straight onto one. The request comes from the Mac; what it opens
 /// goes back only over the pinned connection, and only after Face ID.
+///
+/// Opened from a chat (`focus`), it shows the request that chat asked for. It also says what
+/// keyvault is waiting for at the Mac — a passphrase, a value, a Keychain dialog — which nobody can
+/// answer from here, so the person at least knows where to go.
 struct MobileSecretApprovals: View {
     /// A fixed state for UI evidence; nil in the app.
     enum Preview: Equatable {
@@ -191,6 +195,10 @@ struct MobileSecretApprovals: View {
     @State private var enrolled = false
     @State private var fingerprint: String?
     @State private var pending: RemoteSecretApproval.Pending?
+    /// Each request's own deadline, which outlasts the window the phone signs.
+    @State private var deadlines: [UUID: Int64] = [:]
+    @State private var notices: [RemoteSecretApproval.Notice] = []
+    @State private var chats: [String: String] = [:]
     @State private var working = false
     @State private var outcome: Outcome?
     @State private var listenFailure: String?
@@ -198,9 +206,12 @@ struct MobileSecretApprovals: View {
     @State private var task: Task<Void, Never>?
     @FocusState private var codeIsFocused: Bool
     private let preview: Preview?
+    /// The request or notice the chat this was opened from is waiting on.
+    private let focus: UUID?
 
-    init(preview: Preview? = nil) {
+    init(preview: Preview? = nil, focus: UUID? = nil) {
         self.preview = preview
+        self.focus = focus
         switch preview {
         case .request(let request):
             _pending = State(initialValue: request)
@@ -224,6 +235,7 @@ struct MobileSecretApprovals: View {
             } else {
                 enrollCard
             }
+            ForEach(notices) { noticeCard($0) }
             if let outcome { outcomeNotice(outcome) }
             if enrolled { keyCard }
         }
@@ -335,22 +347,12 @@ struct MobileSecretApprovals: View {
                 Text(verbatim: request.title)
                     .font(theme.chromeSwiftUIFont(.title3, weight: .semibold))
                     .accessibilityIdentifier("secret-approvals.title")
-                if !request.lines.isEmpty {
-                    VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
-                        ForEach(Array(request.lines.enumerated()), id: \.offset) { _, line in
-                            Text(verbatim: line).font(.subheadline.monospaced())
-                        }
-                    }
-                    .padding(MobileDesign.Spacing.medium)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius))
-                }
-                Text(MobileL10n.string("Asked by %@", request.requester))
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(theme.secondaryLabel)
+                details(request.lines)
+                asker(requester: request.requester, chat: chats[request.id.uuidString])
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(MobileL10n.string("Face ID is required. Expires in %@.",
-                                           Self.remaining(until: request.expiresAt, now: context.date)))
+                                           Self.remaining(until: deadlines[request.id] ?? request.expiresAt,
+                                                          now: context.date)))
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -364,6 +366,66 @@ struct MobileSecretApprovals: View {
                     .accessibilityIdentifier("secret-approvals.deny")
             }
             .padding(MobileSettingsMetrics.rowInset)
+        }
+    }
+
+    /// Something keyvault waits for that only the Mac can answer. Nothing to approve: it says
+    /// what, for whom and where, so the phone is not the last to know.
+    private func noticeCard(_ notice: RemoteSecretApproval.Notice) -> some View {
+        MobileSettingsSection {
+            VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+                Label("Waiting for you at your Mac", systemImage: "desktopcomputer")
+                    .font(theme.chromeSwiftUIFont(.subheadline, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+                Text(verbatim: notice.title)
+                    .font(theme.chromeSwiftUIFont(.title3, weight: .semibold))
+                details(notice.lines)
+                asker(requester: notice.requester, chat: chats[notice.id.uuidString])
+                Text("Only your Mac can answer this. Nothing can be approved from here.")
+                    .font(theme.chromeSwiftUIFont(.footnote))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(MobileSettingsMetrics.rowInset)
+        }
+        .accessibilityIdentifier("secret-approvals.notice")
+    }
+
+    /// The client's lines: `label: value` as a row, anything else as it came.
+    @ViewBuilder
+    private func details(_ lines: [String]) -> some View {
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    if let row = Self.labelled(line) {
+                        HStack(alignment: .firstTextBaseline, spacing: MobileDesign.Spacing.small) {
+                            Text(verbatim: row.label)
+                                .font(.subheadline)
+                                .foregroundStyle(theme.secondaryLabel)
+                            Text(verbatim: row.value).font(.subheadline.monospaced())
+                        }
+                    } else {
+                        Text(verbatim: line).font(.subheadline.monospaced())
+                    }
+                }
+            }
+            .padding(MobileDesign.Spacing.medium)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.controlResting, in: RoundedRectangle(cornerRadius: theme.controlRadius))
+        }
+    }
+
+    /// Who asked, as the Mac's kernel reported it, and from which chat when one was named.
+    private func asker(requester: String, chat: String?) -> some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
+            if let chat {
+                Text(MobileL10n.string("Asked from %@", chat))
+                    .font(theme.chromeSwiftUIFont(.footnote, weight: .semibold))
+                    .foregroundStyle(theme.secondaryLabel)
+            }
+            Text(MobileL10n.string("Asked by %@", requester))
+                .font(.footnote.monospaced())
+                .foregroundStyle(theme.secondaryLabel)
         }
     }
 
@@ -447,6 +509,16 @@ struct MobileSecretApprovals: View {
         return digits.prefix(4) + " " + digits.dropFirst(4)
     }
 
+    /// `reason: sign the release` reads as a label and a value; a line with no short label before
+    /// its first `: ` is shown whole.
+    static func labelled(_ line: String) -> (label: String, value: String)? {
+        guard let separator = line.range(of: ": ") else { return nil }
+        let label = line[..<separator.lowerBound]
+        let value = line[separator.upperBound...]
+        guard !label.isEmpty, label.count <= 16, !value.isEmpty else { return nil }
+        return (String(label), String(value))
+    }
+
     static func remaining(until expiresAt: Int64, now: Date) -> String {
         let seconds = max(0, Int(expiresAt) - Int(now.timeIntervalSince1970))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
@@ -469,9 +541,12 @@ struct MobileSecretApprovals: View {
     private func poll() async {
         guard !working, let connection = try? client() else { return }
         do {
-            let found = try await connection.0.secretApproval(.init(action: .pending)).pending
+            let response = try await connection.0.secretApproval(.init(action: .pending, requestID: focus))
             listenFailure = nil
-            if let found, found.expiresAt > Int64(Date().timeIntervalSince1970) {
+            notices = response.notices ?? []
+            chats = response.chats ?? [:]
+            deadlines = Dictionary(uniqueKeysWithValues: (response.waiting ?? []).map { ($0.id, $0.expiresAt) })
+            if let found = response.pending, found.expiresAt > Int64(Date().timeIntervalSince1970) {
                 pending = found
                 outcome = nil
             }
@@ -535,14 +610,19 @@ struct MobileSecretApprovals: View {
         run {
             defer { pending = nil }
             let (client, hostID) = try client()
+            // A request can wait ten minutes, but what this phone signs is a window of two. Take a
+            // fresh one of the same request, and only if nothing but its expiry differs from what
+            // is on screen; a Mac before protocol 2 answers with the one request it has.
+            let fresh = try await client.secretApproval(.init(action: .pending, requestID: request.id)).pending
+            let shown = fresh.flatMap { $0.expiring(at: request.expiresAt) == request ? $0 : nil } ?? request
             let answer = try await keys.approve(
-                request, hostID: hostID, deviceID: RemoteDeviceIdentity.current,
+                shown, hostID: hostID, deviceID: RemoteDeviceIdentity.current,
                 reason: MobileL10n.string("Allow %@ on your Mac once.", request.client))
             try Task.checkCancellation()
             guard hostID == model.activeHostID else { throw CancellationError() }
-            let result = try await client.secretApproval(.init(action: .approve, requestID: request.id,
+            let result = try await client.secretApproval(.init(action: .approve, requestID: shown.id,
                                                                signature: answer.signature, secret: answer.secret))
-            guard result.receipt == request.id else { throw MobileSecretApprovalKeys.Failure.invalidRequest }
+            guard result.receipt == shown.id else { throw MobileSecretApprovalKeys.Failure.invalidRequest }
             outcome = .approved
             Self.clearDeliveredAlerts()
         }

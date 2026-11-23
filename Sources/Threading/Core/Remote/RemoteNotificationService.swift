@@ -421,6 +421,14 @@ final class RemoteNotificationService {
         notificationActivity.systemInputAge = probe
     }
 
+    /// Whether the owner is using this Mac now: input within **Quiet while you use this Mac**,
+    /// with the screen unlocked, the display awake and this login session in front. The same
+    /// answer that defers the owner's phone alerts tells keyvault where to ask first (the approvals
+    /// socket's `presence`); with that setting off it is always no.
+    func ownerIsUsingMac(nowUptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        notificationActivity.macDeadline(nowUptime: nowUptime) != nil
+    }
+
     /// The screen locked or unlocked, the display slept or woke, or the login session moved.
     func setMacAvailable(_ isAvailable: Bool) {
         if isAvailable {
@@ -789,7 +797,9 @@ final class RemoteNotificationService {
     /// One alert, routed to the most recently used of them, saying what is known and no more:
     /// that a prompt only the Mac can answer is up, and that these chats *may* be waiting for it.
     func systemDialogAppeared(sessionIDs: [SessionID]) {
-        guard let sessionID = sessionIDs.first,
+        // keyvault already said what its own Keychain dialog is waiting for, and in which chat.
+        guard !sessionIDs.contains(where: { SecretApprovalAttention.shared.hasNotice($0) }),
+              let sessionID = sessionIDs.first,
               let session = ProjectStore.shared.session(withID: sessionID) else { return }
         let chat = Self.safeText(
             session.presentedTitle, bytes: RemoteAccessDefaults.maximumNotificationTitleBytes
@@ -811,6 +821,34 @@ final class RemoteNotificationService {
             "System prompt on screen; alerting for \(sessionIDs.count, privacy: .public) working chat(s)"
         )
         deliverResponseRequest(event, ownerOnly: true, scope: .system)
+    }
+
+    /// keyvault is waiting at the Mac, on this chat's behalf, for something only the Mac can
+    /// answer (`SecretApprovalAttention`). Like any request it waits while the owner is using the
+    /// Mac and goes to the phone once they are not, so a wrong guess that they were there still
+    /// reaches them; what is waiting is read inside the app.
+    func keyvaultWaitingAtMac(sessionID: SessionID) {
+        guard let session = ProjectStore.shared.session(withID: sessionID) else { return }
+        let chat = Self.safeText(
+            session.presentedTitle, bytes: RemoteAccessDefaults.maximumNotificationTitleBytes
+        )
+        // Literal keys, so the localization lint can hold the phone's catalogue to them.
+        let event = RemoteNotificationEventDTO(
+            kind: .permissionRequest,
+            hostID: RemoteHostIdentity.current.id,
+            sessionID: sessionID.uuidString,
+            title: "keyvault is waiting for you at your Mac",
+            body: "\(chat) needs something only the Mac can answer.",
+            titleLocalization: .init(key: "keyvault is waiting for you at your Mac"),
+            bodyLocalization: .init(key: "%@ needs something only the Mac can answer.", arguments: [chat])
+        )
+        deliverResponseRequest(event, ownerOnly: true, scope: .keyvault)
+    }
+
+    func keyvaultResolvedAtMac(sessionID: SessionID) {
+        responseDeliveryCoordinator.resolve(
+            sessionID: sessionID.uuidString, kind: .permissionRequest, scope: .keyvault
+        )
     }
 
     func systemDialogDismissed(sessionIDs: [SessionID]) {
@@ -2008,10 +2046,11 @@ actor RemoteAPNSPushSender {
         request.setValue("10", forHTTPHeaderField: "apns-priority")
         // Keep a temporarily-offline phone useful without allowing a stale approval prompt to
         // arrive days later. Requested agent updates can remain relevant for the rest of a day.
-        // A Face ID approval is dead after two minutes; delivering it later would only mislead.
+        // A Face ID approval is dead once the longest request could have ended; delivering it
+        // later would only mislead.
         let retention: TimeInterval = switch event.kind {
         case .permissionRequest: 3_600
-        case .secretApproval: TimeInterval(RemoteSecretApproval.approvalLifetime)
+        case .secretApproval: TimeInterval(RemoteSecretApproval.maximumLifetime)
         case .mirrorInvite: TimeInterval(RemoteMirror.inviteLifetime)
         default: 86_400
         }

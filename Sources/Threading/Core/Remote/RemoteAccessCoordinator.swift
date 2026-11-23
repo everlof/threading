@@ -294,6 +294,10 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
                     ThreadingLogger.secretApproval.info("Alerted the iPhone: \(sent, privacy: .public) push target(s)")
                 }
             }
+            // Which chat each request and notice belongs to, for its state and the phone's chat.
+            await SecretApprovalBroker.shared.observeAttention { attention in
+                Task { @MainActor in SecretApprovalAttention.shared.update(attention) }
+            }
         }
         server.invitationRedeemer = self
         server.hostCommands = self

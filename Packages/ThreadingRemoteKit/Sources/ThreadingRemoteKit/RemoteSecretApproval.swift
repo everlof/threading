@@ -20,8 +20,21 @@ public enum RemoteSecretApproval {
     public static let path = "/api/secret-approval"
     public static let signingDomain = "Threading.SecretApproval.v1\n"
     public static let enrollmentLifetime: TimeInterval = 300
-    /// Long enough to take the phone out of a pocket; short enough that a forgotten request dies.
+    /// The window one copy of a request is good for once the phone has read it: long enough to
+    /// take the phone out of a pocket, short enough that a copy left on a screen dies. A phone
+    /// build that predates `maximumLifetime` refuses anything expiring later than this.
     public static let approvalLifetime: Int64 = 120
+    /// How long a request may wait for the person (local protocol 2). A person on their phone
+    /// answers when they see the alert, not within two minutes of keyvault asking; each copy the
+    /// phone reads is still a window of at most `approvalLifetime`.
+    public static let maximumLifetime: Int64 = 600
+    public static let minimumLifetime: Int64 = 30
+    /// How long a notice of something only the Mac can answer stays up.
+    public static let maximumNoticeLifetime: Int64 = 900
+    /// Requests that may wait at once, and notices that may be up at once. One more is refused,
+    /// never queued behind a person's decisions without bound.
+    public static let maximumWaiting = 8
+    public static let maximumNotices = 8
     public static let maximumEnrollmentAttempts = 5
     public static let enrollmentCodeDigits = 8
     public static let enrollmentCodeUpperBound: UInt32 = 100_000_000
@@ -126,15 +139,73 @@ public enum RemoteSecretApproval {
             result.append(try encoder.encode(self))
             return result
         }
+
+        /// The same request expiring at `expiresAt`: one window of it, as the Mac hands it to a
+        /// phone. Nothing else may differ, so a signature over a window still covers exactly what
+        /// was shown.
+        public func expiring(at expiresAt: Int64) -> Self {
+            .init(id: id, deviceID: deviceID, expiresAt: expiresAt, client: client, title: title,
+                  lines: lines, requester: requester, envelope: envelope)
+        }
+    }
+
+    /// Something a local client is waiting for that only the Mac can answer: a passphrase, a value
+    /// to paste, a Keychain dialog. The phone shows it so the person knows to go to the Mac.
+    /// Nothing about it is approved from the phone, so nothing about it is signed.
+    public struct Notice: Codable, Equatable, Identifiable, Sendable {
+        public let id: UUID
+        public let client: String
+        public let title: String
+        public let lines: [String]
+        /// The process chain the Mac observed on its own socket, as for `Pending`.
+        public let requester: String
+        /// When it went up and when it lapses, in seconds since 1970.
+        public let since: Int64
+        public let expiresAt: Int64
+
+        public init(id: UUID, client: String, title: String, lines: [String], requester: String,
+                    since: Int64, expiresAt: Int64) {
+            self.id = id
+            self.client = client
+            self.title = title
+            self.lines = lines
+            self.requester = requester
+            self.since = since
+            self.expiresAt = expiresAt
+        }
+
+        /// The same bounds as a request's, so neither end shows more for a notice.
+        public var isWellFormed: Bool {
+            !client.isEmpty && client.utf8.count <= RemoteSecretApproval.maximumClientBytes
+                && !title.isEmpty && title.utf8.count <= RemoteSecretApproval.maximumTitleBytes
+                && lines.count <= RemoteSecretApproval.maximumLines
+                && lines.allSatisfy { $0.utf8.count <= RemoteSecretApproval.maximumLineBytes }
+                && requester.utf8.count <= RemoteSecretApproval.maximumRequesterBytes
+                && since <= expiresAt
+        }
     }
 
     public struct Response: Codable, Sendable {
+        /// The request the phone asked for, or the oldest, as a window of at most
+        /// `approvalLifetime`. This is all a phone that predates `waiting` reads.
         public let pending: Pending?
         public let receipt: UUID?
+        /// Every request waiting, oldest first, each until its own deadline. Absent from a Mac
+        /// that predates local protocol 2.
+        public let waiting: [Pending]?
+        /// What waits at the Mac, oldest first.
+        public let notices: [Notice]?
+        /// The chat each request or notice was asked from, keyed by its id. Display only: none
+        /// of it is signed, and an unattributed one has no entry.
+        public let chats: [String: String]?
 
-        public init(pending: Pending? = nil, receipt: UUID? = nil) {
+        public init(pending: Pending? = nil, receipt: UUID? = nil, waiting: [Pending]? = nil,
+                    notices: [Notice]? = nil, chats: [String: String]? = nil) {
             self.pending = pending
             self.receipt = receipt
+            self.waiting = waiting
+            self.notices = notices
+            self.chats = chats
         }
     }
 }

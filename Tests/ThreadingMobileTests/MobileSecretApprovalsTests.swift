@@ -15,6 +15,18 @@ final class MobileSecretApprovalsTests: XCTestCase {
         XCTAssertEqual(MobileSecretApprovals.digits("1234 5678"), "12345678")
     }
 
+    /// keyvault writes `label: value` lines; the phone shows those as rows and anything else whole,
+    /// so a value with its own colons, or a sentence that happens to hold one, is never split.
+    func testOnlyAShortLabelBeforeTheFirstColonBecomesARow() {
+        XCTAssertEqual(MobileSecretApprovals.labelled("reason: sign the 1.4 update")?.label, "reason")
+        XCTAssertEqual(MobileSecretApprovals.labelled("reason: sign the 1.4 update")?.value, "sign the 1.4 update")
+        XCTAssertEqual(MobileSecretApprovals.labelled("runs: sh -c 'a: b'")?.value, "sh -c 'a: b'")
+        XCTAssertEqual(MobileSecretApprovals.labelled("asked by: bash<claude")?.label, "asked by")
+        XCTAssertNil(MobileSecretApprovals.labelled("AuthKey_ABCDE12345.p8"))
+        XCTAssertNil(MobileSecretApprovals.labelled("a sentence long enough to be prose: not a label"))
+        XCTAssertNil(MobileSecretApprovals.labelled("item: "))
+    }
+
     func testTheCountdownNeverGoesBelowZero() {
         let now = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(MobileSecretApprovals.remaining(until: 1_095, now: now), "1:35")

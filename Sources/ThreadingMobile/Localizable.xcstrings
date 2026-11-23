@@ -321,6 +321,23 @@
         }
       }
     },
+    "%@ needs something only the Mac can answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs something only the Mac can answer."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ behöver något som bara Macen kan svara på."
+          }
+        }
+      }
+    },
     "%@ needs your response" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2794,6 +2811,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frågat av %@"
+          }
+        }
+      }
+    },
+    "Asked from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asked from %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frågat från %@"
           }
         }
       }
@@ -10158,6 +10192,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bara medan den är ansluten"
+          }
+        }
+      }
+    },
+    "Only your Mac can answer this. Nothing can be approved from here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only your Mac can answer this. Nothing can be approved from here."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara Macen kan svara på det här. Inget kan godkännas härifrån."
           }
         }
       }
@@ -18839,6 +18890,23 @@
         }
       }
     },
+    "Waiting for you at your Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for you at your Mac"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väntar på dig vid Macen"
+          }
+        }
+      }
+    },
     "Waiting for your answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19933,6 +20001,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "keyvault kan inte fråga den här iPhonen förrän du registrerar den igen. Glöm den på din Mac också."
+          }
+        }
+      }
+    },
+    "keyvault is waiting for you at your Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keyvault is waiting for you at your Mac"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keyvault väntar på dig vid Macen"
           }
         }
       }

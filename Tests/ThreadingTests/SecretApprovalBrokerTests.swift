@@ -81,6 +81,32 @@ final class SecretApprovalBrokerTests: XCTestCase {
         throw SecretApprovalBroker.Failure.malformed
     }
 
+    private final class Box<Value: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: Value?
+        func set(_ value: Value) { lock.withLock { stored = value } }
+        var value: Value? { lock.withLock { stored } }
+    }
+
+    /// Starts an unwrap and returns once it is queued, with its id. Unlike `ask`, it works with
+    /// others already waiting: the phone's `pending` stays the oldest.
+    private func queue(_ broker: SecretApprovalBroker, envelope: RemoteSecretApproval.Envelope,
+                       title: String, lifetime: Int64 = RemoteSecretApproval.approvalLifetime,
+                       attribution: SecretApprovalBroker.Attribution? = nil) async throws -> (Task<Data, Error>, UUID) {
+        let id = Box<UUID>()
+        let task = Task {
+            try await broker.unwrap(client: "keyvault", title: title, lines: ["item: AuthKey_ABCDE12345.p8"],
+                                    requester: "nc<keyvault<claude<zsh", envelope: envelope,
+                                    lifetime: lifetime, attribution: attribution) { id.set($0) }
+        }
+        for _ in 0..<200 {
+            if let queued = id.value { return (task, queued) }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTFail("the request was never queued")
+        throw SecretApprovalBroker.Failure.malformed
+    }
+
     // MARK: - Tests
 
     func testTheWholeFlowHandsTheOpenedSecretToTheClientOnce() async throws {
@@ -127,18 +153,21 @@ final class SecretApprovalBrokerTests: XCTestCase {
         XCTAssertEqual(heard.all.first?.2, share)
         _ = try await handle(broker, .init(action: .deny, requestID: pending.id))
         _ = try? await waiting.value
-        // A refused request (another one waiting) is not announced.
-        let (second, _) = try await ask(broker, envelope: try await broker.wrap(secret))
+        // A refused request (the queue is full) is not announced.
+        let envelope = try await broker.wrap(secret)
+        var queued: [Task<Data, Error>] = []
+        for index in 0..<RemoteSecretApproval.maximumWaiting {
+            queued.append(try await queue(broker, envelope: envelope, title: "request \(index)").0)
+        }
         do {
-            _ = try await broker.unwrap(client: "keyvault", title: "t", lines: [], requester: "r",
-                                        envelope: try await broker.wrap(secret))
-            XCTFail("a second request must be refused while one waits")
+            _ = try await broker.unwrap(client: "keyvault", title: "t", lines: [], requester: "r", envelope: envelope)
+            XCTFail("one more than the queue holds must be refused")
         } catch {
             XCTAssertEqual(error as? SecretApprovalBroker.Failure, .busy)
         }
-        XCTAssertEqual(heard.all.count, 2)
+        XCTAssertEqual(heard.all.count, 1 + RemoteSecretApproval.maximumWaiting)
         try await broker.forgetDevice()
-        _ = try? await second.value
+        for task in queued { _ = try? await task.value }
     }
 
     func testTheStatusSaysWhenTheRequestAndTheCodeRunOut() async throws {
@@ -270,20 +299,30 @@ final class SecretApprovalBrokerTests: XCTestCase {
         XCTAssertNil(status.enrollment)
     }
 
-    func testOneRequestAtATimeAndAnEnvelopeForAnotherPhoneIsRefused() async throws {
+    /// Two chats can each wait on a key: the phone sees the oldest first, a phone that names a
+    /// request gets that one, and answering one leaves the other waiting.
+    func testRequestsQueueOldestFirstAndAnEnvelopeForAnotherPhoneIsRefused() async throws {
         let broker = makeBroker()
         let phone = Phone()
         try await enrolled(broker, phone)
         let envelope = try await broker.wrap(secret)
-        let (waiting, pending) = try await ask(broker, envelope: envelope)
-        do {
-            _ = try await broker.unwrap(client: "keyvault", title: "second", lines: [], requester: "r", envelope: envelope)
-            XCTFail("a second request must not queue behind a person's decision")
-        } catch {
-            XCTAssertEqual(error as? SecretApprovalBroker.Failure, .busy)
-        }
-        _ = try await handle(broker, .init(action: .deny, requestID: pending.id))
-        _ = try? await waiting.value
+        let (first, firstID) = try await queue(broker, envelope: envelope, title: "first")
+        let (second, secondID) = try await queue(broker, envelope: envelope, title: "second")
+        let head = try await handle(broker, .init(action: .pending))
+        XCTAssertEqual(head.pending?.id, firstID, "a phone that names nothing gets the oldest")
+        XCTAssertEqual(head.waiting?.map(\.id), [firstID, secondID])
+        let named = try await handle(broker, .init(action: .pending, requestID: secondID))
+        XCTAssertEqual(named.pending?.title, "second")
+        let unknown = try await handle(broker, .init(action: .pending, requestID: UUID()))
+        XCTAssertNil(unknown.pending, "a phone that names a request gets that one or nothing")
+
+        _ = try await handle(broker, try phone.approve(try XCTUnwrap(named.pending)))
+        let opened = try await second.value
+        XCTAssertEqual(opened, secret)
+        let after = try await handle(broker, .init(action: .pending))
+        XCTAssertEqual(after.pending?.id, firstID, "answering one leaves the other waiting")
+        _ = try await handle(broker, .init(action: .deny, requestID: firstID))
+        _ = try? await first.value
         let foreign = try RemoteSecretEnvelope.seal(secret, to: P256.KeyAgreement.PrivateKey().publicKey)
         do {
             _ = try await broker.unwrap(client: "keyvault", title: "t", lines: [], requester: "r", envelope: foreign)
@@ -332,6 +371,158 @@ final class SecretApprovalBrokerTests: XCTestCase {
         }
     }
 
+    // MARK: - Protocol 2: long waits, windows, withdrawal, notices, chats
+
+    /// A phone build from before protocol 2 refuses anything expiring more than two minutes out.
+    /// It must still be able to approve a ten-minute request: what it reads is a window.
+    func testAPhoneBeforeProtocolTwoApprovesATenMinuteRequestThroughItsWindow() async throws {
+        let broker = makeBroker()
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let (waiting, id) = try await queue(broker, envelope: try await broker.wrap(secret), title: "long",
+                                            lifetime: RemoteSecretApproval.maximumLifetime)
+        let seen = try await handle(broker, .init(action: .pending))
+        let window = try XCTUnwrap(seen.pending)
+        let now = Int64(clock.now().timeIntervalSince1970)
+        XCTAssertEqual(window.id, id)
+        XCTAssertEqual(window.expiresAt, now + RemoteSecretApproval.approvalLifetime,
+                       "the copy the phone reads is a window an older build accepts")
+        XCTAssertEqual(seen.waiting?.first?.expiresAt, now + RemoteSecretApproval.maximumLifetime)
+        _ = try await handle(broker, try phone.approve(window))
+        let opened = try await waiting.value
+        XCTAssertEqual(opened, secret)
+    }
+
+    /// A window that ran out is refused and a fresh one works. Nothing longer is ever signed: the
+    /// request's own deadline, or a copy the Mac never made, is refused whatever it says.
+    func testOnlyWindowsTheMacMadeAndHaveNotRunOutAreAccepted() async throws {
+        let broker = makeBroker()
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let (waiting, _) = try await queue(broker, envelope: try await broker.wrap(secret), title: "long",
+                                           lifetime: RemoteSecretApproval.maximumLifetime)
+        let firstSeen = try await handle(broker, .init(action: .pending))
+        let first = try XCTUnwrap(firstSeen.pending)
+        clock.advance(TimeInterval(RemoteSecretApproval.approvalLifetime) + 1)
+        for stale in [first, first.expiring(at: first.expiresAt + 7)] {
+            do {
+                _ = try await handle(broker, try phone.approve(stale))
+                XCTFail("a window that ran out, or one the Mac never made, must be refused")
+            } catch {
+                XCTAssertEqual(error as? SecretApprovalBroker.Failure, .approvalRefused)
+            }
+        }
+        let seen = try await handle(broker, .init(action: .pending))
+        do {
+            _ = try await handle(broker, try phone.approve(try XCTUnwrap(seen.waiting?.first)))
+            XCTFail("the ten-minute deadline itself is shown, never signed")
+        } catch {
+            XCTAssertEqual(error as? SecretApprovalBroker.Failure, .approvalRefused)
+        }
+        _ = try await handle(broker, try phone.approve(try XCTUnwrap(seen.pending)))
+        let opened = try await waiting.value
+        XCTAssertEqual(opened, secret)
+    }
+
+    func testALifetimeIsHeldWithinWhatProtocolTwoAllows() async throws {
+        let broker = makeBroker()
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let envelope = try await broker.wrap(secret)
+        let now = Int64(clock.now().timeIntervalSince1970)
+        let (short, _) = try await queue(broker, envelope: envelope, title: "short", lifetime: 1)
+        let (long, _) = try await queue(broker, envelope: envelope, title: "long", lifetime: 86_400)
+        let deadlines = try await handle(broker, .init(action: .pending)).waiting?.map(\.expiresAt)
+        XCTAssertEqual(deadlines, [now + RemoteSecretApproval.minimumLifetime, now + RemoteSecretApproval.maximumLifetime])
+        try await broker.forgetDevice()
+        _ = try? await short.value
+        _ = try? await long.value
+    }
+
+    /// The client stopped waiting — killed, timed out, approved at the Mac instead — so the phone
+    /// must not be left holding a request nobody will receive.
+    func testCancellingTheAskerWithdrawsTheRequest() async throws {
+        let broker = makeBroker()
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let (waiting, id) = try await queue(broker, envelope: try await broker.wrap(secret), title: "withdrawn")
+        waiting.cancel()
+        do {
+            _ = try await waiting.value
+            XCTFail("a withdrawn request must not return a secret")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        let after = try await handle(broker, .init(action: .pending))
+        XCTAssertNil(after.pending)
+        do {
+            _ = try await handle(broker, .init(action: .deny, requestID: id))
+            XCTFail("a withdrawn request is gone")
+        } catch {
+            XCTAssertEqual(error as? SecretApprovalBroker.Failure, .approvalRefused)
+        }
+    }
+
+    /// A request or notice asked from a chat says so, for the phone and for the chat's state, and
+    /// stops saying so when it ends. Unattributed ones are shown but belong to no chat.
+    func testAttentionNamesTheChatThatAskedUntilItEnds() async throws {
+        final class Seen: @unchecked Sendable {
+            private let lock = NSLock()
+            private var latest = SecretApprovalBroker.Attention()
+            func record(_ attention: SecretApprovalBroker.Attention) {
+                lock.withLock { if attention.generation > latest.generation { latest = attention } }
+            }
+            var current: SecretApprovalBroker.Attention { lock.withLock { latest } }
+        }
+        let seen = Seen()
+        let broker = makeBroker()
+        await broker.observeAttention { seen.record($0) }
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let chat = SecretApprovalBroker.Attribution(sessionID: SessionID(), chat: "App Store-koll")
+        let (asked, id) = try await queue(broker, envelope: try await broker.wrap(secret), title: "loan",
+                                          attribution: chat)
+        let (unattributed, _) = try await queue(broker, envelope: try await broker.wrap(secret), title: "no chat")
+        let notice = try await broker.hold(client: "keyvault", title: "Passphrase at the Mac",
+                                           lines: ["item: sparkle-mjukis-threading"], requester: "nc<keyvault",
+                                           attribution: chat)
+        XCTAssertEqual(seen.current.bySession, [chat.sessionID: [.init(id: id, kind: .approval), .init(id: notice, kind: .notice)]])
+        let response = try await handle(broker, .init(action: .pending))
+        XCTAssertEqual(response.chats?[id.uuidString], "App Store-koll")
+        XCTAssertEqual(response.chats?[notice.uuidString], "App Store-koll")
+        XCTAssertEqual(response.notices?.map(\.id), [notice])
+        XCTAssertEqual(response.chats?.count, 2, "an unattributed request names no chat")
+
+        _ = try await handle(broker, .init(action: .deny, requestID: id))
+        _ = try? await asked.value
+        await broker.release(notice)
+        let releasedIsHeld = await broker.isHeld(notice)
+        XCTAssertFalse(releasedIsHeld)
+        XCTAssertEqual(seen.current.bySession, [:])
+        try await broker.forgetDevice()
+        _ = try? await unattributed.value
+    }
+
+    func testANoticeLapsesAndNeedsAnEnrolledPhone() async throws {
+        let broker = makeBroker()
+        do {
+            _ = try await broker.hold(client: "keyvault", title: "t", lines: [], requester: "r")
+            XCTFail("with no phone enrolled there is nobody to tell")
+        } catch {
+            XCTAssertEqual(error as? SecretApprovalBroker.Failure, .notEnrolled)
+        }
+        try await enrolled(broker, Phone())
+        let notice = try await broker.hold(client: "keyvault", title: "Keychain dialog at the Mac", lines: [],
+                                           requester: "nc<keyvault", lifetime: 60)
+        let heldNow = await broker.isHeld(notice)
+        XCTAssertTrue(heldNow)
+        clock.advance(60)
+        let heldLater = await broker.isHeld(notice)
+        XCTAssertFalse(heldLater, "a notice lapses with its lifetime")
+        let status = await broker.status()
+        XCTAssertEqual(status.notices, 0)
+    }
+
     func testTheSettingIsOffByDefaultAndNeverRemotelyMutable() {
         let definition = AppSettingDefinitions.secretApprovalsEnabled.definition
         XCTAssertEqual(definition.remotePolicy, .catalogueOnly)
@@ -373,6 +564,125 @@ final class SecretApprovalBrokerTests: XCTestCase {
         XCTAssertEqual(garbage?["error"] as? String, "malformed")
     }
 
+    /// A socket for one test, with the app's presence and chat lookup stood in for and a keepalive
+    /// short enough to wait for.
+    private func startServer(_ broker: SecretApprovalBroker, usingMac: Bool = true,
+                             chat: SecretApprovalBroker.Attribution? = nil) throws -> (SecretApprovalLocalServer, String, URL) {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("sa-\(UUID().uuidString.prefix(8))")
+        let path = directory.appendingPathComponent("a.sock").path
+        let environment = SecretApprovalLocalServer.Environment(
+            isOwnerUsingMac: { usingMac },
+            attribute: { token in token == "chat-token" ? chat : nil },
+            keepalive: .milliseconds(50))
+        let server = SecretApprovalLocalServer(path: path, broker: broker, environment: environment)
+        try server.start()
+        return (server, path, directory)
+    }
+
+    func testStatusSaysProtocolTwoAndWhereTheOwnerIs() async throws {
+        let broker = makeBroker()
+        try await enrolled(broker, Phone())
+        for usingMac in [true, false] {
+            let (server, path, directory) = try startServer(broker, usingMac: usingMac)
+            defer {
+                server.stop()
+                try? FileManager.default.removeItem(at: directory)
+            }
+            let status = try JSONSerialization.jsonObject(with: try Self.exchange(path, #"{"op":"status"}"#)) as? [String: Any]
+            XCTAssertEqual(status?["protocol"] as? Int, 2)
+            XCTAssertEqual(status?["presence"] as? String, usingMac ? "mac" : "away")
+            XCTAssertEqual((status?["maxLifetime"] as? NSNumber)?.int64Value, RemoteSecretApproval.maximumLifetime)
+            XCTAssertEqual((status?["maxNotice"] as? NSNumber)?.int64Value, RemoteSecretApproval.maximumNoticeLifetime)
+        }
+    }
+
+    /// With `progress` the client hears `waiting` as soon as the phone is told, keeps hearing it,
+    /// and the request is withdrawn once the client has gone — noticed by the keepalive, since
+    /// `nc` half-closes its side as soon as it has sent its line.
+    func testProgressSaysWaitingAndAClientThatLeavesWithdrawsTheRequest() async throws {
+        let broker = makeBroker()
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let chat = SecretApprovalBroker.Attribution(sessionID: SessionID(), chat: "App Store-koll")
+        let (server, path, directory) = try startServer(broker, chat: chat)
+        defer {
+            server.stop()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let envelope = try JSONEncoder().encode(try await broker.wrap(secret))
+        let line = #"{"op":"unwrap","client":"keyvault","title":"Approve kv-1a2b3c4d","lines":["item: x"],"lifetime":600,"session":"chat-token","progress":true,"envelope":"#
+            + String(decoding: envelope, as: UTF8.self) + "}"
+        let socket = try Self.connect(path)
+        Self.send(socket, line)
+        shutdown(socket, SHUT_WR)      // as `nc -U` does after its input
+        let first = try JSONSerialization.jsonObject(with: try XCTUnwrap(Self.readLine(socket))) as? [String: Any]
+        XCTAssertEqual(first?["state"] as? String, "waiting")
+        let id = try XCTUnwrap((first?["id"] as? String).flatMap(UUID.init(uuidString:)))
+        let second = try JSONSerialization.jsonObject(with: try XCTUnwrap(Self.readLine(socket))) as? [String: Any]
+        XCTAssertEqual(second?["state"] as? String, "waiting", "the keepalive repeats the state")
+        let seen = try await handle(broker, .init(action: .pending))
+        XCTAssertEqual(seen.pending?.id, id)
+        XCTAssertEqual(seen.chats?[id.uuidString], "App Store-koll", "the session token named the chat")
+
+        close(socket)
+        for _ in 0..<100 {
+            if try await handle(broker, .init(action: .pending)).pending == nil { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("the request must be withdrawn once its client has gone")
+    }
+
+    func testProgressEndsWithTheOpenedSecret() async throws {
+        let broker = makeBroker()
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let (server, path, directory) = try startServer(broker)
+        defer {
+            server.stop()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let envelope = try JSONEncoder().encode(try await broker.wrap(secret))
+        let socket = try Self.connect(path)
+        defer { close(socket) }
+        Self.send(socket, #"{"op":"unwrap","client":"keyvault","title":"t","lines":[],"progress":true,"envelope":"#
+            + String(decoding: envelope, as: UTF8.self) + "}")
+        _ = try XCTUnwrap(Self.readLine(socket))
+        let seen = try await handle(broker, .init(action: .pending))
+        let window = try XCTUnwrap(seen.pending)
+        _ = try await handle(broker, try phone.approve(window))
+        var final: [String: Any]?
+        while let line = Self.readLine(socket) {
+            let object = try JSONSerialization.jsonObject(with: line) as? [String: Any]
+            if object?["state"] == nil { final = object; break }
+        }
+        XCTAssertEqual(final?["ok"] as? Bool, true)
+        XCTAssertEqual((final?["secret"] as? String).flatMap { Data(base64Encoded: $0) }, secret)
+    }
+
+    /// A notice is up while its client holds the connection and comes down once it lets go.
+    func testANoticeIsShownWhileItsClientHoldsIt() async throws {
+        let broker = makeBroker()
+        try await enrolled(broker, Phone())
+        let (server, path, directory) = try startServer(broker)
+        defer {
+            server.stop()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let socket = try Self.connect(path)
+        Self.send(socket, #"{"op":"notice","client":"keyvault","title":"Allow TAKTO_ENTRA_CLIENT_SECRET in the Keychain dialog","lines":["token: TAKTO_ENTRA_CLIENT_SECRET"]}"#)
+        shutdown(socket, SHUT_WR)
+        let first = try JSONSerialization.jsonObject(with: try XCTUnwrap(Self.readLine(socket))) as? [String: Any]
+        XCTAssertEqual(first?["state"] as? String, "shown")
+        let shown = try await handle(broker, .init(action: .pending))
+        XCTAssertEqual(shown.notices?.first?.title, "Allow TAKTO_ENTRA_CLIENT_SECRET in the Keychain dialog")
+        close(socket)
+        for _ in 0..<100 {
+            if try await handle(broker, .init(action: .pending)).notices?.isEmpty != false { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("the notice must come down once its client lets go")
+    }
+
     func testTheRequesterIsTheKernelsAccountOfTheCaller() {
         let chain = SecretApprovalLocalServer.requester(startingAt: getpid())
         XCTAssertFalse(chain.isEmpty)
@@ -381,6 +691,44 @@ final class SecretApprovalBrokerTests: XCTestCase {
     }
 
     private struct Wrapped: Decodable { let envelope: RemoteSecretApproval.Envelope }
+
+    private static func connect(_ path: String) throws -> Int32 {
+        let socket = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        guard socket >= 0 else { throw POSIXError(.EIO) }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+            path.utf8CString.withUnsafeBytes { buffer.copyMemory(from: $0) }
+        }
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(socket, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard connected == 0 else {
+            close(socket)
+            throw POSIXError(.ECONNREFUSED)
+        }
+        var timeout = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        return socket
+    }
+
+    private static func send(_ socket: Int32, _ line: String) {
+        let bytes = Array((line + "\n").utf8)
+        _ = write(socket, bytes, bytes.count)
+    }
+
+    /// One line, a byte at a time so nothing after it is consumed; nil at EOF or timeout.
+    private static func readLine(_ socket: Int32) -> Data? {
+        var line = Data()
+        var byte: UInt8 = 0
+        while read(socket, &byte, 1) == 1 {
+            if byte == UInt8(ascii: "\n") { return line }
+            line.append(byte)
+        }
+        return line.isEmpty ? nil : line
+    }
 
     private static func exchange(_ path: String, _ line: String) throws -> Data {
         let socket = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
@@ -393,7 +741,7 @@ final class SecretApprovalBrokerTests: XCTestCase {
         }
         let connected = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(socket, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                Darwin.connect(socket, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
         guard connected == 0 else { throw POSIXError(.ECONNREFUSED) }

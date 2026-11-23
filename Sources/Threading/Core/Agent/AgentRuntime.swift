@@ -607,7 +607,8 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
             ?? conversations[sessionID]?.runtimeSnapshot
             ?? .dormant
         return provider.awaiting(sessionDependency(sessionID))
-            .awaitingHostApproval(HostApprovalRequests.shared.hasPending(for: sessionID))
+            .awaitingHostApproval(HostApprovalRequests.shared.hasPending(for: sessionID)
+                || SecretApprovalAttention.shared.isWaiting(sessionID))
     }
 
     /// A live process and every already-known fact needed by the bounded retention policy.

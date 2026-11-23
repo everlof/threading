@@ -59,12 +59,18 @@ enum RemoteWorkspaceBridge {
             return nil
         }
         let permission = HostApprovalRequests.shared.pending(for: sessionID)
-        guard provider != nil || permission != nil || !simulators.isEmpty else { return nil }
+        let keyApproval = SecretApprovalAttention.shared.head(for: sessionID).map {
+            RemoteKeyApprovalHintDTO(id: $0.id.uuidString, kind: $0.kind.rawValue)
+        }
+        guard provider != nil || permission != nil || keyApproval != nil || !simulators.isEmpty else {
+            return nil
+        }
         return RemoteWorkspaceDTO(
             browserTabs: provider?.remoteBrowserTabs(for: sessionID) ?? [],
             latestActivityID: latestActivityID,
             browserPermission: permission,
-            simulators: simulators
+            simulators: simulators,
+            keyApproval: keyApproval
         )
     }
 

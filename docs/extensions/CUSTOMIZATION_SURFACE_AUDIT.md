@@ -1033,6 +1033,12 @@ chain the kernel reports, signature verification, one-use consumption, expiry an
 Extensions cannot replace the approval controls, add requests, or name a requester; themes style
 the native settings components only. Apple owns the Face ID prompt.
 
+The same page opened over a chat on iPhone (a request or "waiting for you at your Mac" notice that
+chat asked for, from `RemoteWorkspaceDTO.keyApproval`) and its notice cards are part of this
+surface: the host decides which chat a request belongs to, from the asking client's session token,
+and whether a chat reads as waiting for an approval; the phone shows it only when it is the
+enrolled one.
+
 
 ## Portable theme backdrop motion
 
