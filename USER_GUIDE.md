@@ -331,6 +331,14 @@ cannot be approved by another agent or by the provider's automatic permission mo
 requests expire after five minutes and are cancelled when the parent's turn or session ends.
 A terminal parent shows the same controls in a confirmation naming the parent.
 
+A chat's **Permissions** tab (the panel's **+** menu, or the command palette) decides each login
+ahead of time under **Accounts for child chats**. **Allow this account** lets that chat's future
+subagents start on it without the card, up to the permission ceiling you choose, until revoked or
+for 24 hours. **Block this account** does the opposite: the chat's subagents and managed chats are
+never offered that login, never get it as “best”, and cannot ask you for it — a start naming it is
+refused without a card. You can block the chat's own login too. **Unblock this account** returns
+the login to the ordinary rule. Every decision belongs to that one chat.
+
 When a turn its parent started finishes, Threading sends the subagent's final reply back to the
 parent as **mail from the subagent**. The parent is told mail is waiting and reads it when it can,
 so the reply never appears in the parent's conversation as if you had typed it. A turn *you* type

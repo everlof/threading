@@ -12274,6 +12274,28 @@
         }
       }
     },
+    "Block this account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blockera det här kontot"
+          }
+        }
+      }
+    },
+    "Blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blockerad"
+          }
+        }
+      }
+    },
     "Blocked by macOS" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12281,6 +12303,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blockerad av macOS"
+          }
+        }
+      }
+    },
+    "Blocked for child chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blockerat för underordnade chattar"
           }
         }
       }
@@ -71315,6 +71348,17 @@
         }
       }
     },
+    "This chat’s subagents and managed chats are not offered this login, cannot ask for it and cannot start on it, even when it is this chat’s own. Unblocking returns it to the ordinary rule." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattens underagenter och hanterade chattar erbjuds inte den här inloggningen, kan inte be om den och kan inte starta på den, inte ens när den är chattens egen. Om du avblockerar den gäller den vanliga regeln igen."
+          }
+        }
+      }
+    },
     "This checkout has more than %lld visible files, so workspace mentions are unavailable." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -75533,6 +75577,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inte tillgängligt när Threading är i återställningsläge."
+          }
+        }
+      }
+    },
+    "Unblock this account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avblockera det här kontot"
           }
         }
       }

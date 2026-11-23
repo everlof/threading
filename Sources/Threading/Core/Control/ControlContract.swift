@@ -137,6 +137,9 @@ enum ControlRefusal: Error, Equatable, Sendable {
     case sendRateReached(limit: Int)
     case messageIsRelay
     case accountUnknown
+    /// The owner blocked that login for the calling chat's children in its Permissions pane.
+    /// Refused before any account card: a blocked login is not put to the owner again.
+    case accountBlocked
     case accountUnavailable(reason: String)
     case accountMoveBudgetReached(limit: Int)
     case workspaceUnavailable

@@ -204,6 +204,8 @@ struct ControlGrant: Codable, Equatable, Sendable, Identifiable {
     /// Owner consent for one exact child login. Empty operations keep older builds fail-closed:
     /// ignoring this payload never confers a manager role or cross-account authority.
     var delegationAccount: DelegationAccountAccess? = nil
+    /// Owner refusal of one exact child login, never stored beside consent for the same login.
+    var delegationAccountBlock: DelegationAccountBlock? = nil
 
     var isActive: Bool { revokedAt == nil }
 

@@ -60,6 +60,12 @@ extension ControlRefusal {
             "Do not relay a child transcript through the manager; subscribe to child events instead."
         case .accountUnknown:
             "That account does not exist. List accounts again and use one of the returned ids."
+        case .accountBlocked:
+            """
+            The owner has blocked that login for this chat's child chats, so it cannot be used or \
+            asked for. If you named no account, the default login is the blocked one: name another \
+            account, or tell the user.
+            """
         case .accountUnavailable(let reason):
             "That account cannot accept this session: \(reason)"
         case .accountMoveBudgetReached(let limit):

@@ -717,8 +717,8 @@ scheduling. Themes style the existing Notifications Settings components; extensi
 an arrival, spend a reset, change consent or bypass the notification switches.
 
 **Chat Permissions** is deliberately host-only. Provider/account identity, role and project scope,
-permission ceilings, expiry, grant persistence and revocation are owned by Threading. Neither
-extensions nor managers can issue grants or answer the account approval. Themes style the shared
+permission ceilings, expiry, login blocks, grant persistence and revocation are owned by Threading.
+Neither extensions nor managers can issue grants, lift a block or answer the account approval. Themes style the shared
 Settings components. Automations, trigger/source rows and Managed chats reuse that same kit;
 this changes presentation, not activation, credential or supervision authority.
 

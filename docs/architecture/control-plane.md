@@ -872,3 +872,26 @@ and offers an explicit owner action to use the current checkout, preserving the 
 and ceiling. Moving a chat never silently widens scope; spawn now checks that the manager itself
 is in scope before creating a child it could not supervise. No transcript-observed permission
 mode is treated as owner authority.
+
+### Blocked logins (2026-11-22)
+
+The owner can also **block** an exact login for one chat's children. The block is a payload of its
+own, `DelegationAccountBlock`, on the same kind of row: empty operations, exact actor,
+`.sessions([parentID])` scope. It is deliberately not a flag on `DelegationAccountAccess`: a build
+that predates blocks decodes that key, and would read a flagged row as consent. Under its own key
+an older build sees empty operations and no consent, so a downgrade falls back to asking, never to
+allowing — `DelegationPermissionsTests` pins the encoded key. Consent and block share one row
+identity per login, so changing the decision is one write and the two never stand side by side;
+removing either returns the login to the ordinary rule. A block has no expiry, may be placed on a
+disabled login because it only narrows, and holds while Supervision is off, like consent.
+
+A block hides the login rather than marking it. `list_accounts` omits it, `best` never ranks it,
+and the one-start approval card's chooser does not offer it. Naming it is refused with
+`ControlRefusal.accountBlocked` during account resolution, before any usage is fetched for it;
+`admitSubagent` and `delegationAccountRefusal` (spawn, resume, move) refuse it again for the ways
+it can arrive unnamed — a default login, or a card already open when the owner blocked it. The
+refusal says the owner blocked the login rather than that it does not exist: an agent can know a
+login from elsewhere (its own, another chat's row, the home directory), and a user who asked for
+it should hear why nothing started. The chat's own login can be blocked too, which ends the
+same-account rule for its children; an omitted account then resolves to the blocked default, and
+the refusal's words cover that case.

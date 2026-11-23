@@ -77,7 +77,9 @@ extension MCPTools {
         owner can preapprove future starts in this chat's Permissions pane, or remember an \
         approval there until revoked. Otherwise each start asks in Threading. The user sees the exact account, model and refreshed usage before it starts. Even \
         best is resolved to one account before approval. An inherited account needs no extra \
-        approval. A denial starts nothing; do not retry another account unless the user asks.
+        approval. A denial starts nothing; do not retry another account unless the user asks. \
+        A login the owner blocked for this chat is never offered or chosen as best, and naming \
+        it is refused without asking.
         """,
       inputSchema: MCPInputSchema(properties: [
         "brief": MCPPropertySchema(

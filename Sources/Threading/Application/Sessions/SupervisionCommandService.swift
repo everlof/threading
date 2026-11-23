@@ -161,7 +161,10 @@ final class SupervisionCommandService {
             return .failure(ControlRefusal.callerUnknown.toolWords)
         }
         let provider = arguments.kind ?? caller.kind
-        let accounts = discoverAccounts(provider).filter(\.isEnabled)
+        // A login the owner blocked for this chat's children is left out, not marked.
+        let accounts = discoverAccounts(provider).filter {
+            $0.isEnabled && !control.delegationAccountBlocked(provider: provider, handle: $0.handle, parentID: sessionID)
+        }
         guard !accounts.isEmpty else {
             return .success("No enabled \(provider.displayName) accounts are available.")
         }
@@ -341,7 +344,8 @@ final class SupervisionCommandService {
                 return completion(.failure(ControlRefusal.callerUnknown.toolWords))
             }
             guard caller.kind != target.kind || caller.accountHandle != target.accountHandle else { return launch(nil) }
-            return resolveAccount(target.accountHandle.name, provider: target.kind, model: target.model, excluding: nil) { result in
+            return resolveAccount(target.accountHandle.name, provider: target.kind, parentID: sessionID,
+                                  model: target.model, excluding: nil) { result in
                 switch result {
                 case .success: launch(nil)
                 case .failure(let failure): completion(.failure(failure.words))
@@ -351,6 +355,7 @@ final class SupervisionCommandService {
         resolveAccount(
             requested,
             provider: target.kind,
+            parentID: sessionID,
             model: target.model,
             excluding: target.accountHandle
         ) { result in
@@ -565,7 +570,11 @@ final class SupervisionCommandService {
             guard needsApproval else {
                 return launch(.init(plan: plan, accountName: accountName, funding: .includedUsage))
             }
-            let accounts = self.discoverAccounts(plan.kind).filter(\.isEnabled)
+            // The card's chooser offers only what the chat may ask for.
+            let accounts = self.discoverAccounts(plan.kind).filter {
+                $0.isEnabled && !self.control.delegationAccountBlocked(provider: plan.kind,
+                    handle: $0.handle, parentID: sessionID)
+            }
             let account = accounts.first { $0.handle == plan.accountHandle }
             guard account != nil || !plan.kind.supportsAccounts else {
                 return completion(.failure(ControlRefusal.accountUnknown.toolWords))
@@ -648,7 +657,8 @@ final class SupervisionCommandService {
             }
             return launch()
         }
-        resolveAccount(plan.accountHandle.name, provider: plan.kind, model: plan.model, excluding: nil) { result in
+        resolveAccount(plan.accountHandle.name, provider: plan.kind, parentID: parentID,
+                       model: plan.model, excluding: nil) { result in
             switch result {
             case .success: launch()
             case .failure(let failure): completion(.failure(failure.words))
@@ -740,6 +750,7 @@ final class SupervisionCommandService {
             resolveAccount(
                 requested,
                 provider: choices.kind,
+                parentID: caller.id,
                 model: choices.model,
                 excluding: nil,
                 requiresFreshUsage: requiresFreshUsage
@@ -818,6 +829,7 @@ final class SupervisionCommandService {
         resolveAccount(
             accountID,
             provider: target.kind,
+            parentID: sessionID,
             model: target.model,
             excluding: target.accountHandle
         ) { result in
@@ -953,9 +965,12 @@ final class SupervisionCommandService {
         let ranking: LimitEscapeRanking.Ranked?
     }
 
+    /// `parentID` is the chat whose children the login would serve: its blocked logins are never
+    /// `best`, and naming one is refused before any usage is fetched for it.
     private func resolveAccount(
         _ raw: String,
         provider: AgentKind,
+        parentID: SessionID,
         model: String?,
         excluding handle: AccountHandle?,
         requiresFreshUsage: Bool = true,
@@ -969,10 +984,18 @@ final class SupervisionCommandService {
                 "No other enabled \(provider.displayName) account is available."
             )))
         }
+        let blocked = { (account: AgentAccount) in
+            self.control.delegationAccountBlocked(provider: provider, handle: account.handle, parentID: parentID)
+        }
         let requested = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let candidates: [AgentAccount]
         if requested.caseInsensitiveCompare("best") == .orderedSame {
-            candidates = accounts
+            candidates = accounts.filter { !blocked($0) }
+            guard !candidates.isEmpty else {
+                return completion(.failure(.init(
+                    "No other enabled \(provider.displayName) account is available."
+                )))
+            }
         } else {
             guard let match = accounts.first(where: {
                 $0.id.rawValue.caseInsensitiveCompare(requested) == .orderedSame
@@ -980,6 +1003,9 @@ final class SupervisionCommandService {
                     || $0.displayName.caseInsensitiveCompare(requested) == .orderedSame
             }) else {
                 return completion(.failure(.init(ControlRefusal.accountUnknown.toolWords)))
+            }
+            guard !blocked(match) else {
+                return completion(.failure(.init(ControlRefusal.accountBlocked.toolWords)))
             }
             candidates = [match]
         }

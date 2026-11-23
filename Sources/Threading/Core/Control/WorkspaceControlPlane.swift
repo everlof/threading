@@ -166,10 +166,10 @@ final class WorkspaceControlPlane {
             grants: {
                 // The Tools switch is a true global master: grants remain durable and visible,
                 // but the plane ignores manager operations while Supervision is off. Exact
-                // account consent also serves ordinary Subagents, whose switch is independent.
+                // account decisions also serve ordinary Subagents, whose switch is independent.
                 let grants = ControlGrantStore.shared.storedGrants(for: $0)
                 return MCPToolCatalog.isEnabled(MCPToolCatalog.supervision)
-                    ? grants : grants.filter { $0.delegationAccount != nil && $0.operations.isEmpty }
+                    ? grants : grants.filter(\.isDelegationAccountDecision)
             },
             allProjects: { ProjectStore.shared.projects },
             supervisionOverview: { ControlGrantStore.shared.overview(for: $0) },
@@ -753,12 +753,23 @@ final class WorkspaceControlPlane {
         }
     }
 
+    /// The owner blocked this login for the chat's children. Listing, `best` and the approval
+    /// card leave it out; admission refuses it in case it arrives some other way.
+    func delegationAccountBlocked(provider: AgentKind, handle: AccountHandle, parentID: SessionID) -> Bool {
+        dependencies.grants(.agentSession(parentID)).contains {
+            $0.blocksDelegationAccount(parentID: parentID, provider: provider, handle: handle)
+        }
+    }
+
     /// Manager authority never implies consent to another login. Called again after async
     /// usage resolution, so revocation and expiry take effect before the launch mutation.
     func delegationAccountRefusal(provider: AgentKind, handle: AccountHandle,
                                   permissionMode: AgentPermissionMode?, parentID: SessionID,
                                   at now: Date = Date()) -> ControlRefusal? {
         guard let parent = dependencies.session(parentID) else { return .callerUnknown }
+        if delegationAccountBlocked(provider: provider, handle: handle, parentID: parentID) {
+            return .accountBlocked
+        }
         let grant = dependencies.grants(.agentSession(parentID)).last {
             $0.matchesDelegationAccount(parentID: parentID, provider: provider, handle: handle, at: now)
         }
@@ -856,6 +867,10 @@ final class WorkspaceControlPlane {
         }
         guard live < SubagentChatDefaults.maximumLiveSubagents else {
             return .subagentsAtCapacity(limit: SubagentChatDefaults.maximumLiveSubagents)
+        }
+        // Refused here, not left to the account card: a blocked login is never put to the owner.
+        if delegationAccountBlocked(provider: plan.kind, handle: plan.accountHandle, parentID: parentID) {
+            return .accountBlocked
         }
         let accountGrant = delegationGrant(for: plan, parentID: parentID, at: now)
         if let accountGrant,

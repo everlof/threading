@@ -161,9 +161,9 @@ final class SessionPermissionsViewController: NSViewController {
     }
 
     private func accountSection(_ session: AgentSession) -> NSView {
-        let stored = grants.activeGrants(for: .agentSession(sessionID)).filter { $0.delegationAccount != nil }
+        let stored = grants.activeGrants(for: .agentSession(sessionID)).filter(\.isDelegationAccountDecision)
         let byAccount = Dictionary(stored.compactMap { grant -> (String, ControlGrant)? in
-            guard let access = grant.delegationAccount else { return nil }
+            guard let access = grant.decidedDelegationAccount else { return nil }
             return (access.provider.rawValue + ":" + access.handle.name, grant)
         }, uniquingKeysWith: { _, latest in latest })
         scheduleExpiryRefresh(stored)
@@ -174,7 +174,7 @@ final class SessionPermissionsViewController: NSViewController {
         }
         let known = Set(rows.map(\.key))
         for grant in stored {
-            guard let access = grant.delegationAccount else { continue }
+            guard let access = grant.decidedDelegationAccount else { continue }
             let row = AccountRow(provider: access.provider, handle: access.handle, name: access.handle.name,
                                  enabled: false, grant: grant)
             if !known.contains(row.key) { rows.append(row) }
@@ -211,6 +211,9 @@ final class SessionPermissionsViewController: NSViewController {
 
     private func accountRow(_ row: AccountRow, session: AgentSession) -> NSView {
         let grant = row.grant
+        if let grant, grant.blocksDelegationAccount(parentID: sessionID, provider: row.provider, handle: row.handle) {
+            return blockedAccountRow(row, grant: grant)
+        }
         let valid = grant?.matchesDelegationAccount(parentID: sessionID, provider: row.provider,
             handle: row.handle, at: Date()) == true
         let inherited = session.kind == row.provider && session.accountHandle == row.handle
@@ -254,9 +257,33 @@ final class SessionPermissionsViewController: NSViewController {
             details.append(SettingsUI.subrow(title: "Same account",
                 subtitle: "Ordinary delegation already uses this chat’s own account. Removing a saved grant returns to that rule."))
         }
+        // Narrowing is never held back by the login being disabled: a block made now still holds
+        // when it is enabled again.
+        let block = button("Block this account") { [weak self] in
+            guard let self else { return }
+            report(grants.blockDelegationAccount(sessionID: sessionID, provider: row.provider, handle: row.handle))
+        }
+        block.isEnabled = !session.isArchived
+        block.setAccessibilityIdentifier("chat.permissions.block." + row.key)
+        details.append(ControlRowView(leading: [block]))
         return feature(key: row.key, symbol: "person.crop.circle", title: row.provider.displayName,
             subtitle: row.name, badge: ThemedStatusBadge(L10n.string(status), tone: valid && row.enabled ? .positive : .neutral),
             detail: details)
+    }
+
+    /// No ceiling or duration to choose: the only decision left is to stop blocking.
+    private func blockedAccountRow(_ row: AccountRow, grant: ControlGrant) -> NSView {
+        let unblock = button("Unblock this account") { [weak self] in
+            guard let self else { return }
+            report(grants.revokeDelegationAccount(sessionID: sessionID, grantID: grant.id))
+        }
+        unblock.setAccessibilityIdentifier("chat.permissions.unblock." + row.key)
+        return feature(key: row.key, symbol: "person.crop.circle", title: row.provider.displayName,
+            subtitle: row.name, badge: ThemedStatusBadge(L10n.string("Blocked"), tone: .negative),
+            detail: [SettingsUI.subrow(title: L10n.string("Login"), subtitle: row.handle.name, localizes: false),
+                SettingsUI.subrow(title: "Blocked for child chats",
+                    subtitle: "This chat’s subagents and managed chats are not offered this login, cannot ask for it and cannot start on it, even when it is this chat’s own. Unblocking returns it to the ordinary rule."),
+                ControlRowView(leading: [unblock])])
     }
 
     private func feature(key: String, symbol: String, title: String, subtitle: String,

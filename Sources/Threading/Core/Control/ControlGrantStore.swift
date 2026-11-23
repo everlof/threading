@@ -209,6 +209,12 @@ final class ControlGrantStore {
         }
     }
 
+    func delegationBlock(for sessionID: SessionID, provider: AgentKind, handle: AccountHandle) -> ControlGrant? {
+        activeGrants(for: .agentSession(sessionID)).last {
+            $0.blocksDelegationAccount(parentID: sessionID, provider: provider, handle: handle)
+        }
+    }
+
     /// A host UI action only. Reusing the identity row makes replacement atomic, including a
     /// narrower ceiling; there is never a moment when old and new grants both admit work.
     @discardableResult
@@ -219,7 +225,7 @@ final class ControlGrantStore {
               !session.isArchived, !session.isSubagent,
               expiresAt.map({ $0 > dependencies.now() }) ?? true else { return false }
         let existing = activeGrants(for: .agentSession(sessionID)).last {
-            $0.delegationAccount?.provider == provider && $0.delegationAccount?.handle == handle
+            $0.decidesDelegationAccount(provider: provider, handle: handle)
         }
         var grant = ControlGrant(id: existing?.id ?? ControlGrantID(), actor: .agentSession(sessionID),
             scope: .sessions([sessionID]), operations: [], maximumPermissionMode: maximumPermissionMode,
@@ -235,10 +241,34 @@ final class ControlGrantStore {
         return true
     }
 
+    /// A host UI action only. Takes the consent row's place for that login, if any, in the same
+    /// write, so an allowed login becomes a blocked one without passing through either state twice.
+    @discardableResult
+    func blockDelegationAccount(sessionID: SessionID, provider: AgentKind, handle: AccountHandle) -> Bool {
+        guard provider.supportsAccounts,
+              let session = dependencies.projects.session(withID: sessionID),
+              !session.isArchived, !session.isSubagent else { return false }
+        let existing = activeGrants(for: .agentSession(sessionID)).last {
+            $0.decidesDelegationAccount(provider: provider, handle: handle)
+        }
+        var grant = ControlGrant(id: existing?.id ?? ControlGrantID(), actor: .agentSession(sessionID),
+            scope: .sessions([sessionID]), operations: [], maximumPermissionMode: .plan,
+            conferredAt: dependencies.now(), conferredBy: .user(command: "chat.permissions.account.block"))
+        grant.delegationAccountBlock = DelegationAccountBlock(provider: provider, handle: handle)
+        guard dependencies.state.saveControlGrant(grant) else { return false }
+        invalidateGrant(sessionID)
+        dependencies.events.post(ControlGrantsDidChange(sessionID: sessionID))
+        EventLog.shared.record(.session, "Child account blocked by owner", [
+            "session": sessionID.uuidString, "grant": grant.id.uuidString, "provider": provider.rawValue,
+        ])
+        return true
+    }
+
+    /// Removes either decision, consent or block, and returns that login to asking.
     @discardableResult
     func revokeDelegationAccount(sessionID: SessionID, grantID: ControlGrantID) -> Bool {
         guard var grant = activeGrants(for: .agentSession(sessionID)).first(where: {
-            $0.id == grantID && $0.delegationAccount != nil && $0.operations.isEmpty
+            $0.id == grantID && $0.isDelegationAccountDecision
         }) else { return false }
         grant.revokedAt = dependencies.now()
         guard dependencies.state.saveControlGrant(grant) else { return false }
