@@ -41,23 +41,28 @@ private struct MobileConversationDeliverySheet: View {
     }
 }
 
-/// A bounded preview of the delivery receipt; the sheet owns its complete summary.
-/// Explicit one-line labels keep UIButton.Configuration from reflowing a multiline prompt
-/// into a screen-sized pinned title when UIKit refreshes its configuration.
+/// A one-line preview of the delivery receipt; the sheet owns the complete summaries.
+///
+/// It is the status line the composer stands on, not a second field: an outlined well stacked
+/// above the composer read as two places to type. The state leads in the accent, the prompt
+/// follows on the same line, then the remaining count and the disclosure, so a short prompt
+/// leaves no stretch of empty row between a sentence and a glyph. Explicit one-line labels
+/// keep UIButton.Configuration from reflowing a multiline prompt into a screen-sized pinned
+/// title when UIKit refreshes its configuration.
 private final class MobileConversationDeliveryButton: UIButton {
     private enum Metrics {
         static let maximumPreviewScalars = 160
-        static let highlightedAlpha: CGFloat = 0.7
     }
 
     private let plate = UIView()
-    private let outline = MobileThemeOutlineView()
     private let statusLabel = UILabel()
     private let summaryLabel = UILabel()
+    private let countLabel = UILabel()
     private let disclosure = UIImageView(image: UIImage(systemName: "chevron.right"))
+    private var pressedFill: UIColor = .clear
 
     override var isHighlighted: Bool {
-        didSet { plate.alpha = isHighlighted ? Metrics.highlightedAlpha : 1 }
+        didSet { plate.backgroundColor = isHighlighted ? pressedFill : .clear }
     }
 
     init() {
@@ -66,43 +71,41 @@ private final class MobileConversationDeliveryButton: UIButton {
         accessibilityTraits = .button
         plate.isUserInteractionEnabled = false
         plate.translatesAutoresizingMaskIntoConstraints = false
+        plate.layer.cornerCurve = .continuous
         addSubview(plate)
 
-        let text = UIStackView(arrangedSubviews: [statusLabel, summaryLabel])
-        text.axis = .vertical
-        text.spacing = MobileDesign.Spacing.hairline
-        for label in [statusLabel, summaryLabel] {
+        for label in [statusLabel, summaryLabel, countLabel] {
             label.numberOfLines = 1
             label.lineBreakMode = .byTruncatingTail
             label.adjustsFontForContentSizeCategory = true
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
-        disclosure.setContentHuggingPriority(.required, for: .horizontal)
-        disclosure.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let content = UIStackView(arrangedSubviews: [text, disclosure])
+        // The prompt gives way first and the state next, at accessibility sizes; the count and
+        // the disclosure always show.
+        summaryLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for view in [statusLabel, countLabel, disclosure] {
+            view.setContentHuggingPriority(.required, for: .horizontal)
+            view.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        statusLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        let content = UIStackView(arrangedSubviews: [statusLabel, summaryLabel, countLabel, disclosure])
         content.alignment = .center
-        content.spacing = MobileDesign.Spacing.small
+        content.spacing = MobileDesign.Spacing.tight
+        content.setCustomSpacing(MobileDesign.Spacing.small, after: statusLabel)
         content.translatesAutoresizingMaskIntoConstraints = false
         plate.addSubview(content)
-        outline.translatesAutoresizingMaskIntoConstraints = false
-        plate.addSubview(outline)
 
         let bottom = plate.bottomAnchor.constraint(equalTo: bottomAnchor)
         bottom.priority = .defaultHigh // The containing stack can collapse an empty receipt.
         NSLayoutConstraint.activate([
             plate.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MobileDesign.Spacing.small),
             plate.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MobileDesign.Spacing.small),
-            plate.topAnchor.constraint(equalTo: topAnchor, constant: MobileDesign.Spacing.small),
+            plate.topAnchor.constraint(equalTo: topAnchor, constant: MobileDesign.Spacing.tight),
             bottom,
             plate.heightAnchor.constraint(greaterThanOrEqualToConstant: MobileDesign.Size.minimumTapTarget),
-            content.leadingAnchor.constraint(equalTo: plate.leadingAnchor, constant: MobileDesign.Spacing.medium),
-            content.trailingAnchor.constraint(equalTo: plate.trailingAnchor, constant: -MobileDesign.Spacing.medium),
-            content.topAnchor.constraint(equalTo: plate.topAnchor, constant: MobileDesign.Spacing.small),
-            content.bottomAnchor.constraint(equalTo: plate.bottomAnchor, constant: -MobileDesign.Spacing.small),
-            outline.leadingAnchor.constraint(equalTo: plate.leadingAnchor),
-            outline.trailingAnchor.constraint(equalTo: plate.trailingAnchor),
-            outline.topAnchor.constraint(equalTo: plate.topAnchor),
-            outline.bottomAnchor.constraint(equalTo: plate.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: plate.leadingAnchor, constant: MobileDesign.Spacing.composerHorizontal),
+            content.trailingAnchor.constraint(lessThanOrEqualTo: plate.trailingAnchor, constant: -MobileDesign.Spacing.medium),
+            content.topAnchor.constraint(equalTo: plate.topAnchor, constant: MobileDesign.Spacing.tight),
+            content.bottomAnchor.constraint(equalTo: plate.bottomAnchor, constant: -MobileDesign.Spacing.tight),
         ])
     }
 
@@ -110,8 +113,9 @@ private final class MobileConversationDeliveryButton: UIButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(status: String, summary: String, additionalCount: Int, theme: RemoteThemePalette) {
-        let suffix = additionalCount > 0 ? MobileL10n.string(" · +%lld", additionalCount) : ""
-        statusLabel.text = status + suffix
+        statusLabel.text = status
+        countLabel.text = additionalCount > 0 ? MobileL10n.string("+%lld", additionalCount) : nil
+        countLabel.isHidden = additionalCount == 0
         // Bound the scan before normalizing whitespace or asking UIKit to shape any text.
         let scalars = summary.unicodeScalars
         let end = scalars.index(scalars.startIndex, offsetBy: Metrics.maximumPreviewScalars,
@@ -119,18 +123,19 @@ private final class MobileConversationDeliveryButton: UIButton {
         let prefix = String(scalars[..<end])
         let preview = prefix.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         summaryLabel.text = preview + (end < scalars.endIndex ? "…" : "")
-        statusLabel.font = theme.chromeFont(forTextStyle: .caption1)
+        statusLabel.font = theme.chromeFont(forTextStyle: .footnote)
         summaryLabel.font = theme.chromeFont(forTextStyle: .footnote)
+        countLabel.font = theme.chromeFont(forTextStyle: .footnote)
         statusLabel.textColor = theme.uiAccent
         summaryLabel.textColor = theme.uiSecondaryLabel
-        disclosure.tintColor = theme.uiSecondaryLabel
+        countLabel.textColor = theme.uiSecondaryLabel
+        disclosure.tintColor = theme.uiTertiaryLabel
         disclosure.preferredSymbolConfiguration = .init(textStyle: .caption1)
-        plate.backgroundColor = theme.uiConversationPanel
-        plate.layer.cornerCurve = .continuous
-        plate.layer.cornerRadius = theme.panelRadius
-        outline.update(color: theme.uiBorder, radius: theme.panelRadius,
-                       width: theme.borderWidth, glow: theme.glow)
+        pressedFill = theme.uiControlResting
+        plate.backgroundColor = isHighlighted ? pressedFill : .clear
+        plate.layer.cornerRadius = theme.controlRadius
         accessibilityLabel = status
+        let suffix = additionalCount > 0 ? MobileL10n.string(" · +%lld", additionalCount) : ""
         accessibilityValue = (summaryLabel.text ?? "") + suffix
         accessibilityHint = MobileL10n.string("Show message delivery details")
     }
@@ -218,7 +223,6 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
     private let controlMenuButton = UIButton(type: .system)
     private let attentionLabel = InsetsLabel()
     private let submissionLabel = InsetsLabel()
-    private let deliveryButton = UIButton(type: .system)
     private let queuedMessagesButton = MobileConversationDeliveryButton()
     private var deliveryMode: RemoteConversationDeliveryMode = .queue
     private let composerShell = UIView()
@@ -439,17 +443,6 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
         configureControlBar()
         configureBanner(attentionLabel)
         configureBanner(submissionLabel)
-        deliveryButton.configuration = compactControlConfiguration()
-        deliveryButton.contentHorizontalAlignment = .leading
-        deliveryButton.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
-        deliveryButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        deliveryButton.titleLabel?.numberOfLines = 2
-        let deliveryHeight = deliveryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: MobileDesign.Size.minimumTapTarget)
-        deliveryHeight.priority = .defaultHigh
-        deliveryHeight.isActive = true
-        MobileButtonHaptics.install(on: deliveryButton)
-        deliveryButton.showsMenuAsPrimaryAction = true
-        deliveryButton.accessibilityIdentifier = "conversation.delivery-mode"
         queuedMessagesButton.accessibilityIdentifier = "conversation.queued-messages"
         queuedMessagesButton.addAction(UIAction { [weak self] _ in self?.showQueuedMessages() }, for: .touchUpInside)
         MobileButtonHaptics.install(on: queuedMessagesButton)
@@ -462,7 +455,6 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
             attentionLabel,
             submissionLabel,
             queuedMessagesButton,
-            deliveryButton,
             composerShell,
         ].forEach(bottomStack.addArrangedSubview)
 
@@ -760,6 +752,10 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
     private func configureActions() {
         settingsView.onChoose = { [weak self] setting, value in
             self?.connection.configureConversation(setting: setting, value: value)
+        }
+        settingsView.onChooseDelivery = { [weak self] mode in
+            self?.deliveryMode = mode
+            self?.updateComposer()
         }
         [
             capabilityButton,
@@ -1293,21 +1289,14 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
     }
 
     private func updateDeliveryControls(_ delivery: RemoteConversationDeliveryDTO?) {
-        deliveryButton.isHidden = connection.conversationCanSend || delivery == nil
-            || connection.capability != .interact
-        deliveryButton.tintColor = theme.uiAccent
-        deliveryButton.setTitle(MobileL10n.string(deliveryMode == .queue ? "After this task ▾" : "Send now ▾"), for: .normal)
-        let queue = UIAction(title: MobileL10n.string("After this task"), state: deliveryMode == .queue ? .on : .off) { [weak self] _ in
-            self?.deliveryMode = .queue
-            self?.updateComposer()
-        }
-        let steer = UIAction(title: MobileL10n.string("Send now"), attributes: delivery?.canSteer == true ? [] : .disabled,
-                             state: deliveryMode == .steer ? .on : .off) { [weak self] _ in
-            self?.deliveryMode = .steer
-            self?.updateComposer()
-        }
-        deliveryButton.menu = UIMenu(children: [queue, steer])
-        deliveryButton.accessibilityHint = MobileL10n.string("Choose when the agent receives this message")
+        // When the message reaches a busy agent qualifies the prompt like its model does, so the
+        // choice is the first chip on the composer's settings line rather than a row of its own.
+        let offersChoice = !connection.conversationCanSend && delivery != nil
+            && connection.capability == .interact
+        settingsView.updateDelivery(
+            offersChoice ? .init(mode: deliveryMode, canSteer: delivery?.canSteer == true) : nil,
+            theme: theme
+        )
         let messages = delivery?.messages ?? []
         queuedMessagesButton.isHidden = messages.isEmpty
         if let first = messages.first {

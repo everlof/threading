@@ -474,7 +474,7 @@ final class ComposerTextViewPasteTests: XCTestCase {
             })
             let shortHeight = button.bounds.height
             XCTAssertGreaterThanOrEqual(shortHeight, MobileDesign.Size.minimumTapTarget)
-            XCTAssertLessThan(shortHeight, 80)
+            XCTAssertLessThan(shortHeight, 60, "the receipt is one line, not a heading over a preview")
 
             let long = RemoteConversationDeliveryDTO.Message(
                 id: short.id, summary: "Run the daily review\n" + String(repeating: "Permissions and workspace details.\n", count: 30),
@@ -494,8 +494,12 @@ final class ComposerTextViewPasteTests: XCTestCase {
             XCTAssertEqual(button.bounds.height, shortHeight, accuracy: 1,
                            "neither the multiline prompt nor the maximum queue may enlarge the pinned receipt")
             let labels = descendants(of: UILabel.self, in: button).filter { $0.text?.isEmpty == false }
-            XCTAssertEqual(labels.count, 2)
+            XCTAssertEqual(labels.count, 3)
+            XCTAssertEqual(labels.first?.text, MobileL10n.string("Working on this"))
+            XCTAssertEqual(labels.last?.text, MobileL10n.string("+%lld", 19))
             XCTAssertTrue(labels.allSatisfy { $0.numberOfLines == 1 && $0.text?.contains("\n") == false })
+            let lineCenters = Set(labels.map { Int($0.convert($0.bounds, to: button).midY.rounded()) })
+            XCTAssertEqual(lineCenters.count, 1, "state, prompt and count share one line")
             XCTAssertLessThanOrEqual(try XCTUnwrap(button.accessibilityValue).unicodeScalars.count, 170)
             XCTAssertEqual(button.accessibilityLabel, MobileL10n.string("Working on this"))
             XCTAssertTrue(button.accessibilityTraits.contains(.button))
@@ -525,8 +529,9 @@ final class ComposerTextViewPasteTests: XCTestCase {
             $0.accessibilityIdentifier == "conversation.queued-messages"
         })
         let labels = descendants(of: UILabel.self, in: button).filter { $0.text?.isEmpty == false }
-        let outline = try XCTUnwrap(descendants(of: MobileThemeOutlineView.self, in: button).first)
-        let plate = try XCTUnwrap(outline.superview)
+        // An outlined well above the composer read as a second place to type.
+        XCTAssertTrue(descendants(of: MobileThemeOutlineView.self, in: button).isEmpty)
+        let plate = try XCTUnwrap(descendants(of: UIStackView.self, in: button).first?.superview)
         let square = try XCTUnwrap(RemoteAppModel.demoCatalogThemes.first { $0.id == "swiss-minimalist" })
         for source in [RemoteAppModel.demoLightTheme, square, RemoteAppModel.demoSystemRemoteTheme] {
             let theme = RemoteThemePalette(source)
@@ -535,13 +540,72 @@ final class ComposerTextViewPasteTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             fixture.window.layoutIfNeeded()
 
-            XCTAssertEqual(plate.backgroundColor, theme.uiConversationPanel)
-            XCTAssertEqual(plate.layer.cornerRadius, theme.panelRadius)
+            XCTAssertEqual(plate.backgroundColor, .clear, "at rest the receipt stands on the composer region's ground")
+            button.isHighlighted = true
+            XCTAssertEqual(plate.backgroundColor, theme.uiControlResting)
+            button.isHighlighted = false
+            XCTAssertEqual(plate.layer.cornerRadius, theme.controlRadius)
             XCTAssertEqual(labels.first?.textColor, theme.uiAccent)
             XCTAssertEqual(labels.last?.textColor, theme.uiSecondaryLabel)
-            XCTAssertEqual(descendants(of: MobileThemeOutlineView.self, in: button), [outline])
             XCTAssertEqual(descendants(of: UILabel.self, in: button).filter { $0.text?.isEmpty == false }, labels)
         }
+    }
+
+    /// A busy agent's delivery choice is the first chip on the composer's settings line. It used
+    /// to be a row of accent text of its own between the receipt and the composer.
+    func testBusyComposerOffersDeliveryAsItsFirstSettingsChip() throws {
+        let message = RemoteConversationDeliveryDTO.Message(id: "working", summary: "Review the changes", state: .working)
+        let fixture = try showCatchUp(
+            themeID: nil, lastSeenRowID: nil,
+            delivery: .init(canQueue: true, canSteer: true, messages: [message])
+        )
+        defer { fixture.window.isHidden = true }
+        let chips = descendants(of: UIButton.self, in: fixture.window).filter {
+            $0.accessibilityIdentifier == "conversation.delivery-mode"
+        }
+        XCTAssertEqual(chips.count, 1)
+        let chip = try XCTUnwrap(chips.first)
+        let line = try XCTUnwrap(descendants(of: MobileConversationSettingsView.self, in: fixture.window).first)
+        XCTAssertTrue(chip.isDescendant(of: line))
+        XCTAssertFalse(chip.isHidden)
+        XCTAssertFalse(line.isHidden, "the line shows for the delivery chip even before the host sends settings")
+        XCTAssertEqual(chip.accessibilityLabel, "\(MobileL10n.string("Delivery")), \(MobileL10n.string("After this task"))")
+        let receipt = try XCTUnwrap(descendants(of: UIButton.self, in: fixture.window).first {
+            $0.accessibilityIdentifier == "conversation.queued-messages"
+        })
+        XCTAssertLessThanOrEqual(receipt.convert(receipt.bounds, to: fixture.window).maxY,
+                                 line.convert(line.bounds, to: fixture.window).minY)
+
+        let rows = fixture.connection.conversationStore.state.rows
+        _ = fixture.connection.conversationStore.replace(with: .init(rows: rows, canSend: true, revision: 2))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        fixture.window.layoutIfNeeded()
+        XCTAssertTrue(chip.isHidden, "a ready agent receives the message now; there is nothing to choose")
+        XCTAssertTrue(line.isHidden)
+    }
+
+    func testDeliveryChipOffersBothChoicesAndRefusesSteeringItCannotDo() throws {
+        let line = MobileConversationSettingsView()
+        let theme = RemoteThemePalette(nil)
+        line.updateDelivery(.init(mode: .queue, canSteer: false), theme: theme)
+        let chip = try XCTUnwrap(descendants(of: UIButton.self, in: line).first {
+            $0.accessibilityIdentifier == "conversation.delivery-mode"
+        })
+        let choices = try XCTUnwrap(chip.menu?.children as? [UIAction])
+        XCTAssertEqual(choices.map(\.title), [MobileL10n.string("After this task"), MobileL10n.string("Send now")])
+        XCTAssertEqual(choices.map(\.state), [.on, .off])
+        XCTAssertTrue(choices[1].attributes.contains(.disabled))
+        XCTAssertTrue(MobileButtonHaptics.isInstalled(on: chip))
+
+        line.updateDelivery(.init(mode: .steer, canSteer: true), theme: theme)
+        let steering = try XCTUnwrap(chip.menu?.children as? [UIAction])
+        XCTAssertEqual(steering.map(\.state), [.off, .on])
+        XCTAssertFalse(steering[1].attributes.contains(.disabled))
+        XCTAssertEqual(chip.accessibilityLabel, "\(MobileL10n.string("Delivery")), \(MobileL10n.string("Send now"))")
+
+        line.updateDelivery(nil, theme: theme)
+        XCTAssertTrue(chip.isHidden)
+        XCTAssertTrue(line.isHidden)
     }
 
     /// The system keyboard implements a held Backspace as repeated `deleteBackward()` calls on

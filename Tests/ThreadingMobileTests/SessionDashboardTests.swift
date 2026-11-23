@@ -1375,6 +1375,7 @@ final class MobileDemoSceneTests: XCTestCase {
             case .conversationToolGroups: expected = ("conversation-tool-groups", .conversation)
             case .conversationToolGroupsAttention: expected = ("conversation-tool-groups-attention", .conversation)
             case .conversationChatPolish: expected = ("conversation-chat-polish", .conversation)
+            case .conversationWorkingTools: expected = ("conversation-working-tools", .conversation)
             case .attentionRequest: expected = ("attention-request", .attentionRequest)
             case .pairingStorageRecovery: expected = ("pairing-storage-recovery", .pairingStorageRecovery)
             case .pairing: expected = ("pairing", .pairing)

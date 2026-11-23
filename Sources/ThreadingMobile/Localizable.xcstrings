@@ -2093,17 +2093,6 @@
         }
       }
     },
-    "After this task ▾" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Efter den här uppgiften ▾"
-          }
-        }
-      }
-    },
     "Agent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13372,17 +13361,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skicka nu"
-          }
-        }
-      }
-    },
-    "Send now ▾" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skicka nu ▾"
           }
         }
       }

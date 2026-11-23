@@ -1701,18 +1701,46 @@ caches that catalogue by configuration/default readings, transport availability 
 revision; unchanged streaming frames reuse it and omit it from deltas. A settings-only update
 notifies the composer without remounting timeline rows. Older hosts omit the capability.
 
-The delivery receipt is a compact outlined panel with a status heading, one truncated preview
-line and a disclosure arrow. Its two explicit labels own their line limits: assigning a
-multiline prompt to a configured button's title lets UIKit reflow the complete prompt into the
-pinned area despite an earlier `titleLabel.numberOfLines` assignment. The preview scans at most
-160 Unicode scalars before normalizing whitespace; one receipt represents the first message and
-the remaining count, even at the protocol's 20-message bound. Full summaries are mounted only
-when the existing delivery sheet opens. Updates retain the same labels and outline, and an
-empty receipt collapses completely. This remains host-only delivery chrome: themes supply the
-panel, border and typography, while lifecycle truth, queue/steer authority and details navigation
-remain owned by Threading. The shipping-controller regression covers 320/402-point widths,
-multiline summaries, a full queue, sheet opening and removal; the `chat-delivery-long` iOS
-evidence fixtures cover the product shell, themes, keyboard and accessibility text size.
+The delivery receipt is one line on the composer region's ground: the state in the accent, the
+truncated prompt, the remaining count and a disclosure arrow, packed from the leading edge so a
+short prompt leaves no empty stretch between a sentence and a glyph. It has no outline or well
+of its own and shows the theme's control plate only while pressed: an outlined panel with a
+status heading above the outlined composer read as a second place to type, which is the Mac
+outbox rail's rule as well. Its explicit labels own their line limits: assigning a multiline
+prompt to a configured button's title lets UIKit reflow the complete prompt into the pinned area
+despite an earlier `titleLabel.numberOfLines` assignment. The preview scans at most 160 Unicode
+scalars before normalizing whitespace; one receipt represents the first message and the
+remaining count, even at the protocol's 20-message bound. Full summaries are mounted only when
+the existing delivery sheet opens. Updates retain the same labels, and an empty receipt collapses
+completely. This remains host-only delivery chrome: themes supply ink, the pressed plate and
+typography, while lifecycle truth, queue/steer authority and details navigation remain owned by
+Threading. The shipping-controller regression covers 320/402-point widths, multiline summaries,
+a full queue on one line, sheet opening and removal; the `chat-delivery-long` and
+`conversation-working-tools` iOS evidence fixtures cover the product shell, themes, keyboard and
+accessibility text size.
+
+Whether a message for a busy agent waits for the current task or joins it now is the first chip
+on the composer's settings line, not a row of accent text between the receipt and the composer:
+it qualifies the prompt the way its model does. The chip appears only while a delivery choice
+exists, keeps the line visible when the host sends no settings, and its menu disables **Send now**
+when the provider cannot steer. The placeholder still says which of the two the next message
+will do.
+
+The timeline hands UIKit snapshots through one method that marks the apply in progress. An apply
+reports its own offset changes through `scrollViewDidScroll`, which pages history while a finger
+holds the list near its top and so notifies the store synchronously; a store change that arrives
+inside an apply waits and replays in order once the apply returns. Applying it on the spot was
+the `…APPLYING_SNAPSHOTS_REENTRANTLY…` abort that crashed the phone when an older page landed
+under a short, tool-only window. The history row keeps one button for its lifetime, because a
+loading change reconfigures the cell without `prepareForReuse`.
+
+The history control and the first-unread marker carry their own margins, and the column adds no
+spacing or section inset beside them (`RemoteConversationLayout.itemCarriesOwnMargin`). The
+control's 44-point tap target is taller than its footnote line, and that height already is the
+room around it: the column's 20 points above and below it as well stood "Load earlier messages"
+in an empty band nearly twice the control's height. The marker holds 12 points above itself and 8
+below, so directly under the control — where it lands whenever the last-read row is older than
+the loaded window — it still captions the row it introduces.
 
 Settings are owner-device operations, admitted against current authorization, exact socket
 attachment, visible session and Focused input authority. The host validates the selected value

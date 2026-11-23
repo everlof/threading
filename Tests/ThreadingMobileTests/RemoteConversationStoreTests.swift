@@ -370,6 +370,137 @@ final class RemoteConversationStoreTests: XCTestCase {
         XCTAssertEqual(retainedHeader.convert(.zero, to: controller.view).y, origin, accuracy: 1)
     }
 
+    /// A page that lands while the reader holds a short chat near its top is applied as a
+    /// snapshot, UIKit reports the resulting offset change from inside that apply, and the scroll
+    /// callback pages again — notifying the store synchronously. Applying that change within the
+    /// running apply aborted the iPhone app (`…APPLYING_SNAPSHOTS_REENTRANTLY…`). The content-size
+    /// observation below stands in for the scroll callback, which a test cannot drag.
+    @MainActor
+    func testPagingFromInsideASnapshotApplyWaitsInsteadOfReentering() async throws {
+        let connection = RemoteSessionConnection.demoConversation()
+        connection.conversationStore.replace(with: snapshot(
+            rows: (0..<3).map { tool("recent-\($0)") }, revision: 1, hasEarlier: true
+        ))
+        let controller = RemoteConversationTimelineViewController(connection: connection, theme: .init(nil),
+            initialViewport: nil, onViewportChange: { _, _ in })
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        controller.view.layoutIfNeeded()
+        await Task.yield()
+        let collection = try XCTUnwrap(descendants(of: UICollectionView.self, in: controller.view).first)
+        XCTAssertEqual(connection.conversationStore.beginLoadingEarlier(), "recent-0")
+
+        let probe = ReentrantPagingProbe()
+        let observation = collection.observe(\.contentSize, options: [.new]) { _, _ in
+            MainActor.assumeIsolated {
+                guard probe.requestedBeforeRowID == nil else { return }
+                probe.requestedBeforeRowID = connection.conversationStore.beginLoadingEarlier()
+            }
+        }
+        connection.conversationStore.prepend(.init(rows: [
+            .init(id: "older-prompt", kind: .user, text: "Fix the classifier"),
+        ], beforeRowID: "recent-0", hasEarlier: true))
+        observation.invalidate()
+
+        XCTAssertEqual(probe.requestedBeforeRowID, "older-prompt", "the page must be requested during the apply")
+        XCTAssertTrue(connection.conversationStore.isLoadingEarlier)
+        collection.layoutIfNeeded()
+        XCTAssertEqual(collection.numberOfItems(inSection: 0), 3, "history, the older prompt and the tool group")
+        let historyTitles = descendants(of: UIButton.self, in: collection).compactMap { button in
+            button.configuration?.attributedTitle.map { String($0.characters) }
+        }.filter { [MobileL10n.string("Load earlier messages"), MobileL10n.string("Loading earlier messages…")].contains($0) }
+        XCTAssertEqual(historyTitles, [MobileL10n.string("Loading earlier messages…")],
+                       "the change that waited reaches the history row, which keeps one button through reconfiguration")
+    }
+
+    @MainActor
+    private final class ReentrantPagingProbe {
+        var requestedBeforeRowID: String?
+    }
+
+    /// The history control's tap target is taller than its footnote line, and that height is the
+    /// room around the line. The column's spacing on top of it stood "Load earlier messages" in
+    /// an empty band nearly twice the control's height.
+    @MainActor
+    func testHistoryControlIsItsOwnMarginAndTheTranscriptKeepsItsInsetWithoutIt() async throws {
+        let connection = RemoteSessionConnection.demoConversation()
+        connection.conversationStore.replace(with: snapshot(
+            rows: [.init(id: "prompt", kind: .user, text: "Fix the classifier")]
+                + (0..<3).map { tool("recent-\($0)") },
+            revision: 1, hasEarlier: true
+        ))
+        let controller = RemoteConversationTimelineViewController(connection: connection, theme: .init(nil),
+            initialViewport: nil, onViewportChange: { _, _ in })
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        controller.view.layoutIfNeeded()
+        await Task.yield()
+        let collection = try XCTUnwrap(descendants(of: UICollectionView.self, in: controller.view).first)
+        collection.layoutIfNeeded()
+        func frame(_ item: Int) throws -> CGRect {
+            try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: item, section: 0))?.frame)
+        }
+
+        XCTAssertEqual(collection.numberOfItems(inSection: 0), 3, "history, the prompt and the tool group")
+        let history = try frame(0)
+        XCTAssertEqual(history.minY, 0, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(history.height, MobileDesign.Size.minimumTapTarget)
+        XCTAssertEqual(try frame(1).minY, history.maxY, accuracy: 0.5)
+        XCTAssertEqual(try frame(2).minY - frame(1).maxY, MobileDesign.Spacing.large, accuracy: 0.5)
+        let button = try XCTUnwrap(descendants(of: UIButton.self, in: collection).first {
+            $0.configuration?.attributedTitle.map { String($0.characters) }
+                == MobileL10n.string("Load earlier messages")
+        })
+        XCTAssertEqual(button.bounds.height, history.height, accuracy: 0.5, "the whole band is the tap target")
+
+        connection.conversationStore.prepend(.init(rows: [
+            .init(id: "older", kind: .user, text: "Start with the failing case"),
+        ], beforeRowID: "prompt", hasEarlier: false))
+        await Task.yield()
+        collection.layoutIfNeeded()
+        XCTAssertEqual(collection.numberOfItems(inSection: 0), 3, "both prompts and the tool group")
+        XCTAssertEqual(try frame(0).minY, MobileDesign.Spacing.large, accuracy: 0.5)
+    }
+
+    /// Returning to a chat whose last-read row is older than the loaded window marks the whole
+    /// window new, so the marker lands directly under the flush history control. Its own room
+    /// has to keep it reading as the caption of the row below rather than of the control above.
+    @MainActor
+    func testUnreadMarkerUnderTheHistoryControlCaptionsTheRowItIntroduces() async throws {
+        let connection = RemoteSessionConnection.demoConversation()
+        connection.conversationStore.replace(with: snapshot(
+            rows: [.init(id: "prompt", kind: .user, text: "Fix the classifier")]
+                + (0..<3).map { tool("recent-\($0)") },
+            revision: 1, hasEarlier: true
+        ))
+        let controller = RemoteConversationTimelineViewController(connection: connection, theme: .init(nil),
+            initialViewport: nil, onViewportChange: { _, _ in })
+        controller.restoreReadThrough("read-before-this-window")
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        controller.view.layoutIfNeeded()
+        await Task.yield()
+        let collection = try XCTUnwrap(descendants(of: UICollectionView.self, in: controller.view).first)
+        collection.layoutIfNeeded()
+        func frame(_ item: Int) throws -> CGRect {
+            try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: item, section: 0))?.frame)
+        }
+
+        XCTAssertEqual(collection.numberOfItems(inSection: 0), 4, "history, the marker, the prompt and the tool group")
+        let history = try frame(0)
+        let marker = try frame(1)
+        let prompt = try frame(2)
+        XCTAssertEqual(marker.minY, history.maxY, accuracy: 0.5)
+        XCTAssertEqual(prompt.minY, marker.maxY, accuracy: 0.5)
+        let label = try XCTUnwrap(descendants(of: UILabel.self, in: collection).first {
+            $0.accessibilityIdentifier == "conversation.first-unread"
+        })
+        let ink = label.convert(label.bounds, to: collection)
+        XCTAssertGreaterThan(ink.minY - history.maxY, prompt.minY - ink.maxY,
+                             "the marker sits nearer the row it introduces than the control above it")
+        XCTAssertGreaterThan(prompt.minY - ink.maxY, 0, "and still clear of that row")
+    }
+
     @MainActor
     func testToolHeavyTimelineVirtualizesExpandedMembers() async throws {
         let rows = (0..<5_000).map { tool("stress-\($0)") }

@@ -3358,6 +3358,7 @@ final class RemoteSessionConnection: ObservableObject {
         connection.capability = .interact
         connection.serverFeatures = Set(RemoteWebSocketFeature.allCases.map(\.rawValue))
         connection.supportsComposerAttachmentUploads = demoMode == "conversation-attachments"
+            || demoMode == "conversation-working-tools"
         connection.supportsAttentionRequests = true
         connection.supportsFocusedInputControl = true
         connection.inputControl = ownerOnlyInputControlState()
@@ -3534,6 +3535,7 @@ final class RemoteSessionConnection: ObservableObject {
             ),
         ]
         let isStressFixture = demoMode == "conversation-stress"
+        let isWorkingToolsFixture = demoMode == "conversation-working-tools"
         let rows: [RemoteConversationRowDTO]
         if isPerformanceFixture {
             // A cold remote open receives only the newest bounded host window. The deep-scroll
@@ -3649,6 +3651,16 @@ final class RemoteSessionConnection: ObservableObject {
                     text: isChatPolish ? "Updated the chat layout and saved screenshots/chat.png. You can review the changes below." : "Build 7 matches the release record. The nearby errors came from builds 5 and 6 on another device, with no matching request IDs or traces."))
             }
             rows = groupedRows
+        } else if isWorkingToolsFixture {
+            // A long tool run fills the newest bounded window by itself, so the phone opens on
+            // one summary with the prompts still on the Mac while a mailed prompt is worked on.
+            rows = (0..<34).map { index in
+                RemoteConversationRowDTO(
+                    id: "working-tool-\(index)", kind: .tool, toolName: index < 2 ? "Read" : "Bash",
+                    summary: index < 2 ? "Sources/Classifier/Rules\(index).swift" : "swift test --filter Classifier\(index)",
+                    result: "Completed."
+                )
+            }
         } else if ["conversation-content-types", "conversation-tool-expanded"].contains(demoMode) {
             rows = contentRows
         } else if demoMode == "conversation-attachments" {
@@ -3734,16 +3746,20 @@ final class RemoteSessionConnection: ObservableObject {
             streamingText: demoMode == "conversation-streaming"
                 ? "I’m checking the keyboard-safe-area transaction and comparing the composer’s baseline frame…"
                 : "",
-            canSend: demoMode != "conversation-streaming" && demoMode != "conversation-tool-groups-attention" && !deliveryFixture,
+            canSend: demoMode != "conversation-streaming" && demoMode != "conversation-tool-groups-attention"
+                && !deliveryFixture && !isWorkingToolsFixture,
             composerCapabilities: capabilities,
             permission: demoMode == "conversation-tool-groups-attention"
                 ? .init(id: "group-permission", toolName: "Bash", summary: "Run the release verification script")
                 : nil,
-            hasEarlier: demoMode == "conversation-cold-stress"
+            hasEarlier: isWorkingToolsFixture || demoMode == "conversation-cold-stress"
                 && sourceRowCount > rows.count,
             delivery: deliveryFixture ? .init(canQueue: true, canSteer: true, messages: [
                 .init(id: "delivery-working", summary: deliverySummary, state: .working),
                 .init(id: "delivery-next", summary: "Then polish the image preview.", state: .queued)
+            ]) : isWorkingToolsFixture ? .init(canQueue: true, canSteer: true, messages: [
+                .init(id: "delivery-mail", summary: "Threading: 1 unread mail message from “KLART” on this chat. Read it with mail_inbox.",
+                      state: .working)
             ]) : nil,
             configuration: demoMode == "conversation-chat-polish" ? .init(controls: [
                 .init(setting: .model, title: "GPT-6.1 Sol", isEnabled: !deliveryFixture, choices: [
@@ -3761,6 +3777,14 @@ final class RemoteSessionConnection: ObservableObject {
                 .init(setting: .speed, title: "Standard", isEnabled: !deliveryFixture, choices: [
                     .init(title: "Standard", value: "false", isSelected: true),
                     .init(title: "Fast", value: "true")
+                ])
+            ]) : isWorkingToolsFixture ? .init(controls: [
+                .init(setting: .model, title: "Fable 5.2", isEnabled: false, choices: [
+                    .init(title: "Fable 5.2", value: nil, isSelected: true)
+                ]),
+                .init(setting: .permissions, title: "Auto", isEnabled: true, choices: [
+                    .init(title: "Auto", value: "auto", isSelected: true),
+                    .init(title: "Ask", value: "default")
                 ])
             ]) : nil
         )

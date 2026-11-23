@@ -206,6 +206,48 @@ final class RemoteConversationLayoutTests: XCTestCase {
         XCTAssertEqual(clamped.y, 1500, accuracy: 0.5)
     }
 
+    // MARK: - A row whose height is its own margin
+
+    func testARowCarryingItsOwnMarginSitsFlushWhileTranscriptRowsKeepTheSpacing() {
+        let (collectionView, layout, _) = makeHost(
+            identifiers: ["history", "a", "b"],
+            heights: [44, 200, 300]
+        )
+        layout.itemCarriesOwnMargin = { $0 == AnyHashable("history") }
+        collectionView.layoutIfNeeded()
+        let frames = (0..<3).map {
+            layout.layoutAttributesForItem(at: IndexPath(item: $0, section: 0))!.frame
+        }
+
+        XCTAssertEqual(frames[0].minY, 0, "No section inset above the row's own top margin")
+        XCTAssertEqual(frames[1].minY, frames[0].maxY, accuracy: 0.5,
+                       "No column spacing below its own bottom margin")
+        XCTAssertEqual(frames[2].minY, frames[1].maxY + Fixture.spacing, accuracy: 0.5)
+        XCTAssertEqual(layout.collectionViewContentSize.height, frames[2].maxY + Fixture.spacing,
+                       accuracy: 0.5)
+        XCTAssertEqual(layout.geometryFailureCount(), 0)
+    }
+
+    func testRemeasuringBesideAFlushRowKeepsItFlush() {
+        let (collectionView, layout, _) = makeHost(
+            identifiers: ["history", "a", "b"],
+            heights: [44, 200, 300]
+        )
+        layout.itemCarriesOwnMargin = { $0 == AnyHashable("history") }
+        collectionView.layoutIfNeeded()
+
+        // A larger text size grows the control; a streamed chunk grows the row under it.
+        ScriptedHeightCell.heights[0] = 60
+        ScriptedHeightCell.heights[1] = 260
+        layout.remeasureMountedItems(at: [IndexPath(item: 0, section: 0), IndexPath(item: 1, section: 0)])
+
+        let history = layout.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))!.frame
+        let first = layout.layoutAttributesForItem(at: IndexPath(item: 1, section: 0))!.frame
+        XCTAssertEqual(history.height, 60)
+        XCTAssertEqual(first.minY, history.maxY, accuracy: 0.5)
+        XCTAssertEqual(layout.geometryFailureCount(), 0)
+    }
+
     // MARK: - Fixture
 
     /// Runs the rebuild the collection view would run, with no self-sizing pass after it, so a

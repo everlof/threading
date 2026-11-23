@@ -254,6 +254,7 @@ enum MobileDemoFixture: String, CaseIterable {
     case conversationToolGroups = "conversation-tool-groups"
     case conversationToolGroupsAttention = "conversation-tool-groups-attention"
     case conversationChatPolish = "conversation-chat-polish"
+    case conversationWorkingTools = "conversation-working-tools"
 
     case attentionRequest = "attention-request"
     case pairing = "pairing"

@@ -880,7 +880,10 @@ slot or new permission grant is introduced.
 
 The iPhone chat's activity summaries, catch-up marker, result navigation, delivery selector,
 dictation control and image-markup editor are deliberately host-only surfaces for one paired
-host/session. Themes supply the existing mobile palette and reading plates. Threading retains
+host/session. The delivery selector is the first chip of the composer's settings line and the
+delivery receipt a single unplated status line above the composer; both reuse the line's chip
+material and the theme's accent, secondary ink and control plate rather than adding a surface.
+Themes supply the existing mobile palette and reading plates. Threading retains
 transcript chronology, result identities, input authority, provider receipts, recording consent,
 attachment custody and the explicit Send decision. PencilKit owns its drawing controls. No new
 extension slot or data authority is introduced; absent host capabilities fall back to ordinary

@@ -183,6 +183,11 @@ final class RemoteConversationLayout: UICollectionViewLayout {
     }
 
     var itemIdentifier: ((IndexPath) -> AnyHashable?)?
+    /// Rows whose own height already is the room around them, so the column adds no spacing or
+    /// section inset beside them. The history control is a 44-point tap target around one
+    /// footnote line; the column's 20 points above and below that as well stood the line in an
+    /// empty band nearly twice the control's height.
+    var itemCarriesOwnMargin: ((AnyHashable) -> Bool)?
 
     private let estimatedRowHeight: CGFloat
     private let spacing: CGFloat
@@ -250,12 +255,13 @@ final class RemoteConversationLayout: UICollectionViewLayout {
         suffixAdjustmentTree = Array(repeating: 0, count: itemCount + 1)
         var activeIdentifiers = Set<AnyHashable>()
         activeIdentifiers.reserveCapacity(itemCount)
-        var y = sectionInsets.top
+        var y: CGFloat = 0
         for item in 0..<itemCount {
             let indexPath = IndexPath(item: item, section: 0)
             let identifier = stableIdentifier(for: indexPath)
             activeIdentifiers.insert(identifier)
             identifiers.append(identifier)
+            y += gap(before: item)
             let height = heightByIdentifier[identifier] ?? estimatedRowHeight
             baseOrigins.append(y)
             itemHeights.append(height)
@@ -267,14 +273,14 @@ final class RemoteConversationLayout: UICollectionViewLayout {
                 height: height
             )
             itemAttributes.append(attributes)
-            y += height + spacing
+            y += height
         }
         heightByIdentifier = heightByIdentifier.filter {
             activeIdentifiers.contains($0.key)
         }
         calculatedContentSize = CGSize(
             width: collectionView.bounds.width,
-            height: max(0, y - (itemCount == 0 ? 0 : spacing) + sectionInsets.bottom)
+            height: y + trailingInset
         )
         needsFullRebuild = false
     }
@@ -494,6 +500,25 @@ final class RemoteConversationLayout: UICollectionViewLayout {
         itemIdentifier?(indexPath) ?? AnyHashable(indexPath)
     }
 
+    /// The room above row `index`, whose identifier and its predecessor's are already recorded.
+    private func gap(before index: Int) -> CGFloat {
+        let flush = carriesOwnMargin(at: index)
+        if index == 0 { return flush ? 0 : sectionInsets.top }
+        return flush || carriesOwnMargin(at: index - 1) ? 0 : spacing
+    }
+
+    /// The room below the last row, or both insets of an empty column.
+    private var trailingInset: CGFloat {
+        guard let last = identifiers.indices.last else {
+            return sectionInsets.top + sectionInsets.bottom
+        }
+        return carriesOwnMargin(at: last) ? 0 : sectionInsets.bottom
+    }
+
+    private func carriesOwnMargin(at index: Int) -> Bool {
+        itemCarriesOwnMargin?(identifiers[index]) == true
+    }
+
     private func itemFrame(at index: Int) -> CGRect {
         CGRect(
             x: sectionInsets.left,
@@ -531,14 +556,12 @@ final class RemoteConversationLayout: UICollectionViewLayout {
             if !frame.minY.isFinite || !frame.height.isFinite || frame.height <= 0 {
                 failures += 1
             }
-            if let previousMaxY,
-               abs(frame.minY - previousMaxY - spacing) > 0.5 {
+            if abs(frame.minY - (previousMaxY ?? 0) - gap(before: index)) > 0.5 {
                 failures += 1
             }
             previousMaxY = frame.maxY
         }
-        let expectedHeight = previousMaxY.map { $0 + sectionInsets.bottom }
-            ?? sectionInsets.top + sectionInsets.bottom
+        let expectedHeight = (previousMaxY ?? 0) + trailingInset
         if abs(expectedHeight - calculatedContentSize.height) > 0.5 {
             failures += 1
         }
@@ -588,6 +611,12 @@ final class RemoteConversationTimelineViewController: UIViewController {
     private var resultsAfterRowID: String?
     private var resultLinks: [RemoteConversationResultLink] = []
     private var hasAppliedInitialSnapshot = false
+    /// UIKit aborts when a snapshot is applied while another apply is running, and an apply
+    /// reports its own offset changes through `scrollViewDidScroll` — which pages history and
+    /// so notifies the store synchronously. A change that arrives inside an apply waits here and
+    /// is replayed, in order, as soon as that apply returns.
+    private var isApplyingSnapshot = false
+    private var changesDuringApply: [RemoteConversationStore.Change] = []
     private var hasHistoryItem = false
     private var hasStreamingItem = false
     private var permissionItemID: String?
@@ -1001,10 +1030,18 @@ final class RemoteConversationTimelineViewController: UIViewController {
         conversationLayout.itemIdentifier = { [weak self] indexPath in
             self?.dataSource.itemIdentifier(for: indexPath).map(AnyHashable.init)
         }
+        // The history control's tap target and the unread marker's caption room are their margins.
+        let ownMargins: Set<AnyHashable> = [AnyHashable(Item.history), AnyHashable(Item.unread)]
+        conversationLayout.itemCarriesOwnMargin = { ownMargins.contains($0) }
     }
 
     private func apply(_ change: RemoteConversationStore.Change) {
         guard !isInBackground else { return }
+        guard !isApplyingSnapshot else {
+            // Each scroll callback inside one apply asks again; a repeat adds nothing.
+            if changesDuringApply.last != change { changesDuringApply.append(change) }
+            return
+        }
         let nearBottom = isNearBottom
         switch change {
         case .unchanged:
@@ -1172,7 +1209,7 @@ final class RemoteConversationTimelineViewController: UIViewController {
             }
             snapshot.reconfigureItems(synthetic)
         }
-        dataSource.apply(snapshot, animatingDifferences: hasAppliedInitialSnapshot && anchor == nil && !UIAccessibility.isReduceMotionEnabled) { [weak self] in
+        applyToDataSource(snapshot, animatingDifferences: hasAppliedInitialSnapshot && anchor == nil && !UIAccessibility.isReduceMotionEnabled) { [weak self] in
             guard let self else { return }
 #if DEBUG
             if profilesInitialSnapshot {
@@ -1195,6 +1232,20 @@ final class RemoteConversationTimelineViewController: UIViewController {
                 self.restoreTranscriptAnchor(anchor)
             }
         }
+    }
+
+    /// The timeline's only route to `dataSource.apply`; see `isApplyingSnapshot`.
+    private func applyToDataSource(
+        _ snapshot: NSDiffableDataSourceSnapshot<Int, Item>,
+        animatingDifferences: Bool,
+        completion: @escaping () -> Void
+    ) {
+        isApplyingSnapshot = true
+        dataSource.apply(snapshot, animatingDifferences: animatingDifferences, completion: completion)
+        isApplyingSnapshot = false
+        let waiting = changesDuringApply
+        changesDuringApply.removeAll()
+        waiting.forEach(apply)
     }
 
     /// Streaming ends by dropping the streaming row and leaving the finished answer as the last
@@ -1288,7 +1339,7 @@ final class RemoteConversationTimelineViewController: UIViewController {
         }
         snapshot.reconfigureItems([.toolGroup(id)])
         // The tapped header remains under the finger; member rows are individually virtualized.
-        dataSource.apply(snapshot, animatingDifferences: false) { [weak self] in
+        applyToDataSource(snapshot, animatingDifferences: false) { [weak self] in
             self?.restoreTranscriptAnchor(anchor)
         }
     }
@@ -2202,7 +2253,11 @@ private final class RemoteConversationRowCell: UICollectionViewCell {
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
         label.accessibilityIdentifier = "conversation.first-unread"
-        install(label)
+        // The marker captions the row it introduces, so it holds its own room: more above than
+        // below. The column leaves none beside it, which keeps it off the history control too.
+        install(label, insets: UIEdgeInsets(
+            top: MobileDesign.Spacing.medium, left: 0, bottom: MobileDesign.Spacing.small, right: 0
+        ))
     }
 
     func configureResults(
@@ -2244,18 +2299,13 @@ private final class RemoteConversationRowCell: UICollectionViewCell {
         install(control)
     }
 
-    private func install(_ view: UIView) {
+    private func install(_ view: UIView, insets: UIEdgeInsets = .zero) {
         if hostedView === view { return }
         hostedView?.removeFromSuperview()
         hostedView = view
         view.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            view.topAnchor.constraint(equalTo: contentView.topAnchor),
-            view.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-        ])
+        NSLayoutConstraint.activate(view.edgeConstraints(to: contentView, insets: insets))
     }
 }
 
@@ -3465,39 +3515,24 @@ private final class RemotePermissionDiffView: UIView {
     }
 }
 
+/// One button for the cell's lifetime. A loading change reconfigures this cell in place, and
+/// UIKit does not call `prepareForReuse` for a reconfigured item, so adding a button per
+/// configure stacked "Loading…" over a still-enabled "Load earlier messages".
 private final class RemoteConversationHistoryCell: UICollectionViewCell {
     static let reuseIdentifier = "RemoteConversationHistoryCell"
 
-    private var button: UIButton?
+    private let button = UIButton(configuration: .plain())
+    private var load: (() -> Void)?
 
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        button?.removeFromSuperview()
-        button = nil
-    }
-
-    func configure(
-        isLoading: Bool,
-        theme: RemoteThemePalette,
-        load: @escaping () -> Void
-    ) {
-        var configuration = UIButton.Configuration.plain()
-        configuration.title = MobileL10n.string(
-            isLoading ? "Loading earlier messages…" : "Load earlier messages"
-        )
-        configuration.image = UIImage(systemName: isLoading ? "clock.arrow.circlepath" : "arrow.up")
-        configuration.imagePadding = MobileDesign.Spacing.small
-        configuration.baseForegroundColor = theme.uiSecondaryLabel
-        let button = UIButton(configuration: configuration)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
         MobileButtonHaptics.install(on: button)
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.isEnabled = !isLoading
         button.accessibilityHint = MobileL10n.string(
             "Loads the previous part of this conversation"
         )
-        button.addAction(UIAction { _ in load() }, for: .touchUpInside)
+        button.addAction(UIAction { [weak self] _ in self?.load?() }, for: .touchUpInside)
         contentView.addSubview(button)
-        self.button = button
         NSLayoutConstraint.activate([
             button.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
             button.topAnchor.constraint(equalTo: contentView.topAnchor),
@@ -3506,6 +3541,29 @@ private final class RemoteConversationHistoryCell: UICollectionViewCell {
                 greaterThanOrEqualToConstant: MobileDesign.Size.minimumTapTarget
             ),
         ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(
+        isLoading: Bool,
+        theme: RemoteThemePalette,
+        load: @escaping () -> Void
+    ) {
+        // Chrome above the transcript, not transcript: it speaks at the size of the other notes.
+        var configuration = UIButton.Configuration.plain()
+        configuration.attributedTitle = AttributedString(NSAttributedString(
+            string: MobileL10n.string(isLoading ? "Loading earlier messages…" : "Load earlier messages"),
+            attributes: [.font: theme.chromeFont(forTextStyle: .footnote)]
+        ))
+        configuration.image = UIImage(systemName: isLoading ? "clock.arrow.circlepath" : "arrow.up")
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
+        configuration.imagePadding = MobileDesign.Spacing.tight
+        configuration.baseForegroundColor = theme.uiSecondaryLabel
+        button.configuration = configuration
+        button.isEnabled = !isLoading
+        self.load = load
     }
 }
 
