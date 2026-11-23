@@ -1376,14 +1376,20 @@ struct RemoteClient {
     }
 
     /// Replaces a project's ordered default logins with `accounts`, the whole list. An empty
-    /// list clears it. The Mac replies with the full catalogue.
+    /// list clears it; a nil `pick` keeps how the Mac reads it. The Mac replies with the full
+    /// catalogue.
     func setProjectDefaultAccounts(
         projectID: String,
         accounts: [RemoteAccountReferenceDTO],
+        pick: RemoteProjectAccountPick? = nil,
         requestID: String = UUID().uuidString.lowercased()
     ) async throws -> RemoteMeDTO {
         try await post(
-            RemoteSetProjectDefaultAccountsRequestDTO(projectID: projectID, accounts: accounts),
+            RemoteSetProjectDefaultAccountsRequestDTO(
+                projectID: projectID,
+                accounts: accounts,
+                pick: pick
+            ),
             to: link.projectDefaultAccountsURL,
             requestID: requestID
         )

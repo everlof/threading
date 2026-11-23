@@ -1541,10 +1541,41 @@ final class ProjectStore: Sendable {
         _ accounts: [AccountID]?,
         forProjectID projectID: ProjectID
     ) -> ProjectMutationResult {
+        setDefaultAccounts(accounts, pick: nil, forProjectID: projectID)
+    }
+
+    /// Records how a checkout reads its list: in order, or as a pool that starts each chat on the
+    /// login with the most room. In order is stored as nothing — the answer before there was a
+    /// choice.
+    @discardableResult
+    func setDefaultAccountsPick(
+        _ pick: ProjectAccountPick,
+        forProjectID projectID: ProjectID
+    ) -> ProjectMutationResult {
+        guard let project = project(withID: projectID) else { return .targetNotFound }
+        return setDefaultAccounts(project.defaultAccounts, pick: pick, forProjectID: projectID)
+    }
+
+    /// The list and, when `pick` is given, how it is read, in one write — a phone saves both from
+    /// one editor. A nil `pick` keeps the checkout's own, so a client that predates the choice
+    /// cannot reset it by saving the list.
+    @discardableResult
+    func setDefaultAccounts(
+        _ accounts: [AccountID]?,
+        pick: ProjectAccountPick?,
+        forProjectID projectID: ProjectID
+    ) -> ProjectMutationResult {
         guard let index = index(ofProject: projectID) else { return .targetNotFound }
         let normalized = ProjectAccountOrder.normalized(accounts)
-        guard projects[index].defaultAccounts != normalized else { return .unchanged }
+        let normalizedPick = if let pick {
+            ProjectAccountList.normalized(pick)
+        } else {
+            projects[index].defaultAccountsPick
+        }
+        guard projects[index].defaultAccounts != normalized
+            || projects[index].defaultAccountsPick != normalizedPick else { return .unchanged }
         projects[index].defaultAccounts = normalized
+        projects[index].defaultAccountsPick = normalizedPick
         guard saveProjectRecord(at: index) else {
             notifyChanged(sidebarImpact: .projectStructure(projectID))
             return .persistenceRefused

@@ -30,6 +30,24 @@ enum RemoteAccountBridge {
         return AccountID(provider: provider, handle: AccountHandle(storedName: reference.accountID))
     }
 
+    /// How a project reads its list, in the wire's words.
+    nonisolated static func pick(for pick: ProjectAccountPick) -> RemoteProjectAccountPick {
+        switch pick {
+        case .inOrder: .inOrder
+        case .mostRoom: .mostRoom
+        }
+    }
+
+    /// The pick a phone asked for, or nil for a word this build does not know — which a save then
+    /// treats as no answer, keeping the project's own.
+    nonisolated static func pick(from pick: RemoteProjectAccountPick) -> ProjectAccountPick? {
+        switch pick {
+        case .inOrder: .inOrder
+        case .mostRoom: .mostRoom
+        case .unknown: nil
+        }
+    }
+
     /// The account identity for a session row, or nil when the row has nothing extra to say.
     ///
     /// Nil in exactly the cases the Mac sidebar draws no chip: a runtime without account routing,

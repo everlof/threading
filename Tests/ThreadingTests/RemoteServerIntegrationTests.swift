@@ -1970,6 +1970,58 @@ final class RemoteServerIntegrationTests: HostedStoreTestCase {
         XCTAssertEqual(try XCTUnwrap(post(path, bearer: "goodtoken", body: Data("{}".utf8))).status, 400)
     }
 
+    /// How a project reads its list crosses the wire both ways: the catalogue says so, a save may
+    /// set it, and a save from a phone that predates it leaves it alone.
+    func testAProjectsPickIsPublishedSetAndKeptByAnOlderPhonesSave() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let project = try XCTUnwrap(ProjectStore.shared.addProject(folderURL: folder))
+        let listed = AccountID(provider: .codex, handle: .named("codex-work"))
+        ProjectStore.shared.setDefaultAccounts([listed], forProjectID: project.id)
+        let path = RemoteRouter.projectDefaultAccountsPath
+        let reference = RemoteAccountReferenceDTO(agentID: "codex", accountID: "codex-work")
+
+        let pool = try JSONEncoder().encode(RemoteSetProjectDefaultAccountsRequestDTO(
+            projectID: project.id.uuidString,
+            accounts: [reference],
+            pick: .mostRoom
+        ))
+        XCTAssertEqual(try XCTUnwrap(post(path, bearer: "goodtoken", body: pool)).status, 200)
+        XCTAssertEqual(ProjectStore.shared.project(withID: project.id)?.defaultAccountsPick, .mostRoom)
+
+        let me = try XCTUnwrap(get("/api/me", bearer: "goodtoken"))
+        let catalogue = try JSONDecoder().decode(RemoteMeDTO.self, from: me.body)
+        XCTAssertTrue(
+            catalogue.features?.contains(RemoteRESTFeature.projectDefaultAccountsPick.rawValue) == true
+        )
+        XCTAssertEqual(
+            catalogue.newSessionCatalog?.projects.first { $0.id == project.id.uuidString }?
+                .defaultAccountsPick,
+            .mostRoom
+        )
+
+        let older = try JSONEncoder().encode(RemoteSetProjectDefaultAccountsRequestDTO(
+            projectID: project.id.uuidString,
+            accounts: []
+        ))
+        XCTAssertEqual(try XCTUnwrap(post(path, bearer: "goodtoken", body: older)).status, 200)
+        XCTAssertNil(ProjectStore.shared.project(withID: project.id)?.defaultAccounts)
+        XCTAssertEqual(
+            ProjectStore.shared.project(withID: project.id)?.defaultAccountsPick,
+            .mostRoom,
+            "a save without a pick keeps the one the project has"
+        )
+
+        let inOrder = try JSONEncoder().encode(RemoteSetProjectDefaultAccountsRequestDTO(
+            projectID: project.id.uuidString,
+            accounts: [],
+            pick: .inOrder
+        ))
+        XCTAssertEqual(try XCTUnwrap(post(path, bearer: "goodtoken", body: inOrder)).status, 200)
+        XCTAssertNil(ProjectStore.shared.project(withID: project.id)?.defaultAccountsPick)
+    }
+
     func testSessionRefreshesRouteThroughInjectedApplicationCommands() throws {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(
             "remote-session-refresh-\(UUID().uuidString)",
@@ -5595,9 +5647,10 @@ private final class RecordingRemoteSessionAccess: RemoteSessionQuerying, RemoteS
 
     func setDefaultAccounts(
         _ accounts: [AccountID]?,
+        pick: ProjectAccountPick?,
         forProjectID projectID: ProjectID
     ) -> ProjectMutationResult {
-        store.setDefaultAccounts(accounts, forProjectID: projectID)
+        store.setDefaultAccounts(accounts, pick: pick, forProjectID: projectID)
     }
 
     func setPinned(_ pinned: Bool, for sessionID: SessionID) -> ProjectMutationResult {

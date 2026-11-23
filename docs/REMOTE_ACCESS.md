@@ -712,12 +712,18 @@ login. The owner-only `POST /api/project/default-accounts` replaces the whole li
 reference this Mac has not discovered and the list did not already hold with
 `422 unknownAccount` — so a login that vanished from disk never locks the list — caps it at
 `RemoteProjectDefaultAccounts.maximumEntries`, and answers with the canonical catalogue like
-visibility. `project-default-accounts` advertises both. The phone predicts the draft's login from
+visibility. `project-default-accounts` advertises both. `project-default-accounts-pick` adds how
+the list is read: `RemoteProjectChoiceDTO.defaultAccountsPick` (`in-order`, or `most-room` for a
+pool; absent is in order) and an optional `pick` on the save, which only a phone that saw the
+feature sends — absent keeps the Mac's, so an older phone's save cannot reset it, and an unknown
+word is treated as absent. The phone predicts the draft's login from
 the list and the capacity feed with the Mac's own line (`RemoteProjectDefaultAccounts.spentFraction`)
+— in a pool, by the same pace deficit the Mac ranks by, against the provider's line only, since the
+phone does not see the owner's own limits —
 and sends `RemoteCreateSessionRequestDTO.accountSelection: project-default`; absent means
 `explicit`, which the Mac never changes. With `project-default` the Mac keeps the sent login unless
-its newer reading or the owner's own limit proves it out, and then starts on the next listed login
-of the same runtime, reporting `RemoteCreateSessionResponseDTO.accountSubstitution` with the reason
+its newer reading or the owner's own limit proves it out, and then starts on another listed login
+of the same runtime — the next in order, or the roomiest in a pool — reporting `RemoteCreateSessionResponseDTO.accountSubstitution` with the reason
 and reset time so the phone words the receipt. An older Mac advertises nothing and is never sent
 the field; an older phone omits it and is treated as explicit.
 

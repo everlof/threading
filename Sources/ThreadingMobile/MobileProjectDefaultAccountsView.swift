@@ -7,14 +7,17 @@ struct MobileProjectDefaultAccountsRoute: Identifiable, Equatable {
     let projectID: String
     /// The list as the catalogue held it when the editor was opened.
     let list: [RemoteAccountReferenceDTO]?
+    /// How the Mac read that list. Absent is in order.
+    var pick: RemoteProjectAccountPick?
 
     var id: String { projectID }
 }
 
 // MARK: - Mobile Project Default Accounts View
 
-/// The owner's editor for one project's ordered logins: the ones a new chat here starts on, in
-/// order, and the rest of the Mac's logins to add from.
+/// The owner's editor for one project's logins: the ones a new chat here starts on — in order,
+/// or, on a Mac that offers it, the one with the most room — and the rest of the Mac's logins to
+/// add from.
 ///
 /// A `List`, because the rows are reordered and removed — `ThemedSettingsSection` keeps `EditButton`
 /// reordering and swipe to delete while the colours stay the theme's. Edits stay on the phone
@@ -33,7 +36,10 @@ struct MobileProjectDefaultAccountsView: View {
 
     init(route: MobileProjectDefaultAccountsRoute) {
         projectID = route.projectID
-        _editor = State(initialValue: MobileProjectDefaultAccountsEditor(list: route.list))
+        _editor = State(initialValue: MobileProjectDefaultAccountsEditor(
+            list: route.list,
+            pick: route.pick
+        ))
     }
 
     private var project: RemoteProjectChoiceDTO? {
@@ -51,6 +57,22 @@ struct MobileProjectDefaultAccountsView: View {
         let now = Date()
         NavigationStack {
             List {
+                if model.offersProjectDefaultAccountsPick {
+                    ThemedSettingsSection(
+                        "New Chats Start On",
+                        help: MobileSettingsHelp(
+                            "Most room compares how far each login's tightest usage window is behind its own pace. Logins whose usage is not known yet come after those that have room."
+                        )
+                    ) {
+                        Picker(MobileL10n.string("New Chats Start On"), selection: $editor.pick) {
+                            Text(MobileL10n.string("In Order")).tag(RemoteProjectAccountPick.inOrder)
+                            Text(MobileL10n.string("Most Room")).tag(RemoteProjectAccountPick.mostRoom)
+                        }
+                        .pickerStyle(.segmented)
+                        .disabled(isSaving)
+                    }
+                }
+
                 ThemedSettingsSection {
                     if editor.entries.isEmpty {
                         Text(MobileL10n.string("No logins yet. New chats here start on the usual login."))
@@ -58,7 +80,12 @@ struct MobileProjectDefaultAccountsView: View {
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     ForEach(Array(editor.entries.enumerated()), id: \.element) { index, reference in
-                        listedRow(rank: index + 1, reference: reference, agents: agents, now: now)
+                        listedRow(
+                            rank: editor.pick == .inOrder ? index + 1 : nil,
+                            reference: reference,
+                            agents: agents,
+                            now: now
+                        )
                     }
                     .onMove { source, destination in
                         editor.move(fromOffsets: source, toOffset: destination)
@@ -68,12 +95,21 @@ struct MobileProjectDefaultAccountsView: View {
                     }
                 } header: {
                     HStack {
-                        MobileSettingsCaption(
-                            title: "In Order",
-                            help: MobileSettingsHelp(
-                                "A new chat in this project starts on the first login that is not out of usage."
+                        if editor.pick == .mostRoom {
+                            MobileSettingsCaption(
+                                title: "Logins",
+                                help: MobileSettingsHelp(
+                                    "A new chat in this project starts on the login with the most room."
+                                )
                             )
-                        )
+                        } else {
+                            MobileSettingsCaption(
+                                title: "In Order",
+                                help: MobileSettingsHelp(
+                                    "A new chat in this project starts on the first login that is not out of usage."
+                                )
+                            )
+                        }
                         Spacer(minLength: MobileDesign.Spacing.small)
                         // In the section it edits rather than the bar: Cancel and Save already
                         // stand there, and a third item cut the title down to "Default Acco…".
@@ -127,8 +163,9 @@ struct MobileProjectDefaultAccountsView: View {
 
     // MARK: - Rows
 
+    /// One listed login; `rank` is its place in the order, nil in a pool, which has none.
     private func listedRow(
-        rank: Int,
+        rank: Int?,
         reference: RemoteAccountReferenceDTO,
         agents: [RemoteAgentChoiceDTO],
         now: Date
@@ -151,11 +188,14 @@ struct MobileProjectDefaultAccountsView: View {
             reading: reading,
             now: now
         )
+        let name = MobileL10n.string("%@, %@", resolved.name, resolved.runtimeName)
         return HStack(spacing: MobileDesign.Spacing.medium) {
-            Text(rank.formatted())
-                .font(.subheadline.monospacedDigit().weight(.semibold))
-                .foregroundStyle(theme.secondaryLabel)
-                .frame(minWidth: MobileDesign.Spacing.large, alignment: .trailing)
+            if let rank {
+                Text(rank.formatted())
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .frame(minWidth: MobileDesign.Spacing.large, alignment: .trailing)
+            }
             accountLabel(
                 resolved,
                 reading: reading,
@@ -164,11 +204,7 @@ struct MobileProjectDefaultAccountsView: View {
             )
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(MobileL10n.string(
-            "%lld. %@",
-            Int64(rank),
-            MobileL10n.string("%@, %@", resolved.name, resolved.runtimeName)
-        ))
+        .accessibilityLabel(rank.map { MobileL10n.string("%lld. %@", Int64($0), name) } ?? name)
         .accessibilityValue(detail)
     }
 
@@ -275,13 +311,17 @@ struct MobileProjectDefaultAccountsView: View {
     private func save() {
         guard !isSaving, editor.hasChanges else { return }
         isSaving = true
-        let request = editor.request(projectID: projectID)
+        let request = editor.request(
+            projectID: projectID,
+            sendsPick: model.offersProjectDefaultAccountsPick
+        )
         Task {
             defer { isSaving = false }
             do {
                 try await model.setProjectDefaultAccounts(
                     projectID: request.projectID,
-                    accounts: request.accounts
+                    accounts: request.accounts,
+                    pick: request.pick
                 )
                 dismiss()
             } catch is CancellationError {

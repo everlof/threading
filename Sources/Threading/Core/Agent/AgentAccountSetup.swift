@@ -619,6 +619,9 @@ final class AgentAccountSetupCoordinator {
         if !context.isReconnect {
             AccountPreferencesStore.shared.setDisplayNameOverride(context.displayName, for: id)
         }
+        // Signing a login in again is asking for it back: a home the user had removed from
+        // Threading would otherwise verify and then stay invisible.
+        AccountPreferencesStore.shared.setRemoved(false, for: id)
         AgentAccountDiscovery.invalidate()
         let account = AgentAccountDiscovery.allAccounts(for: context.provider.kind)
             .first { $0.handle == context.handle }

@@ -57,5 +57,10 @@ started.
 
 A project can name default accounts for its new chats, in order. A new chat
 starts on the first account in the list that has usage left, and the list may
-mix agents. You can also move an existing conversation to another login of
-the same agent.
+mix agents. A project can instead treat the list as a group, starting each new
+chat on the account with the most room. You can also move an existing
+conversation to another login of the same agent.
+
+An account you are done with can be removed from Threading in Settings. It
+disappears from every list, but nothing is deleted: its folder, sign-in and
+conversations stay, and it can be put back.

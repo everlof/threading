@@ -6536,6 +6536,23 @@
         }
       }
     },
+    "Accounts whose usage is not known yet come after those that have room, in the order they were added." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts whose usage is not known yet come after those that have room, in the order they were added."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konton vars användning inte är känd än kommer efter dem som har utrymme, i den ordning de lades till."
+          }
+        }
+      }
+    },
     "Acknowledge mail" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30630,6 +30647,23 @@
         }
       }
     },
+    "How new chats choose an account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How new chats choose an account"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hur nya chattar väljer konto"
+          }
+        }
+      }
+    },
     "How strongly themes and extensions answer activity and music." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32522,6 +32556,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den saknar inloggningsuppgift, så inga händelser kommer in."
+          }
+        }
+      }
+    },
+    "It has the most room of this project's default accounts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It has the most room of this project's default accounts."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det har mest utrymme av projektets standardkonton."
           }
         }
       }
@@ -37286,6 +37337,40 @@
         }
       }
     },
+    "Most room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most room"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mest utrymme"
+          }
+        }
+      }
+    },
+    "Most room compares how far each account's tightest usage window is behind its own pace, measured against your own limit where you set one. It is the same measure limit recovery uses to choose an account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most room compares how far each account's tightest usage window is behind its own pace, measured against your own limit where you set one. It is the same measure limit recovery uses to choose an account."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mest utrymme jämför hur långt varje kontos snävaste användningsfönster ligger efter sin egen takt, mätt mot din egen gräns där du har satt en. Det är samma mått som gränsåterhämtningen använder för att välja konto."
+          }
+        }
+      }
+    },
     "Motion" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38663,6 +38748,23 @@
         }
       }
     },
+    "New chats in this project start on the account here with the most room." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New chats in this project start on the account here with the most room."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nya chattar i det här projektet startar på kontot här som har mest utrymme."
+          }
+        }
+      }
+    },
     "New chats in this project start on the first account here that has usage left." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38886,6 +38988,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nästa tur"
+          }
+        }
+      }
+    },
+    "Next chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next chat"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nästa chatt"
           }
         }
       }
@@ -47657,6 +47776,23 @@
         }
       }
     },
+    "Put Back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put Back"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg tillbaka"
+          }
+        }
+      }
+    },
     "Puts Threading's command line tools on the PATH of every terminal and agent it starts, so threading-ptyd works in them without changing your shell profile. Terminals already open keep the PATH they started with." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -50166,6 +50302,23 @@
         }
       }
     },
+    "Remove %@ from this project's accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from this project's accounts"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta bort %@ från projektets konton"
+          }
+        }
+      }
+    },
     "Remove %lld directories and reclaim %@?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -50359,6 +50512,23 @@
         }
       }
     },
+    "Remove this login from Threading. Its folder, sign-in and chats stay on this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove this login from Threading. Its folder, sign-in and chats stay on this Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta bort den här inloggningen från Threading. Dess mapp, inloggning och chattar finns kvar på den här Macen."
+          }
+        }
+      }
+    },
     "Remove “%@” and its chats?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -50399,6 +50569,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tog bort ett köat meddelande."
+          }
+        }
+      }
+    },
+    "Removed from Threading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from Threading"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borttaget från Threading"
           }
         }
       }
@@ -58328,6 +58515,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visa den här gränsen på verktygsfältets användningsknapp"
+          }
+        }
+      }
+    },
+    "Show this login in Threading again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show this login in Threading again"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa den här inloggningen i Threading igen"
           }
         }
       }
@@ -66780,6 +66984,23 @@
         }
       }
     },
+    "The most room of the listed accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The most room of the listed accounts"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mest utrymme av de listade kontona"
+          }
+        }
+      }
+    },
     "The movie could not be read." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -72380,13 +72601,19 @@
         }
       }
     },
-    "Threading can add, reconnect, and switch between Claude Code and Codex logins. The provider owns the secure browser flow and credential; Threading stores only the isolated config location. Grok, Cursor, and OpenCode keep sign-in in their own tools, as shown above. Rename a managed login or choose an icon to tell it apart, or switch it off without deleting it." : {
+    "Threading can add, reconnect, and switch between Claude Code and Codex logins. The provider owns the secure browser flow and credential; Threading stores only the isolated config location. Grok, Cursor, and OpenCode keep sign-in in their own tools, as shown above. Rename a managed login or choose an icon to tell it apart. Switching it off or removing it from Threading deletes nothing." : {
       "extractionState" : "manual",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading can add, reconnect, and switch between Claude Code and Codex logins. The provider owns the secure browser flow and credential; Threading stores only the isolated config location. Grok, Cursor, and OpenCode keep sign-in in their own tools, as shown above. Rename a managed login or choose an icon to tell it apart. Switching it off or removing it from Threading deletes nothing."
+          }
+        },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Threading kan lägga till, återansluta och växla mellan Claude Code- och Codex-inloggningar. Leverantören äger det säkra webbläsarflödet och inloggningsuppgiften; Threading lagrar bara den isolerade konfigurationsplatsen. Grok, Cursor och OpenCode behåller inloggningen i sina egna verktyg, som visas ovan. Byt namn på en hanterad inloggning eller välj en ikon för att skilja den åt, eller stäng av den utan att radera den."
+            "value" : "Threading kan lägga till, återansluta och växla mellan Claude Code- och Codex-inloggningar. Leverantören äger det säkra webbläsarflödet och inloggningsuppgiften; Threading lagrar bara den isolerade konfigurationsplatsen. Grok, Cursor och OpenCode behåller inloggningen i sina egna verktyg, som visas ovan. Byt namn på en hanterad inloggning eller välj en ikon för att skilja den åt. Att stänga av den eller ta bort den från Threading raderar ingenting."
           }
         }
       }
@@ -84015,6 +84242,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pull requests"
+          }
+        }
+      }
+    },
+    "put back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "put back"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lägg tillbaka"
           }
         }
       }

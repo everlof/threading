@@ -1,11 +1,14 @@
 import AppKit
 
-/// Edits one project's ordered default logins, in a popover from its sidebar row.
+/// Edits one project's default logins, in a popover from its sidebar row.
 ///
-/// Two groups, the shape the app-wide account order is planned to take too: **In order** — the
-/// logins a new chat here may start on, first to last — and **Other accounts**, which are never
-/// chosen for this project on the user's behalf. Reordering is by buttons rather than by drag,
-/// so every move is a press VoiceOver and the keyboard reach the same way a pointer does.
+/// Two groups, the shape the app-wide account order is planned to take too: the logins a new
+/// chat here may start on — **In order**, first to last, or as a pool that starts each chat on
+/// the one with **Most room** — and **Other accounts**, which are never chosen for this project
+/// on the user's behalf. Reordering is by buttons rather than by drag, so every move is a press
+/// VoiceOver and the keyboard reach the same way a pointer does. A pool has no order to edit, so
+/// its rows carry only Remove; the order they were added in still breaks ties and ranks the
+/// logins whose usage is unknown.
 ///
 /// Each change is saved as it is made. There is no Done: the list is short, each step is
 /// undoable by the opposite press, and a popover that loses its edits on an outside click would
@@ -27,15 +30,23 @@ final class ProjectDefaultAccountsViewController: NSViewController {
     /// The list as it stands, read back from the store after every write.
     private(set) var list: [AccountID] = []
 
+    /// How the list is read, as the store holds it.
+    private(set) var pick: ProjectAccountPick = .inOrder
+
+    /// The login a fresh draft here would start on now, marked on its row.
+    private(set) var next: AccountID?
+
     // MARK: - Initialization
 
     init(
         projectID: ProjectID,
         store: ProjectStore = .shared,
         accountsProvider: @escaping () -> [AgentAccount] = {
+            // Removed logins too, so a listed one reads as removed rather than as gone; only
+            // enabled logins are ever offered to add.
             AgentKind.allCases
                 .filter(\.supportsAccounts)
-                .flatMap { AgentAccountDiscovery.allAccounts(for: $0) }
+                .flatMap { AgentAccountDiscovery.everyAccount(for: $0) }
         }
     ) {
         self.projectID = projectID
@@ -97,22 +108,38 @@ final class ProjectDefaultAccountsViewController: NSViewController {
         save(list + [accountID])
     }
 
+    /// Reads the list in order, or as a pool that starts each chat on the login with the most
+    /// room. The list itself is kept either way, so switching back restores the order.
+    func setPick(_ pick: ProjectAccountPick) {
+        guard pick != self.pick else { return }
+        let result = store.setDefaultAccountsPick(pick, forProjectID: projectID)
+        if !result.succeeded { onSaveFailure?() }
+        rebuild()
+    }
+
     /// Restates every row from the store and the current readings.
     func rebuild() {
-        list = store.project(withID: projectID)?.defaultAccounts ?? []
+        let project = store.project(withID: projectID)
+        list = project?.defaultAccounts ?? []
+        pick = project?.defaultAccountsPick ?? .inOrder
         let accounts = accountsProvider()
         let byID = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let resolution = ProjectAccountOrder.resolve(
+            ProjectDefaultAccounts.candidates(list, accounts: byID),
+            pick: pick
+        )
+        next = resolution.chosen
         let states = Dictionary(
-            ProjectDefaultAccounts.candidates(list, accounts: byID).map {
-                ($0.accountID, ProjectAccountOrder.state(of: $0))
-            },
+            resolution.entries.map { ($0.accountID, $0.state) },
             uniquingKeysWith: { first, _ in first }
         )
 
         content.arrangedSubviews.forEach { $0.removeFromSuperview() }
         content.addArrangedSubview(SettingsUI.heading("Default Accounts"))
+        content.addArrangedSubview(pickControl())
         content.addArrangedSubview(SettingsUI.note(
-            "New chats in this project start on the first account here that has usage left."
+            ProjectDefaultAccountsPresentation.pickNote(pick),
+            localizes: false
         ))
 
         let ordered = NSStackView()
@@ -133,7 +160,20 @@ final class ProjectDefaultAccountsViewController: NSViewController {
                 state: states[accountID] ?? .unavailable(.missing)
             ))
         }
-        content.addArrangedSubview(SettingsUI.section("In order", ordered))
+        switch pick {
+        case .inOrder:
+            content.addArrangedSubview(SettingsUI.section("In order", ordered))
+        case .mostRoom:
+            content.addArrangedSubview(SettingsUI.section(
+                "Accounts",
+                ordered,
+                help: SettingsUI.help(
+                    "Most room",
+                    "Most room compares how far each account's tightest usage window is behind its own pace, measured against your own limit where you set one. It is the same measure limit recovery uses to choose an account.",
+                    "Accounts whose usage is not known yet come after those that have room, in the order they were added."
+                )
+            ))
+        }
 
         let others = accounts.filter { $0.isEnabled && !list.contains($0.id) }
         guard !others.isEmpty else { return }
@@ -163,6 +203,22 @@ final class ProjectDefaultAccountsViewController: NSViewController {
         rebuild()
     }
 
+    private func pickControl() -> NSView {
+        let control = ThemedSegmentedControl()
+        let picks = ProjectAccountPick.allCases
+        control.configure(
+            titles: picks.map(ProjectDefaultAccountsPresentation.pickTitle),
+            selectedIndex: picks.firstIndex(of: pick) ?? 0
+        )
+        control.setAccessibilityLabel(L10n.string("How new chats choose an account"))
+        control.setAccessibilityIdentifier("project-default-accounts.pick")
+        control.onSelect = { [weak self] index in
+            guard picks.indices.contains(index) else { return }
+            self?.setPick(picks[index])
+        }
+        return control
+    }
+
     private func listedRow(
         index: Int,
         accountID: AccountID,
@@ -171,6 +227,29 @@ final class ProjectDefaultAccountsViewController: NSViewController {
     ) -> NSView {
         let name = account?.presentation(in: .chooser).visibleName
             ?? ProjectDefaultAccountsPresentation.name(of: accountID)
+        let subtitle = ProjectDefaultAccountsPresentation.stateLine(state)
+        // Which login a fresh draft here starts on is a state of its own, so it is a badge rather
+        // than a second fact joined onto the reading — and the only way to tell in a pool.
+        let badge: [NSView] = accountID == next
+            ? [ThemedStatusBadge(L10n.string("Next chat"), tone: .positive)]
+            : []
+        let remove = button(
+            symbol: "minus.circle",
+            accessibility: pick == .inOrder
+                ? L10n.format("Remove %@ from the order", name)
+                : L10n.format("Remove %@ from this project's accounts", name),
+            identifier: "project-default-accounts.remove.\(index)"
+        ) { [weak self] in self?.remove(at: index) }
+
+        guard pick == .inOrder else {
+            return row(
+                title: name,
+                subtitle: subtitle,
+                mark: mark(for: accountID, account: account),
+                controls: badge + [remove]
+            )
+        }
+
         let up = button(
             symbol: "chevron.up",
             accessibility: L10n.format("Move %@ up", name),
@@ -183,17 +262,12 @@ final class ProjectDefaultAccountsViewController: NSViewController {
             identifier: "project-default-accounts.down.\(index)"
         ) { [weak self] in self?.move(at: index, by: 1) }
         down.isEnabled = index < list.count - 1
-        let remove = button(
-            symbol: "minus.circle",
-            accessibility: L10n.format("Remove %@ from the order", name),
-            identifier: "project-default-accounts.remove.\(index)"
-        ) { [weak self] in self?.remove(at: index) }
 
         return row(
             title: "\(index + 1). \(name)",
-            subtitle: ProjectDefaultAccountsPresentation.stateLine(state),
+            subtitle: subtitle,
             mark: mark(for: accountID, account: account),
-            controls: [up, down, remove]
+            controls: badge + [up, down, remove]
         )
     }
 
@@ -228,7 +302,12 @@ final class ProjectDefaultAccountsViewController: NSViewController {
             control: group,
             localizes: false
         )
+        // `.fill`, with the row the one that gives: a stack's gravity areas leave each view at its
+        // fitting width, which put every row's controls wherever its words happened to end.
+        image.setContentHuggingPriority(.required, for: .horizontal)
+        settingsRow.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let line = NSStackView(views: [image, settingsRow])
+        line.distribution = .fill
         line.spacing = Design.Spacing.small
         line.alignment = .centerY
         line.translatesAutoresizingMaskIntoConstraints = false
@@ -267,7 +346,10 @@ final class ProjectDefaultAccountsViewController: NSViewController {
 // MARK: - Defaults
 
 enum ProjectDefaultAccountsEditorDefaults {
-    static let width: CGFloat = 380
+    /// Wide enough for a listed row to keep its words, its **Next chat** badge and its three
+    /// order controls on one line: a settings row moves its controls under the words once fewer
+    /// than `SettingsAdaptiveControlMetrics.minimumTextWidth` points are left for them.
+    static let width: CGFloat = 460
 }
 
 private extension AccountUsageService {

@@ -18,6 +18,15 @@ enum ProjectDefaultAccounts {
         let to: AccountID
         /// What the login moved off looked like at the send: always `spent`.
         let fromState: ProjectAccountOrder.State
+        /// What the login moved to looked like: `usable` or `unverified`.
+        var toState: ProjectAccountOrder.State = .unverified
+        /// How the project reads its list, which is why `to` was the one chosen.
+        var pick: ProjectAccountPick = .inOrder
+
+        /// Whether `to` won on known room in a pool rather than on its place in the list.
+        var choseOnRoom: Bool {
+            pick == .mostRoom && toState == .usable
+        }
 
         /// When the login moved off comes back, when known.
         var fromResetsAt: Date? {
@@ -30,6 +39,15 @@ enum ProjectDefaultAccounts {
             guard case .spent(_, .ownLimit) = fromState else { return false }
             return true
         }
+    }
+
+    /// The logins of a session's runtime that its project lists, as destinations for a move, and
+    /// how the project reads them.
+    struct ListedDestinations: Equatable {
+        /// In the list's order. Empty means the list names this runtime but none of its logins
+        /// is a destination.
+        let accounts: [AgentAccount]
+        let pick: ProjectAccountPick
     }
 
     /// The draft's run choices as they cross to another login of the same runtime: each one is
@@ -51,6 +69,14 @@ enum ProjectDefaultAccounts {
         store.project(withID: projectID)?.defaultAccounts
     }
 
+    /// How the project reads its list. In order when it never said.
+    static func pick(
+        forProjectID projectID: ProjectID,
+        in store: ProjectStore = .shared
+    ) -> ProjectAccountPick {
+        store.project(withID: projectID)?.defaultAccountsPick ?? .inOrder
+    }
+
     /// Which of the project's listed logins a new chat starts on, considering only `runtime`'s
     /// when one is named. Nil when the project has no list, or none for that runtime.
     static func resolve(
@@ -62,7 +88,11 @@ enum ProjectDefaultAccounts {
         guard let list = list(forProjectID: projectID, in: store) else { return nil }
         let entries = ProjectAccountOrder.entries(list, for: runtime)
         guard !entries.isEmpty else { return nil }
-        return ProjectAccountOrder.resolve(candidates(entries), at: now)
+        return ProjectAccountOrder.resolve(
+            candidates(entries),
+            pick: pick(forProjectID: projectID, in: store),
+            at: now
+        )
     }
 
     /// The login a send should move to, when the draft's came from the list and is now proven
@@ -84,12 +114,20 @@ enum ProjectDefaultAccounts {
         let metered: (AgentAccount?) -> String? = { _ in model }
         guard let currentCandidate = candidates([current], model: metered).first else { return nil }
         let fromState = ProjectAccountOrder.state(of: currentCandidate, at: now)
+        let pick = Self.pick(forProjectID: projectID, in: store)
         guard let replacement = ProjectAccountOrder.substitute(
             for: currentCandidate,
             among: candidates(sameRuntime, model: metered),
+            pick: pick,
             at: now
         ) else { return nil }
-        return Substitution(from: current, to: replacement.accountID, fromState: fromState)
+        return Substitution(
+            from: current,
+            to: replacement.accountID,
+            fromState: fromState,
+            toState: replacement.state,
+            pick: pick
+        )
     }
 
     /// Which of the draft's run choices `account` can honour. See `CarriedRunChoice`.
@@ -121,21 +159,23 @@ enum ProjectDefaultAccounts {
 
     /// The logins a conversation could move to, narrowed to those its project lists and put in
     /// the list's order — or nil when the project lists no login of the session's runtime, so the
-    /// caller keeps its own ranking. Empty means the list names this runtime but none of its
-    /// logins is a destination.
+    /// caller keeps its own ranking.
     static func listedDestinations(
         _ destinations: [AgentAccount],
         forSessionID sessionID: SessionID,
         in store: ProjectStore = .shared
-    ) -> [AgentAccount]? {
+    ) -> ListedDestinations? {
         guard let session = store.session(withID: sessionID),
               let project = store.project(forSessionID: sessionID),
               let list = project.defaultAccounts else { return nil }
         let sameRuntime = ProjectAccountOrder.entries(list, for: session.kind)
         guard !sameRuntime.isEmpty else { return nil }
-        return sameRuntime.compactMap { accountID in
-            destinations.first { $0.id == accountID }
-        }
+        return ListedDestinations(
+            accounts: sameRuntime.compactMap { accountID in
+                destinations.first { $0.id == accountID }
+            },
+            pick: project.defaultAccountsPick ?? .inOrder
+        )
     }
 
     /// Asks for fresh readings of every enabled listed login, so the decision at the send is
@@ -174,7 +214,7 @@ enum ProjectDefaultAccounts {
             let account = accounts[accountID]
             let presence: ProjectAccountOrder.Presence
             if let account {
-                presence = account.isEnabled ? .enabled : .disabled
+                presence = account.isRemoved ? .removed : account.isEnabled ? .enabled : .disabled
             } else {
                 presence = .missing
             }
@@ -190,7 +230,7 @@ enum ProjectDefaultAccounts {
 
     // MARK: - Private Methods
 
-    /// The discovered logins a list names, switched off or not, read once per runtime.
+    /// The discovered logins a list names, switched off or removed or not, read once per runtime.
     private static func discovered(_ list: [AccountID]) -> [AccountID: AgentAccount] {
         var result: [AccountID: AgentAccount] = [:]
         var runtimes: [AgentKind] = []
@@ -198,7 +238,7 @@ enum ProjectDefaultAccounts {
             runtimes.append(accountID.provider)
         }
         for runtime in runtimes where runtime.supportsAccounts {
-            for account in AgentAccountDiscovery.allAccounts(for: runtime) {
+            for account in AgentAccountDiscovery.everyAccount(for: runtime) {
                 result[account.id] = account
             }
         }

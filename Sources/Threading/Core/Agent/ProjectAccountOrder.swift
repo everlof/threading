@@ -1,7 +1,7 @@
 import Foundation
 
 /// Chooses which of a project's listed logins a new chat starts on: the first one that is not
-/// out of usage.
+/// out of usage, or — for a project that reads its list as a pool — the one with the most room.
 ///
 /// Pure, so the rule can be read and tested without a home directory, a usage service or a
 /// store. `ProjectDefaultAccounts` gathers the live inputs.
@@ -17,6 +17,12 @@ import Foundation
 ///   over. Skipping the user's first choice because nothing had fetched its reading yet would be
 ///   the commoner failure, since nothing polls a login that is not on screen.
 ///
+/// **Most room ranks what is known and keeps the order for the rest.** Only a `usable` login has a
+/// room to compare — a stale reading's room is the one thing it cannot prove — so known room comes
+/// first, furthest behind its burn first; logins whose usage is unknown follow in list order, and
+/// the list breaks ties. The measure is `LimitEscapeRanking`'s pace deficit, so "most room" means
+/// the same thing when a chat starts as when a refused one is moved.
+///
 /// The move of a conversation that already exists stays fail-closed, in `LimitEscapeRanking`.
 enum ProjectAccountOrder {
 
@@ -27,6 +33,9 @@ enum ProjectAccountOrder {
         case enabled
         /// Switched off in Settings ▸ Accounts: withdrawn from new work.
         case disabled
+        /// Removed from Threading in Settings ▸ Accounts. Kept in the list, as a switched-off login
+        /// is, so putting it back restores the list as it was.
+        case removed
         /// No longer discovered — its folder was removed or renamed.
         case missing
     }
@@ -98,6 +107,8 @@ enum ProjectAccountOrder {
         let entries: [Entry]
         /// The login to start on, or nil when nothing listed is available at all.
         let chosen: AccountID?
+        /// How the list was read to reach `chosen`.
+        var pick: ProjectAccountPick = .inOrder
 
         /// The chosen login's state.
         var chosenState: State? {
@@ -112,14 +123,23 @@ enum ProjectAccountOrder {
             return true
         }
 
-        /// The listed logins that were passed over to reach the chosen one, for the sentence that
-        /// says why the first choice was not taken.
+        /// The listed logins that were passed over because they could not start a chat, for the
+        /// sentence that says why: those ahead of the chosen one in order, or every one in a pool,
+        /// where the whole list was looked at.
         var skipped: [Entry] {
             guard let chosen,
                   let index = entries.firstIndex(where: { $0.accountID == chosen }) else {
                 return entries
             }
-            return Array(entries[..<index])
+            switch pick {
+            case .inOrder: return Array(entries[..<index])
+            case .mostRoom: return entries.filter { !$0.state.isPickable }
+            }
+        }
+
+        /// Whether the chosen login won on known room rather than on its place in the list.
+        var choseOnRoom: Bool {
+            pick == .mostRoom && chosenState == .usable
         }
     }
 
@@ -183,13 +203,40 @@ enum ProjectAccountOrder {
         return .usable
     }
 
-    /// The first pickable login in list order; when every available one is out, the one that
-    /// comes back soonest, ties going to the list; nil when nothing listed is available.
-    static func resolve(_ candidates: [Candidate], at now: Date = Date()) -> Resolution {
+    /// How much room a login has: the pace deficit of its tightest window metering the model,
+    /// against the line that applies. Nil unless every one of those windows has a live number,
+    /// which is what `usable` already requires.
+    static func room(of candidate: Candidate, at now: Date = Date()) -> Double? {
+        guard let usage = candidate.reading.usage else { return nil }
+        let windows = usage.windows(metering: candidate.model)
+        guard !windows.isEmpty else { return nil }
+
+        var tightest: Double?
+        for window in windows {
+            guard !window.isExpired(at: now), let fraction = window.fraction else { return nil }
+            let bound = CustomLimitBounds.effectiveBound(
+                on: window.id,
+                in: candidate.limits,
+                window: window,
+                at: now
+            )
+            let deficit = window.paceDeficit(fraction: fraction, bound: bound, at: now)
+            tightest = min(tightest ?? deficit, deficit)
+        }
+        return tightest
+    }
+
+    /// The pickable login `pick` names; when every available one is out, the one that comes back
+    /// soonest, ties going to the list; nil when nothing listed is available.
+    static func resolve(
+        _ candidates: [Candidate],
+        pick: ProjectAccountPick = .inOrder,
+        at now: Date = Date()
+    ) -> Resolution {
         let entries = candidates.map { Entry(accountID: $0.accountID, state: state(of: $0, at: now)) }
 
-        if let first = entries.first(where: { $0.state.isPickable }) {
-            return Resolution(entries: entries, chosen: first.accountID)
+        if let index = pickableIndex(entries, candidates: candidates, pick: pick, at: now) {
+            return Resolution(entries: entries, chosen: entries[index].accountID, pick: pick)
         }
 
         var soonest: (accountID: AccountID, until: Date)?
@@ -199,30 +246,51 @@ enum ProjectAccountOrder {
             if let standing = soonest, standing.until <= comesBack { continue }
             soonest = (entry.accountID, comesBack)
         }
-        return Resolution(entries: entries, chosen: soonest?.accountID)
+        return Resolution(entries: entries, chosen: soonest?.accountID, pick: pick)
     }
 
     /// The login a send should move to instead of `current`, or nil to keep it.
     ///
     /// Only positive evidence moves a send: `current` must be `spent`, and the replacement must
-    /// be pickable. The candidates are expected to be one runtime's, because a send that changed
-    /// runtime would carry a model, an effort and a surface chosen for another agent.
+    /// be pickable — the next in order, or the roomiest in a pool. The pick changes *where* a send
+    /// goes, never *whether* it moves. The candidates are expected to be one runtime's, because a
+    /// send that changed runtime would carry a model, an effort and a surface chosen for another
+    /// agent.
     static func substitute(
         for current: Candidate,
         among candidates: [Candidate],
+        pick: ProjectAccountPick = .inOrder,
         at now: Date = Date()
     ) -> Entry? {
         guard case .spent = state(of: current, at: now) else { return nil }
-        for candidate in candidates
-        where candidate.accountID != current.accountID
-            && candidate.accountID.provider == current.accountID.provider {
-            let state = state(of: candidate, at: now)
-            if state.isPickable { return Entry(accountID: candidate.accountID, state: state) }
+        let others = candidates.filter {
+            $0.accountID != current.accountID && $0.accountID.provider == current.accountID.provider
         }
-        return nil
+        let entries = others.map { Entry(accountID: $0.accountID, state: state(of: $0, at: now)) }
+        return pickableIndex(entries, candidates: others, pick: pick, at: now).map { entries[$0] }
     }
 
     // MARK: - Private Methods
+
+    /// Which pickable entry `pick` names, or nil when none is pickable. `entries` and
+    /// `candidates` run in step.
+    private static func pickableIndex(
+        _ entries: [Entry],
+        candidates: [Candidate],
+        pick: ProjectAccountPick,
+        at now: Date
+    ) -> Int? {
+        let firstPickable = entries.firstIndex { $0.state.isPickable }
+        guard pick == .mostRoom else { return firstPickable }
+
+        var roomiest: (index: Int, room: Double)?
+        for (index, entry) in entries.enumerated() where entry.state == .usable {
+            guard let room = room(of: candidates[index], at: now) else { continue }
+            if let standing = roomiest, standing.room >= room { continue }
+            roomiest = (index, room)
+        }
+        return roomiest?.index ?? firstPickable
+    }
 
     /// When a login whose spent windows each reset at their own time comes back: the latest of
     /// them, or unknown when any one of them does not say.

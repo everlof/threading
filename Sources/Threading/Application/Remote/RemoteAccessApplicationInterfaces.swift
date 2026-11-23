@@ -23,8 +23,10 @@ protocol RemoteSessionMutating: Sendable {
 
     func renameSession(id sessionID: SessionID, to title: String?) -> ProjectMutationResult
     func setProjectHidden(_ hidden: Bool, projectID: ProjectID) -> ProjectMutationResult
+    /// A nil `pick` keeps the project's own, for a client that predates the choice.
     func setDefaultAccounts(
         _ accounts: [AccountID]?,
+        pick: ProjectAccountPick?,
         forProjectID projectID: ProjectID
     ) -> ProjectMutationResult
     func setPinned(_ pinned: Bool, for sessionID: SessionID) -> ProjectMutationResult

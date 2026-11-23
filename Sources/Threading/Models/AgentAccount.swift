@@ -40,6 +40,11 @@ struct AgentAccount: Equatable, Identifiable, Sendable {
     /// *chosen*.
     let isEnabled: Bool
 
+    /// Whether the user removed the login from Threading. A removed login is never enabled, is
+    /// left out of every list — `AgentAccountDiscovery.allAccounts` included — and still resolves
+    /// through `account(for:handle:)` for the sessions already on it, for the reason above.
+    let isRemoved: Bool
+
     var id: AccountID { AccountID(provider: provider, handle: handle) }
 
     /// Whether this is the CLI's standard config location rather than an alternate home.
@@ -56,6 +61,7 @@ struct AgentAccount: Equatable, Identifiable, Sendable {
         displayNameOverride: String? = nil,
         emoji: String? = nil,
         isEnabled: Bool = true,
+        isRemoved: Bool = false,
         presentationNameIsResolved: Bool = false
     ) {
         self.presentationNameIsResolved = presentationNameIsResolved
@@ -66,7 +72,8 @@ struct AgentAccount: Equatable, Identifiable, Sendable {
         self.displayNameOverride = displayNameOverride
         self.displayName = displayNameOverride ?? displayName ?? handle.name
         self.emoji = emoji
-        self.isEnabled = isEnabled
+        self.isEnabled = isEnabled && !isRemoved
+        self.isRemoved = isRemoved
     }
 
 }

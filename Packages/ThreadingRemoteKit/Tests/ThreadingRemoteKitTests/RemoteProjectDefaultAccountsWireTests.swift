@@ -87,6 +87,60 @@ final class RemoteProjectDefaultAccountsWireTests: XCTestCase {
         XCTAssertEqual(RemoteProjectDefaultAccounts.maximumEntries, 32)
     }
 
+    // MARK: - The Pick
+
+    func testAProjectSaysHowItReadsItsListAndAnOlderHostSaysNothing() throws {
+        let pool = RemoteProjectChoiceDTO(
+            id: "project",
+            name: "Threading",
+            branch: nil,
+            checkoutLabel: "Threading",
+            defaultAccounts: [work, spare],
+            defaultAccountsPick: .mostRoom
+        )
+
+        XCTAssertEqual(try roundTrip(pool), pool)
+        XCTAssertEqual(try jsonObject(pool)["defaultAccountsPick"] as? String, "most-room")
+
+        let older = try JSONDecoder().decode(
+            RemoteProjectChoiceDTO.self,
+            from: Data(#"""
+                {"id":"project","name":"Threading","checkoutLabel":"Threading",
+                 "defaultAccounts":[{"agentID":"claude","accountID":"work"}]}
+                """#.utf8)
+        )
+        XCTAssertNil(older.defaultAccountsPick, "absent is in order")
+    }
+
+    func testThePickKeepsAWordItDoesNotKnow() {
+        let words: [(String, RemoteProjectAccountPick)] = [
+            ("in-order", .inOrder),
+            ("most-room", .mostRoom),
+            ("round-robin", .unknown("round-robin"))
+        ]
+        for (word, pick) in words {
+            XCTAssertEqual(RemoteProjectAccountPick(rawValue: word), pick)
+            XCTAssertEqual(pick.rawValue, word)
+        }
+    }
+
+    func testASaveWithoutAPickSendsNoFieldSoAnOlderPhoneKeepsTheMacs() throws {
+        let listOnly = RemoteSetProjectDefaultAccountsRequestDTO(projectID: "project", accounts: [work])
+        XCTAssertNil(try jsonObject(listOnly)["pick"])
+
+        let pool = RemoteSetProjectDefaultAccountsRequestDTO(
+            projectID: "project",
+            accounts: [work],
+            pick: .mostRoom
+        )
+        XCTAssertEqual(try roundTrip(pool), pool)
+        XCTAssertEqual(try jsonObject(pool)["pick"] as? String, "most-room")
+        XCTAssertEqual(
+            RemoteRESTFeature(rawValue: "project-default-accounts-pick"),
+            .projectDefaultAccountsPick
+        )
+    }
+
     // MARK: - Create
 
     func testACreateSaysWhereItsLoginCameFrom() throws {

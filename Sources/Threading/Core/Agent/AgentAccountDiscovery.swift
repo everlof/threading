@@ -93,8 +93,34 @@ enum AgentAccountDiscovery {
         allAccounts(for: provider).filter(\.isEnabled)
     }
 
-    /// Every account discovered for a provider, switched off or not.
+    /// Every account Threading lists for a provider, switched off or not.
+    ///
+    /// A login the user removed from Threading is left out here as well, at the same seam and for
+    /// the same reason: every list — the usage pages, the fleet, the limits, the project editors,
+    /// the phone's catalogue — draws from this one, so none of them can miss it. Only the
+    /// lookup for a session already on it (`account(for:handle:)`) and the places that must tell
+    /// a removed login from a gone one (`everyAccount(for:)`) still see it.
     static func allAccounts(for provider: AgentKind) -> [AgentAccount] {
+        everyAccount(for: provider).filter { !$0.isRemoved }
+    }
+
+    /// Background readers await real discovery instead of making a cold cache perform a home
+    /// directory walk on main. One worker owns these scans; presentation preferences are still
+    /// resolved on main after the immutable filesystem result arrives.
+    static func allAccountsAfterDiscovery(for provider: AgentKind) async -> [AgentAccount] {
+        await everyAccountAfterDiscovery(for: provider).filter { !$0.isRemoved }
+    }
+
+    static func discoverAccount(for provider: AgentKind, handle: AccountHandle) async -> AgentAccount? {
+        guard provider.supportsAccounts else { return nil }
+        let discovered = await everyAccountAfterDiscovery(for: provider)
+        return account(for: provider, handle: handle, among: discovered)
+    }
+
+    /// Everything discovered for a provider, removed from Threading or not — for the few places
+    /// that must tell a removed login from one that is gone: the Accounts page's card of removed
+    /// logins, and a project list that still names one.
+    static func everyAccount(for provider: AgentKind) -> [AgentAccount] {
         let discovered = cache.accounts(for: provider) {
             switch provider {
             case .claude: return claudeAccounts()
@@ -106,10 +132,7 @@ enum AgentAccountDiscovery {
         return resolvingPresentation(discovered, provider: provider)
     }
 
-    /// Background readers await real discovery instead of making a cold cache perform a home
-    /// directory walk on main. One worker owns these scans; presentation preferences are still
-    /// resolved on main after the immutable filesystem result arrives.
-    static func allAccountsAfterDiscovery(for provider: AgentKind) async -> [AgentAccount] {
+    private static func everyAccountAfterDiscovery(for provider: AgentKind) async -> [AgentAccount] {
         guard provider.supportsAccounts else { return [] }
         let records = AgentAccountLocationRegistry.shared.records(for: provider)
         let discovered = await DiscoveryWorker.shared.accounts(
@@ -118,15 +141,18 @@ enum AgentAccountDiscovery {
         return resolvingPresentation(discovered, provider: provider)
     }
 
-    static func discoverAccount(for provider: AgentKind, handle: AccountHandle) async -> AgentAccount? {
-        guard provider.supportsAccounts else { return nil }
-        let discovered = await allAccountsAfterDiscovery(for: provider)
-        return account(for: provider, handle: handle, among: discovered)
-    }
-
     private static func resolvingPresentation(_ discovered: [AgentAccount], provider: AgentKind) -> [AgentAccount] {
         let accounts = discovered.map(applyingPreferences)
-        let names = AccountName.names(for: accounts)
+        // A removed login no longer competes for a name with the logins still listed, so taking
+        // one of two same-named logins away gives the other its plain name back. It still needs
+        // a name of its own for the sessions it carries, resolved against everything.
+        let listed = accounts.filter { !$0.isRemoved }
+        var names = AccountName.names(for: listed)
+        if listed.count < accounts.count {
+            for (id, name) in AccountName.names(for: accounts) where names[id] == nil {
+                names[id] = name
+            }
+        }
         AccountPresentationLabels.publish(names, provider: provider)
         return accounts.map { account in
             AgentAccount(
@@ -134,7 +160,8 @@ enum AgentAccountDiscovery {
                 displayName: names[account.id] ?? account.displayName,
                 discoveredName: account.discoveredName,
                 displayNameOverride: account.displayNameOverride, emoji: account.emoji,
-                isEnabled: account.isEnabled, presentationNameIsResolved: true
+                isEnabled: account.isEnabled, isRemoved: account.isRemoved,
+                presentationNameIsResolved: true
             )
         }
     }
@@ -143,7 +170,8 @@ enum AgentAccountDiscovery {
     ///
     /// Searches everything discovered: a session records the account it was started on, and a
     /// resume has to route back to it or the conversation id will not be found there. Switching
-    /// a login off withdraws it from new work, not from the sessions already living on it.
+    /// a login off — or removing it from Threading — withdraws it from new work, not from the
+    /// sessions already living on it.
     ///
     /// A runtime without account routing answers nil *quietly*. Nil was already the answer —
     /// nothing is discovered for one — but it arrived through the not-found warning below, and
@@ -152,7 +180,7 @@ enum AgentAccountDiscovery {
     /// feature, in the words Threading uses for a session whose real login has gone missing.
     static func account(for provider: AgentKind, handle: AccountHandle) -> AgentAccount? {
         guard provider.supportsAccounts else { return nil }
-        let discovered = allAccounts(for: provider)
+        let discovered = everyAccount(for: provider)
         return account(for: provider, handle: handle, among: discovered)
     }
 
@@ -332,7 +360,8 @@ enum AgentAccountDiscovery {
                 displayName: names[account.id] ?? account.displayName,
                 discoveredName: account.discoveredName,
                 displayNameOverride: account.displayNameOverride, emoji: account.emoji,
-                isEnabled: account.isEnabled, presentationNameIsResolved: true
+                isEnabled: account.isEnabled, isRemoved: account.isRemoved,
+                presentationNameIsResolved: true
             )
         }
         return (resolved, max(0, discovered.count - candidates.count))
@@ -414,7 +443,8 @@ enum AgentAccountDiscovery {
             displayName: account.displayName,
             displayNameOverride: displayNameOverride,
             emoji: preferences.emoji(for: account.id),
-            isEnabled: preferences.isEnabled(account.id)
+            isEnabled: preferences.isEnabled(account.id),
+            isRemoved: preferences.isRemoved(account.id)
         )
     }
 

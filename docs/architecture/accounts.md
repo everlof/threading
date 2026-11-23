@@ -305,19 +305,43 @@ directly. It costs a subprocess, so the answer is cached in `UserDefaults` and t
 at most once per account per install — an address does not change while a login does not. Only
 Claude: Codex's `id_token` already carries its `email` claim.
 
-**An account can be switched off** (`AccountPreference.isDisabled`), which is the only kind of
-"remove" this app can honestly offer: the account *is* a config directory, and deleting one is
-the CLI's business, not a settings pane's. So the switch changes what is **offered**, nothing
-else — `AgentAccountDiscovery.accounts(for:)` returns the enabled logins and `allAccounts(for:)`
-returns everything found. The filter lives at that seam rather than at the thirty call sites
-that list accounts, because the other arrangement fails silently: one menu keeps offering the
-login the user turned off and nothing says which menu was missed.
+**An account can be switched off** (`AccountPreference.isDisabled`). The account *is* a config
+directory, and deleting one is the CLI's business, not a settings pane's. So the switch changes
+what is **offered**, nothing else — `AgentAccountDiscovery.accounts(for:)` returns the enabled
+logins and `allAccounts(for:)` returns every login Threading lists. The filter lives at that seam
+rather than at the thirty call sites that list accounts, because the other arrangement fails
+silently: one menu keeps offering the login the user turned off and nothing says which menu was
+missed.
 
 Two places deliberately see a disabled account anyway. `account(for:handle:)` searches
 everything, because a session records the account it started on and a resume must route back to
 it — the account sticks to the session, switch or no switch. And the accounts pane lists
 everything, since it is where a login is switched back on. `AccountName` also resolves against
 every sibling: a disabled login still owns the address that would make another one ambiguous.
+
+#### Removing a login from Threading
+
+The stronger answer, for a login the user is done with rather than resting: **Remove** in
+Settings ▸ Accounts sets `AccountPreference.isRemoved`, and the login leaves every list —
+`allAccounts(for:)` drops it at the same seam, so the usage pages, the fleet, the limits, the
+project editors and the phone's catalogue cannot miss it, and Settings' own account card loses
+it too. Still nothing on disk is touched: not the folder, not the sign-in, not the transcripts.
+`account(for:handle:)` and `discoverAccount` search `everyAccount(for:)`, so the sessions already
+on it keep resolving and resuming on it; a removed login is never `isEnabled`, whatever its switch
+says, so nothing offers it for new work.
+
+- **The way back is on the page, so nothing asks first.** Removed logins get a card of their own
+  under the account card, each with **Put Back**, which clears the flag and leaves the switch and
+  the presentation as they were — the line the confirmation register draws for archiving. The
+  page reads `everyAccount(for:)` once and splits it, so a test stating its logins states the
+  removed ones the same way and never reaches the real home directory. Signing the same home in again through Add Login or Reconnect also puts it
+  back, since a login verified and still hidden would be a dead end.
+- **Project lists keep it**, as they keep a switched-off login, read as `unavailable(.removed)`
+  ("Removed from Threading") and never chosen — so putting it back restores every list exactly,
+  and removing writes nothing to the project graph. A phone sees it as an unavailable login.
+- **A removed login stops competing for names.** `resolvingPresentation` names the listed logins
+  among themselves, so removing one of two same-named logins gives the other its plain name back;
+  the removed one is named against everything, for the sessions it carries.
 
 **A presentation edit is not a change to the project graph.** Renaming a login, choosing its
 icon, or switching it off writes to `AccountPreferencesStore`, which posts
@@ -1835,8 +1859,10 @@ Two defects the render caught and no assertion would have, both now asserted dir
 
 A project may carry an ordered list of logins, `Project.defaultAccounts: [AccountID]?` — nil,
 never empty, means no list. A new chat there starts on the first listed login that is not out of
-usage. The list is provider-qualified and may cross runtimes ("Claude work, then Claude spare,
-then Codex"), so on a fresh draft it chooses the runtime as well as the login. It is edited from
+usage — or, when the project reads its list as a pool (`Project.defaultAccountsPick == .mostRoom`),
+on the listed login with the most room. The list is provider-qualified and may cross runtimes
+("Claude work, then Claude spare, then Codex"), so on a fresh draft it chooses the runtime as well
+as the login. It is edited from
 the project row's **Default Accounts…** (also the `project.defaultAccounts` command) on the Mac and
 from the project heading's menu on the iPhone, through the owner-only
 `POST api/project/default-accounts`. The list is stored once, in the project's JSON payload, so it
@@ -1867,16 +1893,51 @@ The pick is the first `usable` or `unverified` entry in list order. If every ava
 spent, the one whose window resets soonest wins, ties to list order. Provider refusals are not an
 input: `UsageLimitStop.resetHint` is text only and cannot say when a refusal ends.
 
+A login switched off, or [removed from Threading](#removing-a-login-from-threading), keeps its
+place in the list as `unavailable(.disabled)` / `unavailable(.removed)` and is never chosen, so
+switching it back on or putting it back restores the list exactly; the editor says which.
+
+### In order, or most room
+
+`ProjectAccountPick` is the project's answer to what the list is *for*. **In order** — nil in the
+stored payload, the only answer before the choice existed — spends one login before touching the
+next. **Most room** reads the list as a pool and spreads new chats across it, for someone who
+listed four equal logins rather than a first choice and its spares.
+
+- **Most room is the pace deficit, the measure limit recovery already ranks a move by.** Each
+  `usable` login's room is the deficit of its tightest window metering the chat's model —
+  `bound × elapsedFraction − usedFraction` against the effective bound
+  (`AccountUsage.Window.paceDeficit`, shared with `LimitEscapeRanking`) — so a login whose window
+  is about to reset with budget left ranks ahead of an emptier one that has hours to go: the first
+  budget expires unused, the second does not. The user's own lines count. Ties go to the list.
+- **Only known room is ranked.** An `unverified` login has no room to compare — a stale reading's
+  room is exactly what it cannot prove — so the pool takes the roomiest `usable` login, then the
+  first `unverified` one in list order, then, as in order, whichever spent login returns soonest.
+  This keeps "unknown keeps its place" without letting unknown outrank a measured login.
+- **The pick changes where, never when.** The draft still resolves once; the send still moves only
+  off a login proven spent; only the destination changes — the next in order, or the roomiest
+  same-runtime login (`ProjectAccountOrder.substitute(…pick:)`). The receipt says which reason
+  chose it ("It has the most room of this project's default accounts."), and the composer's
+  tooltip adds a line when a pool chose on its numbers.
+- **The editor keeps the order and hides it.** Switching to most room keeps the stored list, so
+  switching back restores the order; a pool's rows carry only Remove, and the order they were
+  added in still ranks the unknown and breaks ties. The editor marks the login a fresh draft would
+  start on with a **Next chat** badge, in both modes, because in a pool nothing else says it.
+- **The phone predicts the same pool** from the capacity feed's windows (`windowDuration`,
+  `resetsAt`, `fraction`) against the provider's line, as it already predicts the order; the Mac
+  decides at the send with the owner's limits.
+
 ### Two moments, and why the draft never switches
 
 The draft resolves the list once, when it opens, and asks for forced (still paced) refreshes of
 every listed login. It does **not** switch its login while open — the rule above that readings do
 not silently change an unfinished draft. The send resolves again on whatever has arrived. When
 the draft's login came from the list (`IdentitySource.projectDefault`) and is now proven spent, the
-send moves to the next pickable listed login **of the same runtime**; a different runtime would
-strand the draft's model, effort, permission mode and surface. Model, effort and speed travel where
-the new login offers them (`ProjectDefaultAccounts.carriedRunChoice`). A receipt names both logins
-and an `EventLog` record keeps it. An explicit pick, an adopted scheduled start and any start
+send moves to another pickable listed login **of the same runtime** — the next in order, or the
+roomiest in a pool; a different runtime would strand the draft's model, effort, permission mode and
+surface. Model, effort and speed travel where the new login offers them
+(`ProjectDefaultAccounts.carriedRunChoice`). A receipt names both logins and an `EventLog` record
+keeps it. An explicit pick, an adopted scheduled start and any start
 without a list are never moved. A start the list chose does not write `defaultAgentKind`, which
 would otherwise turn every other project's composer to that runtime.
 

@@ -121,6 +121,11 @@ struct Project: Codable, Identifiable {
   /// `ProjectAccountOrder`.
   var defaultAccounts: [AccountID]?
 
+  /// How `defaultAccounts` is read: nil is in order, the only answer before this existed, so only
+  /// `.mostRoom` is ever stored. Kept when the list is cleared, since it describes the list's
+  /// purpose rather than any one login on it.
+  var defaultAccountsPick: ProjectAccountPick?
+
   /// Whether this checkout's chats are exempt from the standing quiet hours. Nil inherits the
   /// Settings answer; a chat with an answer of its own overrides it either way. See
   /// `CurfewResolution`.
@@ -178,6 +183,7 @@ struct Project: Codable, Identifiable {
     self.soundOverrides = nil
     self.limitRecoveryPolicy = nil
     self.defaultAccounts = nil
+    self.defaultAccountsPick = nil
     self.curfewRule = nil
     self.isScratchpad = nil
     self.isAdoptedForCheckoutMove = nil
@@ -190,7 +196,7 @@ struct Project: Codable, Identifiable {
     case notificationsMuted, soundOverrides, limitRecoveryPolicy, isScratchpad
     case curfewRule, isAdoptedForCheckoutMove
     case executionHost, lastKnownRepositoryIdentity
-    case defaultAccounts
+    case defaultAccounts, defaultAccountsPick
   }
 
   init(from decoder: Decoder) throws {
@@ -248,6 +254,13 @@ struct Project: Codable, Identifiable {
     defaultAccounts = ProjectAccountList.normalized(
       storedAccounts?.compactMap(AccountID.init(rawValue:))
     )
+    // Leniently, and normalised to one encoding of "in order": an unknown pick reads as the
+    // order the list was written in rather than costing the checkout.
+    defaultAccountsPick = ProjectAccountList.normalized(
+      (try? container.decodeIfPresent(String.self, forKey: .defaultAccountsPick))
+        .flatMap { $0 }
+        .flatMap(ProjectAccountPick.init(rawValue:))
+    )
     // Through the stored form, leniently, for the reason `AgentSession` states: a rule kind
     // this build has never heard of reads as "never chose" instead of costing the checkout and
     // every session inside it.
@@ -289,6 +302,7 @@ struct Project: Codable, Identifiable {
     try container.encodeIfPresent(soundOverrides, forKey: .soundOverrides)
     try container.encodeIfPresent(limitRecoveryPolicy, forKey: .limitRecoveryPolicy)
     try container.encodeIfPresent(defaultAccounts, forKey: .defaultAccounts)
+    try container.encodeIfPresent(defaultAccountsPick?.rawValue, forKey: .defaultAccountsPick)
     try container.encodeIfPresent(curfewRule, forKey: .curfewRule)
     try container.encodeIfPresent(isScratchpad, forKey: .isScratchpad)
     try container.encodeIfPresent(isAdoptedForCheckoutMove, forKey: .isAdoptedForCheckoutMove)

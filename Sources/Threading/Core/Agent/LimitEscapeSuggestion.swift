@@ -125,6 +125,21 @@ enum LimitEscapeRanking {
         return nil
     }
 
+    /// The login a project's list names among `candidates`, read the way that project reads it:
+    /// the first with room when it keeps an order, the furthest behind its burn when it is a pool.
+    /// Either way the choice stays inside the list, which is the project's consent.
+    static func listed(
+        _ candidates: [Candidate],
+        pick: ProjectAccountPick,
+        metering model: String?,
+        at now: Date = Date()
+    ) -> Ranked? {
+        switch pick {
+        case .inOrder: firstWithHeadroom(in: candidates, metering: model, at: now)
+        case .mostRoom: best(among: candidates, metering: model, at: now)
+        }
+    }
+
     /// Whether a login already chosen still has room — the guard a tap runs again against a
     /// freshly forced reading, so a cached number cannot move a conversation onto a spent login.
     static func hasHeadroom(
@@ -199,9 +214,7 @@ enum LimitEscapeRanking {
             )
             guard fraction / bound < LimitEscapeDefaults.headroomFraction else { return nil }
 
-            // A window whose length the provider did not state has no pace to be behind, so it
-            // contributes nothing rather than a number invented from one side of the subtraction.
-            let deficit = bound * (window.elapsedFraction(at: now) ?? (fraction / bound)) - fraction
+            let deficit = window.paceDeficit(fraction: fraction, bound: bound, at: now)
             if let standing = worst, standing.paceDeficit <= deficit { continue }
 
             worst = Ranked(
@@ -378,13 +391,14 @@ extension LimitEscapeSuggestion {
             )
         }
 
-        // The project's own order first, when it names logins of this runtime: the offer is the
-        // login a new chat here would have started on. Only when none of those has room does it
-        // fall back to the pace ranking over every login — this is an offer for a press, not a
-        // move made on the user's behalf, so it may name a login the order leaves out.
+        // The project's own list first, when it names logins of this runtime, read the way the
+        // project reads it: the offer is the login a new chat here would have started on. Only
+        // when none of those has room does it fall back to the pace ranking over every login —
+        // this is an offer for a press, not a move made on the user's behalf, so it may name a
+        // login the list leaves out.
         let listed = ProjectDefaultAccounts.listedDestinations(destinations, forSessionID: sessionID)
         let chosen = listed.flatMap {
-            LimitEscapeRanking.firstWithHeadroom(in: $0.map(candidate), metering: model)
+            LimitEscapeRanking.listed($0.accounts.map(candidate), pick: $0.pick, metering: model)
         } ?? LimitEscapeRanking.best(among: destinations.map(candidate), metering: model)
         guard let best = chosen,
               let account = destinations.first(where: { $0.id == best.accountID })

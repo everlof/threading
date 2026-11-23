@@ -108,11 +108,16 @@ final class ProjectAccountOrderTests: XCTestCase {
         )
     }
 
-    func testDisabledAndMissingLoginsAreUnavailable() {
+    func testDisabledRemovedAndMissingLoginsAreUnavailable() {
         let reading = Fixture.current(Fixture.window("5h", 0.1))
         XCTAssertEqual(
             state(Fixture.candidate("off", reading, presence: .disabled)),
             .unavailable(.disabled)
+        )
+        XCTAssertEqual(
+            state(Fixture.candidate("hidden", reading, presence: .removed)),
+            .unavailable(.removed),
+            "a login removed from Threading keeps its place in the list but is never chosen"
         )
         XCTAssertEqual(
             state(Fixture.candidate("gone", reading, presence: .missing)),
@@ -181,6 +186,140 @@ final class ProjectAccountOrderTests: XCTestCase {
             Fixture.candidate("gone", .notFetched, presence: .missing)
         ], at: Fixture.now)
         XCTAssertNil(resolution.chosen)
+    }
+
+    // MARK: - Most Room
+
+    /// Five hours, so a window `resetsIn` seconds from its reset is `1 − resetsIn / 18 000`
+    /// of the way through.
+    private func pool(
+        _ candidates: [ProjectAccountOrder.Candidate]
+    ) -> ProjectAccountOrder.Resolution {
+        ProjectAccountOrder.resolve(candidates, pick: .mostRoom, at: Fixture.now)
+    }
+
+    func testAPoolStartsOnTheLoginFurthestBehindItsBurnRatherThanTheEmptiest() {
+        // 10% used a tenth of the way in is on pace; 50% used four fifths of the way in has
+        // three tenths of a window to spend before it resets — the use-it-or-lose-it login.
+        let onPace = Fixture.candidate("fresh", Fixture.current(Fixture.window("5h", 0.10, resetsIn: 16_200)))
+        let behind = Fixture.candidate("late", Fixture.current(Fixture.window("5h", 0.50, resetsIn: 3_600)))
+
+        let inOrder = ProjectAccountOrder.resolve([onPace, behind], at: Fixture.now)
+        let mostRoom = pool([onPace, behind])
+
+        XCTAssertEqual(inOrder.chosen, Fixture.id("fresh"))
+        XCTAssertEqual(mostRoom.chosen, Fixture.id("late"))
+        XCTAssertEqual(mostRoom.pick, .mostRoom)
+        XCTAssertTrue(mostRoom.choseOnRoom)
+        XCTAssertEqual(
+            ProjectAccountOrder.room(of: behind, at: Fixture.now) ?? .nan,
+            0.30,
+            accuracy: 1e-9
+        )
+    }
+
+    func testAPoolJudgesALoginByItsTightestWindow() {
+        let weeklyHot = Fixture.candidate("hot", .current(Fixture.usage([
+            Fixture.window("5h", 0.10, resetsIn: 3_600),
+            AccountUsage.Window(
+                id: "7d",
+                label: "7d",
+                fraction: 0.85,
+                resetsAt: Fixture.now.addingTimeInterval(518_400),
+                windowDuration: UsageDefaults.sevenDaySeconds
+            )
+        ])))
+        let even = Fixture.candidate("even", Fixture.current(Fixture.window("5h", 0.40, resetsIn: 3_600)))
+
+        XCTAssertEqual(pool([weeklyHot, even]).chosen, Fixture.id("even"))
+    }
+
+    func testAPoolRanksKnownRoomAheadOfUnknownAndKeepsTheOrderForTheRest() {
+        let unknown = Fixture.candidate("unread", .notFetched)
+        let alsoUnknown = Fixture.candidate("failed", .failed(.tokenExpired))
+        let known = Fixture.candidate("known", Fixture.current(Fixture.window("5h", 0.80, resetsIn: 16_200)))
+
+        let withRoom = pool([unknown, alsoUnknown, known])
+        XCTAssertEqual(withRoom.chosen, Fixture.id("known"), "an unknown reading is never ranked as room")
+        XCTAssertEqual(withRoom.skipped, [], "nothing passed over was out")
+
+        let nothingKnown = pool([unknown, alsoUnknown])
+        XCTAssertEqual(nothingKnown.chosen, Fixture.id("unread"), "the order decides what cannot be measured")
+        XCTAssertFalse(nothingKnown.choseOnRoom)
+    }
+
+    func testAPoolBreaksTiesByTheListAndStillFallsBackToTheSoonestReturn() {
+        let first = Fixture.candidate("first", Fixture.current(Fixture.window("5h", 0.30)))
+        let second = Fixture.candidate("second", Fixture.current(Fixture.window("5h", 0.30)))
+        XCTAssertEqual(pool([first, second]).chosen, Fixture.id("first"))
+
+        let late = Fixture.candidate("late", Fixture.current(Fixture.window("7d", 0.99, resetsIn: 9_000)))
+        let soon = Fixture.candidate("soon", Fixture.current(Fixture.window("5h", 0.99, resetsIn: 600)))
+        let allOut = pool([late, soon])
+        XCTAssertEqual(allOut.chosen, Fixture.id("soon"))
+        XCTAssertTrue(allOut.isEverythingSpent)
+        XCTAssertEqual(allOut.skipped.map(\.accountID), [Fixture.id("late"), Fixture.id("soon")])
+    }
+
+    func testAPoolMeasuresRoomAgainstTheUsersOwnLine() {
+        // The same 40%, but one of the two may only spend half of its window: four fifths of the
+        // way in, half of the line is exactly on pace, while the whole window still has room.
+        let fenced = Fixture.candidate(
+            "shared",
+            Fixture.current(Fixture.window("5h", 0.40, resetsIn: 3_600)),
+            limits: [CustomLimit(windowID: "5h", bound: 0.5)]
+        )
+        let free = Fixture.candidate("own", Fixture.current(Fixture.window("5h", 0.40, resetsIn: 3_600)))
+
+        XCTAssertEqual(pool([fenced, free]).chosen, Fixture.id("own"))
+    }
+
+    func testAPoolSendMovesOnlyOffAProvenSpentLoginOntoTheRoomiestOfItsRuntime() {
+        let spent = Fixture.candidate("work", Fixture.current(Fixture.window("5h", 0.99)))
+        let onPace = Fixture.candidate("spare", Fixture.current(Fixture.window("5h", 0.10, resetsIn: 16_200)))
+        let behind = Fixture.candidate("late", Fixture.current(Fixture.window("5h", 0.50, resetsIn: 3_600)))
+        let codex = Fixture.candidate("default", Fixture.current(Fixture.window("5h", 0.0)), provider: .codex)
+
+        XCTAssertEqual(
+            ProjectAccountOrder.substitute(for: spent, among: [spent, onPace, behind, codex], at: Fixture.now)?
+                .accountID,
+            Fixture.id("spare")
+        )
+        let moved = ProjectAccountOrder.substitute(
+            for: spent,
+            among: [spent, onPace, behind, codex],
+            pick: .mostRoom,
+            at: Fixture.now
+        )
+        XCTAssertEqual(moved?.accountID, Fixture.id("late"), "never across runtimes at the send")
+        XCTAssertEqual(moved?.state, .usable)
+
+        let unknown = Fixture.candidate("work", .notFetched)
+        XCTAssertNil(
+            ProjectAccountOrder.substitute(for: unknown, among: [unknown, behind], pick: .mostRoom, at: Fixture.now),
+            "a pool changes where a send goes, never whether it moves"
+        )
+    }
+
+    func testMostRoomMeansWhatLimitRecoveryMeansByIt() {
+        let onPace = Fixture.window("5h", 0.10, resetsIn: 16_200)
+        let behind = Fixture.window("5h", 0.50, resetsIn: 3_600)
+        let candidates = [
+            LimitEscapeRanking.Candidate(accountID: Fixture.id("fresh"), usage: Fixture.usage([onPace])),
+            LimitEscapeRanking.Candidate(accountID: Fixture.id("late"), usage: Fixture.usage([behind]))
+        ]
+
+        XCTAssertEqual(
+            LimitEscapeRanking.listed(candidates, pick: .mostRoom, metering: nil, at: Fixture.now)?.accountID,
+            pool([
+                Fixture.candidate("fresh", Fixture.current(onPace)),
+                Fixture.candidate("late", Fixture.current(behind))
+            ]).chosen
+        )
+        XCTAssertEqual(
+            LimitEscapeRanking.listed(candidates, pick: .inOrder, metering: nil, at: Fixture.now)?.accountID,
+            Fixture.id("fresh")
+        )
     }
 
     // MARK: - The Send
@@ -253,6 +392,51 @@ final class ProjectAccountOrderTests: XCTestCase {
             from: JSONSerialization.data(withJSONObject: object)
         )
         XCTAssertNil(older.defaultAccounts)
+    }
+
+    func testAPickIsStoredOnlyWhenItIsAPoolAndNeverCostsTheCheckout() throws {
+        XCTAssertNil(ProjectAccountList.normalized(ProjectAccountPick.inOrder))
+        XCTAssertEqual(ProjectAccountList.normalized(ProjectAccountPick.mostRoom), .mostRoom)
+
+        var project = Project(name: "Fixture", folderURL: URL(fileURLWithPath: "/tmp/fixture"))
+        project.defaultAccounts = [Fixture.id("work"), Fixture.id("spare")]
+        project.defaultAccountsPick = .mostRoom
+        let decoded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
+        XCTAssertEqual(decoded.defaultAccountsPick, .mostRoom)
+
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(project)) as? [String: Any]
+        )
+        XCTAssertEqual(object["defaultAccountsPick"] as? String, "most-room")
+        for word in ["in-order", "round-robin"] {
+            object["defaultAccountsPick"] = word
+            let read = try JSONDecoder().decode(Project.self, from: JSONSerialization.data(withJSONObject: object))
+            XCTAssertNil(read.defaultAccountsPick, "\(word) reads as the order the list was written in")
+            XCTAssertEqual(read.defaultAccounts, project.defaultAccounts)
+        }
+    }
+
+    @MainActor
+    func testARemovedLoginReadsAsRemovedRatherThanGone() {
+        let removed = AgentAccount(
+            provider: .claude,
+            handle: .named("claude-old"),
+            configPath: "/nonexistent/claude-old",
+            isEnabled: true,
+            isRemoved: true
+        )
+        XCTAssertFalse(removed.isEnabled, "a removed login is never offered, whatever its switch says")
+
+        let candidates = ProjectDefaultAccounts.candidates(
+            [removed.id, Fixture.id("gone")],
+            accounts: [removed.id: removed],
+            model: { _ in nil }
+        )
+        XCTAssertEqual(candidates.map(\.presence), [.removed, .missing])
+        XCTAssertEqual(
+            ProjectDefaultAccountsPresentation.stateLine(.unavailable(.removed)),
+            L10n.string("Removed from Threading")
+        )
     }
 
     // MARK: - Agreement With The Phone

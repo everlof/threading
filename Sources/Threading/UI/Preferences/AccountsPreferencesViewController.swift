@@ -1,9 +1,11 @@
 import AppKit
 
 /// Accounts preferences: add or reconnect a provider login, then customise every discovered
-/// login's presentation and availability.
+/// login's presentation and availability — or remove it from Threading, and put it back.
 ///
-/// Provider CLIs still own credentials and removal. Threading owns the isolated-home setup and
+/// Provider CLIs still own credentials and deleting a login. Removing one here only hides it,
+/// so its way back stands on the same page rather than behind a confirmation: the removed
+/// logins get a card of their own, each with Put Back. Threading owns the isolated-home setup and
 /// verification flow, plus the presentation choices below. It is built from the settings kit
 /// (`SettingsUI`, `ThemedGroupedTableView`, `ThemedButton`) as virtual card rows: the complete
 /// account and limit ordering is cheap value state, while AppKit owns only the viewport.
@@ -17,6 +19,8 @@ final class AccountsPreferencesViewController: NSViewController {
         case emptyAccount
         case account(Int)
         case accountNote
+        case removedCaption
+        case removed(Int)
         case tokenCaption
         case token(Int)
         case tokenNote
@@ -27,6 +31,8 @@ final class AccountsPreferencesViewController: NSViewController {
 
     // MARK: - Properties
 
+    /// Every discovered login, the removed ones included: the page splits them itself, so a
+    /// caller stating its logins states the removed ones the same way.
     private let accountsProvider: () -> [AgentAccount]
     private let setupController: AccountSetupCardViewController
     private let accountStore: AccountPreferencesStore
@@ -34,6 +40,7 @@ final class AccountsPreferencesViewController: NSViewController {
     private let refreshEvents = AppEventObservations()
 
     private var accounts: [AgentAccount] = []
+    private var removedAccounts: [AgentAccount] = []
     private var extensionSections: [ExtensionSettingsSectionModel] = []
     private var presentationRows: [PresentationRow] = []
 
@@ -89,7 +96,7 @@ final class AccountsPreferencesViewController: NSViewController {
         accountsProvider: @escaping () -> [AgentAccount] = {
             AgentKind.allCases
                 .filter(\.supportsAccounts)
-                .flatMap { AgentAccountDiscovery.allAccounts(for: $0) }
+                .flatMap { AgentAccountDiscovery.everyAccount(for: $0) }
         },
         setupCoordinator: AgentAccountSetupCoordinator = AgentAccountSetupCoordinator(),
         limitSettings: CustomLimitSettings? = nil,
@@ -189,8 +196,11 @@ final class AccountsPreferencesViewController: NSViewController {
     /// recycles only cells intersecting the viewport.
     private func reload() {
         // Every discovered login, including the ones switched off: this is the one page where a
-        // disabled account has to appear, since it is where it is switched back on.
-        accounts = accountsProvider()
+        // disabled account has to appear, since it is where it is switched back on. A removed one
+        // appears only in its own card, which is where it is put back.
+        let discovered = accountsProvider()
+        accounts = discovered.filter { !$0.isRemoved }
+        removedAccounts = discovered.filter(\.isRemoved)
         limits.reload(accounts: accounts)
         tokens.prepare(accounts)
         extensionSections = ExtensionSettingsRenderer.hostSectionModels(for: .accounts)
@@ -213,6 +223,10 @@ final class AccountsPreferencesViewController: NSViewController {
             rows.append(contentsOf: accounts.indices.map(PresentationRow.account))
         }
         rows.append(.accountNote)
+        if !removedAccounts.isEmpty {
+            rows.append(.removedCaption)
+            rows.append(contentsOf: removedAccounts.indices.map(PresentationRow.removed))
+        }
         let tokenIndices = tokens.eligibleIndices(in: accounts)
         if !tokenIndices.isEmpty {
             rows.append(.tokenCaption)
@@ -252,7 +266,7 @@ final class AccountsPreferencesViewController: NSViewController {
     ) {
         guard let accountID = account(at: index)?.id else { return }
         let previous = accounts.map(\.id)
-        accounts = accountsProvider()
+        accounts = listedAccounts()
         limits.reload(accounts: accounts)
         _ = tokens.eligibleIndices(in: accounts)
 
@@ -367,10 +381,21 @@ final class AccountsPreferencesViewController: NSViewController {
         identity.spacing = Design.Spacing.medium
         labels.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
+        let remove = SettingsUI.button(
+            AccountsPreferencesStrings.removeButton,
+            target: self,
+            action: #selector(removeClicked(_:)),
+            localizes: false
+        )
+        remove.tag = index
+        remove.toolTip = AccountsPreferencesStrings.removeTooltip
+        remove.setAccessibilityIdentifier("accounts.remove.\(account.id.rawValue)")
+        remove.setContentHuggingPriority(.required, for: .horizontal)
+
         let appearance = SettingsUI.button("Appearance…", target: self, action: #selector(iconClicked(_:)))
         appearance.tag = index
         let actions = SettingsUI.controlGroup(
-            [appearance, restore, reconnect],
+            [appearance, restore, reconnect, remove],
             spacing: Design.Spacing.small
         )
         let actionSpacer = NSView()
@@ -449,6 +474,27 @@ final class AccountsPreferencesViewController: NSViewController {
         return stack
     }
 
+    /// One removed login: who it is and where it lives, and the one control that puts it back.
+    private func makeRemovedRow(for account: AgentAccount, row index: Int) -> NSView {
+        let putBack = SettingsUI.button(
+            AccountsPreferencesStrings.putBackButton,
+            target: self,
+            action: #selector(putBackClicked(_:)),
+            localizes: false
+        )
+        putBack.tag = index
+        putBack.toolTip = AccountsPreferencesStrings.putBackTooltip
+        putBack.setAccessibilityIdentifier("accounts.put-back.\(account.id.rawValue)")
+        // The folder alone: it already says which CLI the login belongs to, and it is the fact
+        // that tells two removed logins of the same name apart.
+        return SettingsUI.row(
+            title: account.displayName,
+            subtitle: abbreviated(account.configPath),
+            control: putBack,
+            localizes: false
+        )
+    }
+
     /// Shown when no logins are found, so the empty card is not a blank panel.
     private func makeEmptyRow() -> NSView {
         let label = NSTextField(labelWithString: AccountsPreferencesStrings.emptyMessage)
@@ -517,7 +563,7 @@ final class AccountsPreferencesViewController: NSViewController {
     /// Keep the editor's anchor alive while its values change. Rebuilding its virtual row would
     /// replace the view the open popover is attached to.
     private func restampAppearanceEditorAnchor(at index: Int, refreshed: [AgentAccount]? = nil) {
-        let refreshed = refreshed ?? accountsProvider()
+        let refreshed = refreshed ?? listedAccounts()
         guard refreshed.indices.contains(index), accounts.indices.contains(index),
               refreshed[index].id == accounts[index].id else { return }
         accounts[index] = refreshed[index]
@@ -542,7 +588,7 @@ final class AccountsPreferencesViewController: NSViewController {
         let editor = AccountAppearanceViewController(account: nil, store: accountStore)
         editor.onChange = { [weak self] in
             guard let self else { return }
-            let refreshed = accountsProvider()
+            let refreshed = listedAccounts()
             let visible = tableView.rows(in: tableView.visibleRect)
             guard visible.location != NSNotFound else { return }
             for row in visible.location..<NSMaxRange(visible) where presentationRows.indices.contains(row) {
@@ -586,7 +632,27 @@ final class AccountsPreferencesViewController: NSViewController {
         refreshAccountPresentation(at: sender.tag)
     }
 
+    /// Removes a login from Threading. Its folder, sign-in and the sessions on it stay; it leaves
+    /// every list, and its row moves to the removed card, where Put Back undoes it.
+    @objc private func removeClicked(_ sender: ThemedButton) {
+        guard let account = account(at: sender.tag) else { return }
+        accountStore.setRemoved(true, for: account.id)
+        reload()
+    }
+
+    /// Puts a removed login back, switched on or off as it was before.
+    @objc private func putBackClicked(_ sender: ThemedButton) {
+        guard removedAccounts.indices.contains(sender.tag) else { return }
+        accountStore.setRemoved(false, for: removedAccounts[sender.tag].id)
+        reload()
+    }
+
     // MARK: - Private Methods
+
+    /// The logins the account card lists: everything discovered but the removed ones.
+    private func listedAccounts() -> [AgentAccount] {
+        accountsProvider().filter { !$0.isRemoved }
+    }
 
     /// Maps a control's row tag back to its account.
     private func account(at index: Int) -> AgentAccount? {
@@ -729,6 +795,11 @@ extension AccountsPreferencesViewController: NSTableViewDataSource, NSTableViewD
             return makeAccountRow(for: accounts[index], row: index)
         case .accountNote:
             return SettingsUI.note(AccountsPreferencesStrings.explanation)
+        case .removedCaption:
+            return SettingsUI.caption("Removed from Threading")
+        case .removed(let index):
+            guard removedAccounts.indices.contains(index) else { return NSView() }
+            return makeRemovedRow(for: removedAccounts[index], row: index)
         case .tokenCaption:
             return tokens.captionContent()
         case .token(let index):
@@ -758,9 +829,9 @@ extension AccountsPreferencesViewController: NSTableViewDataSource, NSTableViewD
         guard presentationRows.indices.contains(index) else { return 0 }
         switch presentationRows[index] {
         case .appearanceDefaults, .modelRefresh, .setup, .accountCaption, .accountNote,
-             .tokenCaption, .tokenNote:
+             .removedCaption, .tokenCaption, .tokenNote:
             return Design.Spacing.large
-        case .emptyAccount, .account, .token:
+        case .emptyAccount, .account, .removed, .token:
             return Design.Spacing.small
         case .limit(let row):
             switch row {
@@ -784,7 +855,7 @@ extension AccountsPreferencesViewController: NSTableViewDataSource, NSTableViewD
     private func bottomInset(forRowAt index: Int) -> CGFloat {
         guard presentationRows.indices.contains(index) else { return 0 }
         switch presentationRows[index] {
-        case .accountCaption, .tokenCaption, .extensionCaption:
+        case .accountCaption, .removedCaption, .tokenCaption, .extensionCaption:
             return Design.Spacing.small
         default:
             return index == presentationRows.count - 1 ? Design.Spacing.large : 0
@@ -793,6 +864,7 @@ extension AccountsPreferencesViewController: NSTableViewDataSource, NSTableViewD
 
     private func updateCardDecorations() {
         var accountBounds: (first: Int, last: Int)?
+        var removedBounds: (first: Int, last: Int)?
         var tokenBounds: (first: Int, last: Int)?
         var limitBounds: [Int: (first: Int, last: Int)] = [:]
         var extensionBounds: [Int: (first: Int, last: Int)] = [:]
@@ -805,6 +877,13 @@ extension AccountsPreferencesViewController: NSTableViewDataSource, NSTableViewD
                     accountBounds = bounds
                 } else {
                     accountBounds = (index, index)
+                }
+            case .removed:
+                if var bounds = removedBounds {
+                    bounds.last = index
+                    removedBounds = bounds
+                } else {
+                    removedBounds = (index, index)
                 }
             case .token:
                 if var bounds = tokenBounds {
@@ -829,7 +908,7 @@ extension AccountsPreferencesViewController: NSTableViewDataSource, NSTableViewD
                     extensionBounds[sectionIndex] = (index, index)
                 }
             case .appearanceDefaults, .modelRefresh, .setup, .accountCaption, .accountNote,
-                 .tokenCaption, .tokenNote, .extensionCaption:
+                 .removedCaption, .tokenCaption, .tokenNote, .extensionCaption:
                 break
             }
         }
@@ -838,6 +917,12 @@ extension AccountsPreferencesViewController: NSTableViewDataSource, NSTableViewD
         if let accountBounds {
             decorations.append(ThemedTableCardDecoration(
                 rows: accountBounds.first...accountBounds.last,
+                topInset: Design.Spacing.small
+            ))
+        }
+        if let removedBounds {
+            decorations.append(ThemedTableCardDecoration(
+                rows: removedBounds.first...removedBounds.last,
                 topInset: Design.Spacing.small
             ))
         }
@@ -905,8 +990,8 @@ enum AccountsPreferencesStrings {
             Threading can add, reconnect, and switch between Claude Code and Codex logins. The \
             provider owns the secure browser flow and credential; Threading stores only the \
             isolated config location. Grok, Cursor, and OpenCode keep sign-in in their own \
-            tools, as shown above. Rename a managed login or choose an icon to tell it apart, \
-            or switch it off without deleting it.
+            tools, as shown above. Rename a managed login or choose an icon to tell it apart. \
+            Switching it off or removing it from Threading deletes nothing.
             """)
     }
     static var iconWellTooltip: String { L10n.string("Choose an icon") }
@@ -922,6 +1007,14 @@ enum AccountsPreferencesStrings {
     static var reconnectButton: String { L10n.string("Reconnect") }
     static var reconnectTooltip: String {
         L10n.string("Run this provider's secure sign-in again")
+    }
+    static var removeButton: String { L10n.string("Remove") }
+    static var removeTooltip: String {
+        L10n.string("Remove this login from Threading. Its folder, sign-in and chats stay on this Mac.")
+    }
+    static var putBackButton: String { L10n.string("Put Back") }
+    static var putBackTooltip: String {
+        L10n.string("Show this login in Threading again")
     }
     static var emptyMessage: String {
         L10n.string("No managed accounts yet. Add a Claude Code or Codex login above.")

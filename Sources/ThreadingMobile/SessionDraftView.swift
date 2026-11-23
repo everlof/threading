@@ -452,9 +452,9 @@ private struct SessionDraftComposerScreen: View {
         return list
     }
 
-    /// The Mac's answer as the phone can predict it: the list in order over the freshest
-    /// readings, each login metered for the model a chat on it would start. Runs on draft open,
-    /// a project change and a hand-picked runtime — never on a usage tick.
+    /// The Mac's answer as the phone can predict it: the list read the way the project reads it
+    /// over the freshest readings, each login metered for the model a chat on it would start.
+    /// Runs on draft open, a project change and a hand-picked runtime — never on a usage tick.
     private func projectDefaultPrediction(
         runtime: String? = nil
     ) -> RemoteAccountReferenceDTO? {
@@ -463,15 +463,22 @@ private struct SessionDraftComposerScreen: View {
         let model: (RemoteAgentChoiceDTO, RemoteAccountChoiceDTO) -> String? = {
             appModel.newSessionDefaultModel(agent: $0, account: $1)
         }
+        let pick = selectedProject?.defaultAccountsPick ?? .inOrder
         if let runtime {
             return MobileProjectDefaultAccounts.predict(
                 list: list,
                 runtime: runtime,
                 agents: agents,
-                model: model
+                model: model,
+                pick: pick
             )
         }
-        return MobileProjectDefaultAccounts.predict(list: list, agents: agents, model: model).chosen
+        return MobileProjectDefaultAccounts.predict(
+            list: list,
+            agents: agents,
+            model: model,
+            pick: pick
+        ).chosen
     }
 
     /// Every runtime the Mac offers, for the identity picker's strip.

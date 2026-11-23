@@ -33,6 +33,12 @@ struct AccountPreference: Codable, Equatable {
     /// before the switch existed, and every account nobody has touched — reads as on.
     var isDisabled: Bool?
 
+    /// Set when the user has removed this login from Threading, which takes it out of every list
+    /// — Settings ▸ Accounts' own included — while its config directory, its sign-in and the
+    /// sessions already on it stay exactly as they were. Independent of `isDisabled`, so a login
+    /// put back comes back switched on or off as it was.
+    var isRemoved: Bool?
+
     /// The model this account's runtime last announced for a session that pinned none.
     ///
     /// Observed, not chosen: it is what the CLI resolved "no `--model`" to the last time this
@@ -68,6 +74,7 @@ struct AccountPreference: Codable, Equatable {
             && appearance == nil
             && displayNameOverride == nil
             && isDisabled == nil
+            && isRemoved == nil
             && lastReportedModel == nil
             && newSessionRunChoice == nil
             && customLimits == nil
@@ -164,6 +171,20 @@ final class AccountPreferencesStore {
     /// an untouched account and a re-enabled one are the same stored value.
     func setEnabled(_ isEnabled: Bool, for accountID: AccountID) {
         update(accountID) { $0.isDisabled = isEnabled ? nil : true }
+    }
+
+    /// Whether the user removed the account from Threading. See `AccountPreference.isRemoved`.
+    func isRemoved(_ accountID: AccountID) -> Bool {
+        preferences[accountID.rawValue]?.isRemoved == true
+    }
+
+    /// Removes an account from Threading, or puts it back. Putting back clears the flag rather
+    /// than storing `false`, as the switch does. Returns whether the stored answer is now the one
+    /// asked for, so a caller with work to do after a removal does it only once it is durable.
+    @discardableResult
+    func setRemoved(_ isRemoved: Bool, for accountID: AccountID) -> Bool {
+        update(accountID) { $0.isRemoved = isRemoved ? true : nil }
+        return self.isRemoved(accountID) == isRemoved
     }
 
     /// Sets the emoji for an account. Pass nil or blank to clear it.

@@ -873,6 +873,7 @@ final class RemoteSessionMirrorRegistry {
             features.append(RemoteRESTFeature.sessionDraftAttachmentUploads.rawValue)
             features.append(RemoteRESTFeature.sessionContinuation.rawValue)
             features.append(RemoteRESTFeature.projectDefaultAccounts.rawValue)
+            features.append(RemoteRESTFeature.projectDefaultAccountsPick.rawValue)
             features.append(RemoteRESTFeature.mirror.rawValue)
         }
         return features.isEmpty ? nil : features
@@ -979,7 +980,8 @@ final class RemoteSessionMirrorRegistry {
                 reportLaunch: reportLaunch(for: project),
                 isHidden: project.isHidden,
                 repository: repositories[project.id],
-                defaultAccounts: project.defaultAccounts?.map(RemoteAccountBridge.reference(for:))
+                defaultAccounts: project.defaultAccounts?.map(RemoteAccountBridge.reference(for:)),
+                defaultAccountsPick: project.defaultAccountsPick.map(RemoteAccountBridge.pick(for:))
             )
         }
 

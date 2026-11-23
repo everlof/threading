@@ -3697,7 +3697,8 @@ struct SessionDashboard: View {
                     return {
                         defaultAccountsRoute = MobileProjectDefaultAccountsRoute(
                             projectID: project.id,
-                            list: project.defaultAccounts
+                            list: project.defaultAccounts,
+                            pick: project.defaultAccountsPick
                         )
                     }
                 },

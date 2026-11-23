@@ -2506,6 +2506,12 @@ final class RemoteAppModel: ObservableObject {
         MobileProjectDefaultAccounts.isOffered(features: me?.features)
     }
 
+    /// Whether the paired Mac can read a project's list as a pool that starts each chat on the
+    /// login with the most room. The editor offers the choice only then.
+    var offersProjectDefaultAccountsPick: Bool {
+        MobileProjectDefaultAccounts.offersPick(features: me?.features)
+    }
+
     /// The project heading's Default Accounts editor. The Mac advertises the feature only to an
     /// owner device that may manage the host (`canManageHost`), so the flag carries that half;
     /// the session-management check keeps a view-only owner from an editor it could not save.
@@ -2525,7 +2531,8 @@ final class RemoteAppModel: ObservableObject {
     /// so the list the editor and every draft read is the one the Mac stored.
     func setProjectDefaultAccounts(
         projectID: String,
-        accounts: [RemoteAccountReferenceDTO]
+        accounts: [RemoteAccountReferenceDTO],
+        pick: RemoteProjectAccountPick? = nil
     ) async throws {
         guard canManageProjectDefaultAccounts, let host = activeHost else {
             throw RemoteClientError.unauthorized
@@ -2536,6 +2543,7 @@ final class RemoteAppModel: ObservableObject {
             try await client.setProjectDefaultAccounts(
                 projectID: projectID,
                 accounts: accounts,
+                pick: pick,
                 requestID: requestID
             )
         }

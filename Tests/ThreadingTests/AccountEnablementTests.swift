@@ -144,6 +144,162 @@ final class AccountEnablementTests: XCTestCase {
         withExtendedLifetime(window) {}
     }
 
+    // MARK: - Removing From Threading
+
+    func testRemovingPersistsAndPuttingBackLeavesNothingBehind() {
+        let id = AccountID(provider: .claude, handle: .named("claude-old"))
+        XCTAssertFalse(store.isRemoved(id))
+
+        XCTAssertTrue(store.setRemoved(true, for: id))
+        XCTAssertTrue(AccountPreferencesStore(defaults: defaults).isRemoved(id), "lost on relaunch")
+
+        XCTAssertTrue(store.setRemoved(false, for: id))
+        XCTAssertEqual(store.preference(for: id), AccountPreference())
+    }
+
+    /// Removing is not a stronger switch that forgets the weaker one: a login put back comes
+    /// back exactly as it was, switched off included, and its presentation survives the trip.
+    func testPuttingBackRestoresTheSwitchAndThePresentation() {
+        let id = AccountID(provider: .codex, handle: .named("codex-night"))
+        store.setEnabled(false, for: id)
+        store.setDisplayNameOverride("Night Shift", for: id)
+
+        store.setRemoved(true, for: id)
+        store.clearPresentation(for: id)
+        XCTAssertTrue(store.isRemoved(id), "restoring the appearance put a removed login back")
+        store.setDisplayNameOverride("Night Shift", for: id)
+        store.setRemoved(false, for: id)
+
+        XCTAssertFalse(store.isEnabled(id))
+        XCTAssertEqual(store.displayNameOverride(for: id), "Night Shift")
+    }
+
+    func testARemovedLoginIsNeverOfferedOrPreferred() {
+        let removed = AgentAccount(
+            provider: .claude,
+            handle: .standard,
+            configPath: "/tmp/claude",
+            isRemoved: true
+        )
+        let other = account(handle: .named("claude-work"), isEnabled: true)
+
+        XCTAssertFalse(removed.isEnabled)
+        XCTAssertEqual(AgentAccountDiscovery.preferred(among: [removed, other])?.handle, other.handle)
+    }
+
+    func testSettingsMovesARemovedLoginToItsOwnCardAndPutBackUndoesIt() throws {
+        let work = AgentAccount(
+            provider: .claude,
+            handle: .named("claude-work"),
+            configPath: "/tmp/claude-work",
+            displayName: "Work"
+        )
+        let old = AgentAccount(
+            provider: .claude,
+            handle: .named("claude-old"),
+            configPath: "/tmp/claude-old",
+            displayName: "Old"
+        )
+        let store = store!
+        // What discovery answers: every login, each carrying the store's verdict on it.
+        let discovered = { [work, old] in
+            [work, old].map {
+                AgentAccount(
+                    provider: $0.provider,
+                    handle: $0.handle,
+                    configPath: $0.configPath,
+                    displayName: $0.displayName,
+                    isRemoved: store.isRemoved($0.id)
+                )
+            }
+        }
+        let controller = AccountsPreferencesViewController(
+            accountsProvider: discovered,
+            limitSettings: CustomLimitSettings(defaults: defaults),
+            accountStore: store
+        )
+        let page = controller.view
+        controller.viewWillAppear()
+        // The width Settings gives every page, so the four row actions are measured where they
+        // have to fit.
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: SettingsUIDefaults.pageWidth, height: 1_400),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let host = try XCTUnwrap(window.contentView)
+        page.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(page)
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: host.topAnchor),
+            page.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            page.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: host.trailingAnchor)
+        ])
+        host.layoutSubtreeIfNeeded()
+        let rowsBefore = controller.virtualRowCountForTesting
+        let rowActions = [
+            "Appearance…",
+            AccountsPreferencesStrings.restorePresentationButton,
+            AccountsPreferencesStrings.reconnectButton,
+            AccountsPreferencesStrings.removeButton
+        ]
+        for title in rowActions {
+            let action = try XCTUnwrap(
+                descendants(in: page).compactMap { $0 as? ThemedButton }
+                    .first { $0.accessibilityTitle() == L10n.string(title) },
+                "no \(title) on the account row"
+            )
+            let frame = action.convert(action.bounds, to: host)
+            XCTAssertLessThanOrEqual(frame.maxX, host.bounds.maxX, "\(title) runs off the page")
+            XCTAssertGreaterThan(frame.width, 0)
+        }
+        XCTAssertNil(button("accounts.put-back.\(old.id.rawValue)", in: page), "nothing removed yet")
+
+        let remove = try XCTUnwrap(button("accounts.remove.\(old.id.rawValue)", in: page))
+        XCTAssertEqual(remove.accessibilityTitle(), AccountsPreferencesStrings.removeButton)
+        remove.performClick()
+        host.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(store.isRemoved(old.id))
+        XCTAssertFalse(store.isRemoved(work.id))
+        XCTAssertNil(button("accounts.remove.\(old.id.rawValue)", in: page), "it left the account card")
+        XCTAssertNotNil(button("accounts.remove.\(work.id.rawValue)", in: page))
+        try renderForReview(host, named: "accounts-removed-card")
+
+        let putBack = try XCTUnwrap(
+            button("accounts.put-back.\(old.id.rawValue)", in: page),
+            "the way back stands on the page that removed it"
+        )
+        putBack.performClick()
+        host.layoutSubtreeIfNeeded()
+
+        XCTAssertFalse(store.isRemoved(old.id))
+        XCTAssertEqual(controller.virtualRowCountForTesting, rowsBefore)
+        withExtendedLifetime(window) {}
+    }
+
+    /// Writes the page where `THREADING_RENDER_OUT` points, for the eye; nothing when it is unset.
+    private func renderForReview(_ view: NSView, named name: String) throws {
+        guard let directory = ProcessInfo.processInfo.environment["THREADING_RENDER_OUT"],
+              !directory.isEmpty,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try rep.representation(using: .png, properties: [:])?.write(
+            to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png")
+        )
+    }
+
+    private func button(_ identifier: String, in view: NSView) -> ThemedButton? {
+        descendants(in: view)
+            .compactMap { $0 as? ThemedButton }
+            .first { $0.accessibilityIdentifier() == identifier }
+    }
+
     func testHiddenModelsPersistAndStayScopedToOneLogin() {
         let work = AccountID(provider: .codex, handle: .named("codex-work"))
         let personal = AccountID(provider: .codex, handle: .standard)

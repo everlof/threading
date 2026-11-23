@@ -859,9 +859,10 @@ final class LimitRecoveryCoordinator {
         let destinations = SessionMigration.destinations(for: session)
         guard !destinations.isEmpty else { return completion(.failure(.noOtherLogin)) }
 
-        // A project that orders its logins has said which ones may be spent next, and in what
-        // order: an automatic move stays inside that list and takes the first with room, rather
-        // than the login with the most headroom, which is reliably the one being saved.
+        // A project that lists its logins has said which ones may be spent next: an automatic
+        // move stays inside that list. In order it takes the first with room, rather than the
+        // login with the most headroom, which is reliably the one being saved; a project that
+        // reads its list as a pool asked for the most headroom among those it named.
         let listed = policy.pinnedAccountID == nil
             ? ProjectDefaultAccounts.listedDestinations(destinations, forSessionID: sessionID)
             : nil
@@ -872,8 +873,8 @@ final class LimitRecoveryCoordinator {
             }
             candidates = [match]
         } else if let listed {
-            guard !listed.isEmpty else { return completion(.failure(.noOtherLogin)) }
-            candidates = listed
+            guard !listed.accounts.isEmpty else { return completion(.failure(.noOtherLogin)) }
+            candidates = listed.accounts
         } else {
             candidates = destinations
         }
@@ -920,9 +921,11 @@ final class LimitRecoveryCoordinator {
                     return completion(.success(account))
                 }
 
-                let chosen = listed == nil
-                    ? LimitEscapeRanking.best(among: values, metering: model)
-                    : LimitEscapeRanking.firstWithHeadroom(in: values, metering: model)
+                let chosen = if let listed {
+                    LimitEscapeRanking.listed(values, pick: listed.pick, metering: model)
+                } else {
+                    LimitEscapeRanking.best(among: values, metering: model)
+                }
                 guard let best = chosen,
                       let account = candidates.first(where: { $0.id == best.accountID })
                 else {

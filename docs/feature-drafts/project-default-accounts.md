@@ -19,6 +19,10 @@ What landed differently from the plan below:
   policy stays inside the list.
 - The open questions were answered with the recommendations: one mixed list, 0.92, and a moved
   conversation stays where it landed.
+- **Later (2026-11-23): a list can also be read as a pool.** The order stays the default, for the
+  reason D3 gives; a project may switch to *Most room*, which starts each chat on the listed login
+  furthest behind its own burn. See
+  [`accounts.md`](../architecture/accounts.md#in-order-or-most-room).
 
 ## The problem
 

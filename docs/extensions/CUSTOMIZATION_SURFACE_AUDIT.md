@@ -965,11 +965,19 @@ authority or data access; the native menu and input remain the fallback under ev
 
 The project **Default Accounts** editor (`sidebar.project-default-accounts`) is a host-only
 popover from the project row and its iPhone counterpart is a host-only page from the project
-heading. Its entity is one project's ordered `AccountID` list. The order is consent to automatic
-spending, so Threading owns its persistence, the owner-only remote mutation, the usage state each
-row states, the send-time substitution and its receipt, accessibility and dismissal. Themes style
-the native rows; no extension can read or write the list, replace the editor or grant itself a
-login. A reference to a login that is no longer discovered renders as unavailable and is skipped.
+heading. Its entity is one project's ordered `AccountID` list and how it is read (`In order` or
+`Most room`, a themed segmented control on the Mac and a segmented picker on the iPhone). The list
+is consent to automatic spending, so Threading owns its persistence, the pick, the owner-only
+remote mutation, the usage state each row states, the **Next chat** badge, the send-time
+substitution and its receipt, accessibility and dismissal. Themes style the native rows; no
+extension can read or write the list or its pick, replace the editor or grant itself a login. A
+reference to a login that is no longer discovered, switched off or removed from Threading renders
+as unavailable and is skipped.
+
+Settings ▸ Accounts' **Remove** and its **Removed from Threading** card (with **Put Back**) are
+host-only. The entity is one login's `AccountPreference.isRemoved`; Threading owns the flag, the
+discovery filter it drives, session routing for logins already in use, and the accessibility of
+both controls. No extension can remove, hide or restore a login.
 
 The session Info panel's **Mail** section is host-only presentation over the session's mailbox.
 Its entity is one session's mail address. Threading owns addressing, admission, storage,

@@ -97,6 +97,11 @@ enum SessionDraftIdentityResolution {
 /// **The person's order outranks how much is known about each login.** A login is skipped only
 /// on evidence that it is out: an unexpired window metering the model at or over the line. A
 /// login with no reading is pickable, and is shown as "Usage unknown", never as room.
+///
+/// A project that reads its list as a pool (`RemoteProjectAccountPick.mostRoom`) ranks the logins
+/// with a live reading by the Mac's measure — how far the tightest window metering the model is
+/// behind its own burn — and keeps the order for the rest. The phone measures against the
+/// provider's line only; the Mac also counts the owner's own limits and decides at the send.
 enum MobileProjectDefaultAccounts {
 
     // MARK: - Types
@@ -156,6 +161,12 @@ enum MobileProjectDefaultAccounts {
         features?.contains(RemoteRESTFeature.projectDefaultAccounts.rawValue) == true
     }
 
+    /// Whether the paired Mac can read a list as a pool. The editor offers the choice, and sends
+    /// it, only then: an older Mac would drop it and go on reading the list in order.
+    static func offersPick(features: [String]?) -> Bool {
+        features?.contains(RemoteRESTFeature.projectDefaultAccountsPick.rawValue) == true
+    }
+
     /// What the create request says about where its login came from: `projectDefault` only for a
     /// list's pick on a Mac that keeps lists, and nothing otherwise — absent means explicit, which
     /// is what every request meant before the field existed.
@@ -207,33 +218,76 @@ enum MobileProjectDefaultAccounts {
         return .usable
     }
 
-    /// The first pickable listed login; when every available one is out, the one that comes back
-    /// soonest, ties going to the list; nil when nothing listed is in the catalogue.
+    /// How much room a login with a live reading has: the pace deficit of its tightest window
+    /// metering the model, `elapsedFraction − fraction`. Nil unless every one of those windows is
+    /// live and has a number, which is what `usable` already requires; a window whose length is
+    /// not stated counts as on pace, as the Mac counts it.
+    static func room(
+        of account: RemoteAccountChoiceDTO,
+        model: String?,
+        now: Date = Date()
+    ) -> Double? {
+        guard account.usageError == nil, let windows = account.usageWindows else { return nil }
+        let metered = model ?? account.defaultModelID
+        let metering = windows.filter { window in
+            guard let meters = window.metersModelIDs else { return true }
+            guard let metered else { return false }
+            return meters.contains(metered)
+        }
+        guard !metering.isEmpty else { return nil }
+
+        var tightest: Double?
+        for window in metering {
+            guard isLive(window, now: now), let fraction = window.fraction else { return nil }
+            let deficit = elapsedFraction(of: window, now: now).map { $0 - fraction } ?? 0
+            tightest = min(tightest ?? deficit, deficit)
+        }
+        return tightest
+    }
+
+    /// The listed login `pick` names — the first pickable one, or in a pool the one with the most
+    /// room, then the unknown in list order; when every available one is out, the one that comes
+    /// back soonest, ties going to the list; nil when nothing listed is in the catalogue.
     ///
     /// - Parameters:
     ///   - list: the project's logins, in the owner's order.
     ///   - agents: the catalogue's runtimes, with the freshest readings already laid over them.
     ///   - model: the model a chat on that login would run if the draft pinned none — what it
     ///     last started on here, else its default — which decides the scoped windows metering it.
+    ///   - pick: how the project reads its list. A word this build does not know reads as order.
     static func predict(
         list: [RemoteAccountReferenceDTO],
         agents: [RemoteAgentChoiceDTO],
         model: (RemoteAgentChoiceDTO, RemoteAccountChoiceDTO) -> String? = { agent, account in
             account.defaultModelID ?? agent.defaultModelID
         },
+        pick: RemoteProjectAccountPick = .inOrder,
         now: Date = Date()
     ) -> Prediction {
+        var rooms: [Double?] = []
         let entries = list.map { reference -> Entry in
             guard let agent = agents.first(where: { $0.id == reference.agentID }),
                   let account = agent.accounts?.first(where: { $0.id == reference.accountID }) else {
+                rooms.append(nil)
                 return Entry(reference: reference, state: .unavailable)
             }
-            return Entry(
-                reference: reference,
-                state: state(of: account, model: model(agent, account), now: now)
-            )
+            let modelID = model(agent, account)
+            let state = state(of: account, model: modelID, now: now)
+            rooms.append(state == .usable ? room(of: account, model: modelID, now: now) : nil)
+            return Entry(reference: reference, state: state)
         }
 
+        if pick == .mostRoom {
+            var roomiest: (index: Int, room: Double)?
+            for (index, room) in rooms.enumerated() {
+                guard let room else { continue }
+                if let standing = roomiest, standing.room >= room { continue }
+                roomiest = (index, room)
+            }
+            if let roomiest {
+                return Prediction(entries: entries, chosen: entries[roomiest.index].reference)
+            }
+        }
         if let first = entries.first(where: { $0.state.isPickable }) {
             return Prediction(entries: entries, chosen: first.reference)
         }
@@ -257,12 +311,14 @@ enum MobileProjectDefaultAccounts {
         model: (RemoteAgentChoiceDTO, RemoteAccountChoiceDTO) -> String? = { agent, account in
             account.defaultModelID ?? agent.defaultModelID
         },
+        pick: RemoteProjectAccountPick = .inOrder,
         now: Date = Date()
     ) -> RemoteAccountReferenceDTO? {
         predict(
             list: list.filter { $0.agentID == agentID },
             agents: agents,
             model: model,
+            pick: pick,
             now: now
         ).chosen
     }
@@ -347,6 +403,15 @@ enum MobileProjectDefaultAccounts {
         return resetsAt > now.timeIntervalSince1970
     }
 
+    /// How far through its time a window is, 0…1 — the Mac's `elapsedFraction`. Nil when the
+    /// window's length or reset is not stated.
+    private static func elapsedFraction(of window: RemoteAccountUsageWindowDTO, now: Date) -> Double? {
+        guard let resetsAt = window.resetsAt,
+              let duration = window.windowDuration, duration > 0 else { return nil }
+        let elapsed = duration - (resetsAt - now.timeIntervalSince1970)
+        return min(max(elapsed / duration, 0), 1)
+    }
+
     /// When a login whose spent windows each reset at their own time comes back: the latest of
     /// them, or unknown when any one does not say.
     private static func latest(_ dates: [Date?]) -> Date? {
@@ -376,19 +441,27 @@ struct MobileAccountSubstitutionNotice: Equatable {
 // MARK: - Mobile Project Default Accounts Editor
 
 /// The editor page's working copy of one project's list: what the person has reordered, removed
-/// and added since the page opened, and the request that saves it. Saving sends the whole list.
+/// and added since the page opened, how the list is read, and the request that saves it. Saving
+/// sends the whole list.
 struct MobileProjectDefaultAccountsEditor: Equatable {
     /// The list as the page found it, normalized the way the Mac stores it.
     let original: [RemoteAccountReferenceDTO]
     private(set) var entries: [RemoteAccountReferenceDTO]
+    /// How the list was read when the page opened, and how it is read now. A word this build does
+    /// not know reads as order.
+    let originalPick: RemoteProjectAccountPick
+    var pick: RemoteProjectAccountPick
 
-    init(list: [RemoteAccountReferenceDTO]?) {
+    init(list: [RemoteAccountReferenceDTO]?, pick: RemoteProjectAccountPick? = nil) {
         let normalized = Self.normalized(list ?? [])
         original = normalized
         entries = normalized
+        let known: RemoteProjectAccountPick = pick == .mostRoom ? .mostRoom : .inOrder
+        originalPick = known
+        self.pick = known
     }
 
-    var hasChanges: Bool { entries != original }
+    var hasChanges: Bool { entries != original || pick != originalPick }
 
     /// The list holds as many logins as discovery admits, and no more.
     var canAdd: Bool { entries.count < RemoteProjectDefaultAccounts.maximumEntries }
@@ -417,8 +490,14 @@ struct MobileProjectDefaultAccountsEditor: Equatable {
         }.filter { !listed.contains($0) }
     }
 
-    func request(projectID: String) -> RemoteSetProjectDefaultAccountsRequestDTO {
-        RemoteSetProjectDefaultAccountsRequestDTO(projectID: projectID, accounts: entries)
+    /// The save. `sendsPick` only for a Mac that reads lists as pools; an older one is sent the
+    /// list alone, exactly as before.
+    func request(projectID: String, sendsPick: Bool = false) -> RemoteSetProjectDefaultAccountsRequestDTO {
+        RemoteSetProjectDefaultAccountsRequestDTO(
+            projectID: projectID,
+            accounts: entries,
+            pick: sendsPick ? pick : nil
+        )
     }
 
     /// De-duplicated in order and capped, as the Mac stores it.

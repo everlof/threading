@@ -897,9 +897,13 @@ public struct RemoteProjectChoiceDTO: Codable, Equatable, Identifiable, Sendable
     /// for a folder outside any repository.
     public let repository: RemoteRepositoryDTO?
     /// The logins a new chat here starts on, in the owner's order: the first one that is not out
-    /// of usage. Absent when the project has no list, and from a host that does not advertise
+    /// of usage, or the one with the most room when `defaultAccountsPick` says so. Absent when
+    /// the project has no list, and from a host that does not advertise
     /// `RemoteRESTFeature.projectDefaultAccounts` — the feature flag tells the two apart.
     public let defaultAccounts: [RemoteAccountReferenceDTO]?
+    /// How `defaultAccounts` is read. Absent is `.inOrder`, which is what every list meant before
+    /// `RemoteRESTFeature.projectDefaultAccountsPick` existed.
+    public let defaultAccountsPick: RemoteProjectAccountPick?
 
     public init(
         id: String,
@@ -909,7 +913,8 @@ public struct RemoteProjectChoiceDTO: Codable, Equatable, Identifiable, Sendable
         reportLaunch: RemoteReportLaunchDTO? = nil,
         isHidden: Bool? = nil,
         repository: RemoteRepositoryDTO? = nil,
-        defaultAccounts: [RemoteAccountReferenceDTO]? = nil
+        defaultAccounts: [RemoteAccountReferenceDTO]? = nil,
+        defaultAccountsPick: RemoteProjectAccountPick? = nil
     ) {
         self.id = id
         self.name = name
@@ -919,6 +924,34 @@ public struct RemoteProjectChoiceDTO: Codable, Equatable, Identifiable, Sendable
         self.isHidden = isHidden
         self.repository = repository
         self.defaultAccounts = defaultAccounts
+        self.defaultAccountsPick = defaultAccountsPick
+    }
+}
+
+/// How a project's listed logins are chosen between.
+public enum RemoteProjectAccountPick: RemoteLosslessStringToken {
+    /// The first listed login that is not out of usage.
+    case inOrder
+    /// The listed login with the most room: the one whose tightest window metering the model is
+    /// furthest behind its own burn. Logins whose usage is unknown follow those with room, in
+    /// list order.
+    case mostRoom
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "in-order": self = .inOrder
+        case "most-room": self = .mostRoom
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .inOrder: return "in-order"
+        case .mostRoom: return "most-room"
+        case let .unknown(value): return value
+        }
     }
 }
 
@@ -954,10 +987,19 @@ public enum RemoteProjectDefaultAccounts {
 public struct RemoteSetProjectDefaultAccountsRequestDTO: Codable, Equatable, Sendable {
     public let projectID: String
     public let accounts: [RemoteAccountReferenceDTO]
+    /// How the list is read. Absent keeps the project's own, so a phone that predates the choice
+    /// cannot reset it by saving the list; sent only to a host advertising
+    /// `RemoteRESTFeature.projectDefaultAccountsPick`.
+    public let pick: RemoteProjectAccountPick?
 
-    public init(projectID: String, accounts: [RemoteAccountReferenceDTO]) {
+    public init(
+        projectID: String,
+        accounts: [RemoteAccountReferenceDTO],
+        pick: RemoteProjectAccountPick? = nil
+    ) {
         self.projectID = projectID
         self.accounts = accounts
+        self.pick = pick
     }
 }
 
@@ -966,7 +1008,8 @@ public enum RemoteAccountSelection: RemoteLosslessStringToken {
     /// The person picked it. Never changed. What an absent field means.
     case explicit
     /// The draft took it from the project's list. The Mac starts on it unless it is now proven
-    /// out of usage, and then on the next listed login of the same runtime that is not.
+    /// out of usage, and then on another listed login of the same runtime that is not — the next
+    /// in order, or the one with the most room, as the project reads its list.
     case projectDefault
     case unknown(String)
 
@@ -1662,6 +1705,11 @@ public enum RemoteRESTFeature: String, Codable, CaseIterable, Sendable {
     /// replaces it, and a create may say its login came from that list. A phone paired with a Mac
     /// that does not say so shows no editor and sends no `accountSelection`.
     case projectDefaultAccounts = "project-default-accounts"
+    /// Owner-only, beside `projectDefaultAccounts`: a project's list may be read as a pool
+    /// (`RemoteProjectChoiceDTO.defaultAccountsPick`), and `project/default-accounts` takes a
+    /// `pick`. A phone paired with a Mac that does not say so offers no choice and sends none —
+    /// an older Mac would drop it and keep reading the list in order.
+    case projectDefaultAccountsPick = "project-default-accounts-pick"
     /// Owner-only: the Mac can open a full-screen Mirror stage on this phone over the events
     /// socket, and `mirror/end` ends one. A phone paired with a Mac that does not say so shows no
     /// Mirror settings.

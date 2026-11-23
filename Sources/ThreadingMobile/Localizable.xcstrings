@@ -1613,6 +1613,23 @@
         }
       }
     },
+    "A new chat in this project starts on the login with the most room." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new chat in this project starts on the login with the most room."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En ny chatt i det här projektet startar på den inloggning som har mest utrymme."
+          }
+        }
+      }
+    },
     "A picture in this comparison could not be decoded." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8483,6 +8500,23 @@
         }
       }
     },
+    "Logins" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logins"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggningar"
+          }
+        }
+      }
+    },
     "Long press for session actions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9011,6 +9045,23 @@
         }
       }
     },
+    "Most Room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Room"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mest utrymme"
+          }
+        }
+      }
+    },
     "Most recent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9018,6 +9069,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Senaste först"
+          }
+        }
+      }
+    },
+    "Most room compares how far each login's tightest usage window is behind its own pace. Logins whose usage is not known yet come after those that have room." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most room compares how far each login's tightest usage window is behind its own pace. Logins whose usage is not known yet come after those that have room."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mest utrymme jämför hur långt varje inloggnings snävaste användningsfönster ligger efter sin egen takt. Inloggningar vars användning inte är känd än kommer efter dem som har utrymme."
           }
         }
       }
@@ -9172,6 +9240,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ny"
+          }
+        }
+      }
+    },
+    "New Chats Start On" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Chats Start On"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nya chattar startar på"
           }
         }
       }

@@ -2528,6 +2528,19 @@ recent login that is still on is used; with no such history, Threading uses the 
 the first login that is still on. Switch off every account for an agent and it stops being offered
 for new sessions altogether.
 
+### Removing an account from Threading
+For a login you are done with, press **Remove** on its row. It disappears from everywhere
+Threading lists accounts — this page, the composer, the new-session menus, the usage pages, the
+limits and the iPhone — and nothing is asked first, because nothing is deleted: the config
+directory, its sign-in and its conversations stay on the Mac, and chats already on that account
+still resume on it. Removed accounts collect in their own **Removed from Threading** card at the
+bottom of the accounts list; **Put Back** returns one exactly as it was, switched on or off.
+Signing the same login in again with **Add Login** or **Reconnect** also puts it back.
+
+A project that listed the account among its default accounts keeps it there, marked *Removed from
+Threading* and never chosen, so putting the account back restores the list as it was. Take it out
+of a project's list with its **−** button if you are not bringing it back.
+
 ### What counts as an account
 A directory must prove it holds a real login:
 
@@ -2542,26 +2555,39 @@ Two things are deliberately *not* treated as accounts:
   shortcut, not a separate account.
 
 ### Default accounts for a project
-A project can name the accounts its new chats start on, in order. Right-click the project (or
-use its **⋯** button) and choose **Default Accounts…**; the same command is in **View** and the
-command palette. Add accounts from **Other accounts**, then move them up or down — the first one
-with usage left is where a new chat starts. The list may mix agents: *Claude work, then Claude
-spare, then Codex* falls back to Codex once both Claude logins are spent. Remove every account to
-go back to the app's usual choice.
+A project can name the accounts its new chats start on. Right-click the project (or use its **⋯**
+button) and choose **Default Accounts…**; the same command is in **View** and the command palette.
+Add accounts from **Other accounts**, then choose how a new chat picks among them:
+
+- **In order** — move them up or down; the first one with usage left is where a new chat starts.
+  The list may mix agents: *Claude work, then Claude spare, then Codex* falls back to Codex once
+  both Claude logins are spent.
+- **Most room** — the list is a group, and each new chat starts on the account with the most room
+  right now: the one whose tightest usage window is furthest behind its own pace, measured against
+  your own limit where you set one. An account whose window resets soon with usage left ranks
+  ahead of an emptier one with hours to go, since that usage would otherwise expire. Accounts
+  whose usage is not known yet come after those with room, in the order you added them.
+
+The account a new chat would start on now carries a **Next chat** badge. Switching between the two
+keeps the list, so going back to **In order** restores your order. Remove every account to go back
+to the app's usual choice.
 
 - **Out of usage** means a window that meters the chat's model is at 92% of its limit, or of
   your own tighter limit when you set one. An account whose usage is not known yet keeps its
   place rather than being skipped; the row says *Usage unknown*.
 - **The choice is made when the composer opens and checked again when you send.** If the
-  account it chose ran out in between, the chat starts on the next listed account of the same
-  agent instead, and a notice says so — for example *Started on Spare · Work is out until
-  18:40*. The composer never switches accounts while you are typing.
+  account it chose ran out in between, the chat starts on another listed account of the same
+  agent instead — the next one in order, or the one with the most room — and a notice says so,
+  for example *Started on Spare · Work is out until 18:40*. The composer never switches accounts
+  while you are typing.
 - **Picking an account yourself always wins**, and an account that is not in the list is never
   chosen for that project on your behalf.
 - With **Usage-limit recovery** set to resume on the best account, a chat that runs out moves to
-  the next listed account with room, in your order, and stays there.
-- On the **iPhone**, the project heading's **⋯** menu offers the same list, and a new chat there
-  follows it the same way; the Mac makes the final choice when the chat starts.
+  the next listed account with room, in your order — or, with **Most room**, to the listed account
+  with the most room — and stays there.
+- On the **iPhone**, the project heading's **⋯** menu offers the same list and the same choice,
+  and a new chat there follows it the same way; the Mac makes the final choice when the chat
+  starts.
 
 ### Why the account sticks
 Conversations are stored per account, so a session resumes under the account it started on.

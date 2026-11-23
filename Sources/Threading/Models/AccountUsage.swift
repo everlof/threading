@@ -135,6 +135,18 @@ public struct AccountUsage: Equatable, Sendable {
             let elapsed = windowDuration - remaining
             return min(max(elapsed / windowDuration, 0), 1)
         }
+
+        /// `bound × elapsedFraction − fraction`: how far behind its own linear burn toward
+        /// `bound` this window is. Positive is room to spare, negative is burning faster than the
+        /// clock; `bound` is 1 when no line of the user's binds the window.
+        ///
+        /// A window whose length the provider did not state has no pace to be behind, so it
+        /// counts as exactly on it rather than as a number invented from one side of the
+        /// subtraction.
+        public func paceDeficit(fraction: Double, bound: Double, at now: Date = Date()) -> Double {
+            guard let elapsed = elapsedFraction(at: now) else { return 0 }
+            return bound * elapsed - fraction
+        }
     }
 
     // MARK: - Source

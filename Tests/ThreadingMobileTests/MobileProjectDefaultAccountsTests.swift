@@ -400,6 +400,90 @@ final class MobileProjectDefaultAccountsTests: XCTestCase {
         ))
     }
 
+    // MARK: - Most Room
+
+    private let fiveHours: TimeInterval = 5 * 60 * 60
+
+    func testAPoolPredictsTheLoginFurthestBehindItsBurnAsTheMacDoes() {
+        // Work is on pace a tenth of the way in; Spare has three tenths of its window left to
+        // spend in the hour before it resets.
+        let agents = [claude(
+            work: [window(0.10, resetsIn: 16_200, duration: fiveHours)],
+            spare: [window(0.50, resetsIn: 3_600, duration: fiveHours)]
+        )]
+
+        XCTAssertEqual(predict([work, spare], agents: agents).chosen, work)
+        XCTAssertEqual(
+            MobileProjectDefaultAccounts.predict(list: [work, spare], agents: agents, pick: .mostRoom, now: now)
+                .chosen,
+            spare
+        )
+        XCTAssertEqual(
+            MobileProjectDefaultAccounts.room(
+                of: account("spare", windows: [window(0.50, resetsIn: 3_600, duration: fiveHours)]),
+                model: nil,
+                now: now
+            ) ?? .nan,
+            0.30,
+            accuracy: 1e-9
+        )
+    }
+
+    func testAPoolRanksKnownRoomAheadOfUnknownAndAWordItDoesNotKnowReadsAsOrder() {
+        let agents = [claude(work: [window(nil)], spare: [window(0.80, duration: fiveHours)])]
+
+        XCTAssertEqual(
+            MobileProjectDefaultAccounts.predict(list: [work, spare], agents: agents, pick: .mostRoom, now: now)
+                .chosen,
+            spare,
+            "an unknown reading is never ranked as room"
+        )
+        XCTAssertEqual(
+            MobileProjectDefaultAccounts.predict(
+                list: [work, spare],
+                agents: agents,
+                pick: .unknown("round-robin"),
+                now: now
+            ).chosen,
+            work
+        )
+    }
+
+    func testAPoolStillFallsBackToTheSoonestReturnWhenEverythingIsOut() {
+        let agents = [claude(
+            work: [window(0.99, resetsIn: 9_000, duration: fiveHours)],
+            spare: [window(0.99, resetsIn: 600, duration: fiveHours)]
+        )]
+        let prediction = MobileProjectDefaultAccounts.predict(
+            list: [work, spare],
+            agents: agents,
+            pick: .mostRoom,
+            now: now
+        )
+        XCTAssertEqual(prediction.chosen, spare)
+        XCTAssertTrue(prediction.isEverythingSpent)
+    }
+
+    func testTheEditorSavesThePickOnlyToAMacThatReadsPools() {
+        var editor = MobileProjectDefaultAccountsEditor(list: [work, spare], pick: nil)
+        XCTAssertEqual(editor.pick, .inOrder)
+
+        editor.pick = .mostRoom
+        XCTAssertTrue(editor.hasChanges, "choosing how the list is read is an edit")
+        XCTAssertEqual(editor.request(projectID: "a", sendsPick: true).pick, .mostRoom)
+        XCTAssertNil(editor.request(projectID: "a").pick, "an older Mac is sent the list alone")
+
+        let pool = MobileProjectDefaultAccountsEditor(list: [work], pick: .mostRoom)
+        XCTAssertFalse(pool.hasChanges)
+        XCTAssertEqual(MobileProjectDefaultAccountsEditor(list: [work], pick: .unknown("x")).pick, .inOrder)
+        XCTAssertTrue(MobileProjectDefaultAccounts.offersPick(features: [
+            RemoteRESTFeature.projectDefaultAccountsPick.rawValue
+        ]))
+        XCTAssertFalse(MobileProjectDefaultAccounts.offersPick(features: [
+            RemoteRESTFeature.projectDefaultAccounts.rawValue
+        ]))
+    }
+
     // MARK: - The Editor
 
     func testReorderingSavesTheListInItsNewOrder() {
@@ -853,6 +937,7 @@ final class MobileProjectDefaultAccountsTests: XCTestCase {
         _ fraction: Double?,
         resetsIn: TimeInterval? = 3_600,
         id: String = "5h",
+        duration: TimeInterval? = nil,
         meters: [String]? = nil
     ) -> RemoteAccountUsageWindowDTO {
         RemoteAccountUsageWindowDTO(
@@ -860,6 +945,7 @@ final class MobileProjectDefaultAccountsTests: XCTestCase {
             name: id,
             fraction: fraction,
             resetsAt: resetsIn.map { now.addingTimeInterval($0).timeIntervalSince1970 },
+            windowDuration: duration,
             metersModelIDs: meters
         )
     }

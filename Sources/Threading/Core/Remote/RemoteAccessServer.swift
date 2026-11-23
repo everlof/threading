@@ -2733,8 +2733,10 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         }
     }
 
-    /// Replaces a project's ordered default logins. Owner-only, like visibility: the list decides
-    /// which login the owner's money is spent from.
+    /// Replaces a project's ordered default logins, and how they are read when the request says.
+    /// Owner-only, like visibility: the list decides which login the owner's money is spent from.
+    /// A request without a `pick` keeps the project's own — it is what every phone sent before
+    /// the choice existed — and a word this build does not know is treated the same way.
     ///
     /// Every reference must name a login this Mac has discovered, switched off or not — a
     /// switched-off one is kept in its place and skipped until it is switched back on, exactly as
@@ -2770,6 +2772,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             }
             switch self.services.sessionMutations.setDefaultAccounts(
                 accounts.compactMap { $0 },
+                pick: choice.pick.flatMap(RemoteAccountBridge.pick(from:)),
                 forProjectID: projectID
             ) {
             case .applied, .unchanged:
