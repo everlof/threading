@@ -482,7 +482,9 @@ means its whole lifetime, while an old cached report says **Last 90 days** until
 rather than silently relabelling a partial total.
 
 `SessionUsageService` indexes those lifetime cells by provider session identity and durable parent
-identity once per completed scan on its utility queue. A selected session folds its parent and
+identity once per completed scan on its utility queue. A receipt includes its session's finished
+turns once a rebuild covers them, which happens at once only while the receipt can be seen; see
+[When the index is rebuilt](#when-the-index-is-rebuilt). A selected session folds its parent and
 known child aliases, then adds any transcript-proven child cells whose parent matches even when no
 live or persisted navigator row observed them. That second path changes only Main/Subagents/Total;
 it does not manufacture a child row or presentation identity.
@@ -593,6 +595,49 @@ The persisted report keeps at most 90 daily cells per combination plus nine days
 buckets used by the existing spend forecast. Lifetime session cells keep no response text or
 per-response value. Selecting 7, 30 or 90 days folds the daily cells into provider series and
 model, account, checkout or provider breakdowns without rescanning disk.
+
+### When the index is rebuilt
+
+A rebuild's cost follows the whole history, not the change that asked for it. Unchanged sources
+are skipped by revision, but the report is then re-totalled from every distinct record and the
+orphan sweep visits every record row. Two symbolicated `sample`s of the running app on
+2026-11-16 (6,271 sources, 12 and 13 of them changed, 365,800 records) put 58–69% of the scan
+queue in `forEachRecord` (JSON decoding 33–40%, the builder's fold 17–21%, SQLite 6–7%) and
+27–29% in `finishScan`'s sweep. Updating every source, including parsing the changed ones, was
+3–10%. Each rebuild took nine to thirteen seconds from its start to its publication. The logged
+`duration_ms` stops before aggregation, so it read 1.4–4.2 s for the same rebuilds.
+
+Every turn any session finished used to force one, so the app rebuilt eight times in twelve
+minutes with its agents working, for receipts nobody was looking at.
+`UsageIndexSchedule` now decides, and a finished turn only notes a numbered change:
+
+- **A receipt someone can see** gets the rebuild at once. That is the status card of the
+  session on screen, or a docked or detached panel of its own, in a window that is visible and
+  not minimised or occluded (`MainWindowController.isUsageReceiptOnScreen`).
+- **A receipt shown later** asks for it then: selecting the session, opening its Info or
+  Subagents tab, or the main window becoming visible again (`windowDidChangeOcclusionState`).
+- These run one at a time. A request during a rebuild is kept and answered by one more after
+  it, where it used to be dropped. That one starts at least `receiptRebuildSpacing` (30 s) after
+  the previous rebuild ended, so a session turning quickly cannot keep a core busy.
+- **Any other reader**, which means the Usage page, the phone's `/api/usage` and a receipt whose
+  turns are covered, rebuilds once the report is older than `staleAfter` (an hour), or older
+  than `rebuildAfterChangeAge` (five minutes, the age at which the phone's sheet calls a
+  snapshot stale) with a turn it does not cover.
+
+Changes are numbered rather than timed, so a rebuild covers exactly the turns noted before it
+began. `UsageIndexScheduleTests` pins each rule and steps an hour of that workload: a hundred
+agents off screen finishing a turn a minute cost no rebuild, while the session on screen turning
+every five seconds gets at most one rebuild per spacing and duration and is never more than one
+spaced rebuild behind. Turned into rebuilds one for one, the hundred alone would keep the index
+rebuilding back to back. The per-rebuild cost above is unchanged; the sweep could be limited to
+the identities that lost an edge in the pass, and re-totalling everything is what incremental
+aggregation would remove.
+
+An OpenCode session's usage arrives through `opencode export`, which runs the installation
+Threading manages or the one chosen in Settings. With neither, every rebuild used to start the
+deliberately missing executable, fail, log it and call OpenCode's coverage unreadable. The
+rebuild now checks `AgentLocalLaunch.requireConfigured` first and says OpenCode is not installed
+in Threading.
 
 ## Durable limit history
 

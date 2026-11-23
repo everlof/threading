@@ -755,6 +755,9 @@ final class TranscriptUsageService {
     private let persistence: RecoverableFileStore<TranscriptUsageReport?>
     private let cacheDirectory: URL
     private let queue = DispatchQueue(label: "codes.threading.usage-index", qos: .utility)
+    /// When the index is rebuilt. See `UsageIndexSchedule`.
+    private var schedule = UsageIndexSchedule()
+    private var followUpTask: Task<Void, Never>?
 
     init(directory: URL? = nil, fileManager: FileManager = .default) {
         let root = directory ?? fileManager
@@ -772,13 +775,29 @@ final class TranscriptUsageService {
         self.report = persistence.load(defaultValue: nil).value
     }
 
+    /// Notes that a finished turn changed the transcripts, and returns the change's number.
+    func noteTranscriptChange() -> UInt64 {
+        schedule.noteChange()
+    }
+
+    /// Whether the report covers a change noted earlier.
+    func isIndexed(_ change: UInt64) -> Bool {
+        schedule.isIndexed(change)
+    }
+
+    /// Rebuilds for a receipt someone can see that waits for `change`, as soon as the schedule
+    /// allows. A request while a rebuild runs is kept and answered when it ends, never dropped.
+    func refreshForReceipt(waitingOn change: UInt64) {
+        apply(schedule.request(change, now: Date()))
+    }
+
     func refresh(force: Bool = false) {
         guard !isBuilding else { return }
-        if !force, let builtAt = report?.builtAt,
-           Date().timeIntervalSince(builtAt) < UsageReportDefaults.staleAfter { return }
+        if !force, !schedule.needsRebuild(builtAt: report?.builtAt, now: Date()) { return }
 
         isBuilding = true
         scanProgress = nil
+        schedule.began()
         notifyChanged()
 
         let accountSources = AgentKind.allCases
@@ -865,12 +884,36 @@ final class TranscriptUsageService {
                 self.isBuilding = false
                 self.scanProgress = nil
                 self.report = report
+                // Before the change is announced, so a receipt reading the report then also
+                // reads which turns it covers.
+                let followUp = self.schedule.finished(at: Date())
                 _ = self.persistence.save(report)
                 let failedCoverage = report.coverage.filter { $0.state == .failed }.count
                 ThreadingLogger.usage.info(
                     "Usage scan completed sources=\(report.scan.sourceFiles, privacy: .public) cache_hits=\(report.scan.cacheHits, privacy: .public) cache_misses=\(report.scan.cacheMisses, privacy: .public) records=\(report.scan.distinctRecords, privacy: .public) failed_sources=\(failedCoverage, privacy: .public) duration_ms=\(Int(report.scan.duration * 1_000), privacy: .public)"
                 )
                 self.notifyChanged()
+                self.apply(followUp)
+            }
+        }
+    }
+
+    /// Starts the rebuild a waiting receipt is owed, or waits for the moment it is due. At most
+    /// one wait is pending; a rebuild that starts meanwhile settles it when it ends.
+    private func apply(_ followUp: UsageIndexSchedule.FollowUp) {
+        followUpTask?.cancel()
+        followUpTask = nil
+        switch followUp {
+        case .none:
+            return
+        case .now:
+            refresh(force: true)
+        case let .at(due):
+            followUpTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(max(0, due.timeIntervalSinceNow)))
+                guard !Task.isCancelled, let self else { return }
+                self.followUpTask = nil
+                self.apply(self.schedule.followUp(now: Date()))
             }
         }
     }
@@ -1086,6 +1129,17 @@ final class TranscriptUsageService {
                 continue
             }
             item.sourceCount += 1
+            // An export runs the runtime's own client, and Threading runs only the installation
+            // it manages or the one chosen in Settings. Without either, every export failed the
+            // same way on every rebuild and the coverage said it could not be read, so none is
+            // started and the coverage says why. The source leaves the index as a failed one does.
+            guard (try? AgentLocalLaunch.requireConfigured(runtime)) != nil else {
+                item.state = .unavailable
+                item.detail = "\(runtime.displayName) is not installed in Threading, so its sessions could not be read."
+                coverage[runtime.rawValue] = item
+                reporter.advance(sourceName: runtime.displayName)
+                continue
+            }
             do {
                 let key = TranscriptUsageExportRevision.sourceKey(
                     transcriptID: source.transcriptID, hasPendingOutcome: source.hasPendingOutcome
@@ -1205,6 +1259,12 @@ enum UsageReportDefaults {
     static let remoteHostAccountPrefix = "remote-host:"
     static let fileName = "usage-report-v2.json"
     static let staleAfter: TimeInterval = 60 * 60
+    /// A report this young is reused even when turns have finished since its rebuild began; a
+    /// reader shown an older one with such a turn gets a rebuild. The phone's Usage sheet calls a
+    /// snapshot older than this stale, so the two agree on what current means.
+    static let rebuildAfterChangeAge: TimeInterval = 5 * 60
+    /// The least time from the end of one rebuild to the start of one a receipt on screen asks for.
+    static let receiptRebuildSpacing: TimeInterval = 30
     static let maximumDayRange = 90
     static let legacyDayWindow = 14
     static let unknownCheckout = "unknown"

@@ -300,6 +300,22 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         orderedDetachedWindows.filter { $0.sessionID == sessionID }.map(\.host)
     }
 
+    /// Whether a usage receipt for this session is where someone can see it: the status card of
+    /// the session on screen here, or a docked or detached panel of its own, in a window that is
+    /// visible now. A finished turn rebuilds the usage index at once only for these.
+    private func isUsageReceiptOnScreen(for sessionID: SessionID) -> Bool {
+        var hosts: [NSViewController] = workspaceDock.hosts(for: sessionID) + detachedHosts(for: sessionID)
+        if containerViewController.currentSessionID == sessionID {
+            hosts.append(containerViewController)
+        }
+        return hosts.contains { host in
+            guard host.isViewLoaded, let window = host.view.window else { return false }
+            return window.isVisible
+                && !window.isMiniaturized
+                && window.occlusionState.contains(.visible)
+        }
+    }
+
     /// The detached window in front of the user, when one is. Its panel is what menu commands
     /// act on, because it is what the user is looking at.
     private var keyDetachedWindow: DetachedPaneWindowController? {
@@ -6257,10 +6273,14 @@ extension MainWindowController: TerminalContainerViewControllerDelegate {
             // mirror, brought level first — for a session without hooks this edge is the only
             // turn end there is, and read before the refresh they would describe the previous turn.
             // A local session, or a remote one already refreshed by its hook, runs them at once.
-            let readTranscript: @MainActor () -> Void = {
-                // A finished turn is the useful freshness boundary for this receipt. The global
-                // scan is off-main and warm files resolve through the usage cache.
-                SessionUsageService.shared.refresh(sessionID, forceIndex: true)
+            let readTranscript: @MainActor () -> Void = { [weak self] in
+                // A finished turn is the receipt's freshness boundary, but the rebuild it costs
+                // re-totals the whole usage history, so it runs now only for a receipt someone
+                // can see. Any other session's receipt asks for it when it is next shown.
+                SessionUsageService.shared.turnFinished(
+                    sessionID,
+                    receiptOnScreen: self?.isUsageReceiptOnScreen(for: sessionID) == true
+                )
                 // The hook-less half of observed-work capture. A reporting session already caught
                 // up on its `turnFinished` hook; this edge is inferred from output, so it is later
                 // and vaguer, but it is the only "something happened" a session without lifecycle
@@ -6391,6 +6411,15 @@ extension MainWindowController: NSWindowDelegate {
     func windowDidExitFullScreen(_: Notification) {
         chromeCoordinator?.windowDidExitFullScreen()
         (window as? TitlebarActionWindow)?.refreshScreenshotDropDestination()
+    }
+
+    /// A finished turn rebuilds the usage index only while its receipt can be seen, so the status
+    /// card may have fallen behind while this window was hidden, minimised, on another Space or
+    /// behind a locked screen. Seen again, it asks for whatever it missed.
+    func windowDidChangeOcclusionState(_: Notification) {
+        guard window?.occlusionState.contains(.visible) == true,
+              let sessionID = containerViewController.currentSessionID else { return }
+        SessionUsageService.shared.refresh(sessionID)
     }
 }
 

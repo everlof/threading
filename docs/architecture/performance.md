@@ -4,6 +4,49 @@ Self-profiling, command-line captures, and repeatable regression workloads.
 
 Part of the [CLAUDE.md](../../CLAUDE.md) index.
 
+## Usage index rebuilt for every finished turn — 2026-11-16
+
+Found while investigating a slow iPhone Usage sheet, whose own cause was a route (see
+[`usage-dashboard.md`](usage-dashboard.md)). The `usage` log category showed the transcript usage
+index rebuilding eight times in twelve minutes while agents worked: each finished turn of any
+session called `SessionUsageService.refresh(_:forceIndex: true)`, and a forced refresh rebuilds
+the whole report. Start-to-publication time was 9–13 s per rebuild; `duration_ms` reads
+1.4–4.2 s for the same rebuilds because it stops before aggregation.
+
+Attribution: `sample` of the running Release app for 15 s from each of two rebuild starts,
+symbolicated with `atos` against the autoinstall archive's dSYM (UUID-matched). The workload was
+6,271 sources with 12–13 changed and 365,800 distinct records:
+
+| Share of the `codes.threading.usage-index` thread | Rebuild 1 | Rebuild 2 |
+|---|---:|---:|
+| `UsageLedgerIndex.forEachRecord`: re-totalling every record | 69.3% | 57.7% |
+| of which `JSONDecoder.decode` | 39.9% | 33.4% |
+| of which the builder's fold | 21.0% | 17.2% |
+| of which `sqlite3_step` | 6.9% | 5.8% |
+| `UsageLedgerIndex.finishScan`: orphan sweep over every record | 27.3% | 29.0% |
+| `UsageLedgerIndex.update` for every source, parsing included | 3.3% | 10.3% |
+
+About 90% of every rebuild is proportional to the whole history, and the trigger was
+proportional to every agent's turns. The fix moves the trigger rather than the cost:
+`UsageIndexSchedule` rebuilds at once only for a receipt someone can see. Other receipts rebuild
+when next shown, and the Usage page and phone when the report is over five minutes old with an
+uncovered turn. Receipt rebuilds are serialised, kept rather than dropped, and spaced 30 s apart.
+The rules are in [`usage-dashboard.md`](usage-dashboard.md#when-the-index-is-rebuilt).
+
+Not yet measured: the after-case on the live workload. That needs this build installed in place
+of the running app, then the same twelve-minute count of `Usage scan started` lines. With the
+main window hidden or the screen locked, it should be zero.
+
+### Regression boundary
+
+`UsageIndexScheduleTests` steps an hour of the measured shape one second at a time: a hundred
+agents off screen each finishing a turn a minute, the session on screen finishing one every five
+seconds, and ten-second rebuilds. The hundred cost no rebuild. The session on screen gets at most
+one rebuild per 40 s and is never more than one spaced rebuild behind. The remaining per-rebuild
+cost has two owners, untouched here. The sweep could visit only the identities that lost an edge
+in the pass, plus one full sweep per launch for an interrupted one. Re-totalling would need
+incremental aggregation.
+
 ## iOS draft keyboard re-entrancy — 2026-10-23
 
 A physical iPhone report captured `SessionDraftPromptEditor.updateUIView` changing `isEditable`

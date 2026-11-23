@@ -344,12 +344,16 @@ final class SessionUsageService {
     private var generations: [SessionID: Int] = [:]
     private var snapshots: [SessionID: SessionUsageSnapshot] = [:]
     private var reportGeneration = 0
+    /// The change each session's last finished turn was noted as, until a rebuild covers it.
+    private var unindexedTurns: [SessionID: UInt64] = [:]
 
     init(usageService: TranscriptUsageService = .shared) {
         self.usageService = usageService
         appEvents.observe(TranscriptUsageDidChange.self) { [weak self] _ in
-            self?.reportGeneration += 1
-            self?.reprojectRequestedSessions()
+            guard let self else { return }
+            self.reportGeneration += 1
+            self.unindexedTurns = self.unindexedTurns.filter { !self.usageService.isIndexed($0.value) }
+            self.reprojectRequestedSessions()
         }
     }
 
@@ -357,12 +361,25 @@ final class SessionUsageService {
         snapshots[sessionID]
     }
 
-    /// Requests the newest indexed receipt. `forceIndex` is reserved for a turn-finished edge;
-    /// ordinary selection honors the usage index's staleness window.
-    func refresh(_ sessionID: SessionID, forceIndex: Bool = false) {
+    /// A receipt for this session is being shown. If the session finished a turn the report does
+    /// not cover, the index is rebuilt for it; otherwise the report's own freshness rule decides.
+    func refresh(_ sessionID: SessionID) {
         remember(sessionID)
-        usageService.refresh(force: forceIndex)
+        if let change = unindexedTurns[sessionID] {
+            usageService.refreshForReceipt(waitingOn: change)
+        } else {
+            usageService.refresh()
+        }
         project(sessionID)
+    }
+
+    /// A finished turn is the receipt's freshness boundary, but a rebuild re-totals the whole
+    /// history, so only a receipt someone can see gets one at once (see `UsageIndexSchedule`).
+    /// Any other session's turn is noted here, and its receipt asks when it is next shown.
+    func turnFinished(_ sessionID: SessionID, receiptOnScreen: Bool) {
+        unindexedTurns[sessionID] = usageService.noteTranscriptChange()
+        guard receiptOnScreen else { return }
+        refresh(sessionID)
     }
 
     /// Child counters move independently of the transcript index and can be projected at once.
