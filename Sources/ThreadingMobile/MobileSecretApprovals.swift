@@ -539,7 +539,14 @@ struct MobileSecretApprovals: View {
     }
 
     private func poll() async {
-        guard !working, let connection = try? client() else { return }
+        guard !working else { return }
+        // Say why nothing can arrive rather than waiting in silence: a route that cannot carry an
+        // approval looked exactly like a Mac with nothing to ask.
+        let connection: (RemoteClient, String)
+        do { connection = try client() } catch {
+            listenFailure = Self.message(for: error)
+            return
+        }
         do {
             let response = try await connection.0.secretApproval(.init(action: .pending, requestID: focus))
             listenFailure = nil
@@ -668,7 +675,7 @@ struct MobileSecretApprovals: View {
         case MobileSecretApprovalFailure.pairFirst:
             return MobileL10n.string("Pair this iPhone with your Mac first.")
         case MobileSecretApprovalFailure.directConnectionRequired:
-            return MobileL10n.string("Use this Mac’s LAN or Tailscale connection. Face ID approvals cannot use Hosted Direct.")
+            return MobileL10n.string("This connection cannot carry a Face ID approval. Connect through this Mac’s network, Tailscale or Threading Direct.")
         case MobileSecretApprovalFailure.pinnedConnectionRequired:
             return MobileL10n.string("This connection has no saved Mac certificate. Pair again using the QR code for the Mac’s LAN or Tailscale connection.")
         case MobileSecretApprovalFailure.invalidCode:

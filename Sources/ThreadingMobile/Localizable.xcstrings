@@ -17072,6 +17072,23 @@
         }
       }
     },
+    "This connection cannot carry a Face ID approval. Connect through this Mac’s network, Tailscale or Threading Direct." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This connection cannot carry a Face ID approval. Connect through this Mac’s network, Tailscale or Threading Direct."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här anslutningen kan inte bära ett Face ID-godkännande. Anslut via Macens nätverk, Tailscale eller Threading Direct."
+          }
+        }
+      }
+    },
     "This connection has no saved Mac certificate. Pair again using the QR code for the Mac’s LAN or Tailscale connection." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18787,23 +18804,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Använd denna Mac för widgetar"
-          }
-        }
-      }
-    },
-    "Use this Mac’s LAN or Tailscale connection. Face ID approvals cannot use Hosted Direct." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use this Mac’s LAN or Tailscale connection. Face ID approvals cannot use Hosted Direct."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Använd Macens LAN- eller Tailscale-anslutning. Face ID-godkännanden kan inte använda Hosted Direct."
           }
         }
       }

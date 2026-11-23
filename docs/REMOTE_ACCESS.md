@@ -3446,6 +3446,13 @@ holds the secret: it seals it to the phone and hands back what the phone opened.
   retracted. The hosted broker delivers it from notification protocol 3; an older broker is not
   sent one at all. While Face ID Approvals is open, the phone also looks for a request every two
   seconds, so the alert is a shortcut, not the only way in.
+- **Which connection.** The opened secret comes back over this request, so the phone sends it only
+  over TLS pinned to the Mac's own certificate: a private-network door, or native Threading Direct,
+  whose TLS runs inside WebRTC to the Mac's loopback listener under the same pin (held for the
+  tunnel's origin, which is where the phone looks it up). Never a relay. Threading Direct was
+  refused outright until 2026-11-23, so a phone on the Mac's own Wi-Fi whose route was Direct could
+  not approve, and the screen said nothing about why; it now says so whenever a route cannot carry
+  an approval.
 - **Approving.** `/api/secret-approval` takes the owner, device and pinned-route rules above and
   bypasses the REST replay cache. The phone fetches the pending request, shows it, and
   after one Face ID opens the envelope and signs the request's canonical bytes (domain

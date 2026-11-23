@@ -1146,19 +1146,27 @@ struct RemoteClient {
 
     /// Face ID approvals travel only over a direct, pinned route: never Hosted Direct, never a
     /// connection whose certificate this phone did not pin.
+    /// An approval carries an opened key back over this connection, so it needs TLS pinned to this
+    /// Mac's own certificate: one of its private-network doors, or native Threading Direct, whose
+    /// TLS runs inside WebRTC to the Mac's loopback listener under the same pin
+    /// (`HostedRemoteConnectionManager` registers it for the tunnel's origin). Never a relay,
+    /// whose TLS ends at someone else's edge. Refusing Threading Direct outright left a phone on
+    /// the Mac's own Wi-Fi unable to approve whenever that was its route.
     func validateSecretApprovalTransport() throws {
         guard link.baseURL.scheme == "https",
-              RemoteHostEndpointKind.privateNetwork.contains(endpointKind) else {
+              Self.secretApprovalKinds.contains(endpointKind) else {
             throw MobileSecretApprovalFailure.directConnectionRequired
         }
         // Pairing/refresh replaces the QR link with the route that answered. Its certificate
         // pin lives in RemoteHostTrust's registry after that, not in the link's QR fragment.
-        // Consult the very delegate that will enforce TLS for this request.
-        guard let host = link.baseURL.host,
-              Self.pinningDelegate.pins(forHost: host) != nil else {
+        // Consult the very delegate that will enforce TLS for this request, by origin, which is
+        // how a Threading Direct tunnel's pin is held.
+        guard Self.pinningDelegate.pins(forOrigin: link.baseURL) != nil else {
             throw MobileSecretApprovalFailure.pinnedConnectionRequired
         }
     }
+
+    static let secretApprovalKinds = RemoteHostEndpointKind.privateNetwork.union([RemoteHostEndpointKind.hosted])
 
     func secretApproval(_ body: RemoteSecretApproval.Request) async throws -> RemoteSecretApproval.Response {
         try validateSecretApprovalTransport()

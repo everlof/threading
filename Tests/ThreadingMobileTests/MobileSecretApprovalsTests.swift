@@ -67,6 +67,33 @@ final class MobileSecretApprovalsTests: XCTestCase {
         }
     }
 
+    /// An approval needs TLS pinned to this Mac: its network, Tailscale, or native Threading Direct,
+    /// whose pin is held for the tunnel's origin. A relay, or any route without a pin, refuses.
+    func testOnlyAPinnedRouteMayCarryAnApproval() throws {
+        let pins = RemoteHostPinSet(current: RemoteHostFingerprint(certificateDER: Data("this Mac".utf8)).pin)
+        let direct = try XCTUnwrap(URL(string: "https://127.0.0.1:59123"))
+        let unpinnedDirect = try XCTUnwrap(URL(string: "https://127.0.0.1:59124"))
+        let relay = try XCTUnwrap(URL(string: "https://example.trycloudflare.com"))
+        // The tunnel's registration holds the pin for as long as it lives, as a tunnel's does.
+        let lease = try XCTUnwrap(RemoteClient.pinningDelegate.register(pins, forOrigin: direct))
+        let hosted = RemoteClient(link: try XCTUnwrap(RemoteConnectionLink(baseURL: direct, token: "t")),
+                                  endpointKind: .hosted)
+        try withExtendedLifetime(lease) {
+            XCTAssertNoThrow(try hosted.validateSecretApprovalTransport(), "Threading Direct is pinned end to end")
+        }
+
+        let unpinned = RemoteClient(link: try XCTUnwrap(RemoteConnectionLink(baseURL: unpinnedDirect, token: "t")),
+                                    endpointKind: .hosted)
+        XCTAssertThrowsError(try unpinned.validateSecretApprovalTransport()) {
+            XCTAssertEqual($0 as? MobileSecretApprovalFailure, .pinnedConnectionRequired)
+        }
+        let relayed = RemoteClient(link: try XCTUnwrap(RemoteConnectionLink(baseURL: relay, token: "t")),
+                                   endpointKind: .relay)
+        XCTAssertThrowsError(try relayed.validateSecretApprovalTransport()) {
+            XCTAssertEqual($0 as? MobileSecretApprovalFailure, .directConnectionRequired)
+        }
+    }
+
     /// The phone refuses to show or sign what the Mac should never have sent.
     func testAnOversizedOrForeignRequestIsNotWellFormed() throws {
         let envelope = try RemoteSecretEnvelope.seal(Data("x".utf8), to: P256.KeyAgreement.PrivateKey().publicKey)
