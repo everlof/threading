@@ -106,6 +106,15 @@ struct SecretApprovalEnrollmentKeychainStore: SecretApprovalEnrollmentStoring {
 ///
 /// **A request nobody waits for any more is withdrawn.** Cancelling the task that asked removes
 /// it before the phone can approve it, so Face ID is never spent on a key no one will receive.
+///
+/// **The key decides, not the pairing.** The enrollment names the device and owner grant that
+/// enrolled, and that is where the alert goes. Any owner device may read and deny what waits —
+/// owner devices can already do far more with this Mac — and each copy it reads names that
+/// device; only a signature by the enrolled key, which takes Face ID on the enrolled phone,
+/// approves. A phone that comes back through a new pairing keeps its key, so its first approval
+/// moves the enrollment to that pairing. Binding answers to the pairing that enrolled broke
+/// approvals silently on 2026-11-23: the phone re-paired, the alert still reached it through the
+/// old pairing, and every read from the new one was refused.
 actor SecretApprovalBroker {
     static let shared = SecretApprovalBroker()
 
@@ -157,12 +166,18 @@ actor SecretApprovalBroker {
     /// open, and a window lasts two minutes, so about sixty can be live at once.
     static let maximumWindows = 128
 
+    /// One copy of a request as a device read it: its expiry, and the device it names.
+    private struct Window: Equatable {
+        let expiresAt: Int64
+        let deviceID: String
+    }
+
     /// One request and what the Mac keeps beside it. `request.expiresAt` is its real deadline.
     private struct Waiting {
         let request: RemoteSecretApproval.Pending
         let attribution: Attribution?
-        /// The `expiresAt` of every window handed to the phone, oldest first.
-        var windows: [Int64] = []
+        /// Every window handed to a device, oldest first.
+        var windows: [Window] = []
         var waiter: CheckedContinuation<Data, Error>?
     }
 
@@ -382,41 +397,46 @@ actor SecretApprovalBroker {
             finishAll(throwing: Failure.wrongDevice)     // anything sealed to a previous phone
             return .init()
         case .pending:
-            try requireEnrolled(device: device, share: share)
+            let enrolled = try enrolledPhone()
             expireIfDue()
             // A phone that names a request (from the chat it is in) gets that one or nothing; one
             // that names none gets the oldest, which is all a phone before protocol 2 ever asks.
             let index = request.requestID.map { id in waiting.firstIndex { $0.request.id == id } }
                 ?? (waiting.isEmpty ? nil : 0)
-            ThreadingLogger.secretApproval.debug("The iPhone checked: \(self.waiting.count, privacy: .public) waiting, \(self.notices.count, privacy: .public) notice(s)")
-            return .init(pending: index.map { window(at: $0) }, waiting: waiting.map(\.request),
+            ThreadingLogger.secretApproval.debug(
+                "A device checked (the enrolled binding: \(enrolled.deviceID == device && enrolled.shareID == share, privacy: .public)): \(self.waiting.count, privacy: .public) waiting, \(self.notices.count, privacy: .public) notice(s)")
+            return .init(pending: index.map { window(at: $0, for: device) }, waiting: waiting.map(\.request),
                          notices: notices.map(\.notice), chats: chats())
         case .approve:
-            let enrolled = try requireEnrolled(device: device, share: share)
+            let enrolled = try enrolledPhone()
             expireIfDue()
             guard let id = request.requestID,
                   let index = waiting.firstIndex(where: { $0.request.id == id }),
                   let bytes = request.signature, bytes.count <= RemoteSecretApproval.maximumSignatureBytes,
                   let signature = try? P256.Signing.ECDSASignature(derRepresentation: bytes),
                   let key = try? P256.Signing.PublicKey(x963Representation: enrolled.signingKey),
-                  shownCopies(at: index).contains(where: { copy in
+                  shownCopies(at: index, for: device).contains(where: { copy in
                       (try? copy.signingData()).map { key.isValidSignature(signature, for: $0) } == true
                   }),
                   let secret = request.secret, !secret.isEmpty,
                   secret.count <= RemoteSecretApproval.maximumSecretBytes,
                   isAuthorized() else {
-                ThreadingLogger.secretApproval.notice("Approval refused: not a request shown, or a bad signature")
+                ThreadingLogger.secretApproval.notice("Approval refused: not a request shown to this device, or not the enrolled key's signature")
                 throw Failure.approvalRefused
+            }
+            if enrolled.deviceID != device || enrolled.shareID != share {
+                follow(enrolled, to: device, share: share)
             }
             ThreadingLogger.secretApproval.notice("Approved with Face ID on the iPhone")
             finish(id, returning: secret)
             return .init(receipt: id)
         case .deny:
-            try requireEnrolled(device: device, share: share)
+            let enrolled = try enrolledPhone()
             guard let id = request.requestID, waiting.contains(where: { $0.request.id == id }) else {
                 throw Failure.approvalRefused
             }
-            ThreadingLogger.secretApproval.notice("Denied on the iPhone")
+            ThreadingLogger.secretApproval.notice(
+                "Denied on \(enrolled.deviceID == device ? "the enrolled iPhone" : "another owner device", privacy: .public)")
             finish(id, throwing: Failure.denied)
             return .init(receipt: id)
         }
@@ -441,37 +461,57 @@ actor SecretApprovalBroker {
         return enrollment
     }
 
-    @discardableResult
-    private func requireEnrolled(device: String, share: String) throws -> SecretApprovalEnrollment {
+    /// The enrolled phone, for a device the remote route has already found to be an owner's.
+    private func enrolledPhone() throws -> SecretApprovalEnrollment {
         guard let enrolled = try currentEnrollment() else {
-            ThreadingLogger.secretApproval.notice("An iPhone asked, but none is enrolled")
+            ThreadingLogger.secretApproval.notice("A device asked, but no iPhone is enrolled")
             throw Failure.notEnrolled
-        }
-        guard enrolled.deviceID == device, enrolled.shareID == share else {
-            ThreadingLogger.secretApproval.notice(
-                "Refused an iPhone that is not the enrolled one (device matches: \(enrolled.deviceID == device, privacy: .public), pairing matches: \(enrolled.shareID == share, privacy: .public))")
-            throw Failure.wrongDevice
         }
         return enrolled
     }
 
-    /// The copy the phone reads now: the request as it is, expiring at most `approvalLifetime`
-    /// from now. Remembered, so a signature over it is accepted until it runs out.
-    private func window(at index: Int) -> RemoteSecretApproval.Pending {
-        let current = seconds()
-        let request = waiting[index].request
-        let expiresAt = min(request.expiresAt, current + RemoteSecretApproval.approvalLifetime)
-        var windows = waiting[index].windows.filter { $0 > current }
-        if windows.last != expiresAt { windows.append(expiresAt) }
-        waiting[index].windows = Array(windows.suffix(Self.maximumWindows))
-        return request.expiring(at: expiresAt)
+    /// The enrolled key just signed from another device or pairing: the same phone, re-paired
+    /// (its keys live in its Secure Enclave per Mac, and survive a new pairing). The alert follows
+    /// it there. Failing to record that costs nothing but a stale alert, so it never fails the
+    /// approval it was proved by.
+    private func follow(_ enrolled: SecretApprovalEnrollment, to device: String, share: String) {
+        let moved = SecretApprovalEnrollment(deviceID: device, shareID: share, signingKey: enrolled.signingKey,
+                                             agreementKey: enrolled.agreementKey, enrolledAt: enrolled.enrolledAt)
+        do {
+            try store.save(moved)
+            enrollment = moved
+            ThreadingLogger.secretApproval.notice(
+                "The enrolled iPhone signed from a new pairing; its enrollment moved there (key \(moved.fingerprint, privacy: .public))")
+        } catch {
+            ThreadingLogger.secretApproval.error("The enrolled iPhone signed from a new pairing, but the move could not be saved: \(String(describing: error), privacy: .public)")
+        }
     }
 
-    /// Every window of a request the broker handed out that has not run out.
-    private func shownCopies(at index: Int) -> [RemoteSecretApproval.Pending] {
+    /// The copy a device reads now: the request as it is, naming that device and expiring at most
+    /// `approvalLifetime` from now. Remembered, so a signature over it is accepted until it runs
+    /// out — and only from that device, which is also what a phone checks before it signs.
+    private func window(at index: Int, for device: String) -> RemoteSecretApproval.Pending {
+        let current = seconds()
+        let request = waiting[index].request
+        let window = Window(expiresAt: min(request.expiresAt, current + RemoteSecretApproval.approvalLifetime),
+                            deviceID: device)
+        var windows = waiting[index].windows.filter { $0.expiresAt > current }
+        if windows.last != window { windows.append(window) }
+        waiting[index].windows = Array(windows.suffix(Self.maximumWindows))
+        return Self.copy(of: request, for: window)
+    }
+
+    /// Every window of a request handed to `device` that has not run out.
+    private func shownCopies(at index: Int, for device: String) -> [RemoteSecretApproval.Pending] {
         let current = seconds()
         let entry = waiting[index]
-        return entry.windows.filter { $0 > current }.map { entry.request.expiring(at: $0) }
+        return entry.windows.filter { $0.expiresAt > current && $0.deviceID == device }
+            .map { Self.copy(of: entry.request, for: $0) }
+    }
+
+    private static func copy(of request: RemoteSecretApproval.Pending, for window: Window) -> RemoteSecretApproval.Pending {
+        .init(id: request.id, deviceID: window.deviceID, expiresAt: window.expiresAt, client: request.client,
+              title: request.title, lines: request.lines, requester: request.requester, envelope: request.envelope)
     }
 
     private func chats() -> [String: String]? {

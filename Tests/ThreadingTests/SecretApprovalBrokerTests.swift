@@ -251,21 +251,63 @@ final class SecretApprovalBrokerTests: XCTestCase {
         }
     }
 
-    func testOnlyTheEnrolledDeviceAndGrantMaySeeOrAnswer() async throws {
+    /// Another owner device may read what waits, in a copy naming itself, but only the enrolled
+    /// key approves: a signature from any other key is refused, wherever it comes from.
+    func testOnlyTheEnrolledKeyApprovesWhicheverDeviceReads() async throws {
         let broker = makeBroker()
         let phone = Phone()
         try await enrolled(broker, phone)
-        let (waiting, pending) = try await ask(broker, envelope: try await broker.wrap(secret))
-        for (otherDevice, otherShare) in [("other-device", share), (device, "other-share")] {
-            do {
-                _ = try await handle(broker, .init(action: .pending), device: otherDevice, share: otherShare)
-                XCTFail("another device or grant must not see the request")
-            } catch {
-                XCTAssertEqual(error as? SecretApprovalBroker.Failure, .wrongDevice)
-            }
+        let (waiting, _) = try await ask(broker, envelope: try await broker.wrap(secret))
+        let otherRead = try await handle(broker, .init(action: .pending), device: "ipad", share: "owner-ipad")
+        let otherCopy = try XCTUnwrap(otherRead.pending)
+        XCTAssertEqual(otherCopy.deviceID, "ipad", "each copy names the device that read it")
+        let impostor = Phone()
+        let forged = RemoteSecretApproval.Request(
+            action: .approve, requestID: otherCopy.id,
+            signature: try impostor.signing.signature(for: otherCopy.signingData()).derRepresentation, secret: secret)
+        do {
+            _ = try await handle(broker, forged, device: "ipad", share: "owner-ipad")
+            XCTFail("a key that is not the enrolled one must never approve")
+        } catch {
+            XCTAssertEqual(error as? SecretApprovalBroker.Failure, .approvalRefused)
         }
-        _ = try await handle(broker, .init(action: .deny, requestID: pending.id))
-        _ = try? await waiting.value
+        let enrolledRead = try await handle(broker, .init(action: .pending))
+        let enrolledCopy = try XCTUnwrap(enrolledRead.pending)
+        do {
+            _ = try await handle(broker, try phone.approve(enrolledCopy), device: "ipad", share: "owner-ipad")
+            XCTFail("a copy read by one device must not be approved from another")
+        } catch {
+            XCTAssertEqual(error as? SecretApprovalBroker.Failure, .approvalRefused)
+        }
+        _ = try await handle(broker, .init(action: .deny, requestID: otherCopy.id), device: "ipad", share: "owner-ipad")
+        do {
+            _ = try await waiting.value
+            XCTFail("a denial from any owner device ends the wait")
+        } catch {
+            XCTAssertEqual(error as? SecretApprovalBroker.Failure, .denied)
+        }
+    }
+
+    /// The case that broke for real: the enrolled phone re-paired, so its device and pairing are
+    /// new while its Secure Enclave keys are not. It reads, approves with the enrolled key, and the
+    /// enrollment — and so the next alert — follows it to the new pairing.
+    func testARePairedPhoneApprovesWithItsKeyAndTheEnrollmentFollowsIt() async throws {
+        let store = MemoryStore()
+        let broker = makeBroker(store: store)
+        let phone = Phone()
+        try await enrolled(broker, phone)
+        let (waiting, _) = try await ask(broker, envelope: try await broker.wrap(secret))
+        let repairedRead = try await handle(broker, .init(action: .pending), device: "phone-repaired", share: "owner-repaired")
+        let copy = try XCTUnwrap(repairedRead.pending)
+        XCTAssertEqual(copy.deviceID, "phone-repaired")
+        let receipt = try await handle(broker, try phone.approve(copy), device: "phone-repaired", share: "owner-repaired")
+        XCTAssertEqual(receipt.receipt, copy.id)
+        let opened = try await waiting.value
+        XCTAssertEqual(opened, secret)
+        let moved = try XCTUnwrap(try store.load())
+        XCTAssertEqual(moved.deviceID, "phone-repaired")
+        XCTAssertEqual(moved.shareID, "owner-repaired")
+        XCTAssertEqual(moved.agreementKey, phone.agreement.publicKey.x963Representation, "the key stays the key")
     }
 
     func testEnrollmentNeedsTheCurrentCodeWithinItsAttemptsAndLifetime() async throws {

@@ -3422,8 +3422,15 @@ holds the secret: it seals it to the phone and hands back what the phone opened.
   Remote Access and that switch are both on.
 - **One phone, two Secure Enclave keys.** Enrollment sends a P-256 signing key and a P-256
   key-agreement key, both `biometryCurrentSet` and `WhenUnlockedThisDeviceOnly` on the phone.
-  The Mac keeps their public halves in the protected Keychain when this build can use it, bound
-  to the owner grant and device that enrolled; an agent's shell cannot swap in its own.
+  The Mac keeps their public halves in the protected Keychain when this build can use it, with
+  the owner grant and device that enrolled; an agent's shell cannot swap in its own.
+- **The key decides, not the pairing** (2026-11-23). The enrollment's device and grant say where
+  the alert goes. Any owner device may read and deny what waits, each copy naming the device that
+  read it; only a signature by the enrolled key over a copy shown to that same device approves.
+  The phone's keys live in its Secure Enclave per Mac and survive a new pairing, so a re-paired
+  phone's first approval moves the enrollment to its new pairing. Binding answers to the pairing
+  that enrolled broke approvals without a word: the phone had re-paired, the alert still reached
+  it through the old pairing, and every read from the new one was refused.
 - **Sealing.** `wrap` (local) seals a secret to the phone's agreement key: ECIES over P-256,
   HKDF-SHA256, AES-GCM (`RemoteSecretEnvelope`). The Mac cannot open the result.
 - **Asking.** A local client connects to `~/Library/Application Support/Threading/approvals/
