@@ -99,14 +99,22 @@ public enum SidebarDefaults {
     public static let disclosureLeadingHitOutset: CGFloat = Design.Spacing.inset
 
     /// The extra height a group-opening row takes in the compact tree, standing in for the
-    /// indentation that no longer says where one project ends and the next begins. Centred
-    /// content splits it above and below, the same way `headingRowHeight` already reads as
-    /// space between groups.
+    /// indentation that no longer says where one project ends and the next begins. It stands
+    /// **above** the row's content (`ThemedOutlineView.rowContentTopInset`): centred, it split
+    /// the gap in two and a project's name sat as far from its own chats (22pt) as from the rule
+    /// over it, closer to the group it ends than to the one it heads.
     public static let compactGroupSpacing: CGFloat = Design.Spacing.inset
 
-    /// How far below a compact group row's top edge its rule is drawn — inside the added
-    /// spacing, nearer the group it closes than the title it introduces.
-    public static let compactGroupRuleOffset: CGFloat = Design.Spacing.tight
+    /// How far below a compact group row's top edge its rule is drawn — at the top of the added
+    /// spacing, against the group it closes, so the heading below it has the larger gap.
+    public static let compactGroupRuleOffset: CGFloat = Design.Spacing.hairline
+
+    /// A branch heading's row: shorter than a chat's, because it labels the chats under it rather
+    /// than being one, with its label lowered by `branchHeadingContentDrop` so the air is above
+    /// it. At a chat's 28pt with its label centred, it stood 19pt from the chat above and 19pt
+    /// from the one below, and read as one more row.
+    public static let branchHeadingRowHeight: CGFloat = 26
+    public static let branchHeadingContentDrop: CGFloat = Design.Spacing.tight
 
     /// 1pt rather than the theme's rule weight, the same choice `Design.Chat.turnDividerHeight`
     /// makes for the same reason: this separates rows inside one pane, and a border's weight

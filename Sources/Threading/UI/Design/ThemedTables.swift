@@ -305,6 +305,15 @@ public class ThemedOutlineView:
     /// Nil draws the ordinary indented tree.
     public var flattenedIndentation: FlattenedIndentation?
 
+    /// How much of a row's height stands *above* its content — the space a group-opening row
+    /// carries for the break before it. The cell and the disclosure chevron are placed in the
+    /// band below it, so a heading sits with the rows it heads rather than centred in a gap it
+    /// shares with the group above, and a host that also draws a plate in that band
+    /// (`SidebarHoverRowView.contentTopInset`) gives every row one plate height. Asked per
+    /// row while a row is placed, so it must be O(1). Nil — every list but the sidebar —
+    /// leaves AppKit's placement.
+    public var rowContentTopInset: ((Int) -> CGFloat)?
+
     /// How far to either side of a row's disclosure chevron a press still folds the row.
     ///
     /// AppKit's chevron already spans its row's full height, but it is 13pt wide (measured on
@@ -402,16 +411,29 @@ public class ThemedOutlineView:
             let reclaimed = min(trailingCellReclaim, max(0, bounds.width - frame.maxX))
             frame.size.width += reclaimed
         }
-        return frame
+        return lowered(frame, row: row)
     }
 
     /// AppKit answers `.zero` for a row with nothing to disclose; that answer stands.
     public override func frameOfOutlineCell(atRow row: Int) -> NSRect {
         var frame = super.frameOfOutlineCell(atRow: row)
-        guard let flattened = flattenedIndentation, !frame.isEmpty else { return frame }
+        guard !frame.isEmpty else { return frame }
 
-        frame.origin.x = flattened.markerLeading
-        return frame
+        if let flattened = flattenedIndentation {
+            frame.origin.x = flattened.markerLeading
+        }
+        // The chevron centres on the content it folds, not on the whole row.
+        return lowered(frame, row: row)
+    }
+
+    /// The part of `frame` below the row's top inset (`rowContentTopInset`). The table is
+    /// flipped, so the band below starts further down the list.
+    private func lowered(_ frame: NSRect, row: Int) -> NSRect {
+        guard let inset = rowContentTopInset?(row), inset > 0 else { return frame }
+        var lowered = frame
+        lowered.origin.y += min(inset, frame.height)
+        lowered.size.height = max(0, frame.height - inset)
+        return lowered
     }
 
     /// Moves the rows the outline already owns to the geometry it would build them at now.

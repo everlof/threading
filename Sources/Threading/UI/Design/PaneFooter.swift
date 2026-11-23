@@ -19,6 +19,73 @@ public enum PaneBandMargin {
     case paneEdge
 }
 
+/// Columns a band's two outermost controls stand on instead of its margins: the sidebar's, so its
+/// brand, Settings and band icons line up with the marks, titles and status of the list between
+/// the two bands. Measured from the edges of the band's content guide — the band's own edges
+/// under `.paneEdge`, which is what the sidebar's bands use.
+public struct PaneBandColumns: Equatable {
+    /// From the leading edge to the centre of the leading control's mark.
+    public var leadingMarkCentre: CGFloat
+    /// From the trailing edge to the centre of the trailing control.
+    public var trailingCentre: CGFloat
+    /// The air between the trailing controls, when the content's own controls state one — a
+    /// row's hover pair — so the band's second icon stands on that pair's second column too.
+    /// Nil keeps the band's own spacing.
+    public var trailingSpacing: CGFloat?
+
+    public init(leadingMarkCentre: CGFloat, trailingCentre: CGFloat, trailingSpacing: CGFloat? = nil) {
+        self.leadingMarkCentre = leadingMarkCentre
+        self.trailingCentre = trailingCentre
+        self.trailingSpacing = trailingSpacing
+    }
+}
+
+/// A control whose mark is not its frame's centre — a titled button's glyph, the brand's logo —
+/// says where its mark's centre sits, from its own leading edge.
+@MainActor
+public protocol PaneBandColumnMarking: NSView {
+    var columnMarkCentreOffset: CGFloat { get }
+}
+
+extension ThemedButton: PaneBandColumnMarking {}
+
+/// The two constraints that hold a band's runs to its edges, and the margin each states when no
+/// columns are given. Shared by the header and the footer so both answer `PaneBandColumns` alike.
+@MainActor
+struct PaneBandOuterConstraints {
+    typealias Outer = (view: NSView, constraint: NSLayoutConstraint, marginConstant: CGFloat)
+
+    var leading: Outer?
+    var trailing: Outer?
+    /// Between the trailing controls, with the spacing each states by default.
+    var trailingSiblings: [(constraint: NSLayoutConstraint, spacing: CGFloat)] = []
+
+    func align(to columns: PaneBandColumns?) {
+        for sibling in trailingSiblings {
+            sibling.constraint.constant = columns?.trailingSpacing ?? sibling.spacing
+        }
+        if let leading {
+            leading.constraint.constant = columns.map {
+                $0.leadingMarkCentre - Self.markCentre(of: leading.view)
+            } ?? leading.marginConstant
+        }
+        if let trailing {
+            trailing.constraint.constant = columns.map {
+                -($0.trailingCentre - Self.halfWidth(of: trailing.view))
+            } ?? trailing.marginConstant
+        }
+    }
+
+    private static func markCentre(of view: NSView) -> CGFloat {
+        (view as? PaneBandColumnMarking)?.columnMarkCentreOffset ?? halfWidth(of: view)
+    }
+
+    private static func halfWidth(of view: NSView) -> CGFloat {
+        let width = view.intrinsicContentSize.width
+        return (width == NSView.noIntrinsicMetric ? view.fittingSize.width : width) / 2
+    }
+}
+
 /// What the footer's outer margin aligns when its first or last control carries internal
 /// padding. Textual chrome normally aligns the visible title or glyph; a filled call-to-action
 /// aligns its plate so the coloured surface itself keeps clear of the pane edge.
@@ -68,6 +135,8 @@ public final class PaneFooterView: NSView {
     /// assert the margin against what the content is actually measured from.
     private let margin: PaneBandMargin
     private let outerEdgeAlignment: PaneFooterOuterEdgeAlignment
+    private var outer = PaneBandOuterConstraints()
+    private var alignedColumns: PaneBandColumns?
     public private(set) lazy var contentGuide: NSLayoutGuide = makeContentGuide(margin)
 
     private let separator = SeparatorView()
@@ -169,10 +238,13 @@ public final class PaneFooterView: NSView {
         }
 
         if let first = leading.first {
-            first.leadingAnchor.constraint(
+            let margin = Layout.contentInset - opticalInset(of: first)
+            let constraint = first.leadingAnchor.constraint(
                 equalTo: contentGuide.leadingAnchor,
-                constant: Layout.contentInset - opticalInset(of: first)
-            ).isActive = true
+                constant: margin
+            )
+            constraint.isActive = true
+            outer.leading = (first, constraint, margin)
         }
         for (previous, next) in zip(leading, leading.dropFirst()) {
             next.leadingAnchor.constraint(
@@ -182,16 +254,21 @@ public final class PaneFooterView: NSView {
         }
 
         if let last = trailing.last {
-            last.trailingAnchor.constraint(
+            let margin = -(Layout.contentInset - opticalInset(of: last))
+            let constraint = last.trailingAnchor.constraint(
                 equalTo: contentGuide.trailingAnchor,
-                constant: -(Layout.contentInset - opticalInset(of: last))
-            ).isActive = true
+                constant: margin
+            )
+            constraint.isActive = true
+            outer.trailing = (last, constraint, margin)
         }
         for (previous, next) in zip(trailing, trailing.dropFirst()) {
-            next.leadingAnchor.constraint(
+            let constraint = next.leadingAnchor.constraint(
                 equalTo: previous.trailingAnchor,
                 constant: Layout.itemSpacing
-            ).isActive = true
+            )
+            constraint.isActive = true
+            outer.trailingSiblings.append((constraint, Layout.itemSpacing))
         }
 
         // The two runs must not meet — the header's rule, mirrored. When a host can become
@@ -203,6 +280,15 @@ public final class PaneFooterView: NSView {
                 constant: -Layout.itemSpacing
             ).isActive = true
         }
+    }
+
+    /// Stands the first leading control's mark and the last trailing control on `columns`
+    /// instead of on the band's margins; nil returns them to the margins. The controls between
+    /// keep their spacing from these two.
+    public func alignOuterControls(to columns: PaneBandColumns?) {
+        guard columns != alignedColumns else { return }
+        alignedColumns = columns
+        outer.align(to: columns)
     }
 
     private func opticalInset(of view: NSView) -> CGFloat {

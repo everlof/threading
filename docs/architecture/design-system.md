@@ -4618,3 +4618,29 @@ readings joined with "·". The parts a card is built from — `SectionHeading`, 
 `CardNote`, `ColumnHeader` — are nested in `PanelListView`, and its gallery story shows them
 together. A row that continues the one above it (a meter, a note) conforms to
 `SettingsCardContinuation` and takes no divider.
+
+## 2026-11-23 — the sidebar column is one grid, and a heading sits with its rows
+
+Measured in the compact tree, the list ran on two columns — marks centred at 28pt, names from
+42pt — and four things stood off them: a branch heading's label (on the mark column), the brand's
+logo, Settings' gear and title, and the bands' last icons (see `window-chrome.md` for the bands).
+And its headings belonged to neither group: compact rows centre their content, so the space a
+group-opening row carries split around the name — 8pt under the rule above, 22pt over its own
+first chat — and a branch heading stood 19pt from the chat on each side, one more row.
+
+**A row's content takes the ordinary row's band at its foot.** `ThemedOutlineView.rowContentTopInset`
+answers, per row, how much of its height is the break above it; the outline places the cell and the
+chevron below that, and `SidebarHoverRowView.contentTopInset` draws hover, selection and the
+activity ring there. So a project's name sits nearer its chats than the rule (now at the top of the
+spacing, `compactGroupRuleOffset`), and its plate is a chat's height instead of spanning the gap and
+the rule over it — the hover that read as a different control on a heading.
+
+**A branch heading is a label.** It takes the branch symbol in the slot a project's tile takes, so
+its name stands on the title column, and a shorter row (`branchHeadingRowHeight`) with its label
+lowered so the air is above it. "Show N more" takes the tertiary ink: at a dormant chat's secondary
+it read as one more chat.
+
+`SidebarOverviewRenderTests` measures it: `testTheColumnIsOneGrid` and
+`testAHeadingSitsWithItsRowsAndItsPlateIsARowsHeight`, with the overview rendered with a project
+and a chat under the pointer.
+

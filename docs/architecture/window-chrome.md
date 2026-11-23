@@ -899,6 +899,21 @@ inboard of every row between them, and one column read as three. `PaneBandMargin
 to measure from the band's own edges instead; `PaneHeaderTests` pins the platform measurement
 that makes it necessary, so if the OS ever stops reserving that width the reason is gone with it.
 
+**And then they stand on the list's columns, not on a margin of their own** (2026-11-23).
+Measured from the pane's edge, the bands still disagreed with the rows between them by a few
+points: the logo's centre 4pt left of the project badges, Settings' gear 9pt left of them and its
+title 9pt short of every name, and the bands' last icons 10pt outboard of the column a chat's
+status and archive button share. `ProjectSidebarViewController.alignBandsToListColumns` measures a
+top-level row as the outline places it — the mark column, the title column and the status column,
+in the density the column is drawn at — and hands the first two to both bands as
+`PaneBandColumns`, with the trailing controls spaced as a row's hover pair is
+(`trailingSpacing`), so the band's + sits on the column a project's + and a chat's ⋯ take under the
+pointer; `SidebarBrandView.alignWordmark` puts the wordmark on the title column. A band's
+leading control says where its mark sits (`PaneBandColumnMarking`: the brand's logo, a titled
+button's glyph). It runs from `viewDidLayout` and moves constraints only when a column moved, so a
+divider drag carries the bands with the rows. `SidebarOverviewRenderTests.testTheColumnIsOneGrid`
+measures all three columns at the opening width and at a narrow one.
+
 The brand row is also the mark's pointer target. `SidebarBrandView` tracks the whole row — a
 24pt logo is too small to ask a pointer to find deliberately — and drives `ThreadingMarkView`.
 At rest it remains the crisp continuous vector. Hover crossfades it into the Weave particle

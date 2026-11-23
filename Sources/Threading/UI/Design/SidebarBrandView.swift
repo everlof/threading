@@ -15,8 +15,12 @@ enum SidebarBrandLayout {
 /// leaves; the mark and wordmark keep their shared order, spacing and edge constraints.
 @MainActor
 final class SidebarBrandContentView: NSStackView {
+    /// The views the wordmark follows — the mark, or a theme's logo in its place.
+    private let marks: [NSView]
+
     init(mark: NSView, wordmark: NSView, customLogo: NSView? = nil,
          workloadAnalyzer: NSView? = nil, audioAnalyzer: NSView? = nil) {
+        marks = [mark] + (customLogo.map { [$0] } ?? [])
         super.init(frame: .zero)
         orientation = .horizontal
         alignment = .centerY
@@ -34,6 +38,12 @@ final class SidebarBrandContentView: NSStackView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The air between the mark and the wordmark — set by a host that stands the wordmark on a
+    /// text column shared with the content below (`SidebarBrandView.alignWordmark`).
+    func setWordmarkGap(_ gap: CGFloat) {
+        for mark in marks { setCustomSpacing(gap, after: mark) }
+    }
 
     func mount(in host: NSView) {
         host.addSubview(self)
@@ -64,7 +74,7 @@ final class SidebarBrandContentView: NSStackView {
 ///
 /// One accessibility element. Every child is decorative; the row reads as the brand in ordinary
 /// materials and states the workload in a spectrum material.
-final class SidebarBrandView: NSView, ThemedComponent {
+final class SidebarBrandView: NSView, ThemedComponent, PaneBandColumnMarking {
 
     // MARK: - Properties
 
@@ -91,6 +101,19 @@ final class SidebarBrandView: NSView, ThemedComponent {
     /// re-morphs its own unchanged name on those reads as a tic.
     private var shownTitle: String?
     #endif
+
+    // MARK: - Columns
+
+    /// The logo leads the row at the mark's fixed side, so its centre is half that in.
+    var columnMarkCentreOffset: CGFloat { SidebarBrandLayout.logoSide / 2 }
+
+    /// Puts the wordmark on `textColumn` when the logo is centred on `markCentre`, both measured
+    /// from the band's leading edge — the list's mark and title columns, so the brand reads as
+    /// the column's first row. Never tighter than a hairline: a theme's wider column keeps air.
+    func alignWordmark(toTextColumn textColumn: CGFloat, markCentre: CGFloat) {
+        let gap = textColumn - markCentre - SidebarBrandLayout.logoSide / 2
+        stack.setWordmarkGap(max(Design.Spacing.hairline, gap))
+    }
 
     // MARK: - Initialization
 

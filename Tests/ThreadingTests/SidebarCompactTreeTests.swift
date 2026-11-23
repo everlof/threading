@@ -355,8 +355,8 @@ final class SidebarCompactTreeTests: XCTestCase {
     // MARK: - Vertical rhythm
 
     /// The space indentation used to spend beside a group goes above it: top-level project
-    /// rows take the group gap, while branch headings — inside a project, not opening one —
-    /// and sessions keep their ordinary heights.
+    /// rows take the group gap, branch headings — inside a project, not opening one — take
+    /// their own shorter label row, and sessions keep their ordinary height.
     func testGroupRowsTakeTheGroupSpacing() throws {
         let controller = makeSidebar(compact: true)
         let rows = builtRows(controller)
@@ -368,7 +368,7 @@ final class SidebarCompactTreeTests: XCTestCase {
             )
         }
         for (rowView, _) in branchHeadingCells(rows) {
-            XCTAssertEqual(rowView.frame.height, SidebarDefaults.projectCompactRowHeight)
+            XCTAssertEqual(rowView.frame.height, SidebarDefaults.branchHeadingRowHeight)
         }
         for (rowView, _) in sessionCells(rows) {
             XCTAssertEqual(rowView.frame.height, SidebarDefaults.rowHeight)

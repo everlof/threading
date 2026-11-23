@@ -558,8 +558,12 @@ final class SidebarRowAnimationTests: XCTestCase {
         let fixture = makeSidebar(projects: 1, sessionsEach: 4)
         let store = fixture.store
         let sessions = try XCTUnwrap(store.projects.first).sessions
+        // Two branches: a project with only one shows no heading to regroup under.
         for session in sessions.prefix(2) {
             store.update(sessionID: session.id) { $0.branch = "feature" }
+        }
+        for session in sessions.suffix(2) {
+            store.update(sessionID: session.id) { $0.branch = "main" }
         }
         fixture.controller.reload()
         settle()
@@ -608,10 +612,15 @@ final class SidebarRowAnimationTests: XCTestCase {
         }
         defaults.set(true, forKey: key)
 
-        let fixture = makeSidebar(projects: 1, sessionsEach: 3)
+        let fixture = makeSidebar(projects: 1, sessionsEach: 4)
         let store = fixture.store
         let project = try XCTUnwrap(store.projects.first)
-        for session in project.sessions {
+        // One chat that ran on another branch, so the project has branches to tell apart and its
+        // headings show; the other three stand in the checkout that switches.
+        let elsewhere = try XCTUnwrap(project.sessions.last)
+        store.update(sessionID: elsewhere.id) { $0.branch = "develop" }
+        let switching = project.sessions.dropLast()
+        for session in switching {
             store.update(sessionID: session.id) { $0.branch = "master" }
         }
         fixture.controller.reload()
@@ -625,7 +634,7 @@ final class SidebarRowAnimationTests: XCTestCase {
         let headingBefore = try XCTUnwrap(fixture.controller.presentedRowView(of: was))
         XCTAssertEqual(title(in: headingBefore), "master")
 
-        for session in project.sessions {
+        for session in switching {
             store.update(sessionID: session.id) { $0.branch = "feature" }
         }
         fixture.controller.reload()

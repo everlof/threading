@@ -97,7 +97,9 @@ final class SidebarChatDisclosureRowView: NSTableCellView {
         button.drawsSurface = false
         button.contentAlignment = .leading
         button.applyFont(.controlRegular)
-        button.contentTintColor = Design.Text.secondary
+        // The quiet tier of the list's structure, below a dormant chat's secondary title: at the
+        // same ink as the chats it stands under, "Show 2 more" read as one more chat.
+        button.contentTintColor = Design.Text.tertiary
         button.target = self
         button.action = #selector(buttonPressed)
         button.translatesAutoresizingMaskIntoConstraints = false

@@ -1503,6 +1503,14 @@ public final class ThemedButton: ThemedControl, OpticalInsetProviding, TextBasel
         isBordered ? Layout.titleInset : Layout.plainInset
     }
 
+    /// Where the button's glyph is centred, from its leading edge — what a band stands on a
+    /// column (`PaneBandColumns`), so Settings' gear lines up with the marks of the list above
+    /// it and its title with their titles. A button without a glyph offers its frame's centre.
+    public var columnMarkCentreOffset: CGFloat {
+        guard image != nil else { return bounds.width / 2 }
+        return opticalHorizontalInset + Layout.imageSize / 2
+    }
+
     /// A bordered button's face is visible ink and reaches its frame, so it has no vertical
     /// correction. A plain button is a menu-like row whose frame reserves its hover target even
     /// at rest; report the air around the tallest thing actually drawn inside it. The caller

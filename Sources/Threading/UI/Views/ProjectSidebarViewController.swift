@@ -245,6 +245,9 @@ final class ProjectSidebarViewController: NSViewController {
     /// The gutters and depth step the presented rows are stamped with, for the width the column
     /// had at the last layout pass — see `SidebarDensity` and `applyWidthDensity`.
     private var presentedDensity = SidebarDensity.relaxed
+    /// The list columns the header and footer were last stood on — see `alignBandsToListColumns`.
+    private var alignedListColumns: PaneBandColumns?
+    private var alignedTextColumn: CGFloat?
 
     /// The narrowest the column can actually be dragged to, where the tightening bottoms out.
     ///
@@ -510,6 +513,7 @@ final class ProjectSidebarViewController: NSViewController {
         // Then the list is fitted to the width it just took — see `applyWidthDensity`. Every
         // width the divider passes through arrives here, so the tightening rides the drag.
         applyWidthDensity()
+        alignBandsToListColumns()
     }
 
     override func viewDidAppear() {
@@ -562,6 +566,11 @@ private extension ProjectSidebarViewController {
         // Before the first `reload()`, so the first tree is drawn at the chosen density
         // rather than arriving indented and snapping flat. The width is not known yet — the
         // first layout pass answers that, and the same call there fits what has been built.
+        // A heading's content sits in the band below its spacing — see `contentTopInset(forRow:)`.
+        outlineView.rowContentTopInset = { [weak self] row in
+            self?.contentTopInset(forRow: row) ?? 0
+        }
+
         applyTreeDensity(initial: true)
         applyWidthDensity(initial: true)
     }
@@ -2224,7 +2233,58 @@ extension ProjectSidebarViewController {
             let row = outlineView.row(for: rowView)
             guard row >= 0 else { continue }
             rowView.showsGroupRule = showsGroupRule(forRow: row)
+            rowView.contentTopInset = contentTopInset(forRow: row)
         }
+    }
+
+    // MARK: - One Grid For The Column
+
+    /// How much of a row's height is the break above its content. A heading's row carries the
+    /// space before its group, and that space stands **above** it: its content takes the
+    /// ordinary row's band at the row's foot, where the outline places the cell and the chevron
+    /// and the row view draws the plate. Centred, a project's name sat as far from its own chats
+    /// as from the rule over it, and its hover plate swallowed the gap and the rule. A branch
+    /// heading is lowered by its own small drop for the same reason.
+    private func contentTopInset(forRow row: Int) -> CGFloat {
+        guard let item = outlineView.item(atRow: row) else { return 0 }
+        if item is BranchGroupNode || item is RegisteredFactGroupNode {
+            return SidebarDefaults.branchHeadingContentDrop
+        }
+        guard item is ProjectNode || item is RepoGroupNode else { return 0 }
+        return max(0, outlineView(outlineView, heightOfRowByItem: item) - SidebarDefaults.rowHeight)
+    }
+
+    /// Stands the header's and the footer's outer controls on the list's own columns, so the
+    /// column reads as one grid from the brand to Settings: the logo and Settings' gear centred
+    /// on the marks' column, the wordmark on the titles' column, and the bands' last icons on
+    /// the column a chat's status and archive button share. Measured from a top-level row as
+    /// the outline places it, so the bands follow the compact tree, the indented one and every
+    /// width the divider passes through. O(1), and it moves constraints only when a column did.
+    private func alignBandsToListColumns() {
+        guard outlineView.numberOfRows > 0 else { return }
+        let cell = outlineView.convert(outlineView.frameOfCell(atColumn: 0, row: 0), to: view)
+        guard cell.width > 0 else { return }
+
+        let markStart = cell.minX + presentedDensity.rowLeadingInset
+        let markCentre = markStart + SidebarRowDefaults.iconSlotWidth / 2
+        let textColumn = markStart + SidebarRowDefaults.iconSlotWidth + SidebarRowDefaults.horizontalSpacing
+        // A row insets its trailing slot by the gutter less its inline button's own padding
+        // (`SessionRowView.trailingSlotInset`); the bands' icons are that same inline control.
+        let slotInset = max(0, presentedDensity.rowTrailingInset - hiddenProjectsButton.opticalHorizontalInset)
+        let statusCentre = cell.maxX - slotInset - SidebarRowDefaults.trailingSlotSize / 2
+        // Spaced as a row's hover pair is, so the bands' second icons stand on the column a
+        // project's + and a chat's ⋯ take under the pointer.
+        let columns = PaneBandColumns(
+            leadingMarkCentre: markCentre,
+            trailingCentre: view.bounds.maxX - statusCentre,
+            trailingSpacing: SidebarRowDefaults.hoverButtonSpacing
+        )
+        guard columns != alignedListColumns || textColumn != alignedTextColumn else { return }
+        alignedListColumns = columns
+        alignedTextColumn = textColumn
+        header.alignOuterControls(to: columns)
+        footer.alignOuterControls(to: columns)
+        brand.alignWordmark(toTextColumn: textColumn, markCentre: markCentre)
     }
 
     /// Rebuilds all identity and ancestry indexes in one walk whenever the outline's shape
@@ -4316,6 +4376,7 @@ extension ProjectSidebarViewController: NSOutlineViewDelegate {
         guard let rowView = rowView as? SidebarHoverRowView else { return }
         instantiatedHoverRowViews.add(rowView)
         rowView.showsGroupRule = showsGroupRule(forRow: row)
+        rowView.contentTopInset = contentTopInset(forRow: row)
         // The row's own half of the density, for the same reason `dequeueCell` stamps the cell:
         // a row arriving after a drag has no other moment to learn how wide its column is.
         rowView.applySidebarDensity(presentedDensity)
@@ -4359,10 +4420,10 @@ extension ProjectSidebarViewController: NSOutlineViewDelegate {
             return SidebarDefaults.headingRowHeight + groupSpacing
         }
 
-        // A branch heading sits inside a project, so it takes the compact height rather
-        // than the between-groups one.
+        // A branch heading labels the chats under it rather than being one: shorter than a chat,
+        // its label lowered so the air stands above it (`contentTopInset(forRow:)`).
         if item is BranchGroupNode || item is RegisteredFactGroupNode {
-            return SidebarDefaults.projectCompactRowHeight
+            return SidebarDefaults.branchHeadingRowHeight
         }
 
         return SidebarDefaults.rowHeight

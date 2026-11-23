@@ -101,6 +101,9 @@ public enum SidebarRowDefaults {
 
     /// Marks a session forked from the one it is nested under.
     public static let sideChatSymbol = "arrow.triangle.branch"
+    /// A branch heading's mark, in the icon slot a project's tile takes — the branch symbol the
+    /// hover card and the Git pane already draw a branch with.
+    public static let branchHeadingSymbol = "arrow.triangle.branch"
     public static var sideChatAccessibilityLabel: String { L10n.string("Side chat") }
 
     /// Marks a session held ahead of the ordinary sidebar order.

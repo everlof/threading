@@ -60,6 +60,20 @@ final class SidebarHoverRowView:
         }
     }
 
+    /// How much of the row's height is the break above its content — a group-opening row's
+    /// spacing in the compact tree, and the space every heading takes before what it heads.
+    /// Stamped by the controller with the same answer the outline places the cell by
+    /// (`ThemedOutlineView.rowContentTopInset`): hover, selection and the activity ring are drawn
+    /// in the band below it, so a project's plate is a chat's height and no longer swallows the
+    /// gap and the rule above the name.
+    var contentTopInset: CGFloat = 0 {
+        didSet {
+            guard contentTopInset != oldValue else { return }
+            beamTopConstraint?.constant = SidebarRowDefaults.hoverHighlightInsetY + contentTopInset
+            needsDisplay = true
+        }
+    }
+
     /// A demotion is believed only if the list this row is in asks for one — which is what keeps
     /// the accent under the row a click just selected, after that click hands focus to the
     /// session it opened. This is the reported defect's last line of defence; see
@@ -123,6 +137,7 @@ final class SidebarHoverRowView:
     /// the column.
     private var beamLeadingConstraint: NSLayoutConstraint?
     private var beamTrailingConstraint: NSLayoutConstraint?
+    private var beamTopConstraint: NSLayoutConstraint?
 
     // MARK: - Density
 
@@ -166,13 +181,15 @@ final class SidebarHoverRowView:
         )
         beamLeadingConstraint = leading
         beamTrailingConstraint = trailing
+        let top = beam.topAnchor.constraint(
+            equalTo: topAnchor,
+            constant: SidebarRowDefaults.hoverHighlightInsetY + contentTopInset
+        )
+        beamTopConstraint = top
         NSLayoutConstraint.activate([
             leading,
             trailing,
-            beam.topAnchor.constraint(
-                equalTo: topAnchor,
-                constant: SidebarRowDefaults.hoverHighlightInsetY
-            ),
+            top,
             beam.bottomAnchor.constraint(
                 equalTo: bottomAnchor,
                 constant: -SidebarRowDefaults.hoverHighlightInsetY
@@ -303,7 +320,10 @@ final class SidebarHoverRowView:
     /// — a hovered row rounded, the selected row directly under it a hard-edged block of accent,
     /// on identical geometry. Two strengths of one affordance cannot be two shapes.
     private var highlightPath: NSBezierPath {
-        let shape = bounds.insetBy(
+        var band = bounds
+        band.size.height = max(0, bounds.height - contentTopInset)
+        if isFlipped { band.origin.y += min(contentTopInset, bounds.height) }
+        let shape = band.insetBy(
             dx: density.selectionInsetX,
             dy: SidebarRowDefaults.hoverHighlightInsetY
         )

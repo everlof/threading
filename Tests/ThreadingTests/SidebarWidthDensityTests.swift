@@ -356,8 +356,15 @@ final class SidebarWidthDensityTests: XCTestCase {
         // every row's content by its own offset down the list — which drew a column holding one
         // clipped project row and nothing beneath it.
         for (rowView, cell) in after {
-            XCTAssertEqual(cell.frame.minY, 0, "a cell sits at the top of its own row")
-            XCTAssertEqual(cell.frame.height, rowView.frame.height, "and fills it")
+            // Where the outline places it in its own row — below a heading's top inset, at the
+            // row's foot — and not dropped by the row's offset down the list.
+            let outline = try XCTUnwrap(rowView.superview as? NSOutlineView)
+            let placed = rowView.convert(
+                outline.frameOfCell(atColumn: 0, row: outline.row(for: rowView)),
+                from: outline
+            )
+            XCTAssertEqual(cell.frame.minY, placed.minY, accuracy: 0.5, "a cell sits where its row places it")
+            XCTAssertEqual(cell.frame.maxY, rowView.frame.height, accuracy: 0.5, "and reaches its row's foot")
             XCTAssertLessThanOrEqual(
                 cell.frame.maxX,
                 rowView.frame.width,

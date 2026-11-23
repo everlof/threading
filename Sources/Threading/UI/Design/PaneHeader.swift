@@ -37,6 +37,9 @@ public final class PaneHeaderView: NSView {
 
     // MARK: - Properties
 
+    private var outer = PaneBandOuterConstraints()
+    private var alignedColumns: PaneBandColumns?
+
     /// The region the content insets from: the corner-adapted safe area where the platform can
     /// state one and the band asks for it, the band's own edges otherwise. Exposed so a test can
     /// assert the margin against what the content is actually measured from.
@@ -152,10 +155,13 @@ public final class PaneHeaderView: NSView {
         }
 
         if let first = leading.first {
-            first.leadingAnchor.constraint(
+            let margin = Self.contentInset - opticalInset(of: first)
+            let constraint = first.leadingAnchor.constraint(
                 equalTo: contentGuide.leadingAnchor,
-                constant: Self.contentInset - opticalInset(of: first)
-            ).isActive = true
+                constant: margin
+            )
+            constraint.isActive = true
+            outer.leading = (first, constraint, margin)
         }
         for (previous, next) in zip(leading, leading.dropFirst()) {
             next.leadingAnchor.constraint(
@@ -165,16 +171,21 @@ public final class PaneHeaderView: NSView {
         }
 
         if let last = trailing.last {
-            last.trailingAnchor.constraint(
+            let margin = -(Self.contentInset - opticalInset(of: last))
+            let constraint = last.trailingAnchor.constraint(
                 equalTo: contentGuide.trailingAnchor,
-                constant: -(Self.contentInset - opticalInset(of: last))
-            ).isActive = true
+                constant: margin
+            )
+            constraint.isActive = true
+            outer.trailing = (last, constraint, margin)
         }
         for (previous, next) in zip(trailing, trailing.dropFirst()) {
-            next.leadingAnchor.constraint(
+            let constraint = next.leadingAnchor.constraint(
                 equalTo: previous.trailingAnchor,
                 constant: Self.itemSpacing
-            ).isActive = true
+            )
+            constraint.isActive = true
+            outer.trailingSiblings.append((constraint, Self.itemSpacing))
         }
 
         // The two runs must not meet: without this nothing relates them, and a leading view
@@ -191,6 +202,14 @@ public final class PaneHeaderView: NSView {
 
     private func opticalInset(of view: NSView) -> CGFloat {
         (view as? OpticalInsetProviding)?.opticalHorizontalInset ?? 0
+    }
+
+    /// Stands the first leading control's mark and the last trailing control on `columns`
+    /// instead of on the band's margins — see `PaneBandColumns`. Nil returns them to the margins.
+    public func alignOuterControls(to columns: PaneBandColumns?) {
+        guard columns != alignedColumns else { return }
+        alignedColumns = columns
+        outer.align(to: columns)
     }
 
     private func applyMetrics() {

@@ -61,6 +61,8 @@ final class ProjectRowView: NSTableCellView, ThemeDerivedContent {
 
     private var nativeName = ""
     private var nativeToolTip: String?
+    /// Whether the icon slot holds a branch heading's symbol rather than a project's tile.
+    private var showsBranchGlyph = false
     private var nativeIcon: NSImage?
     private var nativeIconTint: NSColor?
     private var nativeIconAlpha: CGFloat = 1
@@ -315,6 +317,7 @@ final class ProjectRowView: NSTableCellView, ThemeDerivedContent {
             showsCreate: false
         )
         applyNativePresentation(.heading(name: branch))
+        showBranchGlyph()
         setCount(collapsedSessionCount)
         setConductMark(nil)
         setUnavailableCheckoutMark(false)
@@ -387,6 +390,10 @@ final class ProjectRowView: NSTableCellView, ThemeDerivedContent {
         worktreePath: String? = nil
     ) {
         nativeName = presentation.title
+        if showsBranchGlyph {
+            showsBranchGlyph = false
+            iconView.clearSymbol()
+        }
         rowVisuals.applyPresentation(presentation, path: worktreePath)
         if presentation.showsIdentityMark, let identityProject {
             showIcon(for: identityProject)
@@ -412,6 +419,20 @@ final class ProjectRowView: NSTableCellView, ThemeDerivedContent {
         iconView.isHidden = true
         shownProjectIcon = nil
         shownProjectName = ""
+    }
+
+    /// A branch heading takes the branch symbol in the slot a project's tile takes, so its label
+    /// stands on the list's text column with every name and title, and the heading reads as a
+    /// label over the chats it groups rather than as one more row on the mark column. The quiet
+    /// ink of the other structural marks; a symbol request, so a theme switch re-renders it.
+    private func showBranchGlyph() {
+        showsBranchGlyph = true
+        shownProjectIcon = nil
+        shownProjectName = ""
+        iconView.image = nil
+        iconView.setSymbol(SidebarRowDefaults.branchHeadingSymbol, slot: Design.Size.inlineButtonGlyph)
+        iconView.tint = Design.Text.tertiary
+        iconView.isHidden = false
     }
 
     private func applyIconImage() {
@@ -460,8 +481,8 @@ final class ProjectRowView: NSTableCellView, ThemeDerivedContent {
     func rederiveThemedContent() {
         applyTextColors()
         // A stored icon re-plates against the new ground; a generated tile re-inks, because a
-        // tinted theme draws it in its accent.
-        guard !iconView.isHidden else { return }
+        // tinted theme draws it in its accent. A branch symbol re-renders itself.
+        guard !iconView.isHidden, !showsBranchGlyph else { return }
         applyIconImage()
         customizationHost.refresh()
     }
