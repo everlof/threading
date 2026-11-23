@@ -594,6 +594,18 @@ answered after a failed load, and Try Again or a pull reaches the Mac first unle
 socket proves the route stands. `HostedRemoteConnectionManagerTests` covers the slots, the
 lifetime, the bound and the incident; `MobileHostedMutationTests` covers it through the model.
 
+**A refused hosted credential is said in the phone's words.** The service refuses a device
+credential only once it was revoked or replaced — the phone never presents an expired one — so
+`RemoteConnectionFailure.hostedAccessRefused` turns `PeerRendezvousError.unauthorized` and
+`.invalidCredential` into a failure the person can act on. A guest, whose credential only the Mac
+can issue and only over a connection that already works, is told the invitation no longer works
+and to ask for a new one, and the phone stops retrying it on its own (`authorizationLost`). An
+owner device keeps retrying and is told to connect on the Mac's network or scan again. The same
+pilot met the old wording the same morning: a chat shared ten days earlier opened to the
+package's English, "This device is not authorized for the hosted remote service.", under a Try
+Again that could not work. `RemoteConnectionFailureTests` covers the classification and
+`MobileHostedMutationTests` the model's.
+
 A mutation refused by the Mac does not prove transport loss. An authoritative HTTP refusal is
 returned to the action without stopping the shared Direct tunnel that also carries the dashboard
 and other chat sockets. Unreadable responses, transport failures and gateway failures eligible

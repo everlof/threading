@@ -17253,6 +17253,17 @@
         }
       }
     },
+    "This invitation no longer works on this iPhone. Ask the person who shared it with you for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbjudan fungerar inte längre på den här iPhonen. Be den som delade den med dig om en ny."
+          }
+        }
+      }
+    },
     "This invitation was already accepted with another Apple Account." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17642,6 +17653,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Threading-konto"
+          }
+        }
+      }
+    },
+    "Threading Direct no longer accepts this iPhone for this Mac. Connect on the Mac’s network, or scan its code again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading Direct godkänner inte längre den här iPhonen för den här Macen. Anslut via Macens nätverk eller skanna dess kod igen."
           }
         }
       }

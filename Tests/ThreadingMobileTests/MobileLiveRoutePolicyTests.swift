@@ -572,6 +572,38 @@ final class MobileHostedMutationTests: XCTestCase {
         await manager.invalidate()
     }
 
+    /// The same pilot's second screenshot: a shared chat whose hosted credential the service no
+    /// longer accepted opened to the transport package's English. Through the model, a guest's
+    /// refused credential reads as the invitation having ended, and is not retried on its own.
+    func testARefusedHostedCredentialEndsTheGuestsInvitationInItsOwnWords() async throws {
+        let manager = HostedRemoteConnectionManager { _, _, _ in throw PeerRendezvousError.unauthorized }
+        let suite = "MobileHostedMutationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let bytes = try JSONEncoder().encode([try pairing("chat", scope: "session")])
+        let model = RemoteAppModel(
+            continuity: MobileSessionContinuityStore(defaults: defaults),
+            newSessionDefaults: MobileNewSessionDefaultsStore(defaults: defaults),
+            themeCache: MobileThemeCacheStore(defaults: defaults),
+            dashboardCache: MobileDashboardCacheStore(suiteName: suite),
+            hostStore: RemoteHostStore(reader: { .success(bytes) }, writer: { _ in }),
+            hostedConnections: manager,
+            protectedDataAvailable: { true }
+        )
+        let restored = await model.restorePairedHostsIfNeeded()
+        XCTAssertTrue(restored)
+
+        await model.refresh(reason: .userCheck)
+        let failure = try XCTUnwrap(model.phase.failure)
+        XCTAssertEqual(failure.cause, .authorizationLost)
+        XCTAssertFalse(failure.shouldRetryAutomatically)
+        XCTAssertEqual(
+            failure.message,
+            "This invitation no longer works on this iPhone. Ask the person who shared it with you for a new one."
+        )
+        await manager.invalidate()
+    }
+
     private func pairing(_ label: String, scope: String) throws -> PairedRemoteHost {
         PairedRemoteHost(
             id: "mac:share:\(label)", hostID: "mac", shareID: label, scope: scope, name: "Mac",

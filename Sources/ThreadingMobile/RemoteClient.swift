@@ -2,6 +2,7 @@ import Foundation
 import os
 import Security
 import ThreadingExtensionKit
+import ThreadingPeerTransport
 import ThreadingRemoteKit
 import UIKit
 
@@ -566,6 +567,42 @@ struct RemoteConnectionFailure: Equatable {
             cause: .authorizationLost,
             message: MobileL10n.string(
                 "This Mac no longer recognizes this device. Scan a new QR code to connect again."
+            )
+        )
+    }
+
+    /// The hosted service refused this pairing's credential, or nil for any other failure.
+    ///
+    /// The service refuses a credential only once it was revoked or replaced — the phone never
+    /// presents one that has expired — so another attempt through Threading Direct changes
+    /// nothing. Until 2026-11-23 the phone said so in the transport package's English, "This
+    /// device is not authorized for the hosted remote service.", under a Try Again that could
+    /// not succeed: a chat shared ten days earlier had stopped opening on a Swedish iPhone.
+    ///
+    /// A guest's credential comes from the Mac, over a connection that already works, so a guest
+    /// who reaches the Mac only through the service is out until it is shared again, and
+    /// retrying stops. An owner device keeps retrying: the Mac's own network still answers a
+    /// pairing whose hosted credential alone was replaced, and scanning again issues a new one.
+    static func hostedAccessRefused(_ error: Error, isGuest: Bool) -> RemoteConnectionFailure? {
+        guard let refusal = error as? PeerRendezvousError else { return nil }
+        switch refusal {
+        case .unauthorized, .invalidCredential:
+            break
+        default:
+            return nil
+        }
+        guard !isGuest else {
+            return RemoteConnectionFailure(
+                cause: .authorizationLost,
+                message: MobileL10n.string(
+                    "This invitation no longer works on this iPhone. Ask the person who shared it with you for a new one."
+                )
+            )
+        }
+        return RemoteConnectionFailure(
+            cause: .transport,
+            message: MobileL10n.string(
+                "Threading Direct no longer accepts this iPhone for this Mac. Connect on the Mac’s network, or scan its code again."
             )
         )
     }

@@ -297,6 +297,31 @@ final class RemoteConnectionFailureTests: XCTestCase {
         }
     }
 
+    /// A chat shared ten days earlier opened to "This device is not authorized for the hosted
+    /// remote service." on a Swedish iPhone, above a Try Again that could never work: the service
+    /// refuses a credential only once it was revoked or replaced.
+    func testARefusedHostedCredentialSaysWhatToDoInThePhonesWords() {
+        for refusal: PeerRendezvousError in [.unauthorized, .invalidCredential] {
+            let guest = RemoteConnectionFailure.hostedAccessRefused(refusal, isGuest: true)
+            XCTAssertEqual(guest?.cause, .authorizationLost)
+            XCTAssertEqual(guest?.shouldRetryAutomatically, false, "nothing but a new invitation changes it")
+            XCTAssertEqual(
+                guest?.message,
+                "This invitation no longer works on this iPhone. Ask the person who shared it with you for a new one."
+            )
+            let owner = RemoteConnectionFailure.hostedAccessRefused(refusal, isGuest: false)
+            XCTAssertEqual(owner?.cause, .transport)
+            XCTAssertEqual(owner?.shouldRetryAutomatically, true, "the Mac's own network may still answer")
+            XCTAssertEqual(
+                owner?.message,
+                "Threading Direct no longer accepts this iPhone for this Mac. Connect on the Mac’s network, or scan its code again."
+            )
+        }
+        XCTAssertNil(RemoteConnectionFailure.hostedAccessRefused(PeerRendezvousError.hostOffline, isGuest: true))
+        XCTAssertNil(RemoteConnectionFailure.hostedAccessRefused(PeerRendezvousError.timedOut, isGuest: true))
+        XCTAssertNil(RemoteConnectionFailure.hostedAccessRefused(URLError(.timedOut), isGuest: true))
+    }
+
     func testALocalNetworkDenialIsItsOwnStateRatherThanAChangedAddress() {
         let denial = URLError(
             .cannotConnectToHost,

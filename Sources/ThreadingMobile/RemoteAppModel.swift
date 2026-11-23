@@ -2223,8 +2223,14 @@ final class RemoteAppModel: ObservableObject {
             return .pinnedIdentityMismatch()
         }
         let attempt = error as? RemoteConnectionAttempt
+        let underlying = attempt?.underlying ?? error
+        if let refused = RemoteConnectionFailure.hostedAccessRefused(
+            underlying, isGuest: !host.isOwnerDevice
+        ) {
+            return refused
+        }
         return RemoteConnectionFailure.transport(
-            attempt?.underlying ?? error,
+            underlying,
             host: attempt?.host ?? host.link.baseURL.host,
             trustVerdict: nil
         )
