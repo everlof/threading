@@ -484,7 +484,7 @@ final class SecretApprovalBrokerTests: XCTestCase {
                                           attribution: chat)
         let (unattributed, _) = try await queue(broker, envelope: try await broker.wrap(secret), title: "no chat")
         let notice = try await broker.hold(client: "keyvault", title: "Passphrase at the Mac",
-                                           lines: ["item: sparkle-mjukis-threading"], requester: "nc<keyvault",
+                                           lines: ["item: sparkle-my-app"], requester: "nc<keyvault",
                                            attribution: chat)
         XCTAssertEqual(seen.current.bySession, [chat.sessionID: [.init(id: id, kind: .approval), .init(id: notice, kind: .notice)]])
         let response = try await handle(broker, .init(action: .pending))
@@ -669,12 +669,12 @@ final class SecretApprovalBrokerTests: XCTestCase {
             try? FileManager.default.removeItem(at: directory)
         }
         let socket = try Self.connect(path)
-        Self.send(socket, #"{"op":"notice","client":"keyvault","title":"Allow TAKTO_ENTRA_CLIENT_SECRET in the Keychain dialog","lines":["token: TAKTO_ENTRA_CLIENT_SECRET"]}"#)
+        Self.send(socket, #"{"op":"notice","client":"keyvault","title":"Allow EXAMPLE_API_TOKEN in the Keychain dialog","lines":["token: EXAMPLE_API_TOKEN"]}"#)
         shutdown(socket, SHUT_WR)
         let first = try JSONSerialization.jsonObject(with: try XCTUnwrap(Self.readLine(socket))) as? [String: Any]
         XCTAssertEqual(first?["state"] as? String, "shown")
         let shown = try await handle(broker, .init(action: .pending))
-        XCTAssertEqual(shown.notices?.first?.title, "Allow TAKTO_ENTRA_CLIENT_SECRET in the Keychain dialog")
+        XCTAssertEqual(shown.notices?.first?.title, "Allow EXAMPLE_API_TOKEN in the Keychain dialog")
         close(socket)
         for _ in 0..<100 {
             if try await handle(broker, .init(action: .pending)).notices?.isEmpty != false { return }
