@@ -102,6 +102,7 @@ final class ComponentGalleryViewController: NSViewController {
     /// a story silently disappearing during a refactor.
     static let componentNames: Set<String> = [
         "AudioSpectrumView",
+        "ConsequenceListView",
         "FactSheetView",
         "SettingsFeatureView",
         "SettingsFormSection",
@@ -2238,6 +2239,19 @@ final class ComponentGalleryViewController: NSViewController {
                         .init(label: L10n.string("Account"), value: L10n.string("Default account"), detail: L10n.string("No account was chosen."), tone: .caution),
                         .init(label: L10n.string("Permissions"), value: L10n.string("Read files and propose changes"))
                     ], width: 420)
+                ),
+                story(
+                    "ConsequenceListView",
+                    "What an action ends beside what it leaves: two short columns under tinted "
+                        + "headings, as the Workroom Sign Out and Remove sheets show them.",
+                    ConsequenceListView(
+                        ends: [L10n.string("The app on every device"),
+                               L10n.string("Their sign-in and browsers"),
+                               L10n.string("Links that were never used")],
+                        stays: [L10n.string("The person"),
+                                L10n.string("Their rooms, questions and answers"),
+                                L10n.string("Chats shared with them")]
+                    )
                 ),
                 story(
                     "ThemedSpinner",

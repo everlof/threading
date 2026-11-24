@@ -71,6 +71,7 @@ final class ConfirmationPromptTests: XCTestCase {
             "removeSourceControlConnection",
             "removeRemoteHost",
             "removeWorkroomPerson",
+            "signOutWorkroomPerson",
             "closeWorkroom",
             "grantBrowserOriginAccess",
             "approveSensitiveBrowserAction",

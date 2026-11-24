@@ -392,7 +392,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
             case .owner, .joined, .signedIn:
                 break
             }
-            let signOut = SettingsUI.button("Sign Out", target: self, action: #selector(signOut(_:)))
+            let signOut = SettingsUI.button("Sign Out…", target: self, action: #selector(signOut(_:)))
             signOut.isEnabled = !entry.devices.isEmpty || !entry.app.members.isEmpty || !entry.app.links.isEmpty
                 || entry.invitation?.state == .pending || entry.account != nil
             personButtons[ObjectIdentifier(signOut)] = person.id
@@ -567,11 +567,25 @@ final class WorkroomsPreferencesViewController: NSViewController {
         }
     }
 
-    /// Every phone, browser and unused link of this person stops working; the person stays.
+    /// Every phone, browser and unused link of this person stops working; the person stays. The
+    /// sheet says what ends and what stays, and offers the step an owner signs out for most
+    /// often: a person whose phone lost the room, sent a new invitation (2026-11-24).
     @objc private func signOut(_ sender: ThemedButton) {
-        guard let person = personButtons[ObjectIdentifier(sender)] else { return }
-        sender.isEnabled = false
-        revoke { store in await WorkroomPersonRevocation.signOut(person, store: store) }
+        guard let person = personButtons[ObjectIdentifier(sender)],
+              let name = snapshot.people.first(where: { $0.person.id == person })?.person.name else { return }
+        ConfirmationAlert.choose(Self.signOutRequest(name: name), in: view.window) { [weak self] choice in
+            guard let choice, let self else { return }
+            sender.isEnabled = false
+            var invite: (@MainActor () async -> Void)?
+            if choice == WorkroomPersonEnding.signOutAndInvite {
+                invite = { [weak self] in
+                    await WorkroomAppInvitationAlert.invite(person, name: name, in: self?.view.window)
+                }
+            }
+            self.revoke(then: invite) { store in
+                await WorkroomPersonRevocation.signOut(person, store: store)
+            }
+        }
     }
 
     /// Ends the person here: Sign Out, and agents can no longer ask them. Their questions and
@@ -579,12 +593,7 @@ final class WorkroomsPreferencesViewController: NSViewController {
     @objc private func removePerson(_ sender: ThemedButton) {
         guard let person = personButtons[ObjectIdentifier(sender)],
               let name = snapshot.people.first(where: { $0.person.id == person })?.person.name else { return }
-        ConfirmationAlert.ask(ConfirmationRequest(
-            prompt: .removeWorkroomPerson,
-            title: L10n.format("Remove %@ from Workrooms?", name),
-            message: L10n.string("Their phones and browsers lose access now, and agents can no longer ask them. Their questions and answers stay in the rooms."),
-            confirmTitle: L10n.string("Remove")
-        ), in: view.window) { [weak self] confirmed in
+        ConfirmationAlert.ask(Self.removeRequest(name: name), in: view.window) { [weak self] confirmed in
             guard confirmed, let self else { return }
             sender.isEnabled = false
             self.revoke { store in
@@ -596,7 +605,49 @@ final class WorkroomsPreferencesViewController: NSViewController {
         }
     }
 
-    private func revoke(_ action: @escaping @MainActor (ControllerStore) async -> WorkroomPersonRevocation.Failure?) {
+    /// The Sign Out sheet: what ends and what stays, Sign Out, and Sign Out with a new
+    /// invitation. Built apart from presenting it so a test can hold its words to the action.
+    static func signOutRequest(name: String) -> ChoiceRequest {
+        ChoiceRequest(
+            prompt: .signOutWorkroomPerson,
+            title: L10n.format("Sign out %@?", name),
+            message: L10n.string("Do this when their phone no longer reaches the questions, or before inviting them again."),
+            // In `WorkroomPersonEnding` order.
+            options: [ConfirmationOption(title: L10n.string("Sign Out")),
+                      ConfirmationOption(title: L10n.string("Sign Out and Invite Again…"))],
+            accessory: ConsequenceListView(
+                ends: [L10n.string("The app on every device"),
+                       L10n.string("Their sign-in and browsers"),
+                       L10n.string("Links that were never used")],
+                stays: [L10n.string("The person"),
+                        L10n.string("Their rooms, questions and answers"),
+                        L10n.string("Chats shared with them")]
+            )
+        )
+    }
+
+    /// The Remove sheet, which points back to Sign Out for the owner who only wanted a new
+    /// invitation.
+    static func removeRequest(name: String) -> ConfirmationRequest {
+        ConfirmationRequest(
+            prompt: .removeWorkroomPerson,
+            title: L10n.format("Remove %@ from Workrooms?", name),
+            message: L10n.string("This cannot be undone. To give them a new invitation, Sign Out is enough."),
+            confirmTitle: L10n.string("Remove"),
+            accessory: ConsequenceListView(
+                ends: [L10n.string("Everything Sign Out ends"),
+                       L10n.string("Agents can no longer ask them"),
+                       L10n.string("They leave the list of people")],
+                stays: [L10n.string("Questions and answers in the rooms"),
+                        L10n.string("Chats shared with them")]
+            )
+        )
+    }
+
+    private func revoke(
+        then followUp: (@MainActor () async -> Void)? = nil,
+        _ action: @escaping @MainActor (ControllerStore) async -> WorkroomPersonRevocation.Failure?
+    ) {
         Task { [weak self] in
             let failure: WorkroomPersonRevocation.Failure?
             do {
@@ -606,7 +657,13 @@ final class WorkroomsPreferencesViewController: NSViewController {
             }
             guard let self else { return }
             self.load()
-            guard let failure else { return }
+            guard let failure else {
+                if let followUp {
+                    await followUp()
+                    self.load()
+                }
+                return
+            }
             let alert = ThemedAlert()
             alert.alertStyle = .warning
             alert.messageText = L10n.string("Their access was not fully ended")
@@ -673,6 +730,12 @@ enum WorkroomsPageDefaults {
 
 enum WorkroomsPageIdentifiers {
     static let browserAnswering = "settings.workrooms.browser"
+}
+
+/// The answers the Sign Out sheet offers, by position.
+enum WorkroomPersonEnding {
+    static let signOut = 0
+    static let signOutAndInvite = 1
 }
 
 extension WorkroomChatMarkStyle {

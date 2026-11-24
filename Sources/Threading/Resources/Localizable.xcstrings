@@ -7914,6 +7914,17 @@
         }
       }
     },
+    "Agents can no longer ask them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenter kan inte längre fråga personen"
+          }
+        }
+      }
+    },
     "Agents can still ask for one-time access. Persistent website and chat grants will appear here." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14596,6 +14607,17 @@
         }
       }
     },
+    "Chats shared with them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattar som delats med personen"
+          }
+        }
+      }
+    },
     "Chats that are about no project live here. The folder is made the first time you start a scratchpad, and it is an ordinary git repository, so Git Review works on it and nothing you write is lost. It sits outside Threading's own storage on purpose — Reset Everything does not touch it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18850,6 +18872,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anslut…"
+          }
+        }
+      }
+    },
+    "ConsequenceListView" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ConsequenceListView"
           }
         }
       }
@@ -23661,6 +23694,17 @@
         }
       }
     },
+    "Do this when their phone no longer reaches the questions, or before inviting them again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gör det här när telefonen inte längre når frågorna, eller innan du bjuder in igen."
+          }
+        }
+      }
+    },
     "Docs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25752,6 +25796,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alla med svarsåtkomst kan skicka. Terminalrader skickas fortfarande atomärt."
+          }
+        }
+      }
+    },
+    "Everything Sign Out ends" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allt som Logga ut avslutar"
           }
         }
       }
@@ -34766,6 +34821,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Länkad till ditt Threading-konto"
+          }
+        }
+      }
+    },
+    "Links that were never used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Länkar som aldrig använts"
           }
         }
       }
@@ -47997,6 +48063,17 @@
         }
       }
     },
+    "Questions and answers in the rooms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frågor och svar i rummen"
+          }
+        }
+      }
+    },
     "Questions for people outside this Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -59081,6 +59158,17 @@
         }
       }
     },
+    "Sign Out and Invite Again…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga ut och bjud in igen…"
+          }
+        }
+      }
+    },
     "Sign Out ends a person's app access, their browsers and any web link they have not used; you can invite them again. Remove also takes them out of Workrooms: agents can no longer ask them, and their questions and answers stay in the rooms. A chat's own Workroom panel lists the people of its rooms with the same invitation." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -59088,6 +59176,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logga ut avslutar personens åtkomst i appen, i deras webbläsare och via webblänkar de inte har använt; du kan bjuda in dem igen. Ta bort tar dessutom bort dem från Workrooms: agenter kan inte längre fråga dem, och deras frågor och svar finns kvar i rummen. En chatts egen Workroom-panel visar personerna i dess rum med samma inbjudan."
+          }
+        }
+      }
+    },
+    "Sign Out…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga ut…"
           }
         }
       }
@@ -59176,6 +59275,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logga in med ditt Anthropic-konto"
+          }
+        }
+      }
+    },
+    "Sign out %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga ut %@?"
           }
         }
       }
@@ -64680,6 +64790,17 @@
         }
       }
     },
+    "The app on every device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appen på alla enheter"
+          }
+        }
+      }
+    },
     "The app tells %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -67386,6 +67507,17 @@
         }
       }
     },
+    "The person" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personen"
+          }
+        }
+      }
+    },
     "The person answers in the Threading app or, through a link you send them, in a browser. Their answers are information for the agent, never approvals or permissions." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -69618,13 +69750,24 @@
         }
       }
     },
-    "Their phones and browsers lose access now, and agents can no longer ask them. Their questions and answers stay in the rooms." : {
+    "Their rooms, questions and answers" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deras telefoner och webbläsare förlorar åtkomsten nu, och agenter kan inte längre fråga dem. Deras frågor och svar finns kvar i rummen."
+            "value" : "Rummen, frågorna och svaren"
+          }
+        }
+      }
+    },
+    "Their sign-in and browsers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggningen och webbläsarna"
           }
         }
       }
@@ -70691,6 +70834,17 @@
         }
       }
     },
+    "They leave the list of people" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personen försvinner ur listan"
+          }
+        }
+      }
+    },
     "They lose this chat immediately and anything they have open closes. Their invitation was single-use, so letting them back in means sharing the chat again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -71183,6 +71337,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Detta kan ändra data utanför Threading genom att använda webbläsarens inloggade session.%@\n\nGodkänn endast om detta är en del av uppgiften du gav agenten."
+          }
+        }
+      }
+    },
+    "This cannot be undone. To give them a new invitation, Sign Out is enough." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det går inte att ångra. Vill du bara ge en ny inbjudan räcker Logga ut."
           }
         }
       }
@@ -78630,6 +78795,17 @@
         }
       }
     },
+    "What an action ends beside what it leaves: two short columns under tinted headings, as the Workroom Sign Out and Remove sheets show them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vad en åtgärd avslutar bredvid vad den lämnar kvar: två korta kolumner under färgade rubriker, så som Workrooms blad för Logga ut och Ta bort visar dem."
+          }
+        }
+      }
+    },
     "What an agent's display_chart call draws: grouped bars, a stacked breakdown, and a horizontal ranking, all on the same renderer." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -78648,6 +78824,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vad bygger vi idag?"
+          }
+        }
+      }
+    },
+    "What ends" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det här slutar"
           }
         }
       }
@@ -78725,6 +78912,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det som står ovanför kompositörens hälsning: Threading-märket, temats logotyp, dess maskot i fönstrets humör eller ingenting – var och en i temats storlek. En logotyp eller maskot som temat inte kan rita blir märket."
+          }
+        }
+      }
+    },
+    "What stays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det här finns kvar"
           }
         }
       }

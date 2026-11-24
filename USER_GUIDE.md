@@ -4159,10 +4159,12 @@ switch it on in **Settings ▸ Workrooms**.
   stays open and the agent's reason. Approve, and the chat's **Workroom** panel opens with the
   person in it: choose **Invite to App…** there, or open **Answer in a browser** in **Settings ▸
   Workrooms**, choose **Copy Link** and send it yourself. Each web link works once and signs in
-  that browser; copying a new one cancels an unused earlier one. **Sign Out** ends a person's app
-  access, their browsers and any link they have not used; you can invite them again. **Remove…**
-  also takes them out of Workrooms, after asking: agents can no longer ask them, and their
-  questions and answers stay in the rooms.
+  that browser; copying a new one cancels an unused earlier one. **Sign Out…** ends a person's app
+  access, their browsers and any link they have not used, and keeps the person with their rooms
+  and answers; its sheet lists what ends and what stays, and **Sign Out and Invite Again…** shows
+  a new invitation at once — the way back in for someone whose phone lost the room. **Remove…**
+  also takes them out of Workrooms, after a sheet that says the same: agents can no longer ask
+  them, and their questions and answers stay in the rooms.
 - **Beside the chat.** Choose **Workroom** from the **+** menu of a chat's side panel (or View ▸
   Panels, or the command palette) to see that chat's workrooms.
   - **Who answers** lists each person once. A badge says where they stand: **Joined** (in the
@@ -4210,8 +4212,8 @@ switch it on in **Settings ▸ Workrooms**.
   Without Hosted Direct, an invitation works once, on one phone, within 24 hours. They never see
   your chats. Remote Access must be on. A badge beside each person, in Settings and in the chat's
   **Workroom** panel, says whether they joined the app, are invited, signed in or not joined yet;
-  **Invite to App…** is offered only while it would help. **Sign Out** ends their app access on every device, their
-  sign-in and their browsers, and you can invite them again; **Remove…** ends the person too. On your own paired iPhone, the
+  **Invite to App…** is offered only while it would help. **Sign Out…** ends their app access on every device, their
+  sign-in and their browsers, and can invite them again in the same step; **Remove…** ends the person too. On your own paired iPhone, the
   **Linked Workroom** row at the top of the chats says how many questions wait for an answer and
   lists every question; you can read the conversation and **comment** — the person and the agent
   both see it — but you never answer for the person. A chat's own questions, whoever they went to,

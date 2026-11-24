@@ -499,11 +499,21 @@ is asked so the phone and the page only show files.
 The page had been the tunnel and its domain first, then every person with four buttons, then every
 room with its questions; the pilot owner found it hard to grasp. Most visits are about getting a
 person in, and the app needs no tunnel. So the page is the switch and where the owner's own
-questions go; people with **Invite to App…**, **Sign Out** and **Remove…**; rooms with **Close**; and one fold,
+questions go; people with **Invite to App…**, **Sign Out…** and **Remove…**; rooms with **Close**; and one fold,
 **Answer in a browser**, holding the tunnel, its reserved domain and each person's single-use web
 link (Copy Link, Extend Link…). A person's badge says where they will see a question — joined,
 invited, signed in, a browser, or not yet — the badge the chat's Workroom pane shows
 (`WorkroomPaneFeed.standing`), and **Invite to App…** stands beside only a person it would help.
+
+**Sign Out and Remove say what they end, and Sign Out leads to the new invitation.** Both had one
+sentence each, and the difference an owner needed — Sign Out keeps the person and is the step
+before inviting them again, Remove ends them — was in the user guide only: on 2026-11-24 an owner
+asked which of the two would get a person's phone back in. Each now opens a sheet with a
+`ConsequenceListView` (what ends, what stays). Sign Out's offers **Sign Out and Invite Again…**,
+which runs `WorkroomPersonRevocation.signOut` and then the ordinary `WorkroomAppInvitationAlert`,
+and Remove's says Sign Out is enough for a new invitation. Sign Out is
+`ConfirmationPrompt.signOutWorkroomPerson`, asked every time with Return on Cancel, like revoking a
+chat: the way back is a different action the owner has to know to take.
 Each room's state is a badge with its readings a line each, and **Close Room…** asks first, in the
 pane's words (`WorkroomPaneFeed.closing`). Questions are no longer listed under their room here;
 each chat's are in its pane.

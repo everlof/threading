@@ -8014,6 +8014,7 @@ final class ThemedControlTests: HostedStoreTestCase {
             ComponentGalleryViewController.componentNames,
             [
                 "AudioSpectrumView",
+                "ConsequenceListView",
                 "FactSheetView",
                 "SettingsFeatureView",
                 "SettingsFormSection",

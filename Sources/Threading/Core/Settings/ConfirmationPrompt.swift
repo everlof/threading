@@ -104,6 +104,9 @@ enum ConfirmationPrompt: String, CaseIterable {
     /// Ends a Linked Workroom person: their phones and browsers lose access, agents can no
     /// longer address them, and their questions and answers stay as history.
     case removeWorkroomPerson
+    /// Signs a Linked Workroom person out of the app, their browsers and unused links; the
+    /// person, their rooms and their answers stay, and the sheet can invite them again.
+    case signOutWorkroomPerson
     /// Closes a Linked Workroom: its unanswered questions are withdrawn and the room leaves the
     /// phones of the people in it.
     case closeWorkroom
@@ -279,6 +282,10 @@ enum ConfirmationPrompt: String, CaseIterable {
              // A removed person's handle stays with their history and cannot be addressed again;
              // the way back is adding them as a new person and inviting them again.
              .removeWorkroomPerson,
+             // Like revoking a chat: the way back is a new invitation, a different action the
+             // owner has to know to take — which is why the sheet offers it beside Sign Out.
+             // Return belongs on Cancel, next to a button that ends a person's access.
+             .signOutWorkroomPerson,
              // Closing withdraws every unanswered question and tells the people in the room. The
              // way back is an agent asking to open it again and asking each question anew.
              .closeWorkroom,
