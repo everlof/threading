@@ -2459,7 +2459,7 @@ lifecycle code does not rediscover provider identity.
 `ProviderArchiveSync` owns all four mutation routes: sidebar/Undo, Settings ▸ Archived, remote
 access, and an agent-requested archive. A Codex action remains atomic in durable state: the agent
 is stopped first when needed, the account-routed provider command runs, and only success commits
-`isArchived`. Presentation is deliberately optimistic. The macOS sidebar/pane and the iPhone
+`isArchived`, apart from the one case below. Presentation is deliberately optimistic. The macOS sidebar/pane and the iPhone
 catalogue/detail route remove the session at the press edge while that transaction continues; a
 failure restores it, and must not replace a newer selection. Pending identities are ephemeral UI
 state, never a second lifecycle truth. Local-only runtimes pass through the same service and commit
@@ -2467,6 +2467,20 @@ immediately.
 `AgentAccountRouting` is shared with `AgentLauncher`, so both the default account's explicit
 `env -u CODEX_HOME` and an alternate account's `CODEX_HOME=<path>` remain identical for launch and
 lifecycle commands.
+
+**A conversation Codex holds nothing of is filed by Threading alone.** Codex archives by moving
+the rollout file, so once that file is gone from both stores it can only refuse, and it says no
+more than “failed to archive session”. A disk cleanup on 2026-11-24 deleted every rollout older
+than 30 days, after which a hundred visible rows could be neither archived nor restored. The
+command still runs first: `ProviderArchiveSnapshot` matches plain `rollout-…jsonl` names only,
+and Codex's own rollout-compression worker can hold a conversation in a form the snapshot does not
+see. Only a refusal for an id the snapshot found in **neither** store commits, through
+`ProjectStore.setArchived`; a present rollout, an ambiguous one or an unreadable store keeps the
+refusal. `lastSynchronizedArchiveState` stays the last value both sides actually held, so
+reconciliation goes on ignoring the absent rollout, and if one reappears the three-way merge sees
+that only Threading moved and carries the change to Codex. The journal records the decision as
+“Provider archive filed locally”, with Codex's refusal beside it. The Linux host's
+`SessionArchiveAction` still refuses such a conversation.
 
 “The agent is stopped” includes both ownership domains. `AgentRuntime.discard` stops a controller
 cached by this process; `PTYHostArchiveStop` then performs one bounded daemon survey and stops a

@@ -168,9 +168,11 @@ private enum ProviderArchiveCommandRunner {
 
 /// Keeps Threading's filing flag and a capable runtime's reversible archive in agreement.
 ///
-/// User actions are committed locally only after the provider command succeeds. External changes
-/// are reconciled at launch and whenever Threading becomes active again — the natural edge after
-/// archiving from another app — using the persisted last agreement to infer which side moved.
+/// User actions are committed locally only after the provider command succeeds, or after it
+/// refuses a conversation it holds no rollout of, which leaves nothing to keep in agreement.
+/// External changes are reconciled at launch and whenever Threading becomes active again — the
+/// natural edge after archiving from another app — using the persisted last agreement to infer
+/// which side moved.
 @MainActor
 final class ProviderArchiveSync {
     static let shared = ProviderArchiveSync()
@@ -183,6 +185,11 @@ final class ProviderArchiveSync {
     typealias ReconciliationProcessStopper = @MainActor (
         _ sessionIDs: [SessionID],
         _ completion: @escaping @MainActor @Sendable () -> Void
+    ) -> Void
+    typealias AccountResolver = @MainActor (_ kind: AgentKind, _ handle: AccountHandle) -> AgentAccount?
+    typealias CommandRunner = @MainActor (
+        _ command: ProviderArchiveCommand,
+        _ completion: @escaping Completion
     ) -> Void
 
     private struct Candidate: Sendable {
@@ -200,6 +207,8 @@ final class ProviderArchiveSync {
     private let center: NotificationCenter
     private let processStopper: ProcessStopper
     private let reconciliationProcessStopper: ReconciliationProcessStopper
+    private let accountResolver: AccountResolver
+    private let commandRunner: CommandRunner
     private var observations: AppEventObservations?
     private var pending = Set<SessionID>()
     private var reconciliationGeneration = 0
@@ -213,12 +222,20 @@ final class ProviderArchiveSync {
         },
         reconciliationProcessStopper: @escaping ReconciliationProcessStopper = { sessionIDs, completion in
             PTYHostArchiveStop.run(sessionIDs: sessionIDs, completion: completion)
+        },
+        accountResolver: @escaping AccountResolver = { kind, handle in
+            AgentAccountDiscovery.account(for: kind, handle: handle)
+        },
+        commandRunner: @escaping CommandRunner = { command, completion in
+            ProviderArchiveCommandRunner.run(command, completion: completion)
         }
     ) {
         self.store = store
         self.center = center
         self.processStopper = processStopper
         self.reconciliationProcessStopper = reconciliationProcessStopper
+        self.accountResolver = accountResolver
+        self.commandRunner = commandRunner
     }
 
     func start() {
@@ -291,10 +308,7 @@ final class ProviderArchiveSync {
             completion(.failure(.persistenceUnavailable(processStopped: false)))
             return
         }
-        guard let account = AgentAccountDiscovery.account(
-            for: session.kind,
-            handle: session.accountHandle
-        ) else {
+        guard let account = accountResolver(session.kind, session.accountHandle) else {
             pending.remove(sessionID)
             completion(.failure(.accountUnavailable(session.kind.displayName)))
             return
@@ -342,7 +356,8 @@ final class ProviderArchiveSync {
             )
             Task { @MainActor [weak self] in
                 guard let self, pending.contains(sessionID) else { return }
-                if snapshot?[transcriptID].archivedValue == archives {
+                let observed = snapshot?[transcriptID]
+                if observed?.archivedValue == archives {
                     finishUserChange(
                         sessionID: sessionID,
                         archived: archives,
@@ -356,6 +371,7 @@ final class ProviderArchiveSync {
                     sessionID: sessionID,
                     transcriptID: transcriptID,
                     account: account,
+                    observed: observed,
                     changedAt: changedAt,
                     completion: completion
                 )
@@ -384,10 +400,8 @@ final class ProviderArchiveSync {
         for project in store.projects {
             for session in project.sessions where session.kind.supports(.providerArchive) {
                 guard let transcriptID = session.resumeState.transcriptID,
-                      let account = AgentAccountDiscovery.account(
-                          for: session.kind,
-                          handle: session.accountHandle
-                      ) else { continue }
+                      let account = accountResolver(session.kind, session.accountHandle)
+                else { continue }
                 let candidate = Candidate(
                     sessionID: session.id,
                     transcriptID: transcriptID,
@@ -462,11 +476,14 @@ final class ProviderArchiveSync {
         runAutomaticCommands(commands, generation: generation)
     }
 
+    /// `observed` is where the snapshot found the rollout just before the command, or nil when
+    /// the provider's stores could not be read.
     private func runUserCommand(
         archives: Bool,
         sessionID: SessionID,
         transcriptID: TranscriptID,
         account: AgentAccount,
+        observed: ProviderArchiveLocation?,
         changedAt: Date,
         completion: @escaping Completion
     ) {
@@ -481,7 +498,7 @@ final class ProviderArchiveSync {
             transcriptID: transcriptID,
             account: account
         )
-        ProviderArchiveCommandRunner.run(command) { [weak self] result in
+        commandRunner(command) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success:
@@ -489,6 +506,19 @@ final class ProviderArchiveSync {
                     sessionID: sessionID,
                     archived: archives,
                     changedAt: changedAt,
+                    completion: completion
+                )
+            case .failure(let failure) where observed == .absent:
+                // Codex archives by moving the rollout file, so a conversation whose rollout is
+                // gone from both stores — deleted by a disk cleanup, say — can only be refused, as
+                // "failed to archive session". Codex is still asked first: the snapshot matches
+                // plain rollout files only, and Codex may hold one in a form it does not see.
+                fileWithoutProviderRollout(
+                    sessionID: sessionID,
+                    archived: archives,
+                    changedAt: changedAt,
+                    providerName: command.providerName,
+                    refusal: failure,
                     completion: completion
                 )
             case .failure(let failure):
@@ -516,6 +546,46 @@ final class ProviderArchiveSync {
         pending.remove(sessionID)
         switch applySynchronized([sessionID: archived], at: changedAt) {
         case .applied, .unchanged:
+            completion(.success(()))
+        case .targetNotFound:
+            completion(.failure(.sessionNotFound))
+        case .persistenceRefused, .unsupportedValue:
+            completion(.failure(.persistenceUnavailable(processStopped: archived)))
+        }
+    }
+
+    /// Files or restores a conversation the provider holds no rollout of, as Threading's alone.
+    ///
+    /// Local like a capability-less runtime's filing: `lastSynchronizedArchiveState` keeps naming
+    /// the last value both sides actually held. Reconciliation ignores the absent rollout, and if
+    /// one ever reappears the three-way merge sees that only Threading moved and carries this
+    /// change to the provider.
+    private func fileWithoutProviderRollout(
+        sessionID: SessionID,
+        archived: Bool,
+        changedAt: Date,
+        providerName: String,
+        refusal: ProviderArchiveFailure,
+        completion: @escaping Completion
+    ) {
+        pending.remove(sessionID)
+        guard let wasArchived = store.session(withID: sessionID)?.isArchived else {
+            completion(.failure(.sessionNotFound))
+            return
+        }
+        switch store.setArchived(archived, for: sessionID, at: changedAt) {
+        case .applied, .unchanged:
+            ThreadingLogger.session.info(
+                "Provider archive filed locally session=\(sessionID.uuidString, privacy: .public) archives=\(archived, privacy: .public): the provider holds no rollout"
+            )
+            EventLog.shared.record(.session, "Provider archive filed locally", [
+                "session": sessionID.uuidString,
+                "provider": providerName,
+                "action": archived ? "archive" : "restore",
+                "reason": "no rollout in either provider store",
+                "error": refusal.localizedDescription
+            ])
+            announceIfLocalStateChanged(sessionID: sessionID, from: wasArchived, to: archived)
             completion(.success(()))
         case .targetNotFound:
             completion(.failure(.sessionNotFound))
@@ -577,7 +647,7 @@ final class ProviderArchiveSync {
             transcriptID: candidate.transcriptID,
             account: candidate.account
         )
-        ProviderArchiveCommandRunner.run(command) { [weak self] result in
+        commandRunner(command) { [weak self] result in
             guard let self else { return }
             pending.remove(candidate.sessionID)
             switch result {

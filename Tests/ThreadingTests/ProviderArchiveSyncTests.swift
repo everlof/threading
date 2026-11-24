@@ -258,7 +258,189 @@ final class ProviderArchiveSyncTests: XCTestCase {
         XCTAssertEqual(received.count, 1, "finishing the background stop must not complete twice")
     }
 
+    // MARK: - A Conversation the Provider No Longer Holds
+
+    /// A disk cleanup deleted every Codex rollout older than 30 days, and each of those chats
+    /// then refused to archive: Codex moves the rollout file, so with none in either store it can
+    /// only answer "failed to archive session". Codex is still asked first; its refusal of a
+    /// conversation it holds nothing of leaves the filing to Threading.
+    @MainActor
+    func testArchiveFilesLocallyWhenCodexHoldsNoRolloutOfTheConversation() async throws {
+        let fixture = try CodexArchiveFixture()
+        defer { fixture.remove() }
+
+        let result = try await setArchived(true, through: fixture)
+
+        guard case .success = result else {
+            return XCTFail("a conversation Codex no longer holds could not be archived: \(result)")
+        }
+        XCTAssertEqual(fixture.commands.map(\.archives), [true], "Codex is asked before Threading files alone")
+        let session = try XCTUnwrap(fixture.store.session(withID: fixture.sessionID))
+        XCTAssertTrue(session.isArchived)
+        XCTAssertNil(session.lastSynchronizedArchiveState, "Codex never agreed to this filing")
+        XCTAssertEqual(fixture.announcements, [true])
+    }
+
+    /// Restore crosses the same gap. The last agreement keeps saying both sides had it archived,
+    /// so a rollout that ever reappears there is carried back out by reconciliation.
+    @MainActor
+    func testRestoreFilesLocallyWhenCodexHoldsNoRolloutOfTheConversation() async throws {
+        let fixture = try CodexArchiveFixture(archived: true)
+        defer { fixture.remove() }
+
+        let result = try await setArchived(false, through: fixture)
+
+        guard case .success = result else {
+            return XCTFail("a conversation Codex no longer holds could not be restored: \(result)")
+        }
+        XCTAssertEqual(fixture.commands.map(\.archives), [false])
+        let session = try XCTUnwrap(fixture.store.session(withID: fixture.sessionID))
+        XCTAssertFalse(session.isArchived)
+        XCTAssertEqual(session.lastSynchronizedArchiveState, true)
+        XCTAssertEqual(fixture.announcements, [false])
+    }
+
+    /// Only a conversation Codex demonstrably holds nothing of is filed without it. While its
+    /// rollout exists, or the stores cannot be read, Codex's refusal stands and the row stays.
+    @MainActor
+    func testCodexRefusalStandsWhileItsRolloutExistsOrCannotBeRead() async throws {
+        for rollout in [CodexArchiveFixture.Rollout.active, .unreadable] {
+            let fixture = try CodexArchiveFixture(rollout: rollout)
+            defer { fixture.remove() }
+
+            let result = try await setArchived(true, through: fixture)
+
+            guard case .failure(let failure) = result else {
+                XCTFail("a Codex refusal was acknowledged as an archive (\(rollout))")
+                continue
+            }
+            XCTAssertEqual(failure, .commandRejected(
+                provider: AgentKind.codex.displayName,
+                archives: true,
+                detail: CodexArchiveFixture.refusal
+            ))
+            XCTAssertEqual(fixture.commands.count, 1)
+            XCTAssertFalse(try XCTUnwrap(fixture.store.session(withID: fixture.sessionID)).isArchived)
+            XCTAssertEqual(fixture.announcements, [])
+        }
+    }
+
+    @MainActor
+    private func setArchived(
+        _ archived: Bool,
+        through fixture: CodexArchiveFixture
+    ) async throws -> Result<Void, ProviderArchiveFailure> {
+        let answered = expectation(description: "the synchronizer answers")
+        var received: Result<Void, ProviderArchiveFailure>?
+        fixture.synchronizer.setArchived(archived, for: fixture.sessionID) {
+            received = $0
+            answered.fulfill()
+        }
+        await fulfillment(of: [answered], timeout: 5)
+        return try XCTUnwrap(received)
+    }
+
     private func rollout(in directory: URL, id: TranscriptID) -> URL {
         directory.appendingPathComponent("rollout-2026-08-08T00-00-00-\(id.rawValue).jsonl")
     }
+}
+
+/// A Codex session with a store and an account home of its own. Its provider command refuses the
+/// way `codex archive` does for a conversation it cannot find, and records that it was asked.
+@MainActor
+private final class CodexArchiveFixture {
+    enum Rollout {
+        case absent
+        case active
+        /// A file where the active store's directory belongs, so nothing can be said about it.
+        case unreadable
+    }
+
+    static let refusal = "Error: failed to archive session"
+
+    let store: ProjectStore
+    let sessionID: SessionID
+    let synchronizer: ProviderArchiveSync
+    private let directory: URL
+    private let log: CommandLog
+    private let receipt: ArchiveReceipt
+    private let observations: AppEventObservations
+
+    var commands: [ProviderArchiveCommand] { log.commands }
+    var announcements: [Bool] { receipt.values }
+
+    init(rollout: Rollout = .absent, archived: Bool = false) throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("provider-archive-absent-\(UUID().uuidString)", isDirectory: true)
+        let home = directory.appendingPathComponent("codex-home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+
+        let transcriptID = TranscriptID("019fd131-6e9a-7b02-90f2-c291334e6d83")
+        switch rollout {
+        case .absent:
+            break
+        case .active:
+            let day = home.appendingPathComponent("sessions/2026/08/08", isDirectory: true)
+            try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+            try Data().write(to: day.appendingPathComponent(
+                "rollout-2026-08-08T00-00-00-\(transcriptID.rawValue).jsonl"
+            ))
+        case .unreadable:
+            try Data().write(to: home.appendingPathComponent("sessions"))
+        }
+
+        let store = ProjectStore(
+            stateManager: StateManager(appSupportDirectory: directory),
+            refusesWrites: false
+        )
+        let project = try XCTUnwrap(store.addProject(folderURL: directory))
+        let sessionID = try XCTUnwrap(store.addSession(to: project.id, kind: .codex)).id
+        XCTAssertTrue(store.update(sessionID: sessionID) {
+            $0.resumeState = .resumable(transcriptID)
+            if archived { $0.synchronizeArchiveState(true) }
+        }.succeeded)
+
+        let log = CommandLog()
+        let receipt = ArchiveReceipt()
+        let center = NotificationCenter()
+        let observations = AppEventObservations(center: center)
+        observations.observe(SessionArchivedStateDidChange.self) { receipt.values.append($0.isArchived) }
+
+        self.store = store
+        self.sessionID = sessionID
+        self.directory = directory
+        self.log = log
+        self.receipt = receipt
+        self.observations = observations
+        self.synchronizer = ProviderArchiveSync(
+            store: store,
+            center: center,
+            processStopper: { _, completion in completion() },
+            accountResolver: { kind, handle in
+                AgentAccount(provider: kind, handle: handle, configPath: home.path)
+            },
+            commandRunner: { command, completion in
+                log.commands.append(command)
+                completion(.failure(.commandRejected(
+                    provider: command.providerName,
+                    archives: command.archives,
+                    detail: CodexArchiveFixture.refusal
+                )))
+            }
+        )
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+}
+
+@MainActor
+private final class CommandLog {
+    var commands: [ProviderArchiveCommand] = []
+}
+
+@MainActor
+private final class ArchiveReceipt {
+    var values: [Bool] = []
 }

@@ -1059,7 +1059,9 @@ or unarchive operation. Threading checks the matching Codex account when it laun
 it becomes active, so filing the thread from another Codex client using that account is reflected
 here too, in both directions. On the first check after upgrading, an archive on either side wins;
 this avoids unexpectedly bringing filed conversations back into an active list. If Codex rejects
-the operation, Threading leaves the row where it was and reports the error.
+the operation, Threading leaves the row where it was and reports the error. The exception is a
+conversation whose Codex file is gone altogether, deleted by a disk cleanup for instance: Codex
+has nothing left to archive or restore, so Threading files or restores just its own row.
 
 For **Claude Code, Grok, and OpenCode**, Archive is local to Threading. Claude Code and Grok
 expose resume and permanent deletion but no archive. OpenCode does have an archive action, but its
