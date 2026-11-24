@@ -42,8 +42,10 @@ reshuffling it is a line move.
   the audience chosen at start: paired people in their app (trusted ones without asking), or anyone
   at the owner's `device.here` address, admitted by Ask to watch or Open while sharing. Chosen
   names and own domains for subscribers. View only, time-limited and approved on the Mac. H.264
-  over Hosted Direct rather than JPEG, because the delay is what a Workroom feels. Live USB video
-  in the pane and the header's iPhone button are **implemented** (2026-11-19).
+  over Hosted Direct rather than JPEG, because the delay is what a Workroom feels. Without a cable,
+  the phone broadcasts its own screen from Threading Remote, not AirPlay. Live USB video, the
+  header's iPhone button, watching from the owner's iPhone and H.264 on that route are
+  **implemented** (2026-11-24).
 
 - [Threading accounts](threading-accounts.md) — invite a person, not a link: Sign in with Apple
   on the iPhone and through the web on the Mac, workroom memberships that belong to an account

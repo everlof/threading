@@ -156,6 +156,62 @@ presenter, a recording and the viewers never disagree about what the device show
 core's types still say Simulator; renaming them for what they share is left until a guest share
 needs to touch them anyway.
 
+## Without the cable
+
+The live picture needs a cable today: CoreMediaIO publishes a phone's screen only over USB, and a
+phone on Wi-Fi gets the screenshot preview, about six frames a second, with Developer Mode. Making
+Threading an AirPlay receiver was considered and
+[rejected](../decisions/airplay-receiver.md): no public API, a reverse-engineered protocol whose
+open implementations are GPL, and one iOS update away from breaking. Instead the phone sends its
+own screen (phase 5).
+
+- **A broadcast extension in Threading Remote.** ReplayKit's broadcast upload extension receives the
+  whole screen, across apps, from the moment the person starts it until they stop it. App Store
+  apps share screens this way.
+- **It starts on the phone, in a chat.** The chat's Workspace on the phone offers **Show This
+  iPhone**, which opens the system broadcast picker with Threading's extension already chosen.
+  iOS's own Start Broadcast, its countdown and the red status-bar indicator are the consent. The
+  Mac cannot start a broadcast. The phone stops it from the indicator or Control Center, and the
+  Mac can end it. The broadcast belongs to that chat, as a cabled phone belongs to the chat whose
+  tab shows it.
+- **On the Mac it is the chat's iPhone.** The broadcast arrives as a source beside the cable's. The
+  iPhone tab shows **Live over Wi-Fi**, and the presenter, recording, camera and share route work
+  unchanged, because every picture still passes through `showFrame`. A phone that is both cabled
+  and broadcasting is one device, and the cable wins: native size at 60 fps, with nothing encoded
+  on the phone.
+- **The phone encodes once.** The extension encodes H.264 with VideoToolbox and sends the
+  `h264Key`/`h264Delta` frames phase 4 defined. Its memory limit (about 50 MB) leaves room for
+  the encoder and its pool and little else, so it holds no copies of pictures. The Mac decodes for
+  its pane and forwards the phone's own frames to video viewers without encoding them again. Those
+  forwarded frames follow the Mirror draft's rules: when a viewer's credit runs out, the Mac drops
+  that viewer's frames until a keyframe, asks the phone for one, and never replaces a delta. A
+  viewer that only draws stills gets them from the decoded picture.
+- **Over the LAN first.** The extension reaches the Mac's local listener, the route a paired phone
+  at home already uses. Hosted Direct from inside the extension waits for a measurement of the
+  WebRTC stack's memory against the extension's limit. The app cannot relay for the extension,
+  since iOS suspends it while the person is in another app.
+- **No credential of its own.** The extension reads the app's pairing through the shared App Group
+  keychain group, so the Mac's existing revocation ends a broadcast too.
+- **Everything on the phone's screen is sent**, notifications included. The phone says so once,
+  before the picker first opens, and the Mac's tab says **Broadcasting from** and the phone's name.
+- **Watch-only.** ReplayKit carries no input, so a broadcasting phone cannot be driven from the Mac
+  or from another phone.
+
+**What a broadcast opens.** Not yet planned, recorded so they are not lost:
+
+- **Show the agent.** With a grant for one chat, the agent sees the broadcast's frames as it sees a
+  Simulator screenshot, so "look at what happens when I tap here" works on a real phone without a
+  cable. The grant says that notifications are included. A view grant is never an input grant.
+- **The last 30 seconds.** A bounded ring of the phone's own H.264 on the Mac (about 10 MB at
+  2.5 Mbps), and **Send Last 30 Seconds**, which attaches the clip to the chat for the bug that
+  just happened. The ring needs a keyframe at least every few seconds while it is on, so a clip
+  can start near where it is cut.
+- **Narration.** ReplayKit also delivers the microphone. Spoken notes could be transcribed into the
+  chat beside the clip, with their times.
+- **Logs on the same clock.** Device Logs lines under the clip, scrubbing together.
+- **Share from the phone.** **Share This Screen…** on the phone starts the broadcast and a share
+  at the address (phase 7) together, and hands the address to the share sheet.
+
 ## The pixel path, and why speed decides it
 
 Latency is felt as the gap between the phone changing and the viewer seeing it. In a Workroom that
@@ -233,16 +289,20 @@ Each phase is useful on its own, and the public pieces come last.
    iPhone decodes it, and the JPEG path stays for older phones. Shipped:
    [Simulator sharing](../architecture/simulator-sharing.md#rules). Not yet measured on a real
    phone over Hosted Direct.
-5. **Paired people, in the Threading app.** The `deviceScreen` scope and record, the sheet, the
+5. **The phone shares itself, without the cable.** A ReplayKit broadcast extension in Threading
+   Remote, started from a chat's Workspace on the phone, arrives on the Mac as that chat's iPhone
+   over the LAN. The phone's own H.264 is forwarded to viewers. See
+   [Without the cable](#without-the-cable).
+6. **Paired people, in the Threading app.** The `deviceScreen` scope and record, the sheet, the
    SHARING badge, Watching now, the per-person trust setting and Ask to watch for the rest. Their
    app already reaches the Mac and already shows a device picture, so this needs neither a public
    address nor a browser viewer.
-6. **Anyone at my address.** The random `device.here` address, Ask to watch and Open while
+7. **Anyone at my address.** The random `device.here` address, Ask to watch and Open while
    sharing, and the browser viewer (WebCodecs to a canvas) in the hosted client.
-7. **Chosen names and own domains**, for subscribers, with the subscription itself.
-8. **Paired people in a browser**, through the address client bound to their person.
+8. **Chosen names and own domains**, for subscribers, with the subscription itself.
+9. **Paired people in a browser**, through the address client bound to their person.
 
-Before phase 6 ships, measure the end-to-end delay over Hosted Direct, and the share of viewers
+Before phase 7 ships, measure the end-to-end delay over Hosted Direct, and the share of viewers
 that need TURN. The phone-to-Mac leg is not measured yet.
 
 ## Decided by the owner
@@ -262,6 +322,11 @@ that need TURN. The phone-to-Mac leg is not measured yet.
 - The share domain is `device.here`, bought when the app goes public; until then an interim
   hostname on a domain the project already owns. Recorded as the choice for now, open to change
   before launch.
+
+2026-11-24:
+
+- No AirPlay receiver. The phone sends its own screen through a broadcast extension in Threading
+  Remote, planned as phase 5, ahead of paired people.
 
 Still open:
 
@@ -283,6 +348,10 @@ Still open:
   replaced delta frames.
 - Pane: a viewer keeps a hidden pane capturing; the last viewer leaving releases it; the badge
   follows the share.
+- Broadcast: the extension's frames decode on the Mac; a phone that is cabled and broadcasting is
+  one device and the cable wins; forwarded frames drop to a keyframe under exhausted credit and ask
+  the phone for one; a revoked pairing ends the broadcast; the extension stays inside its memory
+  limit while encoding at full size.
 - Service: a name is refused when reserved or already used, never reassigned after a lapse, and
   resolves only to the account's linked Macs. An own domain is served only after its TXT proof.
   The share domain and address shape come from one setting: the interim path form and the
