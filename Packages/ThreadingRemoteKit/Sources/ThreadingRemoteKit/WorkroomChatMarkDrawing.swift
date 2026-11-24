@@ -183,8 +183,13 @@ public enum WorkroomChatMarkDrawing {
     }
 
     /// The initial, or the agent's symbol, centred on its own ink rather than its line box.
+    ///
+    /// A symbol is an emoji in its own colours, and they are often its tile's: ♻️ on a green tile
+    /// read as one blur. So a symbol stands on a white contour — the white ink the palette was
+    /// chosen for, drawn round the picture instead of as it — and the contour casts the letter's
+    /// shadow.
     private static func glyph(_ text: String, isSymbol: Bool, in context: CGContext) {
-        let size: CGFloat = isSymbol ? 56 : 46
+        let size: CGFloat = isSymbol ? 52 : 46
         let base = CTFontCreateUIFontForLanguage(.system, size, nil)
             ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
         let font = isSymbol ? base : (CTFontCreateCopyWithSymbolicTraits(base, size, nil, .traitBold, .traitBold) ?? base)
@@ -199,10 +204,43 @@ public enum WorkroomChatMarkDrawing {
         context.saveGState()
         // The geometry's y points down, and Core Text draws with y up.
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        context.textPosition = CGPoint(x: 50 - ink.midX, y: 50 + ink.midY)
-        if !isSymbol { context.setShadow(offset: .zero, blur: 2, color: CGColor(gray: 0, alpha: 0.18)) }
+        let position = CGPoint(x: 50 - ink.midX, y: 50 + ink.midY)
+        context.setShadow(offset: .zero, blur: 2, color: CGColor(gray: 0, alpha: 0.18))
+        if isSymbol {
+            contour(line, at: position, in: context)
+            context.setShadow(offset: .zero, blur: 0, color: nil)
+        }
+        context.textPosition = position
         CTLineDraw(line, context)
         context.restoreGState()
+    }
+
+    /// How far the contour reaches past the symbol's own edge, in the square's units.
+    private static let contourWidth: CGFloat = 2.5
+    /// The rings the symbol is stamped on to draw its contour, as fractions of its width: the
+    /// outer one dense enough to stay round at the largest mark, the inner two so a thin stroke
+    /// leaves no gap between itself and the outer ring.
+    private static let contourRings: [(reach: CGFloat, stamps: Int)] = [(1, 24), (2.0 / 3, 16), (1.0 / 3, 8)]
+
+    /// The symbol's outline grown by `contourWidth`, in white: the line stamped round its place,
+    /// then all that was stamped painted white, in one layer so its shadow falls once.
+    private static func contour(_ line: CTLine, at position: CGPoint, in context: CGContext) {
+        let square = CGRect(x: 0, y: 0, width: 100, height: 100)
+        context.beginTransparencyLayer(in: square, auxiliaryInfo: nil)
+        for ring in contourRings {
+            let reach = contourWidth * ring.reach
+            for stamp in 0..<ring.stamps {
+                let angle = CGFloat(stamp) / CGFloat(ring.stamps) * 2 * .pi
+                context.textPosition = CGPoint(x: position.x + reach * cos(angle), y: position.y + reach * sin(angle))
+                CTLineDraw(line, context)
+            }
+        }
+        context.saveGState()
+        context.setBlendMode(.sourceIn)
+        context.setFillColor(color(0xFFFFFF))
+        context.fill(square)
+        context.restoreGState()
+        context.endTransparencyLayer()
     }
 
     /// No letter: a circle, a bar and a dot in the chat's colour and two others it picks from.

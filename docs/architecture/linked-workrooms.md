@@ -451,6 +451,12 @@ were. Now the participant's root is the chats that asked them, and each chat has
 - **The agent may give its chat a symbol.** `workroom_ask` takes `chat_symbol`, one emoji
   (`WorkroomChatMark.validSymbol`: one character that draws as a picture), drawn instead of the
   initial; given again it changes, and the tool refuses anything else rather than storing it.
+  An emoji brings its own colours, often its tile's: on 2026-11-24 a recycling chat's ♻️ on green
+  read as one blur. So a symbol stands on a white contour, the white ink the palette was chosen
+  for drawn round the picture, and `WorkroomChatMarkDrawingTests` holds where it meets its tile to
+  WCAG's 3:1 for graphics — the five worst pairs measure 4.1 to 6.4, and 1.0 to 1.6 drawn bare. A
+  pale tile was tried and lost its edge on a light screen; a plate behind the emoji shrank it to a
+  coin.
 - **One drawing, every device.** `WorkroomChatMarkDrawing` (ThreadingRemoteKit, Core Graphics and
   Core Text, a 100-unit square with y down) draws a mark from its indices; the Mac's pane wraps it
   in an `NSImage` (`WorkroomChatMarkImage`) and the phone in a SwiftUI `Canvas`. Each device chooses
