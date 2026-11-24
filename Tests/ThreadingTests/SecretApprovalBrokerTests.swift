@@ -725,6 +725,29 @@ final class SecretApprovalBrokerTests: XCTestCase {
         XCTFail("the notice must come down once its client lets go")
     }
 
+    /// Two login shells this app forked had inherited the listener: `forkpty` copies every
+    /// descriptor not closed on exec, and a process holding the listener can accept a `wrap`.
+    func testNeitherTheListenerNorAConnectionOutlivesExec() async throws {
+        let broker = makeBroker()
+        try await enrolled(broker, Phone())
+        let (server, path, directory) = try startServer(broker)
+        defer {
+            server.stop()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let socket = try Self.connect(path)
+        defer { close(socket) }
+        Self.send(socket, #"{"op":"notice","client":"keyvault","title":"Allow EXAMPLE_API_TOKEN in the Keychain dialog","lines":["token: EXAMPLE_API_TOKEN"]}"#)
+        let shown = try JSONSerialization.jsonObject(with: try XCTUnwrap(Self.readLine(socket))) as? [String: Any]
+        XCTAssertEqual(shown?["state"] as? String, "shown", "the connection is accepted and held")
+
+        let serving = Self.socketsBound(to: path)
+        XCTAssertEqual(serving.count, 2, "the listener and the accepted connection")
+        for descriptor in serving {
+            XCTAssertNotEqual(fcntl(descriptor, F_GETFD) & FD_CLOEXEC, 0, "descriptor \(descriptor) survives exec")
+        }
+    }
+
     func testTheRequesterIsTheKernelsAccountOfTheCaller() {
         let chain = SecretApprovalLocalServer.requester(startingAt: getpid())
         XCTAssertFalse(chain.isEmpty)
@@ -754,6 +777,26 @@ final class SecretApprovalBrokerTests: XCTestCase {
         var timeout = timeval(tv_sec: 5, tv_usec: 0)
         setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         return socket
+    }
+
+    /// This process's sockets whose own address is `path`: the listener, and each connection it
+    /// accepted (a client's own end is unnamed).
+    private static func socketsBound(to path: String) -> [Int32] {
+        let bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nil, 0)
+        guard bytes > 0 else { return [] }
+        var listed = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / MemoryLayout<proc_fdinfo>.stride)
+        let used = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, &listed, bytes)
+        return listed.prefix(max(0, Int(used)) / MemoryLayout<proc_fdinfo>.stride).compactMap { info in
+            guard info.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) else { return nil }
+            var address = sockaddr_un()
+            var length = socklen_t(MemoryLayout<sockaddr_un>.size)
+            let named = withUnsafeMutablePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(info.proc_fd, $0, &length) }
+            }
+            guard named == 0, address.sun_family == sa_family_t(AF_UNIX) else { return nil }
+            let bound = withUnsafeBytes(of: address.sun_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            return bound == path ? info.proc_fd : nil
+        }
     }
 
     private static func send(_ socket: Int32, _ line: String) {

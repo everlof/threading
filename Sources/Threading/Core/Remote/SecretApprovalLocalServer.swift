@@ -174,6 +174,10 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
 
         let listener = socket(AF_UNIX, SOCK_STREAM, 0)
         guard listener >= 0 else { throw Failure.socket(errno: errno) }
+        // Closed on exec, like every long-lived descriptor here (see `EventLog`): terminals'
+        // shells are forked with `forkpty`, which copies the whole descriptor table, and a shell
+        // holding the listener could accept a client's `wrap`, which carries a secret in the clear.
+        _ = fcntl(listener, F_SETFD, FD_CLOEXEC)
         unlink(path)     // a socket file left by a previous run of this app
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
@@ -219,6 +223,7 @@ final class SecretApprovalLocalServer: @unchecked Sendable {
     private func acceptOne(_ listener: Int32) {
         let client = accept(listener, nil, nil)
         guard client >= 0 else { return }
+        _ = fcntl(client, F_SETFD, FD_CLOEXEC)     // not inherited from the listener: per descriptor
         var timeout = timeval(tv_sec: SecretApprovalLocalDefaults.receiveTimeoutSeconds, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         var noSignal: Int32 = 1

@@ -3442,7 +3442,9 @@ holds the secret: it seals it to the phone and hands back what the phone opened.
   twelve short lines. The broker adds `requester`, the connecting process chain as the kernel
   reports it (`LOCAL_PEERPID`), so the phone shows who asks rather than who claims to. Up to
   eight requests wait at once, each for 120 seconds unless the client asks for longer (local
-  protocol 2, below).
+  protocol 2, below). The listener and each connection are closed on exec (2026-11-24): two
+  login shells this app forked through `forkpty` had inherited the listener, and whatever
+  holds it can accept a `wrap`, which carries the secret in the clear.
 - **Telling the phone.** A request raises a `secretApproval` notification for the enrolled device
   and owner grant only. Its words are fixed ("Face ID approval waiting"); what is asked, and by
   whom, is read inside the app over the pinned route, never in the alert. It goes live to an open
