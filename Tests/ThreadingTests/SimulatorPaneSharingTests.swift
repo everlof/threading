@@ -1,5 +1,6 @@
 import AppKit
 import ThreadingRemoteKit
+import ThreadingScreenKit
 import ThreadingSimulatorKit
 import XCTest
 @testable import Threading
@@ -12,9 +13,9 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
     func testAPhoneKeepsAHiddenPanesStreamAndGivesItBack() async throws {
         let (pane, stream) = try await readyPane()
         let watcher = FakeShareObserver()
-        let viewer = SimulatorShareViewerID()
+        let viewer = ScreenShareViewerID()
 
-        pane.addShareViewer(viewer, observer: watcher)
+        pane.addShareViewer(viewer, consumer: watcher)
         pane.setPresented(false)
         try await eventually { pane.shareStatus == .live }
         XCTAssertEqual(stream.session.lastVisibility, true, "a phone is still watching")
@@ -26,7 +27,7 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
     func testEveryPictureReachesTheWatchingPhone() async throws {
         let (pane, stream) = try await readyPane()
         let watcher = FakeShareObserver()
-        pane.addShareViewer(SimulatorShareViewerID(), observer: watcher)
+        pane.addShareViewer(ScreenShareViewerID(), consumer: watcher)
         let shown = watcher.pictures.count
         stream.session.yield(try picture(width: 30, height: 60, shade: 0.4))
         try await eventually { watcher.pictures.count == shown + 1 }
@@ -34,11 +35,12 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
     func testAPhonesFingerIsNeverLiftedByAnotherTouchOrAnAgent() async throws {
         let (pane, stream) = try await readyPane()
-        let phone = SimulatorShareViewerID()
-        let other = SimulatorShareViewerID()
-        pane.addShareViewer(phone, observer: FakeShareObserver())
-        pane.addShareViewer(other, observer: FakeShareObserver())
+        let phone = ScreenShareViewerID()
+        let other = ScreenShareViewerID()
+        pane.addShareViewer(phone, consumer: FakeShareObserver())
+        pane.addShareViewer(other, consumer: FakeShareObserver())
 
+        XCTAssertEqual(pane.shareTraits.input, .oneFinger)
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
         XCTAssertEqual(pane.shareTouchOwner, .viewer(phone))
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.2, y: 0.2), from: other), .refused(.touchHeld))
@@ -59,8 +61,8 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
     func testAPhoneThatLeavesWithItsFingerDownLiftsIt() async throws {
         let (pane, stream) = try await readyPane()
-        let phone = SimulatorShareViewerID()
-        pane.addShareViewer(phone, observer: FakeShareObserver())
+        let phone = ScreenShareViewerID()
+        pane.addShareViewer(phone, consumer: FakeShareObserver())
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
         try await eventually { stream.session.inputs.contains("touch.began") }
 
@@ -71,8 +73,8 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
     func testHidingThePaneOnTheMacLeavesAPhonesFingerDown() async throws {
         let (pane, _) = try await readyPane()
-        let phone = SimulatorShareViewerID()
-        pane.addShareViewer(phone, observer: FakeShareObserver())
+        let phone = ScreenShareViewerID()
+        pane.addShareViewer(phone, consumer: FakeShareObserver())
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
         pane.setPresented(false)
         XCTAssertEqual(pane.shareTouchOwner, .viewer(phone), "switching tabs on the Mac is not the phone lifting")
@@ -80,8 +82,8 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
     func testAPhoneTapGoesThroughThePanesConsentedPath() async throws {
         let (pane, stream) = try await readyPane()
-        let phone = SimulatorShareViewerID()
-        pane.addShareViewer(phone, observer: FakeShareObserver())
+        let phone = ScreenShareViewerID()
+        pane.addShareViewer(phone, consumer: FakeShareObserver())
         let tapped = expectation(description: "accepted")
         pane.shareTap(at: CGPoint(x: 0.3, y: 0.7), from: phone) { outcome in
             if outcome == .accepted { tapped.fulfill() }
@@ -93,7 +95,7 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
     func testClosingTheTabTellsThePhone() async throws {
         let (pane, _) = try await readyPane()
         let watcher = FakeShareObserver()
-        pane.addShareViewer(SimulatorShareViewerID(), observer: watcher)
+        pane.addShareViewer(ScreenShareViewerID(), consumer: watcher)
         pane.terminate()
         XCTAssertTrue(watcher.wentAway)
     }
@@ -128,14 +130,14 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 // MARK: - Fakes
 
 @MainActor
-private final class FakeShareObserver: SimulatorShareSourceObserver {
+private final class FakeShareObserver: SharedScreenConsumer {
     var pictures: [CGImage] = []
     var changes = 0
     var wentAway = false
 
-    func shareSource(_ source: any SimulatorShareSource, didShow image: CGImage) { pictures.append(image) }
-    func shareSourceDidChange(_ source: any SimulatorShareSource) { changes += 1 }
-    func shareSourceDidGoAway(_ source: any SimulatorShareSource) { wentAway = true }
+    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage) { pictures.append(image) }
+    func shareSourceDidChange(_ source: any SharedScreenSource) { changes += 1 }
+    func shareSourceDidGoAway(_ source: any SharedScreenSource) { wentAway = true }
 }
 
 @MainActor

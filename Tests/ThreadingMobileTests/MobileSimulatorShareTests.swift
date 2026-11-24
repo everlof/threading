@@ -212,7 +212,7 @@ final class MobileWorkspaceSimulatorActivityTests: XCTestCase {
 
 /// The phone's video decoder, fed frames from the Mac's own encoder.
 final class MobileSimulatorVideoDecoderTests: XCTestCase {
-    // `SimulatorShareVideoEncoder` at a 128-pixel long side: a 64×128 picture of grey 0.3 as a
+    // `ScreenShareVideoEncoder` at a 128-pixel long side: a 64×128 picture of grey 0.3 as a
     // keyframe, then the same picture at grey 0.7 as a delta.
     private static let keyframe = Data(base64Encoded:
         "AgAWJ2QMFKwTFBAMEeBB5uAgICDwgEIQgAAEKO48sAAAAEsluABAAIV/tUBrn1XgJSqv+81rIlpwZgAD743QKOZ9UJA0lnG2Y8kizUWcP5X8uwl/22AAClF0mwABvRzIGDZvbGxtrnPTIez6wEA="

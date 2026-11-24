@@ -81,6 +81,13 @@ public enum RemoteSimulatorShare {
     }
 }
 
+/// The close codes a simulator socket ends with, beside the remote door's own (4001 unauthorized,
+/// 4003 forbidden, 4004 unknown). A viewer never reconnects after one of them.
+public enum RemoteSimulatorShareClose {
+    /// The viewer ended for the reason its last `simulatorState` gave.
+    public static let ended: UInt16 = 4010
+}
+
 /// What a viewer may do with a simulator.
 ///
 /// An owner's paired phone may always look at the simulators in a chat it can see. Driving one

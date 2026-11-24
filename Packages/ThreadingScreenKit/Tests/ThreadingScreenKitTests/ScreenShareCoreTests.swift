@@ -6,23 +6,22 @@ import ThreadingRemoteKit
 import VideoToolbox
 import XCTest
 import os
-@testable import Threading
+@testable import ThreadingScreenKit
 
-/// The isolated half of simulator sharing: the encoder that keeps a still screen off a phone's
-/// route, the stream that keeps at most two pictures in flight, and the grants that say which
-/// devices a phone may drive.
-final class SimulatorShareFrameEncoderTests: XCTestCase {
+/// The isolated half of screen sharing: the encoders that keep a still screen off a phone's route,
+/// and the stream that keeps a bounded amount in flight.
+final class ScreenShareFrameEncoderTests: XCTestCase {
     func testAPictureThatFitsKeepsItsSizeAndALargerOneKeepsItsAspect() {
-        XCTAssertTrue(SimulatorShareFrameEncoder.scaledSize(width: 600, height: 1_300, maximumLongSide: 1_600)
+        XCTAssertTrue(ScreenShareFrameEncoder.scaledSize(width: 600, height: 1_300, maximumLongSide: 1_600)
             == (600, 1_300))
-        XCTAssertTrue(SimulatorShareFrameEncoder.scaledSize(width: 1_206, height: 2_622, maximumLongSide: 1_311)
+        XCTAssertTrue(ScreenShareFrameEncoder.scaledSize(width: 1_206, height: 2_622, maximumLongSide: 1_311)
             == (603, 1_311))
-        XCTAssertTrue(SimulatorShareFrameEncoder.scaledSize(width: 2_622, height: 1_206, maximumLongSide: 1_311)
+        XCTAssertTrue(ScreenShareFrameEncoder.scaledSize(width: 2_622, height: 1_206, maximumLongSide: 1_311)
             == (1_311, 603))
     }
 
     func testEncodesADecodableJPEGAtTheViewersSize() throws {
-        let encoder = SimulatorShareFrameEncoder(maximumLongSide: 200)
+        let encoder = ScreenShareFrameEncoder(maximumLongSide: 200)
         guard case .encoded(let data) = encoder.encode(try picture(width: 300, height: 600, shade: 0.3)) else {
             return XCTFail("the first picture is always sent")
         }
@@ -35,7 +34,7 @@ final class SimulatorShareFrameEncoderTests: XCTestCase {
     }
 
     func testAStillScreenIsSentOnceAndAChangeIsSentAgain() throws {
-        let encoder = SimulatorShareFrameEncoder(maximumLongSide: 400)
+        let encoder = ScreenShareFrameEncoder(maximumLongSide: 400)
         let still = try picture(width: 120, height: 240, shade: 0.5)
         guard case .encoded = encoder.encode(still) else { return XCTFail("first picture") }
         XCTAssertEqual(encoder.encode(still), .unchanged)
@@ -47,7 +46,7 @@ final class SimulatorShareFrameEncoderTests: XCTestCase {
     }
 
     func testAPictureOfAnotherSizeIsNeverComparedWithTheOldOne() throws {
-        let encoder = SimulatorShareFrameEncoder(maximumLongSide: 400)
+        let encoder = ScreenShareFrameEncoder(maximumLongSide: 400)
         guard case .encoded = encoder.encode(try picture(width: 120, height: 240, shade: 0.5)) else {
             return XCTFail("first picture")
         }
@@ -58,16 +57,16 @@ final class SimulatorShareFrameEncoderTests: XCTestCase {
     }
 
     func testAFrameThatCannotFitIsNotSent() throws {
-        let encoder = SimulatorShareFrameEncoder(maximumLongSide: 400, maximumBytes: 10)
+        let encoder = ScreenShareFrameEncoder(maximumLongSide: 400, maximumBytes: 10)
         XCTAssertEqual(encoder.encode(try picture(width: 120, height: 240, shade: 0.5)), .failed)
     }
 }
 
 /// The video encoder's bytes are decoded here with VideoToolbox, the same framework the phone uses,
 /// so a stream the phone could not read fails on the Mac first.
-final class SimulatorShareVideoEncoderTests: XCTestCase {
+final class ScreenShareVideoEncoderTests: XCTestCase {
     func testTheFirstFrameIsAKeyframeThatDecodesAtTheViewersSize() throws {
-        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 200)
+        let encoder = ScreenShareVideoEncoder(maximumLongSide: 200)
         guard case .keyframe(let payload) = encoder.encode(try picture(width: 301, height: 600, shade: 0.3),
                                                            keyframe: false) else {
             return XCTFail("a stream starts with a keyframe")
@@ -80,7 +79,7 @@ final class SimulatorShareVideoEncoderTests: XCTestCase {
     }
 
     func testAChangeIsADeltaAndAStillScreenSettlesThenGoesQuiet() throws {
-        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 400)
+        let encoder = ScreenShareVideoEncoder(maximumLongSide: 400)
         guard case .keyframe(let keyframe) = encoder.encode(try picture(width: 120, height: 240, shade: 0.3),
                                                             keyframe: false) else {
             return XCTFail("first frame")
@@ -103,7 +102,7 @@ final class SimulatorShareVideoEncoderTests: XCTestCase {
     }
 
     func testANewSizeStartsANewStreamWithAKeyframe() throws {
-        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 400)
+        let encoder = ScreenShareVideoEncoder(maximumLongSide: 400)
         _ = encoder.encode(try picture(width: 120, height: 240, shade: 0.3), keyframe: false)
         guard case .keyframe(let payload) = encoder.encode(try picture(width: 240, height: 120, shade: 0.3),
                                                            keyframe: false) else {
@@ -115,23 +114,23 @@ final class SimulatorShareVideoEncoderTests: XCTestCase {
     }
 
     func testAFrameOverTheCeilingIsNotSentAndTheNextIsAKeyframe() throws {
-        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 400, maximumBytes: 8)
+        let encoder = ScreenShareVideoEncoder(maximumLongSide: 400, maximumBytes: 8)
         XCTAssertEqual(encoder.encode(try picture(width: 120, height: 240, shade: 0.3), keyframe: false), .tooLarge)
         XCTAssertEqual(encoder.encode(try picture(width: 120, height: 240, shade: 0.6), keyframe: false), .tooLarge,
                        "the keyframe that would follow is over the ceiling too")
     }
 
     func testTheBitRateFollowsTheSizeWithinBounds() {
-        XCTAssertEqual(SimulatorShareVideoEncoder.bitRate(width: 10, height: 10), 1_000_000)
-        XCTAssertEqual(SimulatorShareVideoEncoder.bitRate(width: 590, height: 1_280), 590 * 1_280 * 3)
-        XCTAssertEqual(SimulatorShareVideoEncoder.bitRate(width: 2_048, height: 2_048), 6_000_000)
+        XCTAssertEqual(ScreenShareVideoEncoder.bitRate(width: 10, height: 10), 1_000_000)
+        XCTAssertEqual(ScreenShareVideoEncoder.bitRate(width: 590, height: 1_280), 590 * 1_280 * 3)
+        XCTAssertEqual(ScreenShareVideoEncoder.bitRate(width: 2_048, height: 2_048), 6_000_000)
     }
 }
 
-final class SimulatorShareViewerStreamTests: XCTestCase {
+final class ScreenShareViewerStreamTests: XCTestCase {
     func testVideoStartsWithAKeyframeAndAViewerThatLostItsPlaceGetsAnother() throws {
         let sent = SentFrames()
-        let stream = SimulatorShareViewerStream(
+        let stream = ScreenShareViewerStream(
             pixelLongSide: 400, codec: .h264, send: { sent.append($0) }, minimumInterval: 0
         )
         stream.offer(try picture(width: 120, height: 240, shade: 0.2)); stream.drainForTesting()
@@ -145,7 +144,7 @@ final class SimulatorShareViewerStreamTests: XCTestCase {
 
     func testVideoKeepsMorePicturesInFlightThanStillsAndStillWaits() throws {
         let sent = SentFrames()
-        let stream = SimulatorShareViewerStream(
+        let stream = ScreenShareViewerStream(
             pixelLongSide: 400, codec: .h264, send: { sent.append($0) }, minimumInterval: 0
         )
         for step in 0..<20 {
@@ -162,7 +161,7 @@ final class SimulatorShareViewerStreamTests: XCTestCase {
 
     func testAStillsViewerIgnoresAKeyframeRequest() throws {
         let sent = SentFrames()
-        let stream = SimulatorShareViewerStream(pixelLongSide: 400, send: { sent.append($0) }, minimumInterval: 0)
+        let stream = ScreenShareViewerStream(pixelLongSide: 400, send: { sent.append($0) }, minimumInterval: 0)
         stream.offer(try picture(width: 40, height: 80, shade: 0.1)); stream.drainForTesting()
         stream.acknowledge(1)
         stream.requestKeyframe(); stream.drainForTesting()
@@ -171,7 +170,7 @@ final class SimulatorShareViewerStreamTests: XCTestCase {
 
     func testNoMoreThanTwoPicturesAreInFlightAndTheNewestWaits() throws {
         let sent = SentFrames()
-        let stream = SimulatorShareViewerStream(
+        let stream = ScreenShareViewerStream(
             pixelLongSide: 400,
             send: { sent.append($0) },
             minimumInterval: 0
@@ -191,7 +190,7 @@ final class SimulatorShareViewerStreamTests: XCTestCase {
 
     func testAnAcknowledgementCoversEveryEarlierFrame() throws {
         let sent = SentFrames()
-        let stream = SimulatorShareViewerStream(pixelLongSide: 400, send: { sent.append($0) }, minimumInterval: 0)
+        let stream = ScreenShareViewerStream(pixelLongSide: 400, send: { sent.append($0) }, minimumInterval: 0)
         stream.offer(try picture(width: 40, height: 80, shade: 0.1)); stream.drainForTesting()
         stream.offer(try picture(width: 40, height: 80, shade: 0.2)); stream.drainForTesting()
         stream.acknowledge(2)
@@ -203,7 +202,7 @@ final class SimulatorShareViewerStreamTests: XCTestCase {
     func testTheFrameRateIsCappedWithoutDroppingTheLastPicture() throws {
         let sent = SentFrames()
         let clock = ManualClock()
-        let stream = SimulatorShareViewerStream(
+        let stream = ScreenShareViewerStream(
             pixelLongSide: 400,
             send: { sent.append($0) },
             clock: { clock.now },
@@ -221,52 +220,11 @@ final class SimulatorShareViewerStreamTests: XCTestCase {
 
     func testAStoppedStreamSendsNothing() throws {
         let sent = SentFrames()
-        let stream = SimulatorShareViewerStream(pixelLongSide: 400, send: { sent.append($0) }, minimumInterval: 0)
+        let stream = ScreenShareViewerStream(pixelLongSide: 400, send: { sent.append($0) }, minimumInterval: 0)
         stream.stop()
         stream.offer(try picture(width: 40, height: 80, shade: 0.1))
         stream.drainForTesting()
         XCTAssertTrue(sent.sequences.isEmpty)
-    }
-}
-
-@MainActor
-final class SimulatorPhoneControlGrantsTests: XCTestCase {
-    func testAGrantIsPerDeviceRememberedAndAnnounced() throws {
-        let suite = "SimulatorPhoneControlGrantsTests.\(UUID().uuidString)"
-        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { store.removePersistentDomain(forName: suite) }
-        let center = NotificationCenter()
-        let grants = SimulatorPhoneControlGrants(store: store, notificationCenter: center)
-        let device = try XCTUnwrap(SimulatorDeviceID("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"))
-        let other = try XCTUnwrap(SimulatorDeviceID("BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB"))
-        let announced = OSAllocatedUnfairLock(initialState: [String]())
-        let token = center.addObserver(forName: SimulatorPhoneControlGrants.didChange, object: grants, queue: nil) {
-            let deviceID = $0.userInfo?[SimulatorPhoneControlGrants.deviceIDKey] as? String ?? ""
-            announced.withLock { $0.append(deviceID) }
-        }
-        defer { center.removeObserver(token) }
-
-        XCTAssertFalse(grants.allowsPhoneControl(of: device))
-        grants.setPhoneControl(true, for: device)
-        XCTAssertTrue(grants.allowsPhoneControl(of: device))
-        XCTAssertFalse(grants.allowsPhoneControl(of: other), "a grant never floats to another device")
-        XCTAssertTrue(SimulatorPhoneControlGrants(store: store).allowsPhoneControl(of: device),
-                      "a relaunch keeps it")
-        grants.setPhoneControl(true, for: device)
-        grants.setPhoneControl(false, for: device)
-        XCTAssertFalse(grants.allowsPhoneControl(of: device))
-        XCTAssertEqual(announced.withLock { $0 }, [device.rawValue, device.rawValue], "only real changes are announced")
-    }
-
-    func testTheRememberedGrantsAreBounded() throws {
-        let suite = "SimulatorPhoneControlGrantsTests.\(UUID().uuidString)"
-        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { store.removePersistentDomain(forName: suite) }
-        let grants = SimulatorPhoneControlGrants(store: store, notificationCenter: NotificationCenter())
-        let devices = (0..<70).map { SimulatorDeviceID(String(format: "AAAAAAAA-AAAA-AAAA-AAAA-%012d", $0))! }
-        devices.forEach { grants.setPhoneControl(true, for: $0) }
-        XCTAssertFalse(grants.allowsPhoneControl(of: devices[0]), "the oldest grants make room")
-        XCTAssertTrue(grants.allowsPhoneControl(of: devices[69]))
     }
 }
 

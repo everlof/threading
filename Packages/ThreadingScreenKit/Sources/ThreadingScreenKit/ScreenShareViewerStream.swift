@@ -5,7 +5,7 @@ import ThreadingRemoteKit
 /// One viewer's pictures: a bounded amount in flight, a bounded frame rate, and only the newest
 /// picture waiting beyond that.
 ///
-/// Every frame the device shows is offered; most are replaced before they are encoded. A picture
+/// Every frame the screen shows is offered; most are replaced before they are encoded. A picture
 /// is encoded only when the viewer has acknowledged enough of the earlier ones and the frame
 /// interval has passed, so a slow route lowers the frame rate instead of queueing pictures. The
 /// remote server closes a socket whose send backlog passes 2 MiB, and a queue of stale pictures
@@ -19,7 +19,7 @@ import ThreadingRemoteKit
 ///
 /// All state belongs to `queue`; `offer`, `acknowledge`, `requestKeyframe` and `stop` may be called
 /// from anywhere.
-final class SimulatorShareViewerStream: @unchecked Sendable {
+final class ScreenShareViewerStream: @unchecked Sendable {
     typealias Send = @Sendable (RemoteSimulatorFrame) -> Void
     typealias Clock = @Sendable () -> TimeInterval
 
@@ -47,8 +47,8 @@ final class SimulatorShareViewerStream: @unchecked Sendable {
     }
 
     private let queue: DispatchQueue
-    private let stillEncoder: SimulatorShareFrameEncoder
-    private var videoEncoder: SimulatorShareVideoEncoder?
+    private let stillEncoder: ScreenShareFrameEncoder
+    private var videoEncoder: ScreenShareVideoEncoder?
     private let send: Send
     private let clock: Clock
     private var pace: Pace
@@ -75,11 +75,11 @@ final class SimulatorShareViewerStream: @unchecked Sendable {
         minimumInterval: TimeInterval? = nil,
         maximumInFlight: Int? = nil
     ) {
-        queue = DispatchQueue(label: "codes.threading.simulator-share.viewer", qos: .userInitiated)
-        stillEncoder = SimulatorShareFrameEncoder(maximumLongSide: pixelLongSide)
+        queue = DispatchQueue(label: "codes.threading.screen-share.viewer", qos: .userInitiated)
+        stillEncoder = ScreenShareFrameEncoder(maximumLongSide: pixelLongSide)
         let base: Pace
         if codec == .h264 {
-            videoEncoder = SimulatorShareVideoEncoder(maximumLongSide: pixelLongSide)
+            videoEncoder = ScreenShareVideoEncoder(maximumLongSide: pixelLongSide)
             base = .video
         } else {
             base = .stills
@@ -93,7 +93,7 @@ final class SimulatorShareViewerStream: @unchecked Sendable {
         self.clock = clock
     }
 
-    /// The newest picture of the device. It replaces any picture still waiting.
+    /// The newest picture of the screen. It replaces any picture still waiting.
     func offer(_ image: CGImage) {
         queue.async { [self] in
             guard !isStopped else { return }

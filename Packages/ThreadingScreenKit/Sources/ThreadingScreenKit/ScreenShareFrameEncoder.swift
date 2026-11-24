@@ -5,7 +5,7 @@ import ImageIO
 import ThreadingRemoteKit
 import UniformTypeIdentifiers
 
-/// Turns one upright simulator picture into a JPEG small enough for a phone's route.
+/// Turns one upright picture of a screen into a JPEG small enough for a phone's route.
 ///
 /// It scales the picture to the viewer's long side, compares the scaled pixels with the last
 /// picture it encoded and answers `.unchanged` when they are the same: the helper keeps capturing
@@ -16,7 +16,7 @@ import UniformTypeIdentifiers
 /// The pixels go through vImage buffers kept from one frame to the next, so a frame allocates
 /// nothing but its JPEG. Not thread-safe: an encoder belongs to one viewer stream and is used only
 /// on its queue.
-final class SimulatorShareFrameEncoder {
+final class ScreenShareFrameEncoder {
     enum Output: Equatable {
         case encoded(Data)
         case unchanged

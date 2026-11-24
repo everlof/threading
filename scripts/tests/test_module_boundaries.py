@@ -21,12 +21,14 @@ class ModuleBoundaryTests(unittest.TestCase):
         self.controller = self.root / "Packages/ThreadingController/Sources/ThreadingController"
         self.controller_runtime = self.root / "Targets/Controller/Sources/ControllerRuntime"
         self.usage = self.root / "Packages/ThreadingUsage/Sources/ThreadingUsage"
+        self.screen = self.root / "Packages/ThreadingScreenKit/Sources/ThreadingScreenKit"
         self.domain.mkdir(parents=True)
         self.application.mkdir(parents=True)
         self.pty_host.mkdir(parents=True)
         self.controller.mkdir(parents=True)
         self.controller_runtime.mkdir(parents=True)
         self.usage.mkdir(parents=True)
+        self.screen.mkdir(parents=True)
         (self.usage / "Ledger.swift").write_text("import Foundation\nimport Darwin\n", encoding="utf-8")
         (self.controller / "Store.swift").write_text(
             "import Foundation\nimport CControllerSQLite\n", encoding="utf-8"
@@ -91,6 +93,21 @@ class ModuleBoundaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("imports ThreadingRemoteKit", result.stderr)
         self.assertIn("ThreadingPTYHostKit allows only", result.stderr)
+
+    def test_the_screen_kit_encodes_but_never_draws_or_names_the_app(self) -> None:
+        """A second host would link this package. AppKit here would tie it to a window, and the
+        app's module would tie it to Threading; the encoders' frameworks are all it needs."""
+        (self.screen / "Encoder.swift").write_text(
+            "import Foundation\nimport VideoToolbox\nimport ThreadingRemoteKit\n", encoding="utf-8"
+        )
+        (self.screen / "Leak.swift").write_text("import AppKit\nimport Threading\n", encoding="utf-8")
+
+        result = self.run_checker()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Leak.swift imports AppKit", result.stderr)
+        self.assertIn("Leak.swift imports Threading;", result.stderr)
+        self.assertNotIn("Encoder.swift", result.stderr)
 
     def test_controller_cannot_import_pty_or_app_services(self) -> None:
         (self.controller / "Leak.swift").write_text(

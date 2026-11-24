@@ -7,7 +7,7 @@ import os
 import ThreadingRemoteKit
 import VideoToolbox
 
-/// Turns upright device pictures into an H.264 stream for one viewer.
+/// Turns upright pictures of a screen into an H.264 stream for one viewer.
 ///
 /// A changed screen costs a few kilobytes as a delta frame, where a JPEG still of the same screen
 /// costs a hundred or more, so the same route carries several times the frame rate. The encoder is
@@ -24,7 +24,7 @@ import VideoToolbox
 ///
 /// Each frame is encoded and completed before `encode` returns, so a caller decides about one frame
 /// at a time. Not thread-safe: an encoder belongs to one viewer stream and is used only on its queue.
-final class SimulatorShareVideoEncoder {
+final class ScreenShareVideoEncoder {
     enum Output: Equatable {
         /// An `h264Key` payload: the parameter sets, then the picture.
         case keyframe(Data)
@@ -85,7 +85,7 @@ final class SimulatorShareVideoEncoder {
     /// The size a picture is encoded at: the JPEG encoder's, rounded down to even numbers, which
     /// every H.264 encoder accepts.
     static func encodedSize(width: Int, height: Int, maximumLongSide: Int) -> (width: Int, height: Int) {
-        let size = SimulatorShareFrameEncoder.scaledSize(width: width, height: height, maximumLongSide: maximumLongSide)
+        let size = ScreenShareFrameEncoder.scaledSize(width: width, height: height, maximumLongSide: maximumLongSide)
         return (size.width & ~1, size.height & ~1)
     }
 
@@ -223,7 +223,7 @@ final class SimulatorShareVideoEncoder {
             decode: nil,
             renderingIntent: .defaultIntent
         )
-        guard SimulatorShareFrameEncoder.fit(&source, width: image.width, height: image.height) != .failed,
+        guard ScreenShareFrameEncoder.fit(&source, width: image.width, height: image.height) != .failed,
               vImageBuffer_InitWithCGImage(&source, &format, nil, image, vImage_Flags(kvImageNoAllocate))
                 == kvImageNoError else { return nil }
 

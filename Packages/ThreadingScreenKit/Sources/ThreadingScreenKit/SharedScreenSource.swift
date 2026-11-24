@@ -1,0 +1,123 @@
+import CoreGraphics
+import Foundation
+import ThreadingRemoteKit
+
+// MARK: - Values
+
+/// One attached viewer, minted by the center for each socket it serves.
+public struct ScreenShareViewerID: Hashable, Sendable {
+    public let rawValue: UUID
+
+    public init(_ rawValue: UUID = UUID()) {
+        self.rawValue = rawValue
+    }
+}
+
+/// Who holds a screen's one finger. A screen that takes input takes a single contact, so whoever
+/// put it down keeps it until it lifts; anyone else's touch is refused rather than allowed to lift
+/// theirs.
+public enum SharedScreenTouchOwner: Equatable, Sendable {
+    /// The person at the host, in the pane or its presenter window.
+    case local
+    case viewer(ScreenShareViewerID)
+}
+
+/// Where a shared screen stands, as its source knows it.
+public enum SharedScreenStatus: Equatable, Sendable {
+    /// Adopting the device or opening its stream.
+    case connecting
+    case live
+    /// Something else holds the device for a moment, such as a Simulator's public `simctl`
+    /// transaction (install, launch, capture).
+    case busy
+    /// The live stream dropped; the source is reconnecting or showing slow fallback pictures.
+    case reconnecting
+    /// The device failed to start or is no longer available.
+    case unavailable
+}
+
+/// What became of a touch a viewer sent.
+public enum SharedScreenInputOutcome: Equatable, Sendable {
+    case accepted
+    /// The touch belongs to a gesture the viewer does not hold; nothing to report.
+    case ignored
+    case refused(RemoteSimulatorRefusal)
+}
+
+/// What a screen can take from a viewer.
+public enum SharedScreenInput: Equatable, Sendable {
+    /// Nothing: it is only watched.
+    case none
+    /// One finger at a time, as a Simulator takes it.
+    case oneFinger
+}
+
+/// What a screen says about itself. What may be done with a screen is decided by these, never by
+/// asking what kind of screen it is, so a new kind gets every consumer without either naming the
+/// other.
+public struct SharedScreenTraits: Equatable, Sendable {
+    /// Whether a viewer could ever touch it. Its host still decides whether one may.
+    public var input: SharedScreenInput
+
+    public init(input: SharedScreenInput) {
+        self.input = input
+    }
+}
+
+// MARK: - Seams
+
+/// The socket a viewer's pictures and state travel on. The remote door's connection is one.
+public protocol ScreenShareChannel: AnyObject, Sendable {
+    func sendText(_ text: String)
+    func sendBinary(_ data: Data)
+    func sendClose(code: UInt16, reason: String)
+}
+
+/// A screen its host shows, which viewers may watch and, when allowed, touch. In Threading the
+/// Simulator pane and the iPhone pane are the sources: each already owns its stream, its consent
+/// and its one finger, so a viewer is a presenter that happens to be on a phone. It holds pictures
+/// flowing and never owns the device.
+@MainActor
+public protocol SharedScreenSource: AnyObject {
+    /// The exact screen this source shows, adopted or about to be.
+    var shareScreenID: SharedScreenID? { get }
+    var shareScreenName: String { get }
+    var shareRuntimeName: String? { get }
+    var shareStatus: SharedScreenStatus { get }
+    var shareTraits: SharedScreenTraits { get }
+    var shareTouchOwner: SharedScreenTouchOwner? { get }
+    /// Starts pictures for the viewer, adopting the device first when nothing has yet. The
+    /// consumer hears every picture and every change until `removeShareViewer`.
+    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer)
+    /// Stops the viewer's pictures and lifts any finger it still holds.
+    func removeShareViewer(_ viewer: ScreenShareViewerID)
+    func shareTap(
+        at point: CGPoint,
+        from viewer: ScreenShareViewerID,
+        completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
+    )
+    func shareTouch(
+        _ phase: RemoteSimulatorTouchPhase,
+        at point: CGPoint,
+        from viewer: ScreenShareViewerID
+    ) -> SharedScreenInputOutcome
+}
+
+/// Anything that takes a screen's pictures.
+@MainActor
+public protocol SharedScreenConsumer: AnyObject {
+    /// Every upright picture the source shows. Called on the main actor at the stream's rate, so
+    /// it must only hand the image on.
+    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage)
+    /// The status, the touch owner, the screen or its name changed.
+    func shareSourceDidChange(_ source: any SharedScreenSource)
+    /// The tab closed or the pane was torn down.
+    func shareSourceDidGoAway(_ source: any SharedScreenSource)
+}
+
+/// Finds the screens an owner offers its viewers. The host installs one; the kit never reaches
+/// into a pane.
+@MainActor
+public protocol SharedScreenResolving: AnyObject {
+    func sharedScreens(for owner: ScreenOwnerID) -> [any SharedScreenSource]
+}

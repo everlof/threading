@@ -1,114 +1,84 @@
 import CoreGraphics
 import ThreadingRemoteKit
 import XCTest
-@testable import Threading
+@testable import ThreadingScreenKit
 
-/// What a phone may do with a Mac's simulator is decided in the center, for every message —
-/// never by what the phone shows. These drive it with a fake device and a fake socket.
+/// What a viewer may do with a screen is decided in the center, for every message, never by what
+/// the viewer shows. These drive it with a fake screen, a fake socket and a fake host whose answer
+/// for control is a set of screens.
 @MainActor
-final class SimulatorShareCenterTests: XCTestCase {
-    private var suite = ""
-    private var store: UserDefaults!
-    private var grants: SimulatorPhoneControlGrants!
-    private var notifications: NotificationCenter!
-    private var resolver: FakeShareResolver!
-    private var consent: Bool?
-    private var visible = true
-    private var center: SimulatorShareCenter!
-    private let sessionID = SessionID()
-    private let device = SimulatorDeviceID("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+final class ScreenShareCenterTests: XCTestCase {
+    private var resolver: FakeScreenResolver!
+    /// The host's half of control: the screens it lets viewers drive.
+    private var hostAllowsControl: Set<SharedScreenID> = []
+    private var center: ScreenShareCenter!
+    private let owner = ScreenOwnerID("chat")
+    private let screen = SharedScreenID.simulator("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
+    private let cabledPhone = SharedScreenID.iPhone("00008140-000C208C1108801C")
 
     override func setUp() async throws {
-        suite = "SimulatorShareCenterTests.\(UUID().uuidString)"
-        store = UserDefaults(suiteName: suite)
-        notifications = NotificationCenter()
-        grants = SimulatorPhoneControlGrants(store: store, notificationCenter: notifications)
-        resolver = FakeShareResolver()
-        consent = true
-        visible = true
-        center = SimulatorShareCenter(
-            grants: grants,
-            isSessionVisible: { [weak self] _ in self?.visible ?? false },
-            notificationCenter: notifications,
-            touchIdleLimit: .milliseconds(150)
-        )
-        center.install(resolver) { [weak self] _ in self?.consent }
-    }
-
-    override func tearDown() async throws {
-        store.removePersistentDomain(forName: suite)
+        resolver = FakeScreenResolver()
+        hostAllowsControl = []
+        center = ScreenShareCenter(touchIdleLimit: .milliseconds(150))
+        center.install(resolver) { [weak self] in self?.hostAllowsControl.contains($0) ?? false }
     }
 
     // MARK: Access
 
-    func testAPhoneWatchesUnlessTheMacAllowsControlAndConsents() {
-        let source = resolver.add(device, to: sessionID)
-        XCTAssertEqual(center.simulators(for: sessionID, canDrive: true).map(\.access), [.view])
+    func testAViewerWatchesUnlessTheHostAllowsControlAndTheCredentialDrives() {
+        let source = resolver.add(screen, to: owner)
+        XCTAssertEqual(center.screens(for: owner, canDrive: true).map(\.access), [.view])
 
-        grants.setPhoneControl(true, for: device)
-        XCTAssertEqual(center.simulators(for: sessionID, canDrive: true).map(\.access), [.control])
-        XCTAssertEqual(center.simulators(for: sessionID, canDrive: false).map(\.access), [.view],
+        hostAllowsControl.insert(screen)
+        XCTAssertEqual(center.screens(for: owner, canDrive: true).map(\.access), [.control])
+        XCTAssertEqual(center.screens(for: owner, canDrive: false).map(\.access), [.view],
                        "a phone paired view-only never drives")
-        consent = nil
-        XCTAssertEqual(center.simulators(for: sessionID, canDrive: true).map(\.access), [.view],
-                       "without the Mac's own consent no phone drives")
-        consent = true
-        XCTAssertEqual(center.simulators(for: sessionID, canDrive: true).first?.name, source.shareDeviceName)
+        XCTAssertEqual(center.screens(for: owner, canDrive: true).first?.name, source.shareScreenName)
     }
 
-    func testAHiddenChatListsNothing() {
-        _ = resolver.add(device, to: sessionID)
-        visible = false
-        XCTAssertTrue(center.simulators(for: sessionID, canDrive: true).isEmpty)
+    func testAnOwnerWithNoScreensListsNothingAndServesNothing() {
+        let channel = FakeShareChannel()
+        XCTAssertTrue(center.screens(for: owner, canDrive: true).isEmpty)
+        XCTAssertFalse(attach(channel, canDrive: true))
+        center.drainMessagesForTesting()
+        XCTAssertEqual(channel.states.last?.reason, .removed)
     }
 
-    func testAndroidDevicesAreNotListedAndTheListIsBounded() {
+    func testScreensNoViewerIsOfferedAreNotListedAndTheListIsBounded() {
         for index in 0..<6 {
-            _ = resolver.add(SimulatorDeviceID(String(format: "AAAAAAAA-AAAA-AAAA-AAAA-%012d", index))!, to: sessionID)
+            _ = resolver.add(.simulator(String(format: "AAAAAAAA-AAAA-AAAA-AAAA-%012d", index)), to: owner)
         }
-        _ = resolver.add(SimulatorDeviceID("android-avd:Pixel_8")!, to: sessionID)
-        let listed = center.simulators(for: sessionID, canDrive: true)
+        _ = resolver.add(.android("android-avd:Pixel_8"), to: owner)
+        let listed = center.screens(for: owner, canDrive: true)
         XCTAssertEqual(listed.count, RemoteSimulatorShare.maximumListedSimulators)
         XCTAssertFalse(listed.contains { $0.id.hasPrefix("android") })
     }
 
-    // MARK: Physical iPhones
+    // MARK: Screens that take no input
 
-    private let cabledPhone = SharedDeviceID.iPhone(PhysicalDeviceID("00008140-000C208C1108801C")!)
+    func testAScreenThatTakesNoInputIsListedForWatchingOnly() {
+        _ = resolver.add(screen, to: owner)
+        _ = resolver.add(cabledPhone, to: owner, traits: SharedScreenTraits(input: .none))
+        hostAllowsControl = [screen, cabledPhone]
 
-    func testSharedDeviceIDsKeepTheSimulatorWireFormAndPrefixAnIPhone() {
-        XCTAssertEqual(SharedDeviceID(device.rawValue), .simulator(device),
-                       "a phone built before iPhones were shared still addresses its Simulator")
-        XCTAssertEqual(SharedDeviceID("android-avd:Pixel_8"), .simulator(SimulatorDeviceID("android-avd:Pixel_8")!))
-        XCTAssertEqual(cabledPhone.rawValue, "iphone:00008140-000C208C1108801C")
-        XCTAssertEqual(SharedDeviceID(cabledPhone.rawValue), cabledPhone)
-        XCTAssertNil(SharedDeviceID("iphone:"))
-        XCTAssertNil(SharedDeviceID("iphone:../../etc"))
-        XCTAssertNil(SharedDeviceID("00008140-000C208C1108801C"), "a bare UDID is neither form")
-    }
+        let listed = center.screens(for: owner, canDrive: true)
 
-    func testACabledIPhoneIsListedAsAnIPhoneThatIsOnlyWatched() {
-        _ = resolver.add(device, to: sessionID)
-        _ = resolver.add(cabledPhone, to: sessionID)
-        grants.setPhoneControl(true, for: device)
-
-        let listed = center.simulators(for: sessionID, canDrive: true)
-
-        XCTAssertEqual(listed.map(\.id), [device.rawValue, cabledPhone.rawValue])
+        XCTAssertEqual(listed.map(\.id), [screen.rawValue, "iphone:00008140-000C208C1108801C"])
         XCTAssertEqual(listed.map(\.kind), [.simulator, .iPhone])
         XCTAssertEqual(listed.map(\.access), [.control, .view],
-                       "no grant, consent or credential lets a phone drive a physical iPhone")
+                       "no host answer or credential lets a viewer drive a screen that takes no input")
     }
 
-    func testAnIPhoneViewerWatchesAndEveryTouchIsRefused() throws {
-        let source = resolver.add(cabledPhone, to: sessionID)
+    func testEveryTouchOnAScreenThatTakesNoInputIsRefused() throws {
+        hostAllowsControl = [cabledPhone]
+        let source = resolver.add(cabledPhone, to: owner, traits: SharedScreenTraits(input: .none))
         let channel = FakeShareChannel()
         XCTAssertTrue(attach(channel, to: cabledPhone, canDrive: true))
         source.show(try picture(width: 60, height: 120, shade: 0.4))
         try waitUntil { channel.frames.count == 1 }
 
-        center.receiveSimulatorMessage(.tap(x: 0.5, y: 0.5), from: channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.receive(.tap(x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.receive(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
         center.drainMessagesForTesting()
 
         XCTAssertEqual(channel.states.last?.access, .view)
@@ -120,24 +90,24 @@ final class SimulatorShareCenterTests: XCTestCase {
     // MARK: Viewing
 
     func testAViewerHearsItsStateAndGetsPicturesUntilItLeaves() throws {
-        let source = resolver.add(device, to: sessionID)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         XCTAssertTrue(attach(channel, canDrive: true))
         center.drainMessagesForTesting()
         XCTAssertEqual(channel.states.last?.status, .live)
         XCTAssertEqual(channel.states.last?.access, .view)
-        XCTAssertEqual(source.observers.count, 1, "the viewer keeps the device's frames flowing")
+        XCTAssertEqual(source.consumers.count, 1, "the viewer keeps the screen's pictures flowing")
 
         source.show(try picture(width: 60, height: 120, shade: 0.4))
         try waitUntil { channel.frames.count == 1 }
         XCTAssertEqual(channel.frames.first?.tag, .jpeg)
 
-        center.detachSimulatorViewer(channel)
-        XCTAssertTrue(source.observers.isEmpty, "a closed socket gives the frames back")
+        center.detachViewer(channel)
+        XCTAssertTrue(source.consumers.isEmpty, "a closed socket gives the pictures back")
     }
 
     func testAViewerThatDecodesVideoGetsAKeyframeAndCanAskForAnother() throws {
-        let source = resolver.add(device, to: sessionID)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         XCTAssertTrue(attach(channel, canDrive: false, codecs: [.unknown("av1"), .h264]))
         let still = try picture(width: 120, height: 240, shade: 0.4)
@@ -145,26 +115,26 @@ final class SimulatorShareCenterTests: XCTestCase {
         try waitUntil { channel.frames.count == 1 }
         XCTAssertEqual(channel.frames.first?.tag, .h264Key, "video starts with a keyframe")
         let first = try XCTUnwrap(channel.frames.first)
-        center.receiveSimulatorMessage(.ack(frame: first.sequence), from: channel, canDrive: false)
+        center.receive(.ack(frame: first.sequence), from: channel, canDrive: false)
 
-        center.receiveSimulatorMessage(.keyframeRequest, from: channel, canDrive: false)
+        center.receive(.keyframeRequest, from: channel, canDrive: false)
         try waitUntil { channel.frames.contains { $0.sequence != first.sequence && $0.tag == .h264Key } }
-        center.detachSimulatorViewer(channel)
+        center.detachViewer(channel)
     }
 
     func testAViewerThatListsNoVideoGetsStills() throws {
-        let source = resolver.add(device, to: sessionID)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         XCTAssertTrue(attach(channel, canDrive: false, codecs: [.unknown("av1")]))
         source.show(try picture(width: 120, height: 240, shade: 0.4))
         try waitUntil { channel.frames.count == 1 }
         XCTAssertEqual(channel.frames.first?.tag, .jpeg)
-        center.receiveSimulatorMessage(.keyframeRequest, from: channel, canDrive: false)
+        center.receive(.keyframeRequest, from: channel, canDrive: false)
         center.drainMessagesForTesting()
-        center.detachSimulatorViewer(channel)
+        center.detachViewer(channel)
     }
 
-    func testAnUnknownDeviceIsRefusedWithAReason() {
+    func testAnUnknownScreenIsRefusedWithAReason() {
         let channel = FakeShareChannel()
         XCTAssertFalse(attach(channel, canDrive: true))
         center.drainMessagesForTesting()
@@ -173,9 +143,9 @@ final class SimulatorShareCenterTests: XCTestCase {
         XCTAssertEqual(channel.closeCodes, [RemoteSimulatorShareClose.ended])
     }
 
-    func testADeviceServesALimitedNumberOfViewers() {
-        _ = resolver.add(device, to: sessionID)
-        for _ in 0..<SimulatorShareCenter.maximumViewersPerDevice {
+    func testAScreenServesALimitedNumberOfViewers() {
+        _ = resolver.add(screen, to: owner)
+        for _ in 0..<ScreenShareCenter.maximumViewersPerScreen {
             XCTAssertTrue(attach(FakeShareChannel(), canDrive: true))
         }
         let refused = FakeShareChannel()
@@ -184,8 +154,8 @@ final class SimulatorShareCenterTests: XCTestCase {
         XCTAssertEqual(refused.states.last?.reason, .tooManyViewers)
     }
 
-    func testAViewerEndsWhenItsDeviceLeavesTheWorkspace() {
-        let source = resolver.add(device, to: sessionID)
+    func testAViewerEndsWhenItsScreenGoesAway() {
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
         source.goAway()
@@ -193,21 +163,32 @@ final class SimulatorShareCenterTests: XCTestCase {
         XCTAssertEqual(channel.states.last?.status, .ended)
         XCTAssertEqual(channel.states.last?.reason, .removed)
         XCTAssertEqual(channel.closeCodes, [RemoteSimulatorShareClose.ended])
-        XCTAssertTrue(source.observers.isEmpty)
+        XCTAssertTrue(source.consumers.isEmpty)
     }
 
-    func testAViewerEndsWhenThePaneSwitchesToAnotherDevice() {
-        let source = resolver.add(device, to: sessionID)
+    func testAViewerEndsWhenThePaneSwitchesToAnotherScreen() {
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        source.shareDeviceID = SimulatorDeviceID("BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB").map(SharedDeviceID.simulator)
+        source.shareScreenID = .simulator("BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")
         source.changed()
         center.drainMessagesForTesting()
         XCTAssertEqual(channel.states.last?.reason, .removed)
     }
 
-    func testABusyDevicePausesItsViewers() {
-        let source = resolver.add(device, to: sessionID)
+    func testAViewerEndsWhenItsScreenChangesWhatItTakes() {
+        let source = resolver.add(screen, to: owner)
+        let channel = FakeShareChannel()
+        attach(channel, canDrive: true)
+        source.shareTraits = SharedScreenTraits(input: .none)
+        source.changed()
+        center.drainMessagesForTesting()
+        XCTAssertEqual(channel.states.last?.status, .ended)
+        XCTAssertEqual(channel.states.last?.reason, .removed)
+    }
+
+    func testABusyScreenPausesItsViewers() {
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
         source.shareStatus = .busy
@@ -223,29 +204,29 @@ final class SimulatorShareCenterTests: XCTestCase {
 
     // MARK: Touching
 
-    func testAWatchingPhonesTouchIsRefusedOnTheMac() {
-        let source = resolver.add(device, to: sessionID)
+    func testAWatchingViewersTouchIsRefused() {
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        center.receiveSimulatorMessage(.tap(x: 0.5, y: 0.5), from: channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.receive(.tap(x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.receive(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
         center.drainMessagesForTesting()
         XCTAssertTrue(source.taps.isEmpty)
         XCTAssertTrue(source.touches.isEmpty)
         XCTAssertEqual(channel.refusals, [.viewOnly, .viewOnly])
     }
 
-    func testAControllingPhoneTapsAndDragsThroughTheSource() {
-        grants.setPhoneControl(true, for: device)
-        let source = resolver.add(device, to: sessionID)
+    func testAControllingViewerTapsAndDragsThroughTheSource() {
+        hostAllowsControl.insert(screen)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        center.receiveSimulatorMessage(.tap(x: 0.25, y: 0.75), from: channel, canDrive: true)
+        center.receive(.tap(x: 0.25, y: 0.75), from: channel, canDrive: true)
         XCTAssertEqual(source.taps, [CGPoint(x: 0.25, y: 0.75)])
 
-        center.receiveSimulatorMessage(.touch(.began, x: 0.1, y: 0.2), from: channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.moved, x: 0.1, y: 0.4), from: channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.ended, x: 0.1, y: 0.6), from: channel, canDrive: true)
+        center.receive(.touch(.began, x: 0.1, y: 0.2), from: channel, canDrive: true)
+        center.receive(.touch(.moved, x: 0.1, y: 0.4), from: channel, canDrive: true)
+        center.receive(.touch(.ended, x: 0.1, y: 0.6), from: channel, canDrive: true)
         XCTAssertEqual(source.touches.map(\.phase), [.began, .moved, .ended])
         XCTAssertNil(source.shareTouchOwner)
         center.drainMessagesForTesting()
@@ -253,11 +234,11 @@ final class SimulatorShareCenterTests: XCTestCase {
     }
 
     func testTheCredentialIsCheckedOnEveryMessage() {
-        grants.setPhoneControl(true, for: device)
-        let source = resolver.add(device, to: sessionID)
+        hostAllowsControl.insert(screen)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        center.receiveSimulatorMessage(.tap(x: 0.5, y: 0.5), from: channel, canDrive: false)
+        center.receive(.tap(x: 0.5, y: 0.5), from: channel, canDrive: false)
         center.drainMessagesForTesting()
         XCTAssertTrue(source.taps.isEmpty)
         XCTAssertEqual(channel.refusals, [.viewOnly])
@@ -265,78 +246,82 @@ final class SimulatorShareCenterTests: XCTestCase {
     }
 
     func testAPointOutsideThePictureIsIgnored() {
-        grants.setPhoneControl(true, for: device)
-        let source = resolver.add(device, to: sessionID)
+        hostAllowsControl.insert(screen)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        center.receiveSimulatorMessage(.tap(x: 1.5, y: 0.5), from: channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.began, x: .nan, y: 0.5), from: channel, canDrive: true)
+        center.receive(.tap(x: 1.5, y: 0.5), from: channel, canDrive: true)
+        center.receive(.touch(.began, x: .nan, y: 0.5), from: channel, canDrive: true)
         XCTAssertTrue(source.taps.isEmpty)
         XCTAssertTrue(source.touches.isEmpty)
     }
 
     func testOneFingerAtATimeAndEveryViewerSeesWhoHoldsIt() {
-        grants.setPhoneControl(true, for: device)
-        let source = resolver.add(device, to: sessionID)
+        hostAllowsControl.insert(screen)
+        let source = resolver.add(screen, to: owner)
         let first = FakeShareChannel()
         let second = FakeShareChannel()
         attach(first, canDrive: true)
         attach(second, canDrive: true)
 
-        center.receiveSimulatorMessage(.touch(.began, x: 0.5, y: 0.5), from: first, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.began, x: 0.2, y: 0.2), from: second, canDrive: true)
-        center.receiveSimulatorMessage(.tap(x: 0.2, y: 0.2), from: second, canDrive: true)
+        center.receive(.touch(.began, x: 0.5, y: 0.5), from: first, canDrive: true)
+        center.receive(.touch(.began, x: 0.2, y: 0.2), from: second, canDrive: true)
+        center.receive(.tap(x: 0.2, y: 0.2), from: second, canDrive: true)
         center.drainMessagesForTesting()
         XCTAssertEqual(second.refusals, [.touchHeld, .touchHeld])
         XCTAssertEqual(first.states.last?.touchHolder, .viewer)
         XCTAssertEqual(second.states.last?.touchHolder, .someoneElse)
 
-        center.receiveSimulatorMessage(.touch(.moved, x: 0.9, y: 0.9), from: second, canDrive: true)
+        center.receive(.touch(.moved, x: 0.9, y: 0.9), from: second, canDrive: true)
         XCTAssertEqual(source.touches.map(\.phase), [.began, .began],
-                       "a move from someone without the finger never reaches the device")
-        center.receiveSimulatorMessage(.touch(.ended, x: 0.5, y: 0.6), from: first, canDrive: true)
+                       "a move from someone without the finger never reaches the screen")
+        center.receive(.touch(.ended, x: 0.5, y: 0.6), from: first, canDrive: true)
         center.drainMessagesForTesting()
         XCTAssertEqual(second.states.last?.touchHolder, .nobody)
     }
 
-    func testTakingControlBackLiftsTheFingerAndDowngradesTheViewer() {
-        grants.setPhoneControl(true, for: device)
-        let source = resolver.add(device, to: sessionID)
+    func testTakingControlBackLiftsTheFingerDowngradesTheViewerAndTellsItsOwner() {
+        hostAllowsControl.insert(screen)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
+        var changedOwners: [ScreenOwnerID] = []
+        center.onScreensChanged = { changedOwners.append($0) }
         attach(channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.receive(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
         XCTAssertNotNil(source.shareTouchOwner)
 
-        grants.setPhoneControl(false, for: device)
+        hostAllowsControl.remove(screen)
+        center.viewerControlChanged(for: screen)
         center.drainMessagesForTesting()
         XCTAssertNil(source.shareTouchOwner, "the finger is lifted, never left pressed")
         XCTAssertEqual(source.touches.last?.phase, .cancelled)
         XCTAssertEqual(channel.states.last?.access, .view)
+        XCTAssertEqual(changedOwners, [owner])
     }
 
-    func testAFingerThatStopsMovingIsLiftedByTheMac() async throws {
-        grants.setPhoneControl(true, for: device)
-        let source = resolver.add(device, to: sessionID)
+    func testAFingerThatStopsMovingIsLifted() async throws {
+        hostAllowsControl.insert(screen)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.receive(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertNil(source.shareTouchOwner)
         XCTAssertEqual(source.touches.last?.phase, .cancelled)
     }
 
     func testLeavingWithAFingerDownLiftsIt() {
-        grants.setPhoneControl(true, for: device)
-        let source = resolver.add(device, to: sessionID)
+        hostAllowsControl.insert(screen)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: true)
-        center.receiveSimulatorMessage(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
-        center.detachSimulatorViewer(channel)
+        center.receive(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
+        center.detachViewer(channel)
         XCTAssertNil(source.shareTouchOwner)
     }
 
     func testAcknowledgementsLetTheNextPictureThrough() throws {
-        let source = resolver.add(device, to: sessionID)
+        let source = resolver.add(screen, to: owner)
         let channel = FakeShareChannel()
         attach(channel, canDrive: false)
         source.show(try picture(width: 40, height: 80, shade: 0.1))
@@ -349,7 +334,7 @@ final class SimulatorShareCenterTests: XCTestCase {
         XCTAssertEqual(channel.frames.count, 2, "two unacknowledged pictures: the third waits")
 
         let first = try XCTUnwrap(channel.frames.first)
-        center.receiveSimulatorMessage(.ack(frame: first.sequence), from: channel, canDrive: false)
+        center.receive(.ack(frame: first.sequence), from: channel, canDrive: false)
         try waitUntil { channel.frames.count == 3 }
     }
 
@@ -358,12 +343,12 @@ final class SimulatorShareCenterTests: XCTestCase {
     @discardableResult
     private func attach(
         _ channel: FakeShareChannel,
-        to deviceID: SharedDeviceID? = nil,
+        to screen: SharedScreenID? = nil,
         canDrive: Bool,
         codecs: [RemoteSimulatorCodec] = []
     ) -> Bool {
-        center.attachSimulatorViewer(
-            channel, sessionID: sessionID, deviceID: deviceID ?? .simulator(device),
+        center.attachViewer(
+            channel, owner: owner, screen: screen ?? self.screen,
             canDrive: canDrive, pixelLongSide: 400, codecs: codecs
         )
     }
@@ -380,52 +365,54 @@ final class SimulatorShareCenterTests: XCTestCase {
 // MARK: - Fakes
 
 @MainActor
-private final class FakeShareResolver: SimulatorShareSourceResolving {
-    private var sources: [SessionID: [FakeShareSource]] = [:]
+private final class FakeScreenResolver: SharedScreenResolving {
+    private var sources: [ScreenOwnerID: [FakeScreenSource]] = [:]
 
-    func add(_ deviceID: SimulatorDeviceID, to sessionID: SessionID) -> FakeShareSource {
-        add(SharedDeviceID.simulator(deviceID), to: sessionID)
-    }
-
-    func add(_ deviceID: SharedDeviceID, to sessionID: SessionID) -> FakeShareSource {
-        let source = FakeShareSource(deviceID: deviceID)
-        sources[sessionID, default: []].append(source)
+    func add(
+        _ screen: SharedScreenID,
+        to owner: ScreenOwnerID,
+        traits: SharedScreenTraits = SharedScreenTraits(input: .oneFinger)
+    ) -> FakeScreenSource {
+        let source = FakeScreenSource(screen: screen, traits: traits)
+        sources[owner, default: []].append(source)
         return source
     }
 
-    func simulatorShareSources(for sessionID: SessionID) -> [any SimulatorShareSource] {
-        sources[sessionID] ?? []
+    func sharedScreens(for owner: ScreenOwnerID) -> [any SharedScreenSource] {
+        sources[owner] ?? []
     }
 }
 
 @MainActor
-private final class FakeShareSource: SimulatorShareSource {
-    var shareDeviceID: SharedDeviceID?
-    var shareDeviceName = "iPhone 17 Pro"
+private final class FakeScreenSource: SharedScreenSource {
+    var shareScreenID: SharedScreenID?
+    var shareScreenName = "iPhone 17 Pro"
     var shareRuntimeName: String? = "iOS 26.5"
-    var shareStatus: SimulatorShareSourceStatus = .live
-    var shareTouchOwner: SimulatorShareTouchOwner?
-    var observers: [SimulatorShareViewerID: any SimulatorShareSourceObserver] = [:]
+    var shareStatus: SharedScreenStatus = .live
+    var shareTraits: SharedScreenTraits
+    var shareTouchOwner: SharedScreenTouchOwner?
+    var consumers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
     var taps: [CGPoint] = []
     var touches: [(phase: RemoteSimulatorTouchPhase, point: CGPoint)] = []
 
-    init(deviceID: SharedDeviceID) {
-        shareDeviceID = deviceID
+    init(screen: SharedScreenID, traits: SharedScreenTraits) {
+        shareScreenID = screen
+        shareTraits = traits
     }
 
-    func addShareViewer(_ viewer: SimulatorShareViewerID, observer: any SimulatorShareSourceObserver) {
-        observers[viewer] = observer
+    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
+        consumers[viewer] = consumer
     }
 
-    func removeShareViewer(_ viewer: SimulatorShareViewerID) {
-        observers[viewer] = nil
+    func removeShareViewer(_ viewer: ScreenShareViewerID) {
+        consumers[viewer] = nil
         if shareTouchOwner == .viewer(viewer) { shareTouchOwner = nil }
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID,
-        completion: @escaping @MainActor (SimulatorShareInputOutcome) -> Void
+        from viewer: ScreenShareViewerID,
+        completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         taps.append(point)
         completion(.accepted)
@@ -434,8 +421,8 @@ private final class FakeShareSource: SimulatorShareSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID
-    ) -> SimulatorShareInputOutcome {
+        from viewer: ScreenShareViewerID
+    ) -> SharedScreenInputOutcome {
         touches.append((phase, point))
         switch phase {
         case .began:
@@ -454,19 +441,19 @@ private final class FakeShareSource: SimulatorShareSource {
     }
 
     func show(_ image: CGImage) {
-        observers.values.forEach { $0.shareSource(self, didShow: image) }
+        consumers.values.forEach { $0.shareSource(self, didShow: image) }
     }
 
     func changed() {
-        Array(observers.values).forEach { $0.shareSourceDidChange(self) }
+        Array(consumers.values).forEach { $0.shareSourceDidChange(self) }
     }
 
     func goAway() {
-        Array(observers.values).forEach { $0.shareSourceDidGoAway(self) }
+        Array(consumers.values).forEach { $0.shareSourceDidGoAway(self) }
     }
 }
 
-private final class FakeShareChannel: SimulatorShareChannel, @unchecked Sendable {
+private final class FakeShareChannel: ScreenShareChannel, @unchecked Sendable {
     private let lock = NSLock()
     private var sentTexts: [String] = []
     private var sentBinaries: [Data] = []

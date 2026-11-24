@@ -1777,7 +1777,7 @@ final class DisplayPaneController: NSViewController {
       guard let self else { return }
       self.persist(sessionID)
       // A phone's Workspace lists the chat's simulators; membership is part of that list.
-      SimulatorShareCenter.shared.simulatorsChanged(in: sessionID)
+      ScreenSharingHost.shared.screensChanged(in: sessionID)
       // The tab is named for the platforms it holds, so membership can change its title. Only
       // the strip is redrawn: the content is the workspace itself.
       if self.isViewLoaded, !self.isShowingCurrentTheme, self.currentSessionID == sessionID,
@@ -1822,7 +1822,7 @@ final class DisplayPaneController: NSViewController {
     persist(sessionID)
     if sessionID == currentSessionID { render() }
     // A phone's Workspace lists the chat's iPhone beside its simulators.
-    SimulatorShareCenter.shared.simulatorsChanged(in: sessionID)
+    ScreenSharingHost.shared.screensChanged(in: sessionID)
     return controller
   }
 
@@ -1838,7 +1838,7 @@ final class DisplayPaneController: NSViewController {
     addChild(controller)
     controller.onSelectedDeviceChange = { [weak self] _ in
       self?.persist(sessionID)
-      SimulatorShareCenter.shared.simulatorsChanged(in: sessionID)
+      ScreenSharingHost.shared.screensChanged(in: sessionID)
     }
     controller.onOpenDeviceLogs = { [weak self] deviceID in
       self?.onOpenDeviceLogs?(sessionID, deviceID.rawValue)
@@ -2657,10 +2657,10 @@ final class DisplayPaneController: NSViewController {
     tab.terminal?.terminate()
     let sharedSession = tab.simulatorWorkspace?.simulators.first?.annotationSessionID
     tab.simulatorWorkspace?.terminate()
-    if let sharedSession { SimulatorShareCenter.shared.simulatorsChanged(in: sharedSession) }
+    if let sharedSession { ScreenSharingHost.shared.screensChanged(in: sharedSession) }
     tab.realDevice?.terminate()
     if tab.realDevice != nil, let owner = tab.owningSessionID {
-      SimulatorShareCenter.shared.simulatorsChanged(in: owner)
+      ScreenSharingHost.shared.screensChanged(in: owner)
     }
     if presentedSimulator === tab.simulatorWorkspace { presentedSimulator = nil }
     if presentedRealDevice === tab.realDevice { presentedRealDevice = nil }

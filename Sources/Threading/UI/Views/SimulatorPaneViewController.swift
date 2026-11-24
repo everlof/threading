@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import ThreadingScreenKit
 import ThreadingSimulatorKit
 
 enum SimulatorPaneAgentResult<Value: Sendable>: Sendable {
@@ -420,9 +421,9 @@ final class SimulatorPaneViewController: NSViewController {
     }()
 
     private var presenter: SimulatorPresenterWindowController?
-    /// Phones watching this device through simulator sharing (`SimulatorShareCenter`). Each keeps
+    /// Phones watching this device through screen sharing (`ScreenShareCenter`). Each keeps
     /// frames flowing the way the presenter window does, and none of them owns the device.
-    private var shareViewers: [SimulatorShareViewerID: any SimulatorShareSourceObserver] = [:]
+    private var shareViewers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
     /// Shows a presenter window. A test seam: a hosted test builds the window but never orders it
     /// on screen.
     private let showPresenterWindow: @MainActor (SimulatorPresenterWindowController) -> Void
@@ -1899,7 +1900,7 @@ final class SimulatorPaneViewController: NSViewController {
 
     private var touchStreamActive = false
     /// Who holds the contact while `touchStreamActive`: the person at the Mac or one phone.
-    private var touchStreamOwner: SimulatorShareTouchOwner = .local
+    private var touchStreamOwner: SharedScreenTouchOwner = .local
     private var touchStreamGeneration = 0
     /// The latest contact point, in the displayed frame's axes, so a cancellation lifts the finger
     /// where it is and the touch overlay ends the mark it is drawing.
@@ -2013,7 +2014,7 @@ final class SimulatorPaneViewController: NSViewController {
     /// Returns whether the contact was taken: a device has one finger, and one already held by
     /// someone else — the person at the Mac, or a phone — is never lifted by another's touch.
     @discardableResult
-    private func beginTouchStream(at point: CGPoint, owner: SimulatorShareTouchOwner = .local) -> Bool {
+    private func beginTouchStream(at point: CGPoint, owner: SharedScreenTouchOwner = .local) -> Bool {
         guard let device = lease?.device else { return false }
         if touchStreamActive, touchStreamOwner != owner {
             if owner == .local { flashStatus(L10n.string("iPhone is touching")) }
@@ -2060,7 +2061,7 @@ final class SimulatorPaneViewController: NSViewController {
         return true
     }
 
-    private func moveTouchStream(to point: CGPoint, owner: SimulatorShareTouchOwner = .local) {
+    private func moveTouchStream(to point: CGPoint, owner: SharedScreenTouchOwner = .local) {
         guard touchStreamActive, touchStreamOwner == owner else { return }
         feedTouchOverlay { $0.contactMoved(to: point) }
         lastTouchPoint = point
@@ -2089,7 +2090,7 @@ final class SimulatorPaneViewController: NSViewController {
         touchOwnershipChanged()
     }
 
-    private func endTouchStream(at point: CGPoint, owner: SimulatorShareTouchOwner = .local) {
+    private func endTouchStream(at point: CGPoint, owner: SharedScreenTouchOwner = .local) {
         guard touchStreamActive, touchStreamOwner == owner else { return }
         feedTouchOverlay { $0.contactEnded(at: point) }
         lastTouchPoint = nil
@@ -2851,7 +2852,7 @@ final class SimulatorPaneViewController: NSViewController {
     private func showFrame(_ frame: CGImage, orientation: SimulatorScreenOrientation = .portrait) {
         if orientation != displayedFrameOrientation { cancelWorkspaceTouch() }
         displayedFrameOrientation = orientation
-        for observer in shareViewers.values { observer.shareSource(self, didShow: frame) }
+        for consumer in shareViewers.values { consumer.shareSource(self, didShow: frame) }
         let image = NSImage(cgImage: frame, size: .zero)
         let previousSize = screenView.image?.size
         screenView.image = image
@@ -3880,15 +3881,15 @@ extension SimulatorPaneViewController: SimulatorScenarioTarget {
 /// A phone watching this device is one more viewer of the pane's stream, beside the presenter
 /// window and a recording: it keeps frames flowing while the pane is hidden, never owns the
 /// device, and reaches it only through the pane's own consent, orientation and touch path.
-extension SimulatorPaneViewController: SimulatorShareSource {
-    var shareDeviceID: SharedDeviceID? { selectedDeviceID.map(SharedDeviceID.simulator) }
-    var shareDeviceName: String { workspaceDeviceName }
+extension SimulatorPaneViewController: SharedScreenSource {
+    var shareScreenID: SharedScreenID? { selectedDeviceID.map(SharedScreenID.init(simulator:)) }
+    var shareScreenName: String { workspaceDeviceName }
 
     var shareRuntimeName: String? {
         lease?.device.runtimeName ?? devices.first { $0.id == selectedDeviceID }?.runtimeName
     }
 
-    var shareStatus: SimulatorShareSourceStatus {
+    var shareStatus: SharedScreenStatus {
         if publicTransactionCount > 0 { return .busy }
         if requiresLeaseRefresh { return .unavailable }
         switch presentationState {
@@ -3908,10 +3909,13 @@ extension SimulatorPaneViewController: SimulatorShareSource {
         }
     }
 
-    var shareTouchOwner: SimulatorShareTouchOwner? { touchStreamActive ? touchStreamOwner : nil }
+    /// A Simulator takes one finger, through the pane's own consent, orientation and touch path.
+    var shareTraits: SharedScreenTraits { SharedScreenTraits(input: .oneFinger) }
 
-    func addShareViewer(_ viewer: SimulatorShareViewerID, observer: any SimulatorShareSourceObserver) {
-        shareViewers[viewer] = observer
+    var shareTouchOwner: SharedScreenTouchOwner? { touchStreamActive ? touchStreamOwner : nil }
+
+    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
+        shareViewers[viewer] = consumer
         // The stream now has a viewer even if this pane is hidden.
         hiddenTransportReleaseTask?.cancel()
         hiddenTransportReleaseTask = nil
@@ -3920,7 +3924,7 @@ extension SimulatorPaneViewController: SimulatorShareSource {
             startFrameLoop()
             // The phone gets the picture already on screen instead of waiting for it to change.
             if let picture = screenView.image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                observer.shareSource(self, didShow: picture)
+                consumer.shareSource(self, didShow: picture)
             }
         } else if let deviceID = selectedDeviceID {
             // A restored pane that was never shown has not adopted its device yet. Watching it
@@ -3933,7 +3937,7 @@ extension SimulatorPaneViewController: SimulatorShareSource {
         renderState()
     }
 
-    func removeShareViewer(_ viewer: SimulatorShareViewerID) {
+    func removeShareViewer(_ viewer: ScreenShareViewerID) {
         guard shareViewers.removeValue(forKey: viewer) != nil else { return }
         if touchStreamActive, touchStreamOwner == .viewer(viewer) { cancelWorkspaceTouch() }
         releaseFramesIfUnwatched()
@@ -3942,8 +3946,8 @@ extension SimulatorPaneViewController: SimulatorShareSource {
 
     func shareTap(
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID,
-        completion: @escaping @MainActor (SimulatorShareInputOutcome) -> Void
+        from viewer: ScreenShareViewerID,
+        completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         guard lease != nil else {
             completion(.refused(.deliveryFailed))
@@ -3966,9 +3970,9 @@ extension SimulatorPaneViewController: SimulatorShareSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID
-    ) -> SimulatorShareInputOutcome {
-        let owner = SimulatorShareTouchOwner.viewer(viewer)
+        from viewer: ScreenShareViewerID
+    ) -> SharedScreenInputOutcome {
+        let owner = SharedScreenTouchOwner.viewer(viewer)
         switch phase {
         case .began:
             guard lease != nil else { return .refused(.deliveryFailed) }
@@ -3995,7 +3999,7 @@ extension SimulatorPaneViewController: SimulatorShareSource {
     /// Whether phones may drive this device, as its menu shows it.
     var allowsPhoneControl: Bool {
         guard let deviceID = lease?.device.id else { return false }
-        return SimulatorShareCenter.shared.allowsPhoneControl(of: deviceID)
+        return SimulatorPhoneControlGrants.shared.allowsPhoneControl(of: deviceID)
     }
 
     /// Phones can watch any simulator; only an adopted iOS Simulator can be handed to one.
@@ -4035,7 +4039,7 @@ extension SimulatorPaneViewController: SimulatorShareSource {
 
     private func phoneControlDidChange() {
         if let sessionID = annotationSessionID {
-            SimulatorShareCenter.shared.simulatorsChanged(in: sessionID)
+            ScreenSharingHost.shared.screensChanged(in: sessionID)
         }
         renderState()
     }
@@ -4050,7 +4054,7 @@ extension SimulatorPaneViewController: SimulatorShareSource {
     }
 
     private func notifyShareViewersChanged() {
-        for observer in Array(shareViewers.values) { observer.shareSourceDidChange(self) }
+        for consumer in Array(shareViewers.values) { consumer.shareSourceDidChange(self) }
     }
 
     /// The pane's quiet line says when a phone is watching, and louder when one is touching.

@@ -1,5 +1,6 @@
 import CoreGraphics
 import ThreadingRemoteKit
+import ThreadingScreenKit
 import XCTest
 
 @testable import Threading
@@ -103,19 +104,19 @@ final class RemoteSimulatorSocketTests: HostedStoreTestCase {
         let port: UInt16
         let source: SocketTestSource
         let resolver: SocketTestResolver
-        let center: SimulatorShareCenter
+        let sharing: ScreenSharingHost
         let authority: RemoteAuthorityStore
         let identity: RemoteAccessIdentityStore
         let cleanup: () -> Void
 
         init(server: RemoteAccessServer, port: UInt16, source: SocketTestSource, resolver: SocketTestResolver,
-             center: SimulatorShareCenter, authority: RemoteAuthorityStore, identity: RemoteAccessIdentityStore,
+             sharing: ScreenSharingHost, authority: RemoteAuthorityStore, identity: RemoteAccessIdentityStore,
              cleanup: @escaping () -> Void) {
             self.server = server
             self.port = port
             self.source = source
             self.resolver = resolver
-            self.center = center
+            self.sharing = sharing
             self.authority = authority
             self.identity = identity
             self.cleanup = cleanup
@@ -153,14 +154,14 @@ final class RemoteSimulatorSocketTests: HostedStoreTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let grants = SimulatorPhoneControlGrants(store: defaults, notificationCenter: NotificationCenter())
         grants.setPhoneControl(true, for: device)
-        let center = SimulatorShareCenter(
+        let sharing = ScreenSharingHost(
             grants: grants,
             isSessionVisible: { _ in true },
             notificationCenter: NotificationCenter()
         )
         let source = SocketTestSource(deviceID: device)
         let resolver = SocketTestResolver(sessionID: sessionID, source: source)
-        center.install(resolver) { _ in true }
+        sharing.install(resolver) { _ in true }
 
         let live = RemoteAccessCoordinator.makeServerServices(appSettings: AppSettings(defaults: defaults))
         let identity = RemoteIdentityTestStore.make(label: "RemoteSimulatorSocketTests")
@@ -178,7 +179,7 @@ final class RemoteSimulatorSocketTests: HostedStoreTestCase {
             extensions: live.extensions,
             mobileDiagnosticsCaptures: live.mobileDiagnosticsCaptures,
             phoneMirror: live.phoneMirror,
-            simulatorSharing: center,
+            screenSharing: sharing,
             usageDashboard: live.usageDashboard,
             usageLimit: live.usageLimit
         ), identityProvider: identity.store)
@@ -205,7 +206,7 @@ final class RemoteSimulatorSocketTests: HostedStoreTestCase {
             port: try XCTUnwrap(port),
             source: source,
             resolver: resolver,
-            center: center,
+            sharing: sharing,
             authority: authority,
             identity: identity.store
         ) {
@@ -230,7 +231,7 @@ final class RemoteSimulatorSocketTests: HostedStoreTestCase {
 // MARK: - Fakes
 
 @MainActor
-private final class SocketTestResolver: SimulatorShareSourceResolving {
+private final class SocketTestResolver: SessionScreensResolving {
     let sessionID: SessionID
     let source: SocketTestSource
 
@@ -239,41 +240,42 @@ private final class SocketTestResolver: SimulatorShareSourceResolving {
         self.source = source
     }
 
-    func simulatorShareSources(for sessionID: SessionID) -> [any SimulatorShareSource] {
+    func sharedScreens(in sessionID: SessionID) -> [any SharedScreenSource] {
         sessionID == self.sessionID ? [source] : []
     }
 }
 
 /// A device that is live and shows one grey picture to every viewer that arrives.
 @MainActor
-private final class SocketTestSource: SimulatorShareSource {
-    let shareDeviceID: SharedDeviceID?
-    let shareDeviceName = "iPhone 17 Pro"
+private final class SocketTestSource: SharedScreenSource {
+    let shareScreenID: SharedScreenID?
+    let shareScreenName = "iPhone 17 Pro"
     let shareRuntimeName: String? = "iOS 26.5"
-    let shareStatus: SimulatorShareSourceStatus = .live
-    var shareTouchOwner: SimulatorShareTouchOwner?
-    var viewers: [SimulatorShareViewerID: any SimulatorShareSourceObserver] = [:]
+    let shareStatus: SharedScreenStatus = .live
+    let shareTraits = SharedScreenTraits(input: .oneFinger)
+    var shareTouchOwner: SharedScreenTouchOwner?
+    var viewers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
     var taps: [CGPoint] = []
 
     init(deviceID: SimulatorDeviceID) {
-        shareDeviceID = .simulator(deviceID)
+        shareScreenID = SharedScreenID(simulator: deviceID)
     }
 
-    func addShareViewer(_ viewer: SimulatorShareViewerID, observer: any SimulatorShareSourceObserver) {
-        viewers[viewer] = observer
+    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
+        viewers[viewer] = consumer
         if let image = try? picture(width: 40, height: 80, shade: 0.6) {
-            observer.shareSource(self, didShow: image)
+            consumer.shareSource(self, didShow: image)
         }
     }
 
-    func removeShareViewer(_ viewer: SimulatorShareViewerID) {
+    func removeShareViewer(_ viewer: ScreenShareViewerID) {
         viewers[viewer] = nil
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID,
-        completion: @escaping @MainActor (SimulatorShareInputOutcome) -> Void
+        from viewer: ScreenShareViewerID,
+        completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         taps.append(point)
         completion(.accepted)
@@ -282,8 +284,8 @@ private final class SocketTestSource: SimulatorShareSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID
-    ) -> SimulatorShareInputOutcome {
+        from viewer: ScreenShareViewerID
+    ) -> SharedScreenInputOutcome {
         .accepted
     }
 }

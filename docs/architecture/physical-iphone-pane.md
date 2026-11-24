@@ -180,7 +180,7 @@ tests drive `serialsChanged` directly.
 ## Watched from a paired iPhone
 
 The owner's paired iPhone can watch the chat's cabled iPhone from its session **Workspace**, beside
-the chat's Simulators. The pane is a second `SimulatorShareSource`, and everything about who may
+the chat's Simulators. The pane is a second `SharedScreenSource`, and everything about who may
 watch, the socket, the frames and their flow control is
 [Simulator sharing](simulator-sharing.md#physical-iphones)'s. What is particular to this pane:
 
@@ -197,7 +197,7 @@ watch, the socket, the frames and their flow control is
   **Shown on paired iPhone** while one watches.
 - The tab is listed only while it exists in that chat, as Simulators are listed only while they are
   workspace members. Opening it, choosing another phone and closing it call
-  `SimulatorShareCenter.simulatorsChanged(in:)`, so the phone's Workspace refreshes.
+  `ScreenSharingHost.screensChanged(in:)`, so the phone's Workspace refreshes.
 
 ## Capture and presentation controls
 

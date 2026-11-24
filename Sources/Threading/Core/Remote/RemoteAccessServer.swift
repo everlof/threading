@@ -4,6 +4,7 @@ import Network
 import os
 import ThreadingExtensionKit
 import ThreadingRemoteKit
+import ThreadingScreenKit
 
 typealias RemoteClientDiagnosticsReceiver = @Sendable (
     _ records: [RemoteDiagnosticRecord],
@@ -1239,7 +1240,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             self.services.mirrors.detach(connection)
             if servedSimulator {
                 MainActor.assumeIsolated {
-                    self.services.simulatorSharing.detachSimulatorViewer(connection)
+                    self.services.screenSharing.detachScreenViewer(connection)
                 }
             }
         }
@@ -3759,7 +3760,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
 
         DispatchQueue.main.async {
             let simulators = MainActor.assumeIsolated {
-                self.services.simulatorSharing.simulators(
+                self.services.screenSharing.screens(
                     for: sessionID,
                     canDrive: authorization.canDriveSimulators
                 )
@@ -4535,7 +4536,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         rawDevice: String?
     ) {
         guard let sessionID = SessionID(uuidString: target.sessionID),
-              let deviceID = SharedDeviceID(target.deviceID) else {
+              let screenID = SharedScreenID(validating: target.deviceID) else {
             connection.sendClose(code: 4004, reason: "Unknown simulator")
             return
         }
@@ -4556,10 +4557,10 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                     connection.sendClose(code: 4003, reason: "Share revoked")
                     return
                 }
-                let attached = self.services.simulatorSharing.attachSimulatorViewer(
+                let attached = self.services.screenSharing.attachScreenViewer(
                     connection,
                     sessionID: sessionID,
-                    deviceID: deviceID,
+                    screenID: screenID,
                     canDrive: authorization.canDriveSimulators,
                     pixelLongSide: target.pixelLongSide,
                     codecs: target.codecs
@@ -4575,7 +4576,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
 
     /// After authentication a simulator socket carries acknowledgements and touches, each checked
     /// against the credential it arrived on; what the device may receive is decided behind
-    /// `RemoteSimulatorSharing`.
+    /// `RemoteScreenSharing`.
     private func handleSimulatorMessage(_ message: RemoteWebSocket.Message, from connection: RemoteConnection) {
         guard case let .text(data) = message,
               data.count <= RemoteSimulatorShare.maximumClientMessageBytes,
@@ -4586,7 +4587,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 guard self.authorizer?.isCurrent(authorization) == true else { return }
-                self.services.simulatorSharing.receiveSimulatorMessage(
+                self.services.screenSharing.receiveScreenMessage(
                     parsed,
                     from: connection,
                     canDrive: canDrive

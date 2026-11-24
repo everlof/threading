@@ -25,7 +25,7 @@ sees every simulator in a chat it can see, as it follows the chat's browser tabs
 started on the Mac first.
 
 **Driving is the share.** A phone may touch a device only when all three hold, checked on the Mac
-for every message (`SimulatorShareCenter.access(to:canDrive:)`):
+for every message (`ScreenShareCenter`, with `ScreenSharingHost` answering the first two):
 
 1. the person at the Mac allowed it for that exact device — **Allow Control from iPhone** in the
    device's menus, or the command palette (`SimulatorPhoneControlGrants`, durable per UDID,
@@ -43,22 +43,39 @@ Taking control back lifts a finger that is down and sends every watching phone i
 
 | Piece | Where | Owns |
 |---|---|---|
-| Wire | `Packages/ThreadingRemoteKit/…/RemoteSimulatorShare.swift` | Modes, states, reasons, refusals, the binary frame, the client messages, every bound |
-| Core | `Core/Simulator/Sharing/SimulatorShareCenter.swift` | Viewers, access per message, the touch watchdog, state fan-out |
-| Core | `SimulatorShareFrameEncoder.swift`, `SimulatorShareVideoEncoder.swift`, `SimulatorShareViewerStream.swift` | Scaling, change detection, JPEG stills, H.264 video, the in-flight window |
-| Core | `SimulatorPhoneControlGrants.swift` | Which devices phones may drive |
+| Wire | `Packages/ThreadingRemoteKit/…/RemoteSimulatorShare.swift` | Modes, states, reasons, refusals, the binary frame, the client messages, the close code, every bound |
+| Kit | `Packages/ThreadingScreenKit/…/ScreenShareCenter.swift` | Viewers, access per message, the touch watchdog, state fan-out |
+| Kit | `ScreenShareFrameEncoder.swift`, `ScreenShareVideoEncoder.swift`, `ScreenShareViewerStream.swift` | Scaling, change detection, JPEG stills, H.264 video, the in-flight window |
+| Kit | `SharedScreenSource.swift`, `SharedScreenID.swift` | The seam: a source, a consumer, a resolver, a screen's traits, its id and its wire form, an owner |
+| Host | `Core/ScreenSharing/ScreenSharingHost.swift` | Threading's half: the one center, a chat's screens while the door may show it, the phone control grant and the Mac's consent, the door's protocol |
+| Host | `SimulatorPhoneControlGrants.swift`, `SharedScreenID+Threading.swift` | Which devices phones may drive; Threading's ids as the kit holds them, and the check of what a phone addresses |
 | Source | `SimulatorPaneViewController` (`// MARK: - Simulator sharing`) | Frames, status, input through the pane's own path, the one finger |
 | Source | `RealDevicePaneViewController` (`// MARK: - Sharing`) | A cabled physical iPhone's frames and status; never input |
-| Identity | `SharedDeviceID.swift` | A Simulator or a physical iPhone, and its wire form |
-| Resolver | `MainWindowController+SimulatorSharing.swift` | A chat's devices: its Simulator workspace, then its iPhone tab |
+| Resolver | `MainWindowController+ScreenSharing.swift` | A chat's screens: its Simulator workspace, then its iPhone tab |
 | Door | `RemoteAccessServer` (`authenticateSimulatorViewer`, `handleSimulatorMessage`) | Upgrade, authentication, forwarding — nothing else |
 | Phone | `MobileSimulatorConnection.swift`, `MobileSimulatorVideoDecoder.swift`, `MobileSimulatorStage*.swift`, `MobileSimulatorTouchClassifier.swift` | Socket, video decoding, stage, touches |
 | Phone | `SessionWorkspaceView` (`.simulator` row) | The first place that shows a shared device |
 
-Core never reaches a pane: the window installs a `SimulatorShareSourceResolving`, and the Mac's
-consent decision is handed in at that install (`check_dependency_boundaries.py` refuses Core
-naming a UI controller). The server reaches the center only through
-`RemoteAccessServerServices.simulatorSharing` (`RemoteSimulatorSharing`), never a singleton.
+**The core is a package.** `ThreadingScreenKit` cannot name a pane, a chat, a window or
+Threading's settings, because the compiler cannot see them, and `check_module_boundaries.py` keeps
+AppKit out of it too. It keys screens by `SharedScreenID` and owners by an opaque `ScreenOwnerID`,
+and asks its host two things: an owner's screens (`SharedScreenResolving`) and whether viewers may
+drive a screen at all. `ScreenSharingHost` answers both for Threading. A chat the door may not
+show offers no screens, so it lists none and serves none; control is the phone control grant and
+the Mac's consent; and a grant given or taken back reaches the center as `viewerControlChanged`.
+Its tests run under `swift test`, outside the hosted app, from `scripts/test-packages.sh`.
+
+Core never reaches a pane: the window installs a `SessionScreensResolving` on the host, and the
+Mac's consent decision is handed in at that install (`check_dependency_boundaries.py` refuses Core
+naming a UI controller). The server reaches the host only through
+`RemoteAccessServerServices.screenSharing` (`RemoteScreenSharing`), never a singleton. That
+protocol lives beside the host rather than in `Application/`, which imports nothing but Foundation
+and the wire.
+
+**A screen says what it is.** Each source gives its `SharedScreenTraits`: today whether it takes
+input at all, one finger or none. The center reads that instead of asking what kind of screen it
+is, and a viewer keeps the traits its screen had when it attached; a source that changes them ends
+its viewers, as switching devices does.
 
 ## Rules
 
@@ -75,7 +92,7 @@ disagrees about what the device shows. The phone's first picture is the one alre
 **A bounded amount in flight, and only the newest picture waits.** The remote server closes a
 socket whose send backlog passes 2 MiB, and Hosted Direct is one ordered data channel with 256 KiB
 stream windows, so a slow route must lower the frame rate rather than build a queue. Each viewer
-has its own serial queue (`SimulatorShareViewerStream`): a frame is encoded only when the viewer
+has its own serial queue (`ScreenShareViewerStream`): a frame is encoded only when the viewer
 has acknowledged enough, the frame interval has passed, and the picture changed. Stills allow two
 unacknowledged frames at 15 fps; video allows 256 KiB or six frames, whichever comes first, at
 30 fps. A frame is at most 768 KiB, so either window stays well under the backlog
@@ -120,7 +137,7 @@ picture with no further copy.
 vImage, not a bitmap context: `check_ui_structure.py` counts `CGContext` outside `UI/Design` as
 drawing, and scaling for the wire is not drawing.
 
-**The device has one finger.** `SimulatorShareTouchOwner` names who holds it: the person at the Mac
+**The device has one finger.** `SharedScreenTouchOwner` names who holds it: the person at the Mac
 (the pane or its presenter) or one phone. A touch that begins while someone else holds it is
 refused — a phone gets `touchHeld`, a click on the Mac flashes *iPhone is touching* — and an
 agent's input is refused with the reason instead of lifting the finger, which is what an agent tap
@@ -161,17 +178,18 @@ timings rather than copying them.
 ## Physical iPhones
 
 A chat's iPhone tab is shared the same way, to the same owner devices: the pane is a
-`SimulatorShareSource`, and the socket, frames, credit and endings are the ones above. Three things
+`SharedScreenSource`, and the socket, frames, credit and endings are the ones above. Three things
 differ.
 
-- **Identity.** The center keys devices by `SharedDeviceID`: `.simulator(SimulatorDeviceID)` or
-  `.iPhone(PhysicalDeviceID)`. A Simulator keeps its wire id, so older phones still address one;
-  an iPhone is `iphone:<hardware UDID>`, a form no Simulator or Android id can take. It is a
-  sharing identity only. A physical iPhone never becomes a `SimulatorDeviceID`, because that type
-  reaches workspace membership, `simctl` and the agent's simulator tools.
-- **Watch only.** `access(to:canDrive:)` answers `view` for an iPhone whatever the grant, consent
-  or credential, and the pane refuses input as well. Phone control and the Mac's control consent
-  stay per Simulator.
+- **Identity.** The center keys screens by `SharedScreenID`: `.simulator`, `.android` or `.iPhone`.
+  A Simulator keeps its wire id, so older phones still address one; an iPhone is
+  `iphone:<hardware UDID>`, a form no Simulator or Android id can take. It is a sharing identity
+  only. A physical iPhone never becomes a `SimulatorDeviceID`, because that type reaches workspace
+  membership, `simctl` and the agent's simulator tools. What a phone addresses is checked against
+  `SimulatorDeviceID` and `PhysicalDeviceID` (`SharedScreenID(validating:)`) before the kit sees it.
+- **Watch only.** The pane says it takes no input, so the center answers `view` for an iPhone
+  whatever the grant, consent or credential, and the pane refuses input as well. Phone control and
+  the Mac's control consent stay per Simulator.
 - **The phone names it.** `RemoteSimulatorDTO.kind` is `iPhone` or `simulator`, absent from a Mac
   that shares only Simulators and read as a Simulator when unknown. The Workspace row says
   **iPhone**, **Devices** when both are listed, or **Simulator**, and the stage's words follow,
@@ -221,12 +239,18 @@ if it ever shows up in a profile.
 - `RemoteSimulatorShareTests` (kit): frame bytes, the video tags and the keyframe layout, the codec
   list, the keyframe request, reserved keys, newer tokens, workspace compatibility, bounds and the
   video window's arithmetic. `RemoteRouteVocabularyTests` and `RemoteRouteRoundTripTests`: the route.
-- `SimulatorShareCenterTests`: access per message and credential, refusals, one finger, watchdog,
-  revocation, endings, acknowledgements; the shared id's wire forms and a physical iPhone listed
-  and served as watch-only; a viewer that asks for video getting a keyframe and another on request,
-  and one that does not getting stills. `SimulatorShareCoreTests`: both encoders, with the video
-  decoded by VideoToolbox on the Mac (size, grey, settle frames, a new size, the ceiling), the
-  stream windows for stills and video, keyframe requests, and grants.
+- `ScreenShareCenterTests` (`ThreadingScreenKit`, under `swift test`): access per message, trait
+  and credential, refusals, one finger, watchdog, control taken back, endings (a screen that
+  changes what it takes among them), acknowledgements; a screen that takes no input listed and
+  served as watch-only, and an Android member listed to no one; a viewer that asks for video
+  getting a keyframe and another on request, and one that does not getting stills.
+  `ScreenShareCoreTests`: both encoders, with the video decoded by VideoToolbox on the Mac (size,
+  grey, settle frames, a new size, the ceiling), the stream windows for stills and video, and
+  keyframe requests.
+- `ScreenSharingHostTests`: the wire forms and the check of what a phone addresses, the phone
+  control grant and the Mac's consent deciding control, a cabled iPhone only watched, a chat the
+  door may not show offering nothing, and a grant taken back lifting the finger and telling the
+  chat. `SimulatorPhoneControlGrantsTests`: grants per device, remembered and bounded.
 - `SimulatorPaneSharingTests`: the real pane as a source — hidden stream kept, pictures delivered,
   agents and other phones refused while a finger is down, a leaving phone lifts its finger.
 - `RealDevicePaneTests` (`// MARK: - Sharing`): a never-shown iPhone tab found and kept live for a

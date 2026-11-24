@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import IOSurface
 import ThreadingRemoteKit
+import ThreadingScreenKit
 
 /// A paired physical iPhone inside the display panel.
 ///
@@ -82,8 +83,8 @@ final class RealDevicePaneViewController: NSViewController {
     }
     private var presenter: SimulatorPresenterWindowController?
     private var menuSession: AnyObject?
-    /// Paired phones watching this iPhone (`SimulatorShareCenter`).
-    private var shareViewers: [SimulatorShareViewerID: any SimulatorShareSourceObserver] = [:]
+    /// Paired phones watching this iPhone (`ScreenShareCenter`).
+    private var shareViewers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
     private var wantsPreview: Bool {
         isPresented || presenter != nil || recordingState == .starting || recordingState == .recording
             || !shareViewers.isEmpty
@@ -1206,7 +1207,7 @@ final class RealDevicePaneViewController: NSViewController {
         presenter?.screenView.surface = surface
         presenter?.adoptFrameSize(frame.size)
         appendRecordingFrame(image)
-        for observer in shareViewers.values { observer.shareSource(self, didShow: image) }
+        for consumer in shareViewers.values { consumer.shareSource(self, didShow: image) }
     }
 
     private func appendRecordingFrame(_ image: CGImage) {
@@ -1407,7 +1408,7 @@ final class RealDevicePaneViewController: NSViewController {
     }
 
     private func notifyShareViewersChanged() {
-        for observer in Array(shareViewers.values) { observer.shareSourceDidChange(self) }
+        for consumer in Array(shareViewers.values) { consumer.shareSourceDidChange(self) }
     }
 
     // MARK: - Touch overlays
@@ -1566,18 +1567,18 @@ final class RealDevicePaneViewController: NSViewController {
 
 /// A paired phone watching this iPhone is one more viewer of the pane's pictures, beside the
 /// presenter window and a recording: it keeps them coming while the tab is hidden and lets the
-/// phone go when it leaves. It never touches the phone; `SimulatorShareCenter` offers a physical
-/// iPhone to watch only.
-extension RealDevicePaneViewController: SimulatorShareSource {
-    var shareDeviceID: SharedDeviceID? { selectedDeviceID.map(SharedDeviceID.iPhone) }
+/// phone go when it leaves. It never touches the phone: it says it takes no input, so a physical
+/// iPhone is offered to watch only.
+extension RealDevicePaneViewController: SharedScreenSource {
+    var shareScreenID: SharedScreenID? { selectedDeviceID.map(SharedScreenID.init(iPhone:)) }
 
-    var shareDeviceName: String {
+    var shareScreenName: String {
         selectedDevice?.name ?? devices.first { $0.id == selectedDeviceID }?.name ?? L10n.string("iPhone")
     }
 
     var shareRuntimeName: String? { selectedDevice?.runtimeName }
 
-    var shareStatus: SimulatorShareSourceStatus {
+    var shareStatus: SharedScreenStatus {
         switch presentationState {
         case .failed:
             return .unavailable
@@ -1592,14 +1593,17 @@ extension RealDevicePaneViewController: SimulatorShareSource {
         }
     }
 
-    var shareTouchOwner: SimulatorShareTouchOwner? { nil }
+    /// Touching someone's physical phone from another phone needs an authority of its own.
+    var shareTraits: SharedScreenTraits { SharedScreenTraits(input: .none) }
 
-    func addShareViewer(_ viewer: SimulatorShareViewerID, observer: any SimulatorShareSourceObserver) {
-        shareViewers[viewer] = observer
+    var shareTouchOwner: SharedScreenTouchOwner? { nil }
+
+    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
+        shareViewers[viewer] = consumer
         if let selectedDevice {
             if captureTask == nil { startCaptureLoop(for: selectedDevice) }
             // The phone gets the picture already on screen instead of waiting for the next one.
-            if let latestFrame { observer.shareSource(self, didShow: latestFrame) }
+            if let latestFrame { consumer.shareSource(self, didShow: latestFrame) }
         } else if discoveryTask == nil {
             // A restored tab that was never shown has not found its phone yet. Watching it finds
             // the phone the way showing the tab would.
@@ -1608,7 +1612,7 @@ extension RealDevicePaneViewController: SimulatorShareSource {
         renderState()
     }
 
-    func removeShareViewer(_ viewer: SimulatorShareViewerID) {
+    func removeShareViewer(_ viewer: ScreenShareViewerID) {
         guard shareViewers.removeValue(forKey: viewer) != nil else { return }
         if !isPresented, shareViewers.isEmpty { stopDiscovery() }
         releaseUnwatchedPreview()
@@ -1617,8 +1621,8 @@ extension RealDevicePaneViewController: SimulatorShareSource {
 
     func shareTap(
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID,
-        completion: @escaping @MainActor (SimulatorShareInputOutcome) -> Void
+        from viewer: ScreenShareViewerID,
+        completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         completion(.refused(.viewOnly))
     }
@@ -1626,8 +1630,8 @@ extension RealDevicePaneViewController: SimulatorShareSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: SimulatorShareViewerID
-    ) -> SimulatorShareInputOutcome {
+        from viewer: ScreenShareViewerID
+    ) -> SharedScreenInputOutcome {
         .refused(.viewOnly)
     }
 }

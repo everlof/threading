@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import os
 import ThreadingRemoteKit
+import ThreadingScreenKit
 import XCTest
 @testable import Threading
 
@@ -757,17 +758,17 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         _ = controller.view
         defer { controller.terminate() }
         let watcher = ShareObserverFake()
-        let viewer = SimulatorShareViewerID()
-        XCTAssertEqual(controller.shareDeviceID, .iPhone(physicalDeviceTestFixture.id))
+        let viewer = ScreenShareViewerID()
+        XCTAssertEqual(controller.shareScreenID, SharedScreenID(iPhone: physicalDeviceTestFixture.id))
 
-        controller.addShareViewer(viewer, observer: watcher)
+        controller.addShareViewer(viewer, consumer: watcher)
         try await eventually { await control.counts().liveOpenings == 1 }
         feed.send(width: 6, height: 13)
         try await eventually { watcher.pictures.count == 1 }
 
         XCTAssertFalse(controller.isPresentedForTesting)
         XCTAssertEqual(controller.shareStatus, .live)
-        XCTAssertEqual(controller.shareDeviceName, physicalDeviceTestFixture.name)
+        XCTAssertEqual(controller.shareScreenName, physicalDeviceTestFixture.name)
         XCTAssertEqual(controller.shareRuntimeName, physicalDeviceTestFixture.runtimeName)
         XCTAssertTrue(controller.statusForTesting.contains("Shown on paired iPhone"))
         XCTAssertGreaterThan(watcher.changes, 0, "the phone heard the tab go from connecting to live")
@@ -789,15 +790,16 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         try await eventually { controller.frameImageForTesting != nil }
 
         let watcher = ShareObserverFake()
-        let viewer = SimulatorShareViewerID()
-        controller.addShareViewer(viewer, observer: watcher)
+        let viewer = ScreenShareViewerID()
+        controller.addShareViewer(viewer, consumer: watcher)
         XCTAssertEqual(watcher.pictures.count, 1, "the phone does not wait for the screen to change")
 
-        var tapOutcome: SimulatorShareInputOutcome?
+        var tapOutcome: SharedScreenInputOutcome?
         controller.shareTap(at: CGPoint(x: 0.5, y: 0.5), from: viewer) { tapOutcome = $0 }
         XCTAssertEqual(tapOutcome, .refused(.viewOnly))
         XCTAssertEqual(controller.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: viewer), .refused(.viewOnly))
         XCTAssertNil(controller.shareTouchOwner)
+        XCTAssertEqual(controller.shareTraits.input, .none, "the center offers it to watch only")
         let inputs = await control.inputs()
         XCTAssertTrue(inputs.isEmpty)
 
@@ -812,7 +814,7 @@ final class RealDevicePaneTests: HostedStoreTestCase {
             preferredDeviceID: physicalDeviceTestFixture.id, control: RealDeviceControlFake()
         )
         let watcher = ShareObserverFake()
-        controller.addShareViewer(SimulatorShareViewerID(), observer: watcher)
+        controller.addShareViewer(ScreenShareViewerID(), consumer: watcher)
 
         controller.terminate()
 
@@ -848,14 +850,14 @@ private let physicalDeviceTestFixture = PhysicalDevice(
 
 /// A paired phone's viewer as the pane sees it.
 @MainActor
-private final class ShareObserverFake: SimulatorShareSourceObserver {
+private final class ShareObserverFake: SharedScreenConsumer {
     var pictures: [CGImage] = []
     var changes = 0
     var wentAway = 0
 
-    func shareSource(_ source: any SimulatorShareSource, didShow image: CGImage) { pictures.append(image) }
-    func shareSourceDidChange(_ source: any SimulatorShareSource) { changes += 1 }
-    func shareSourceDidGoAway(_ source: any SimulatorShareSource) { wentAway += 1 }
+    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage) { pictures.append(image) }
+    func shareSourceDidChange(_ source: any SharedScreenSource) { changes += 1 }
+    func shareSourceDidGoAway(_ source: any SharedScreenSource) { wentAway += 1 }
 }
 
 /// A live stream the test drives: frames it sends, an end it chooses, and whether the pane

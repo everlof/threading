@@ -669,7 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // the seam a phone drives this window through.
         if plan.startsBackgroundServices {
             RemoteWorkspaceBridge.install(mainWindowController)
-            SimulatorShareCenter.shared.install(mainWindowController) {
+            ScreenSharingHost.shared.install(mainWindowController) {
                 SimulatorInputConsentController.shared.decision(for: $0)
             }
             BrowserViewController.phoneMirrorSourceResolver = { [weak mainWindowController] browser in
