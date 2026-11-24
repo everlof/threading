@@ -212,8 +212,8 @@ if it ever shows up in a profile.
   [`../feature-drafts/screen-sharing.md`](../feature-drafts/screen-sharing.md).
 - **One system for devices, simulators and windows.** That plan treats everything here as
   one seam: screens that say what they are through traits, consumers that are each written once
-  (the agent and a clip of the last 30 seconds among them), and the names this core takes when it
-  stops saying Simulator. See
+  (the agent and a clip of the last 30 seconds among them), and a package of its own,
+  `ThreadingScreenKit`, that this core moves into under names that no longer say Simulator. See
   [the system](../feature-drafts/screen-sharing.md#the-system) before adding a source or a consumer.
 
 ## Tests

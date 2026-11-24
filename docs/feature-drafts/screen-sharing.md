@@ -15,7 +15,8 @@ than adding a second path.
 This is one system, not a feature per device. It shows three kinds of **screen**, a **device**, a
 **simulator** and a **window**, to whoever may take their pictures: the person's own iPhone, other
 people, the chat's agent, and the chat itself as a clip. [The system](#the-system) comes first
-because every phase and track further down is one cell in it.
+because every phase and track further down is one cell in it. Its core is to live in a package
+of its own, [`ThreadingScreenKit`](#the-package), with Threading as its first host.
 
 ## The system
 
@@ -127,22 +128,53 @@ phone, rendered by the phone's own WebKit. That is not a screen in this sense an
 Where Mirror shows pixels, in its Simulator phase, it opens this system's stage on this system's
 stream.
 
-### Names
+### The package
 
-The share core still says Simulator, a name it outgrew when the cabled iPhone became a source. The
-seam step (**S** in [Phases](#phases)) gives it the names the rest of this plan uses: `SharedScreen`
-rather than `Screen` alone, which in AppKit reads as a display.
+The core leaves the app for a package of its own, `Packages/ThreadingScreenKit`, in the seam step
+(**S** in [Phases](#phases)). Decided on 2026-11-24. A package and not a renamed directory, because
+the compiler then refuses what a boundary script can only look for: the core cannot name a pane, a
+window, a chat or Threading's settings. It is also what a second host would link if the system
+ever runs outside Threading. Nothing else about that is decided; the
+[decision record](../decisions/screen-companion.md) holds what is open.
 
-| Today | After the seam step |
+It is a short move. Today the core imports system frameworks and `ThreadingRemoteKit`, and names
+the app in four places: `SimulatorDeviceID`, `PhysicalDeviceID`, `PreferenceStore` behind the
+control grants, and the `RemoteSimulatorSharing` protocol the server calls.
+
+| Today, in `Core/Simulator/Sharing/` | In `ThreadingScreenKit` |
 |---|---|
-| `SharedDeviceID` | `SharedScreenID`, gaining `.browserTab` and `.window` when those kinds arrive |
+| `SharedDeviceID` | `SharedScreenID`: a validated id and its kind. The kit knows the id forms, not Threading's `SimulatorDeviceID` or `PhysicalDeviceID`, which the app converts |
 | `SimulatorShareSource`, `SimulatorShareSourceObserver`, `SimulatorShareSourceResolving` | `SharedScreenSource`, `SharedScreenConsumer`, `SharedScreenResolving` |
-| `SimulatorShareCenter`, `RemoteSimulatorSharing` | `ScreenShareCenter`, `RemoteScreenSharing` |
+| `SimulatorShareCenter` | `ScreenShareCenter`, made by its host and handed to the door, with no `shared` instance |
 | `SimulatorShareViewerStream`, `SimulatorShareFrameEncoder`, `SimulatorShareVideoEncoder` | `ScreenShareViewerStream`, `ScreenShareFrameEncoder`, `ScreenShareVideoEncoder` |
-| `Core/Simulator/Sharing/` | `Core/ScreenSharing/` |
-| `SimulatorPhoneControlGrants`, `SimulatorShareTouchOwner` | Unchanged: control and the one finger are a Simulator's |
-| The kit's and the phone's Swift types (`RemoteSimulator…`, `MobileSimulator…`) | Later, as a mechanical step of their own: two apps and their tests, and nothing waits on it |
-| Wire tokens: `/ws/simulator`, `device=`, `simulatorState`, `simulatorAck`, the workspace's `simulators` | **Never.** Shipped phones speak them, and `RemoteRouteVocabularyTests` pins them |
+| `SessionID` as the key of a chat's screens | `ScreenOwnerID`, opaque to the kit. In Threading it is the chat's session id, which the socket's path already carries |
+| Not built yet: the clip ring and its `.mp4` writer (B), a share's admission and lifetime rules (6) | Built in the kit from the start |
+
+`SharedScreen` rather than `Screen` alone, which beside AppKit reads as a display.
+
+| Stays in Threading | Why |
+|---|---|
+| The sources: the Simulator pane, the iPhone pane, later a browser tab and the Window tab, with the capture behind each | They are panes, and they answer the kit's seam. Capture moves behind the seam only when a second host needs it |
+| The resolver | It reads a chat's panel |
+| The door: `RemoteAccessServer`'s upgrade, authentication and forwarding, and `RemoteSimulatorSharing` | Pairing, accounts and revocation are Threading's. The kit is handed a channel and what that credential may do |
+| Grants and prompts: `SimulatorPhoneControlGrants`, the Mac's control consent, the agent's view grant, the native prompt | Kept with Threading's preferences and asked in its UI. The kit is handed the answer, as it is handed the Mac's consent today |
+| The tab's row and menu, the chat binding, a clip's attachment, the logs join, the agent's tool | Threading's UI and its chat |
+| The wire, in `ThreadingRemoteKit`, and the phone's decoder and stage | The phone links the wire too. The kit depends on it; whether the screen wire moves into the kit is left for later |
+
+**The kit's rules:**
+
+- **It imports no AppKit and nothing of the app.** Foundation, CoreGraphics, Accelerate, ImageIO,
+  CoreMedia, CoreVideo and VideoToolbox, plus `ThreadingRemoteKit` for the wire and, through it,
+  `ThreadingDomain`.
+- **macOS 13 only, at first.** The encoders are the Mac's.
+- **Its tests move with it.** `SimulatorShareCenterTests` and `SimulatorShareCoreTests` become the
+  kit's own, run by `swift test` outside the hosted app, and the kit joins
+  `scripts/test-packages.sh`. `SimulatorPaneSharingTests` and `RealDevicePaneTests` stay in the
+  app, because they test panes.
+- **The wire's tokens never change**: `/ws/simulator`, `device=`, `simulatorState`, `simulatorAck`
+  and the workspace's `simulators`. Shipped phones speak them, and `RemoteRouteVocabularyTests`
+  pins them. The Swift names in `ThreadingRemoteKit` and the phone app (`RemoteSimulator…`,
+  `MobileSimulator…`) can follow later, as a mechanical step that nothing waits on.
 
 The seam step also adds four things, with no change in behaviour:
 
@@ -152,10 +184,11 @@ The seam step also adds four things, with no change in behaviour:
   ring, a clip's timestamps and track D all read it.
 - **A role for every consumer** (viewer, agent, ring) and one summary per screen, from which the
   tab's row is drawn. A pane's own presenter and recording report into the same summary.
-- **One contract suite that every source runs**: a hidden tab kept capturing for a consumer, the
-  picture already on screen delivered at once, the last consumer leaving releasing the device,
-  closing the tab ending every consumer, and input refused where the trait says none.
-  `SimulatorPaneSharingTests` and `RealDevicePaneTests` assert these separately today.
+- **One contract suite that every source runs**, shipped by the kit for its hosts' tests: a hidden
+  tab kept capturing for a consumer, the picture already on screen delivered at once, the last
+  consumer leaving releasing the device, closing the tab ending every consumer, and input refused
+  where the trait says none. `SimulatorPaneSharingTests` and `RealDevicePaneTests` assert these
+  separately today.
 
 Encoded frames from a source join the seam with phase 5, the first source that has them.
 
@@ -590,7 +623,7 @@ names, kept so earlier references hold; the table is in the proposed order.
 | 2 | Entry | The header's iPhone button: Ready when a trusted phone is plugged in, Showing while it is on screen | 1 | Shipped |
 | 3 | Consumer | The cabled iPhone as a share source, to the owner's own iPhone, watch-only, as stills | | Shipped: [Simulator sharing](../architecture/simulator-sharing.md#physical-iphones) and [the iPhone pane](../architecture/physical-iphone-pane.md#watched-from-a-paired-iphone) |
 | 4 | Stream | H.264 on the share route: VideoToolbox encoder, byte credit and keyframe rules, with stills kept for older phones | | Shipped: [Simulator sharing](../architecture/simulator-sharing.md#rules). Not yet measured on a real phone over Hosted Direct |
-| **S** | Seam | [The names](#names), the traits, a time on every picture, a role for every consumer, the tab's row and the contract suite. No change in behaviour | | Next |
+| **S** | Seam | [The package](#the-package): the core extracted into `ThreadingScreenKit` under its new names, with the traits, a time on every picture, a role for every consumer, the tab's row and the contract suite. No change in behaviour | | Next |
 | **A** | Consumer | [Show the agent](#in-the-chat), on a cabled iPhone first | S | |
 | **B** | Consumer | [The last 30 seconds](#in-the-chat), on a Simulator and a cabled iPhone first | S | |
 | 5 | Screen | [The phone shares itself, without the cable](#without-the-cable): a ReplayKit broadcast extension in Threading Remote, started from a chat's Workspace, arriving as that chat's iPhone over the LAN, its own H.264 forwarded | S | |
@@ -633,6 +666,8 @@ that need TURN. The phone-to-Mac leg is not measured yet.
   last 30 seconds, narration, logs on the same clock and share from the phone.
 - Sharing is one system for devices, simulators and windows, built so that kinds and consumers
   can keep being added: one seam, one wire, and the track written for every kind of screen.
+- The core is packaged: `ThreadingScreenKit`, a package of its own, extracted in step S, with
+  Threading as its first host.
 
 Still open:
 
@@ -644,14 +679,18 @@ Still open:
   share starts from the phone (track E).
 - Whether a picked Mac window may be shown to anyone beyond the person and the chat's agent, which
   changes the product's scope sentence (W2).
+- Whether the system gets a host of its own, a companion or a product under another name, and
+  with it where the door, the capture and the phone half live
+  ([decision record](../decisions/screen-companion.md)).
 
 ## Tests
 
-- Seam: every source passes one contract suite (hidden capture kept for a consumer, the first
-  picture at once, the last consumer releasing the device, a closed tab ending every consumer,
-  input refused where the trait says none). The tab's row follows the roles attached. Each id
-  form parses to exactly one kind, and the wire's tokens are unchanged by the renaming. A phone
-  that does not name a kind is not listed it.
+- Seam: the kit's tests run under `swift test`, with no AppKit and no app import in the kit.
+  Every source passes one contract suite (hidden capture kept for a consumer, the first picture at
+  once, the last consumer releasing the device, a closed tab ending every consumer, input refused
+  where the trait says none). The tab's row follows the roles attached. Each id form parses to
+  exactly one kind and converts to and from the app's own ids without loss, and the wire's tokens
+  are unchanged by the move. A phone that does not name a kind is not listed it.
 - Kit: the `screen` scope and share record round trips, the admission mode, the new frame
   tags, byte-credit arithmetic against the 2 MiB backlog, and older peers decoding the workspace
   without the field.
