@@ -2113,6 +2113,10 @@ struct SessionDraftPromptEditor: UIViewRepresentable {
         view.firstLineAccessoriesInline = firstLineAccessoriesInline
         view.preferredCaretHeight = font.pointSize
         view.onFirstLineAccessoryOverflowChange = context.coordinator.reportAccessoryOverflow
+        view.onWindowChange = { [weak coordinator = context.coordinator, weak view] in
+            guard let view else { return }
+            coordinator?.editorDidMoveToWindow(view)
+        }
         view.keyboardAppearance = MobileKeyboardAppearance.matching(theme.colorScheme)
         return view
     }
@@ -2243,6 +2247,14 @@ struct SessionDraftPromptEditor: UIViewRepresentable {
             inputUpdateTask?.cancel()
             inputUpdateTask = nil
             textView = nil
+        }
+
+        /// A focus request made before the editor was in a window — a push still settling on a
+        /// slow or busy phone — takes effect once it is in one. Waiting for SwiftUI to update the
+        /// view again left a pushed draft unfocused whenever no later update came (2026-11-23).
+        func editorDidMoveToWindow(_ view: IntrinsicTextView) {
+            guard textView === view, view.window != nil else { return }
+            applyInputState()
         }
 
         private func applyInputState() {

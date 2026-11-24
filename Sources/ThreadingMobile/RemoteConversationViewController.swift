@@ -1964,6 +1964,15 @@ class IntrinsicTextView: UITextView, @MainActor NSLayoutManagerDelegate {
         return true
     }
 
+    /// Told when the view joins or leaves a window. Only a view in a window can become first
+    /// responder, and a pushed screen can ask for focus before its editor is in one.
+    var onWindowChange: (@MainActor () -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onWindowChange?()
+    }
+
     private var measuredWidth: CGFloat = 0
     private var appliedFirstLineAccessoryLayout: [CGFloat] = []
     private var reportedAccessoryOverflow: Bool?
