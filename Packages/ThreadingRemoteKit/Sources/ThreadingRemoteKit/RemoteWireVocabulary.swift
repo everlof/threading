@@ -728,6 +728,9 @@ public enum RemoteHeader: String, CaseIterable, Sendable {
     case requestID = "x-threading-request-id"
     case protocolVersion = "x-threading-protocol"
     case protocolMinimum = "x-threading-protocol-min"
+    /// The client app's own version and build, `1.0 (5)`, so the Mac's log says which build a
+    /// phone runs. Informational only: nothing is decided by it, and an older phone sends none.
+    case clientVersion = "x-threading-client-version"
 }
 
 /// What a client calls itself in `RemoteHeader.client`.

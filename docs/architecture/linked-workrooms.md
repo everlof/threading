@@ -514,6 +514,20 @@ which runs `WorkroomPersonRevocation.signOut` and then the ordinary `WorkroomApp
 and Remove's says Sign Out is enough for a new invitation. Sign Out is
 `ConfirmationPrompt.signOutWorkroomPerson`, asked every time with Return on Cancel, like revoking a
 chat: the way back is a different action the owner has to know to take.
+
+**A membership that leaves a phone says so, and from where.** On 2026-11-23 a member's phone forgot
+its workroom membership at 10:09, and the Mac's log held only a registration with no kinds — the
+withdrawal a phone sends just before it forgets a record — logged like any other. Nothing said
+which build the phone ran, or what removed the membership. Now the phone states its version and
+build (`x-threading-client-version`, `1.0 (5)`) on every REST request, and the Mac writes it as
+`app` on **Remote notifications registered**. A registration with no kinds is logged as **Remote
+notifications withdrawn**, with `reason` from `RemoteNotificationRegistrationDTO.withdrawalReason`:
+where the phone forgot it (`settings`, `dashboard`, `workroomMenu`, `workroomEnded` or `account`).
+The phone's journal records `hostRemoved` with the pairing's `kind` and that same `surface`. It also
+records `hostRefreshFailed` (`surface` `workroomEnded`, `reason` `refused` or `authorizationLost`)
+when the card offering **Remove from This iPhone** is shown. A problem report from the phone says the
+rest. Both statements are written down and never decided on, and the Mac keeps them only when
+they are short and plain (`RemoteClientStatement`).
 Each room's state is a badge with its readings a line each, and **Close Room…** asks first, in the
 pane's words (`WorkroomPaneFeed.closing`). Questions are no longer listed under their room here;
 each chat's are in its pane.

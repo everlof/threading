@@ -4338,6 +4338,10 @@ public struct RemoteNotificationRegistrationDTO: Codable, Equatable, Sendable {
     /// The Linked Workroom news a person's membership wants on this device, when it registers
     /// `.workroom`. Nil, from a phone that predates the choice, means every kind.
     public let workroomEvents: [RemoteWorkroomNotificationEvent]?
+    /// Set only on a withdrawal (no kinds), sent just before the phone forgets this record: where
+    /// it was forgotten from, as a short machine token the Mac logs. Nil from an older phone and
+    /// on every ordinary registration.
+    public let withdrawalReason: String?
 
     public init(
         deviceToken: String,
@@ -4349,7 +4353,8 @@ public struct RemoteNotificationRegistrationDTO: Codable, Equatable, Sendable {
         capabilities: [RemoteNotificationCapability]? = nil,
         includesResponsePreviews: Bool? = nil,
         themeSoundNames: [String: String]? = nil,
-        workroomEvents: [RemoteWorkroomNotificationEvent]? = nil
+        workroomEvents: [RemoteWorkroomNotificationEvent]? = nil,
+        withdrawalReason: String? = nil
     ) {
         self.deviceToken = deviceToken
         self.hostedRegistrationID = hostedRegistrationID
@@ -4361,6 +4366,7 @@ public struct RemoteNotificationRegistrationDTO: Codable, Equatable, Sendable {
         self.includesResponsePreviews = includesResponsePreviews
         self.themeSoundNames = themeSoundNames
         self.workroomEvents = workroomEvents
+        self.withdrawalReason = withdrawalReason
     }
 }
 

@@ -2048,6 +2048,14 @@ struct RemoteClient {
     static var socketSessionDelegate: URLSessionDelegate? { socketSession.delegate }
     static var reportSessionDelegate: URLSessionDelegate? { reportSession.delegate }
 
+    /// `1.0 (5)`, so the Mac's log can say which build this phone runs.
+    static let appVersionStatement: String = {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }()
+
     /// Protocol header names come from the shared `RemoteHeader` vocabulary, so the phone and
     /// the host cannot drift apart on a rename. Those raw values are lowercase while this client
     /// historically spelled them in title case; field names are case-insensitive by RFC 9110, the
@@ -2065,6 +2073,7 @@ struct RemoteClient {
             forHTTPHeaderField: RemoteHeader.protocolMinimum.rawValue
         )
         request.setValue(RemoteClientKind.iOS.rawValue, forHTTPHeaderField: RemoteHeader.client.rawValue)
+        request.setValue(Self.appVersionStatement, forHTTPHeaderField: RemoteHeader.clientVersion.rawValue)
         request.setValue(RemoteDeviceIdentity.current, forHTTPHeaderField: RemoteHeader.device.rawValue)
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         if let requestTimeout { request.timeoutInterval = requestTimeout }

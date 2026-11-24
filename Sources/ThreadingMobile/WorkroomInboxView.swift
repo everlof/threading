@@ -102,6 +102,8 @@ struct WorkroomInboxView: View {
     @State private var loadMoreFailure: (kind: RemoteWorkroomSectionKind, message: String)?
     /// The membership a person asked to leave, while the confirmation is up.
     @State private var leaving: PairedRemoteHost?
+    /// Which control asked to leave, for the record a report reads back.
+    @State private var leavingFrom = RemoteHostForgetting.Origin.workroomMenu
     /// The question a person asked to decline from its row, while the reason is asked for, and
     /// the same question kept for the action: the alert may clear the first before it runs it.
     @State private var declining: RemoteWorkroomQuestionSummaryDTO?
@@ -181,7 +183,7 @@ struct WorkroomInboxView: View {
         .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
         .toolbarBackground(theme.surface, for: .navigationBar)
         .toolbar { toolbar }
-        .confirmsForgetting($leaving)
+        .confirmsForgetting($leaving, from: leavingFrom)
         .themedAlert(
             "Decline the question",
             message: "Say why, for example that someone else should answer. The question closes.",
@@ -281,13 +283,30 @@ struct WorkroomInboxView: View {
             .padding(.top, MobileDesign.Spacing.small)
     }
 
+    /// The card that offers Remove from This iPhone is the one most likely to end a membership
+    /// by mistake, so a report says when it was shown and what put it there: the Mac refusing
+    /// this membership, or the app having lost authorization (2026-11-24).
+    private func recordEndedCard() {
+        guard let membership else { return }
+        MobileDiagnostics.record(.hostRefreshFailed, level: .warning, fields: [
+            .peer: MobileDiagnostics.pseudonym(membership.id, prefix: "peer"),
+            .kind: membership.diagnosticKind,
+            .surface: RemoteHostForgetting.Origin.workroomEnded.rawValue,
+            .reason: failureIsRevocation ? "refused" : "authorizationLost",
+        ])
+    }
+
     @ViewBuilder
     private var loadingOrFailure: some View {
         if membership != nil, failureIsRevocation || model.phase.failure?.cause == .authorizationLost {
             WorkroomEndedCard(
-                remove: { leaving = membership },
+                remove: {
+                    leavingFrom = .workroomEnded
+                    leaving = membership
+                },
                 retry: { Task { await retry() } }
             )
+            .onAppear { recordEndedCard() }
         } else if let failure = model.phase.failure?.message ?? failure {
             WorkroomFailureCard(
                 title: MobileL10n.string("Couldn’t load the questions"),
@@ -452,6 +471,7 @@ struct WorkroomInboxView: View {
                     if let membership {
                         Divider()
                         Button(role: .destructive) {
+                            leavingFrom = .workroomMenu
                             leaving = membership
                         } label: {
                             Label(MobileL10n.string("Leave Linked Workroom…"), systemImage: "rectangle.portrait.and.arrow.right")

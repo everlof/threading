@@ -4184,7 +4184,7 @@ struct SessionDashboard: View {
 
     private var dashboardDialogs: some View {
         dashboardSheets
-            .confirmsForgetting($forgettingHost)
+            .confirmsForgetting($forgettingHost, from: .dashboard)
             .themedConfirmationDialog(
                 surfaceChangeRequest.map {
                     MobileL10n.string(

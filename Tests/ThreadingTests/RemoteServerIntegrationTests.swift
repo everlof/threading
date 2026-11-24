@@ -3776,6 +3776,47 @@ final class RemoteServerIntegrationTests: HostedStoreTestCase {
         )
     }
 
+    /// The Mac's log says which build a phone runs, and a registration with no kinds — what a
+    /// phone sends just before it forgets the record — is logged as a withdrawal with where it was
+    /// forgotten from. On 2026-11-23 a workroom membership left a phone and the log said neither.
+    func testARegistrationNamesTheAppBuildAndAWithdrawalSaysWhereItWasForgottenFrom() throws {
+        authority.set(
+            RemoteAuthorization(
+                shareID: "withdrawal-test",
+                capability: .interact,
+                scope: .allSessions,
+                boundDeviceID: "test-device"
+            ),
+            forToken: "withdrawaltoken"
+        )
+        let token = String(repeating: "cd", count: 32)
+        let version = [RemoteHeader.clientVersion.rawValue: "1.0 (5)"]
+        let registration = try JSONEncoder().encode(RemoteNotificationRegistrationDTO(
+            deviceToken: token, environment: .sandbox, enabledKinds: [.agentMessage]
+        ))
+        XCTAssertEqual(try XCTUnwrap(post(RemoteRouter.notificationRegistrationPath, bearer: "withdrawaltoken",
+                                          body: registration, headers: version)).status, 200)
+        XCTAssertEqual(eventRecorder.detail(for: "Remote notifications registered")?[.app], "1.0 (5)")
+        XCTAssertNil(eventRecorder.detail(for: "Remote notifications registered")?[.reason])
+
+        let withdrawal = try JSONEncoder().encode(RemoteNotificationRegistrationDTO(
+            deviceToken: token, environment: .sandbox, enabledKinds: [], soundEnabledKinds: [],
+            withdrawalReason: "workroomEnded"
+        ))
+        XCTAssertEqual(try XCTUnwrap(post(RemoteRouter.notificationRegistrationPath, bearer: "withdrawaltoken",
+                                          body: withdrawal, headers: version)).status, 200)
+        let withdrawn = try XCTUnwrap(eventRecorder.detail(for: "Remote notifications withdrawn"))
+        XCTAssertEqual(withdrawn[.reason], "workroomEnded")
+        XCTAssertEqual(withdrawn[.app], "1.0 (5)")
+        XCTAssertEqual(withdrawn[.share], "withdrawal-test")
+
+        // What the phone states is only written down, and only when it is plain.
+        let hostile = [RemoteHeader.clientVersion.rawValue: "1.0 (5) <img src=x>"]
+        XCTAssertEqual(try XCTUnwrap(post(RemoteRouter.notificationRegistrationPath, bearer: "withdrawaltoken",
+                                          body: registration, headers: hostile)).status, 200)
+        XCTAssertNil(eventRecorder.detail(for: "Remote notifications registered")?[.app])
+    }
+
     func testDiagnosticUploadIsOwnerOnlyTypedAndBounded() throws {
         let timestamp = ISO8601DateFormatter().string(from: Date())
         let record = RemoteDiagnosticRecord(

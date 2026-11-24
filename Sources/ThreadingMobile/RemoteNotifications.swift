@@ -337,8 +337,8 @@ final class ThreadingMobileAppDelegate: NSObject, UIApplicationDelegate,
         notifications.hostedRoutePreparer = { [weak model] host in
             await model?.hostedRegistrationRoute(for: host)
         }
-        model.notificationWithdrawal = { [weak notifications] host in
-            await notifications?.withdrawRegistration(for: host)
+        model.notificationWithdrawal = { [weak notifications] host, origin in
+            await notifications?.withdrawRegistration(for: host, reason: origin.rawValue)
         }
         // Mirror's Live Activity **End** may launch the app in the background just to run.
         _ = model.mirror
@@ -2164,8 +2164,8 @@ final class RemoteNotificationManager: ObservableObject {
     /// with no kinds — and takes away the alerts it delivered. Called before the record is
     /// forgotten, while its pins can still reach the Mac: a forgotten record's registration
     /// otherwise outlives it, and the Mac goes on pushing chats or questions to a phone that can
-    /// no longer open them.
-    func withdrawRegistration(for host: PairedRemoteHost) async {
+    /// no longer open them. `reason` says where it was forgotten from, for the Mac's log.
+    func withdrawRegistration(for host: PairedRemoteHost, reason: String) async {
         let identifiers = await matchingNotificationIdentifiers {
             RemoteNotificationRemovalPolicy.matchesRecord($0, host: host)
         }
@@ -2177,7 +2177,8 @@ final class RemoteNotificationManager: ObservableObject {
             deviceToken: deviceToken,
             environment: MobilePushEnvironment.current,
             enabledKinds: [],
-            soundEnabledKinds: []
+            soundEnabledKinds: [],
+            withdrawalReason: reason
         )
         do {
             _ = try await registerNotifications(withdrawal, with: host)

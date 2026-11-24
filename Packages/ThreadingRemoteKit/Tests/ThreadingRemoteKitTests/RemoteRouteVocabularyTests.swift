@@ -86,11 +86,12 @@ final class RemoteRouteVocabularyTests: XCTestCase {
             case .requestID: expected = "x-threading-request-id"
             case .protocolVersion: expected = "x-threading-protocol"
             case .protocolMinimum: expected = "x-threading-protocol-min"
+            case .clientVersion: expected = "x-threading-client-version"
             }
             XCTAssertEqual(header.rawValue, expected)
             XCTAssertEqual(header.rawValue, header.rawValue.lowercased())
         }
-        XCTAssertEqual(RemoteHeader.allCases.count, 5)
+        XCTAssertEqual(RemoteHeader.allCases.count, 6)
     }
 
     func testClientKindsAreTheNormalizedValuesTheHostComparesAgainst() {

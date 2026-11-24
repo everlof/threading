@@ -2091,6 +2091,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             respond(.respond(RemoteRouter.error(400, "Bad Request")))
             return
         }
+        let clientVersion = RemoteClientStatement.version(request.header(RemoteHeader.clientVersion.rawValue))
 
         DispatchQueue.main.async {
             let registrationResult = self.services.notifications.register(
@@ -2112,11 +2113,22 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                     code: .persistenceUnavailable
                 )))
             case let .registered(result):
-                self.services.eventLog.recordRemoteEvent("Remote notifications registered", [
+                // A registration with no kinds is the phone forgetting this record, sent just
+                // before it does; said as such, with where it was forgotten from. Logged as an
+                // ordinary registration, it was the only trace of a workroom member's phone
+                // removing its membership (2026-11-23).
+                var detail: [RemoteEventField: String] = [
                     .share: authorization.shareID,
                     .device: deviceID,
                     .delivery: result.delivery.rawValue,
-                ])
+                ]
+                detail[.app] = clientVersion
+                let withdrawn = registration.enabledKinds.isEmpty
+                if withdrawn { detail[.reason] = RemoteClientStatement.reason(registration.withdrawalReason) }
+                self.services.eventLog.recordRemoteEvent(
+                    withdrawn ? "Remote notifications withdrawn" : "Remote notifications registered",
+                    detail
+                )
                 MacRemoteDiagnostics.record(.notificationRegistrationReceived, fields: [
                     .peer: MacRemoteDiagnostics.pseudonym(deviceID, prefix: "device"),
                     .transport: result.delivery.rawValue,

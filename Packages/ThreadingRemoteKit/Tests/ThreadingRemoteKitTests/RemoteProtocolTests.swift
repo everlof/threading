@@ -129,6 +129,16 @@ final class RemoteProtocolTests: XCTestCase {
         XCTAssertNil(legacy.capabilities)
         XCTAssertNil(legacy.includesResponsePreviews)
         XCTAssertNil(legacy.workroomEvents, "a phone that predates the choice hears every kind")
+        XCTAssertNil(legacy.withdrawalReason, "an older phone's withdrawal says nothing about where")
+
+        let withdrawal = RemoteNotificationRegistrationDTO(
+            deviceToken: "abcd", environment: .sandbox, enabledKinds: [], soundEnabledKinds: [],
+            withdrawalReason: "workroomEnded"
+        )
+        XCTAssertEqual(
+            try JSONDecoder().decode(RemoteNotificationRegistrationDTO.self, from: JSONEncoder().encode(withdrawal)),
+            withdrawal
+        )
 
         // A kind from a newer phone is kept as unknown rather than failing the registration.
         let choosing = try JSONDecoder().decode(

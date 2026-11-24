@@ -57,10 +57,11 @@ final class RemoteEventJournalTests: XCTestCase {
             case .reason: expected = "reason"
             case .agent: expected = "agent"
             case .model: expected = "model"
+            case .app: expected = "app"
             }
             XCTAssertEqual(field.rawValue, expected)
         }
-        XCTAssertEqual(RemoteEventField.allCases.count, 20)
+        XCTAssertEqual(RemoteEventField.allCases.count, 21)
     }
 
     /// The typed key has to survive the one place it becomes a string again.

@@ -1687,8 +1687,8 @@ final class RemoteAppModel: ObservableObject {
     }
 
     /// Tells a Mac to stop notifying this phone about one record, before the record — and the
-    /// pins that reach the Mac — goes. Set by the app delegate.
-    var notificationWithdrawal: (@MainActor (PairedRemoteHost) async -> Void)?
+    /// pins that reach the Mac — goes, and where it was forgotten from. Set by the app delegate.
+    var notificationWithdrawal: (@MainActor (PairedRemoteHost, RemoteHostForgetting.Origin) async -> Void)?
     /// Whether this launch has already offered the last workroom question back.
     private var hasRestoredWorkroomRoute = false
     /// The records being forgotten right now, while their Mac is told.
@@ -1705,12 +1705,12 @@ final class RemoteAppModel: ObservableObject {
     /// A membership held through the account then gives back the credential the account was
     /// issued for this iPhone — after the Mac is told, since telling it rides that credential —
     /// within `RemoteHostForgetting.revocationBudget`.
-    func forget(_ host: PairedRemoteHost) async {
+    func forget(_ host: PairedRemoteHost, from origin: RemoteHostForgetting.Origin) async {
         guard hosts.contains(where: { $0.id == host.id }),
               forgettingHostIDs.insert(host.id).inserted else { return }
         defer { forgettingHostIDs.remove(host.id) }
         if let withdraw = notificationWithdrawal {
-            await MobileBoundedWait.run(for: RemoteHostForgetting.budget) { await withdraw(host) }
+            await MobileBoundedWait.run(for: RemoteHostForgetting.budget) { await withdraw(host, origin) }
         }
         if let accountID = host.accountID, let hostID = host.hostID, let deviceID = host.hostedDeviceID,
            let credentials = membershipCredentials {
@@ -1720,7 +1720,7 @@ final class RemoteAppModel: ObservableObject {
             }
         }
         WorkroomDraftStore().forget(pairing: host.id)
-        remove(host)
+        remove(host, from: origin)
     }
 
     /// Forgets every Linked Workroom membership this iPhone holds through its Threading account,
@@ -1730,14 +1730,18 @@ final class RemoteAppModel: ObservableObject {
         let memberships = hosts.filter(\.isAccountMembership)
         await withTaskGroup(of: Void.self) { group in
             for host in memberships {
-                group.addTask { await self.forget(host) }
+                group.addTask { await self.forget(host, from: .account) }
             }
         }
     }
 
-    func remove(_ host: PairedRemoteHost) {
+    func remove(_ host: PairedRemoteHost, from origin: RemoteHostForgetting.Origin) {
+        // What went and where it was asked for: a report that showed only that a pairing left
+        // could not say a workroom membership was removed by its person (2026-11-24).
         MobileDiagnostics.record(.hostRemoved, fields: [
             .peer: MobileDiagnostics.pseudonym(host.id, prefix: "peer"),
+            .kind: host.diagnosticKind,
+            .surface: origin.rawValue,
         ])
         let previousHosts = hosts
         hosts.removeAll { $0.id == host.id }
@@ -6587,6 +6591,22 @@ enum RemoteHostForgetting {
     /// credential. Shorter: the service is usually reachable, and an unreturned credential still
     /// expires on its own.
     static let revocationBudget: Duration = .seconds(4)
+
+    /// Where a pairing was forgotten from, recorded on `hostRemoved`. Every way a pairing leaves
+    /// this iPhone is something its person did; on 2026-11-23 a workroom membership left and the
+    /// Mac could tell only that this phone withdrew it, not from where.
+    enum Origin: String, Sendable {
+        /// Settings, the list of paired Macs.
+        case settings
+        /// The chats dashboard's own forget action.
+        case dashboard
+        /// Leave Linked Workroom… in the workroom's menu.
+        case workroomMenu
+        /// Remove from This iPhone on the card that says the workroom has ended.
+        case workroomEnded
+        /// Signing out of, or deleting, the Threading account, which ends its memberships.
+        case account
+    }
 }
 
 /// Waits for an operation or for a duration, whichever ends first. The operation is not
@@ -6629,6 +6649,17 @@ extension PairedRemoteHost {
     /// A guest membership that answers one person's Linked Workroom questions. It reaches no
     /// chat and no terminal, so it is never shown as a Mac with sessions.
     var isWorkroomParticipant: Bool { scope == RemoteShareScope.workroom.rawValue }
+
+    /// What this pairing is, as a diagnostics token: never its name, Mac or share.
+    var diagnosticKind: String {
+        if isOwnerDevice { return "owner" }
+        if isWorkroomParticipant { return isAccountMembership ? "workroomAccount" : "workroom" }
+        switch scope {
+        case RemoteShareScope.session.rawValue: return "chat"
+        case RemoteShareScope.terminal.rawValue: return "terminal"
+        default: return "other"
+        }
+    }
 }
 
 /// The app icon's badge, while any Linked Workroom membership is paired: the questions and

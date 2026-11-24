@@ -51,7 +51,7 @@ struct MobileSettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .confirmsForgetting($forgetting)
+            .confirmsForgetting($forgetting, from: .settings)
         }
         .presentationDetents([.large])
     }
@@ -479,20 +479,24 @@ extension View {
     /// Asks before a paired record goes, in the words of what it is — forgetting a Mac, leaving
     /// a Linked Workroom — and then forgets it the way `RemoteAppModel.forget` does: its Mac is
     /// told to stop notifying this phone first.
-    func confirmsForgetting(_ host: Binding<PairedRemoteHost?>) -> some View {
-        modifier(PairingForgetConfirmation(host: host))
+    func confirmsForgetting(
+        _ host: Binding<PairedRemoteHost?>,
+        from origin: RemoteHostForgetting.Origin
+    ) -> some View {
+        modifier(PairingForgetConfirmation(host: host, origin: origin))
     }
 }
 
 private struct PairingForgetConfirmation: ViewModifier {
     @EnvironmentObject private var model: RemoteAppModel
     @Binding var host: PairedRemoteHost?
+    let origin: RemoteHostForgetting.Origin
 
     func body(content: Content) -> some View {
         // Captured here: the dialog may clear the binding before it runs the action.
         let target = host
         let leaving = target?.isWorkroomParticipant == true
-        let forget = { if let target { Task { await model.forget(target) } } }
+        let forget = { [origin] in if let target { Task { await model.forget(target, from: origin) } } }
         // One presentation whose words change, not two: a dialog chosen by branch would put the
         // screen beneath it in a different place in the hierarchy, and rebuild it, on every open.
         content.themedConfirmationDialog(

@@ -653,7 +653,9 @@ final class RemoteRouteRoundTripTests: XCTestCase {
     func testTheBundledWebClientStillSendsTheHeadersTheEnumDefines() throws {
         let script = try clientScript().lowercased()
 
-        for header in RemoteHeader.allCases {
+        // The version statement is the iPhone app's, for the Mac's log; the bundled page is the
+        // Mac's own and ships with it, so it has no version of its own to state.
+        for header in RemoteHeader.allCases where header != .clientVersion {
             XCTAssertTrue(
                 script.contains("\"\(header.rawValue)\""),
                 "Sources/Threading/Resources/RemoteClient/app.js no longer sends "

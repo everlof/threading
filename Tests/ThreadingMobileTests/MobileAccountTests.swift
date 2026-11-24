@@ -498,6 +498,24 @@ final class MobileAccountTests: XCTestCase {
         XCTAssertEqual(account.phase, .signedOut)
     }
 
+    /// A report has to say what left this iPhone and from where. On 2026-11-23 a workroom
+    /// membership left a phone and its journal said only that a pairing had gone.
+    func testForgettingRecordsWhatKindOfPairingWentAndWhereItWasForgottenFrom() async throws {
+        let guest = try membership(id: "lab:share:guest", hostID: "lab", accountID: nil)
+        let member = try membership(id: "lab:share:member", hostID: "lab", accountID: "acct_owner")
+        let (model, cleanup) = try makeModel(holding: [guest, member], saved: SavedRecords())
+        defer { cleanup() }
+        _ = await model.restorePairedHostsIfNeeded()
+
+        await model.forget(guest, from: .workroomEnded)
+        await model.endAccountMemberships()
+
+        let removed = MobileDiagnostics.journal.records().filter { $0.event == .hostRemoved }.suffix(2)
+        XCTAssertEqual(removed.map { $0.fields["kind"] }, ["workroom", "workroomAccount"])
+        XCTAssertEqual(removed.map { $0.fields["surface"] }, ["workroomEnded", "account"])
+        XCTAssertTrue(model.hosts.isEmpty)
+    }
+
     func testDeletingTheAccountForgetsItsMembershipsWithoutAskingAgain() async throws {
         let member = try membership(id: "lab:share:member", hostID: "lab", accountID: "acct_owner")
         let (model, cleanup) = try makeModel(holding: [member], saved: SavedRecords())

@@ -136,6 +136,8 @@ enum RemoteEventField: String, CaseIterable, Hashable, Sendable {
     case agent
     /// The model a launch request named, or `inherit` when it left that to the account.
     case model
+    /// The client app's version and build as it stated them, such as `1.0 (5)`.
+    case app
 }
 
 /// The remote adapter may append structured events but cannot inspect or manage the journal.
