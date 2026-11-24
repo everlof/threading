@@ -132,25 +132,24 @@ final class SecretApprovalBrokerTests: XCTestCase {
         XCTAssertNil(after.pending)
     }
 
-    /// The phone hears about a request the moment it exists, for the grant it enrolled with, and
-    /// the alert is told nothing the phone could not already see.
-    func testEachRequestIsAnnouncedForTheEnrolledGrant() async throws {
+    /// The owner's devices hear about a request the moment it exists, and the alert is told
+    /// nothing the phone could not already see.
+    func testEachRequestIsAnnouncedTheMomentItExists() async throws {
         final class Heard: @unchecked Sendable {
             private let lock = NSLock()
-            private var items: [(UUID, String, String)] = []
-            func add(_ item: (UUID, String, String)) { lock.withLock { items.append(item) } }
-            var all: [(UUID, String, String)] { lock.withLock { items } }
+            private var items: [(UUID, String)] = []
+            func add(_ item: (UUID, String)) { lock.withLock { items.append(item) } }
+            var all: [(UUID, String)] { lock.withLock { items } }
         }
         let heard = Heard()
         let broker = makeBroker()
-        await broker.observeRequests { request, shareID in heard.add((request.id, request.deviceID, shareID)) }
+        await broker.observeRequests { request in heard.add((request.id, request.deviceID)) }
         let phone = Phone()
         try await enrolled(broker, phone)
         let (waiting, pending) = try await ask(broker, envelope: try await broker.wrap(secret))
         XCTAssertEqual(heard.all.count, 1)
         XCTAssertEqual(heard.all.first?.0, pending.id)
         XCTAssertEqual(heard.all.first?.1, device)
-        XCTAssertEqual(heard.all.first?.2, share)
         _ = try await handle(broker, .init(action: .deny, requestID: pending.id))
         _ = try? await waiting.value
         // A refused request (the queue is full) is not announced.

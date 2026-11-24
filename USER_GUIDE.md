@@ -7899,9 +7899,11 @@ until you turn it on.
 
 keyvault then asks the iPhone by itself whenever an agent borrows a key, so nobody has to
 remember `--via iphone`; `keyvault approve` in your terminal still works and takes the question
-off the phone. The iPhone gets a **Face ID approval waiting** notification; open it, or open Face
-ID Approvals, which finds the request by itself. It shows what is asked and which process on the
-Mac asked: **Approve with Face ID** or **Deny**. A request waits up to ten minutes. When it was
+off the phone. Every iPhone or iPad paired as yours gets a **Face ID approval waiting**
+notification, including a phone you paired again after it enrolled; open it, or open Face ID
+Approvals, which finds the request by itself. It shows what is asked and which process on the
+Mac asked: **Approve with Face ID** or **Deny**. Only the enrolled iPhone's Face ID approves;
+another of your devices can deny. A request waits up to ten minutes. When it was
 asked from a chat, that chat reads **Waiting for an approval** on the Mac and the iPhone, and
 opening it on the iPhone shows the request over the chat.
 
@@ -7910,7 +7912,9 @@ Keychain dialog — still reaches the iPhone as **Waiting for you at your Mac**,
 unnoticed while you are away; it waits while you are using the Mac. Tokens that ask on every use
 ask where you are: the Keychain dialog while you use the Mac, Face ID on the iPhone otherwise, and
 the other one too if nobody answers within about twenty seconds or you leave the Mac. Whichever
-you answer first counts. **Forget iPhone** on the Mac, or **Forget this iPhone…** on the phone, ends it. The alert
+you answer first counts. A token you once answered **Always Allow** for no longer asks at all:
+keyvault says so at every use and stops asking the iPhone for it, until you store it again with
+`--ask`. **Forget iPhone** on the Mac, or **Forget this iPhone…** on the phone, ends it. The alert
 can be turned off under the iPhone's notification settings. See
 [Remote access](docs/REMOTE_ACCESS.md#face-id-approvals).
 

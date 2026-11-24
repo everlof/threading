@@ -197,9 +197,9 @@ actor SecretApprovalBroker {
     private var waiting: [Waiting] = []
     private var notices: [Held] = []
     private var attentionGeneration: UInt64 = 0
-    /// Told of each new request so the enrolled iPhone can be alerted. It gets the request as the
+    /// Told of each new request so the owner's devices can be alerted. It gets the request as the
     /// phone will see it; the envelope inside stays sealed to the phone.
-    private var onRequest: (@Sendable (RemoteSecretApproval.Pending, _ shareID: String) -> Void)?
+    private var onRequest: (@Sendable (RemoteSecretApproval.Pending) -> Void)?
     /// Told of every change to what waits on which chat.
     private var onAttention: (@Sendable (Attention) -> Void)?
 
@@ -215,7 +215,7 @@ actor SecretApprovalBroker {
 
     // MARK: Local settings
 
-    func observeRequests(_ observer: (@Sendable (RemoteSecretApproval.Pending, _ shareID: String) -> Void)?) {
+    func observeRequests(_ observer: (@Sendable (RemoteSecretApproval.Pending) -> Void)?) {
         onRequest = observer
     }
 
@@ -323,7 +323,7 @@ actor SecretApprovalBroker {
                 waiting.append(Waiting(request: request, attribution: attribution, waiter: continuation))
                 ThreadingLogger.secretApproval.notice(
                     "Request from \(client, privacy: .public), asked by \(requester, privacy: .private(mask: .hash)), waits \(lifetime, privacy: .public) s for the iPhone\(attribution == nil ? "" : " in a chat", privacy: .public)")
-                onRequest?(request, enrollment.shareID)
+                onRequest?(request)
                 queued?(id)
                 publishAttention()
                 expireLater(after: lifetime)

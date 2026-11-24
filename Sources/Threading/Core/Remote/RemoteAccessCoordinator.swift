@@ -287,11 +287,10 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         server.secretApprovals = SecretApprovalBroker.shared
         // A request the phone should hear about now, not when someone next opens the app.
         Task {
-            await SecretApprovalBroker.shared.observeRequests { request, shareID in
+            await SecretApprovalBroker.shared.observeRequests { request in
                 Task { @MainActor in
-                    let sent = RemoteNotificationService.shared.secretApprovalRequested(
-                        requestID: request.id, shareID: shareID, deviceID: request.deviceID)
-                    ThreadingLogger.secretApproval.info("Alerted the iPhone: \(sent, privacy: .public) push target(s)")
+                    let sent = RemoteNotificationService.shared.secretApprovalRequested(requestID: request.id)
+                    ThreadingLogger.secretApproval.info("Alerted the owner's devices: \(sent, privacy: .public) push target(s)")
                 }
             }
             // Which chat each request and notice belongs to, for its state and the phone's chat.

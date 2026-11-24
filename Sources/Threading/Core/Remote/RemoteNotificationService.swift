@@ -1392,11 +1392,14 @@ final class RemoteNotificationService {
         }.pushTargets
     }
 
-    /// Tells the enrolled iPhone that keyvault is waiting for its Face ID. Only that phone, on the
-    /// owner grant it enrolled with, and in words that say nothing about the request: the title,
-    /// the item and who asked are read inside the app, after it has reached this Mac directly.
+    /// Tells the owner's devices that keyvault is waiting for Face ID: every one that can manage
+    /// this Mac, not only the pairing that enrolled. A phone keeps its keys through a new pairing
+    /// but not the old pairing's push registration, and alerts sent only there were lost without
+    /// a word. Only the enrolled key's signature approves, so hearing of a request grants nothing.
+    /// The words say nothing about the request: the title, the item and who asked are read
+    /// inside the app, after it has reached this Mac directly.
     @discardableResult
-    func secretApprovalRequested(requestID: UUID, shareID: String, deviceID: String) -> Int {
+    func secretApprovalRequested(requestID: UUID) -> Int {
         let event = RemoteNotificationEventDTO(
             id: requestID.uuidString.lowercased(),
             kind: .secretApproval,
@@ -1407,9 +1410,7 @@ final class RemoteNotificationService {
             titleLocalization: .init(key: "Face ID approval waiting", arguments: []),
             bodyLocalization: .init(key: "keyvault on your Mac asks to open a key. Open to approve or deny.", arguments: [])
         )
-        return deliverIndependentEvent(event) {
-            $0.authorization.shareID == shareID && $0.deviceID == deviceID && $0.authorization.canManageHost
-        }.pushTargets
+        return deliverIndependentEvent(event) { $0.authorization.canManageHost }.pushTargets
     }
 
     /// A machine token in the session slot, so a newer approval alert replaces an older one

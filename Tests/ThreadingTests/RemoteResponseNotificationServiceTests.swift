@@ -454,34 +454,52 @@ final class RemoteResponseNotificationServiceTests: HostedStoreTestCase {
         service.reset()
     }
 
-    /// keyvault's Face ID alert goes to the enrolled phone on the grant it enrolled with, nowhere
-    /// else, and in fixed words: the request itself is read inside the app.
-    func testAFaceIDApprovalAlertReachesOnlyTheEnrolledPhoneAndSaysNothingOfTheRequest() async throws {
+    /// keyvault's Face ID alert reaches every owner device that can manage this Mac, whichever
+    /// pairing enrolled: sent only to the enrolling pairing, six alerts in two days went to a
+    /// registration the service no longer had, while the re-paired phone heard nothing. A device
+    /// that only watches and a guest never hear of it, and its words are fixed.
+    func testAFaceIDApprovalAlertReachesEveryOwnerDeviceAndSaysNothingOfTheRequest() async throws {
         let service = RemoteNotificationService(subscriptionStore: InMemoryRemoteNotificationSubscriptionStore())
-        let sent = expectation(description: "Hosted alert sent")
-        var delivered: [RemoteNotificationEventDTO] = []
+        let sent = expectation(description: "Hosted alerts sent")
+        sent.expectedFulfillmentCount = 2
+        var delivered: [(event: RemoteNotificationEventDTO, registration: String)] = []
         service.configureHostedPushSender(
             serviceURL: { URL(string: "https://example.test")! }, isAvailable: { true }
-        ) { event, _, _ in
-            delivered.append(event)
+        ) { event, registration, _ in
+            delivered.append((event, registration))
             sent.fulfill()
             return .init(statusCode: 200, reason: "Accepted", apnsID: nil)
         }
-        register(service, enabledKinds: [.secretApproval])
-        XCTAssertEqual(service.secretApprovalRequested(requestID: UUID(), shareID: "someone-else", deviceID: "phone"), 0,
-                       "another grant on the same phone is not the enrolled one")
-        XCTAssertEqual(service.secretApprovalRequested(requestID: UUID(), shareID: "owner", deviceID: "other-phone"), 0,
-                       "another phone is not the enrolled one")
+        func device(_ deviceID: String, share: String, mark: String,
+                    capability: RemoteCapability = .interact, scope: RemoteScope = .allSessions) {
+            let result = service.register(.init(
+                deviceToken: String(repeating: mark, count: 64),
+                hostedRegistrationID: "th_push_" + String(repeating: mark, count: 43),
+                environment: .sandbox,
+                enabledKinds: [.secretApproval],
+                capabilities: [.notificationRetraction]
+            ), deviceID: deviceID, authorization: .init(
+                shareID: share, capability: capability, scope: scope, boundDeviceID: deviceID
+            ))
+            XCTAssertEqual(result, .registered(.init(delivery: .push)), deviceID)
+        }
+        device("phone", share: "owner", mark: "a")                  // the pairing that enrolled
+        device("re-paired-phone", share: "owner-again", mark: "c")
+        device("watching-phone", share: "owner-view", mark: "d", capability: .view)
+        device("guest-phone", share: "guest", mark: "e", scope: .session(SessionID()))
+
         let id = UUID()
-        XCTAssertEqual(service.secretApprovalRequested(requestID: id, shareID: "owner", deviceID: "phone"), 1)
+        XCTAssertEqual(service.secretApprovalRequested(requestID: id), 2)
         await fulfillment(of: [sent], timeout: 2)
-        let event = try XCTUnwrap(delivered.first)
-        XCTAssertEqual(delivered.count, 1)
-        XCTAssertEqual(event.kind, .secretApproval)
-        XCTAssertEqual(event.id, id.uuidString.lowercased())
-        XCTAssertEqual(event.sessionID, RemoteNotificationKind.secretApprovalThread)
-        XCTAssertEqual(event.title, "Face ID approval waiting")
-        XCTAssertEqual(event.titleLocalization?.key, "Face ID approval waiting")
+        XCTAssertEqual(Set(delivered.map(\.registration)),
+                       ["th_push_" + String(repeating: "a", count: 43), "th_push_" + String(repeating: "c", count: 43)])
+        for (event, _) in delivered {
+            XCTAssertEqual(event.kind, .secretApproval)
+            XCTAssertEqual(event.id, id.uuidString.lowercased())
+            XCTAssertEqual(event.sessionID, RemoteNotificationKind.secretApprovalThread)
+            XCTAssertEqual(event.title, "Face ID approval waiting")
+            XCTAssertEqual(event.titleLocalization?.key, "Face ID approval waiting")
+        }
         service.reset()
     }
 

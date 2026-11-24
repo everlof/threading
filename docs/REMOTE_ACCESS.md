@@ -2340,7 +2340,7 @@ notifications**. Notification settings keep seven choices independent:
 - a declared agent turn that finished, targeted to the participant who initiated that turn;
 - another participant explicitly asking for this person's input;
 - an update the user explicitly asked the agent to send;
-- a Face ID approval keyvault is waiting for (only the enrolled phone; see
+- a Face ID approval keyvault is waiting for (every owner device that can manage this Mac; see
   [Face ID approvals](#face-id-approvals)).
 
 A Mirror invite is not one of these choices: it follows the Mirror switch for that Mac in
@@ -3428,9 +3428,9 @@ holds the secret: it seals it to the phone and hands back what the phone opened.
   key-agreement key, both `biometryCurrentSet` and `WhenUnlockedThisDeviceOnly` on the phone.
   The Mac keeps their public halves in the protected Keychain when this build can use it, with
   the owner grant and device that enrolled; an agent's shell cannot swap in its own.
-- **The key decides, not the pairing** (2026-11-23). The enrollment's device and grant say where
-  the alert goes. Any owner device may read and deny what waits, each copy naming the device that
-  read it; only a signature by the enrolled key over a copy shown to that same device approves.
+- **The key decides, not the pairing** (2026-11-23). Any owner device may read and deny what
+  waits, each copy naming the device that read it; only a signature by the enrolled key over a
+  copy shown to that same device approves.
   The phone's keys live in its Secure Enclave per Mac and survive a new pairing, so a re-paired
   phone's first approval moves the enrollment to its new pairing. Binding answers to the pairing
   that enrolled broke approvals without a word: the phone had re-paired, the alert still reached
@@ -3445,13 +3445,17 @@ holds the secret: it seals it to the phone and hands back what the phone opened.
   protocol 2, below). The listener and each connection are closed on exec (2026-11-24): two
   login shells this app forked through `forkpty` had inherited the listener, and whatever
   holds it can accept a `wrap`, which carries the secret in the clear.
-- **Telling the phone.** A request raises a `secretApproval` notification for the enrolled device
-  and owner grant only. Its words are fixed ("Face ID approval waiting"); what is asked, and by
-  whom, is read inside the app over the pinned route, never in the alert. It goes live to an open
-  app and through APNs to a closed one, expires from APNs after 120 seconds, and is never
-  retracted. The hosted broker delivers it from notification protocol 3; an older broker is not
-  sent one at all. While Face ID Approvals is open, the phone also looks for a request every two
-  seconds, so the alert is a shortcut, not the only way in.
+- **Telling the phone.** A request raises a `secretApproval` notification for every owner device
+  that can manage this Mac (2026-11-24). It went to the enrolling pairing alone until the control
+  plane stopped knowing that pairing's push registration: the phone had re-paired, so six alerts
+  in two days were refused with a 404 and the phone heard nothing. The enrollment would only have
+  moved on an approval, and nothing told the phone there was one to make. Hearing of a request
+  grants nothing, since only the enrolled key approves. Its words are fixed ("Face ID approval
+  waiting"); what is asked, and by whom, is read inside the app over the pinned route, never in
+  the alert. It goes live to an open app and through APNs to a closed one, expires from APNs
+  after 120 seconds, and is never retracted. The hosted broker delivers it from notification
+  protocol 3; an older broker is not sent one at all. While Face ID Approvals is open, the phone
+  also looks for a request every two seconds, so the alert is a shortcut, not the only way in.
 - **Which connection.** The opened secret comes back over this request, so the phone sends it only
   over TLS pinned to the Mac's own certificate: a private-network door, or native Threading Direct,
   whose TLS runs inside WebRTC to the Mac's loopback listener under the same pin (held for the
