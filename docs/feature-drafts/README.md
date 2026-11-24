@@ -43,7 +43,9 @@ reshuffling it is a line move.
   at the owner's `device.here` address, admitted by Ask to watch or Open while sharing. Chosen
   names and own domains for subscribers. View only, time-limited and approved on the Mac. H.264
   over Hosted Direct rather than JPEG, because the delay is what a Workroom feels. Without a cable,
-  the phone broadcasts its own screen from Threading Remote, not AirPlay. Live USB video, the
+  the phone broadcasts its own screen from Threading Remote, not AirPlay. A track for the phone in
+  the chat: show the agent, the last 30 seconds, narration, logs on the same clock, share from the
+  phone. Live USB video, the
   header's iPhone button, watching from the owner's iPhone and H.264 on that route are
   **implemented** (2026-11-24).
 

@@ -197,20 +197,73 @@ own screen (phase 5).
 - **Watch-only.** ReplayKit carries no input, so a broadcasting phone cannot be driven from the Mac
   or from another phone.
 
-**What a broadcast opens.** Not yet planned, recorded so they are not lost:
+What a phone in the chat makes possible beyond being watched is planned as its own track,
+[The phone in the chat](#the-phone-in-the-chat).
 
-- **Show the agent.** With a grant for one chat, the agent sees the broadcast's frames as it sees a
-  Simulator screenshot, so "look at what happens when I tap here" works on a real phone without a
-  cable. The grant says that notifications are included. A view grant is never an input grant.
-- **The last 30 seconds.** A bounded ring of the phone's own H.264 on the Mac (about 10 MB at
-  2.5 Mbps), and **Send Last 30 Seconds**, which attaches the clip to the chat for the bug that
-  just happened. The ring needs a keyframe at least every few seconds while it is on, so a clip
-  can start near where it is cut.
-- **Narration.** ReplayKit also delivers the microphone. Spoken notes could be transcribed into the
-  chat beside the clip, with their times.
-- **Logs on the same clock.** Device Logs lines under the clip, scrubbing together.
-- **Share from the phone.** **Share This Screen…** on the phone starts the broadcast and a share
-  at the address (phase 7) together, and hands the address to the share sheet.
+## The phone in the chat
+
+A track beside the sharing phases, lettered so the phases keep their numbers. These are about the
+person and the chat's agent working with a phone, not about other people watching it, so they fit
+the decided order: the owner's own devices first. Each works with any iPhone source the chat has,
+the cable or the broadcast, except where it says otherwise.
+
+**A. Show the agent.** The chat's agent sees the phone's screen, so "look at what happens when I
+tap here" works on a real phone the way it already does on a Simulator.
+
+- A **grant for one chat**, given on the Mac through the native prompt, never by an agent. The
+  prompt says that the whole screen is visible, notifications included. It lasts until the chat
+  ends, the tab closes or the person revokes it, and the tab says **The agent can see this
+  screen** while it stands.
+- A read-only tool returns the newest picture, downscaled for a model, and a window of recent
+  pictures as one sheet with its times as text, the way `video_frames` answers for a recording.
+  Pictures are taken only when the agent asks, never streamed into the conversation.
+- A view grant is never an input grant. Driving a physical phone stays the separately reviewed
+  authority [`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md) describes.
+
+**B. The last 30 seconds.** For the bug that just happened: the Mac keeps the last half minute,
+and one press puts it in the chat.
+
+- **A ring on the Mac**, only while the person has turned it on for the tab (**Keep the Last 30
+  Seconds**), with an indicator in the tab. A broadcast fills it with the phone's own H.264; a
+  cable fills it through the phase 4 encoder. It holds whole groups of pictures from a keyframe,
+  with a keyframe every two seconds while it is on, so a clip can start close to where it is cut.
+  Bounded at 30 seconds and 16 MB, dropping the oldest group first. Nothing reaches disk until it
+  is sent.
+- **Send Last 30 Seconds** writes the ring to an `.mp4` without encoding it again and attaches it
+  to the chat, where the agent reads it with `video_frames`. It is in the tab's menu and the
+  command palette.
+- **From the phone, while in another app:** a broadcast shows a Live Activity whose button sends
+  the clip, so the person pulls down the Lock Screen or taps the Dynamic Island at the moment the
+  bug shows, without leaving the app under test.
+
+**C. Narration.** Talk while you show; the words arrive in the chat beside the clip.
+
+- Broadcast only, with iOS's own microphone switch in the broadcast picker. Off unless the person
+  turns it on there.
+- The ring keeps the audio beside the pictures, so a sent clip has sound. The Mac transcribes it
+  on the device, never through a service, into text with times that travels with the clip.
+- With the cable, the Mac's own microphone could do the same later, behind its own permission.
+
+**D. Logs on the same clock.** The phone's log lines under the clip, moving together.
+
+- Every picture carries the time it was taken on the Mac's clock: capture time for the cable,
+  arrival time corrected by the stream's own timestamps for a broadcast.
+- The clip viewer shows the Device Logs lines from the clip's window under it. Scrubbing moves
+  through the lines, and choosing a line moves the clip there. A sent clip carries that window's
+  lines as text, so the agent reads both.
+- Needs Device Logs set up for that phone; without it the clip goes alone.
+
+**E. Share from the phone.** **Share This Screen…** in Threading Remote starts the broadcast and a
+share together, and hands the address to iOS's share sheet.
+
+- Needs phase 5, and phase 6 or 7 for someone to open the address.
+- A share is approved on the Mac today. Holding the phone being shared is a strong sign of the
+  owner, and Face ID approvals already let the enrolled key approve one use of a secret
+  ([`REMOTE_ACCESS.md`](../REMOTE_ACCESS.md#face-id-approvals)). Letting a signature by that key
+  approve a share instead of the Mac's prompt is a decision for the owner, below.
+
+A **Workroom demo**, showing a domain expert the phone while they answer, needs nothing more than
+phase 6: Workroom people are paired people.
 
 ## The pixel path, and why speed decides it
 
@@ -271,6 +324,9 @@ uses, never through the tunnel.
 | Encoders | 1 per share and size | 2 sizes per share | Created on first viewer, released on last |
 | Frames | about 0 while still, up to 60/s while moving | A 60 fps source | Newest only; byte credit; drop to keyframe |
 | Bitrate | 1.5–3 Mbps | Full size over LAN, about 6 Mbps | Set per route at join |
+| Clip ring (track B) | 1 per tab, off | 30 s at 6 Mbps | 30 s and 16 MB, oldest group dropped first; memory only until sent |
+| Agent pictures (track A) | A few per turn | An agent asking in a loop | Only on request, downscaled, one sheet per call |
+| Transcript (track C) | Seconds per clip | 30 s of speech | Bounded by the clip; on the device |
 
 Encoding, packetizing and JSON run on workers. The main actor hands on an image reference and
 changes small state, as the Simulator stream already does.
@@ -305,6 +361,11 @@ Each phase is useful on its own, and the public pieces come last.
 Before phase 7 ships, measure the end-to-end delay over Hosted Direct, and the share of viewers
 that need TURN. The phone-to-Mac leg is not measured yet.
 
+Beside the phases, [the phone in the chat](#the-phone-in-the-chat): **A** Show the agent, **B** the
+last 30 seconds, **C** narration, **D** logs on the same clock and **E** share from the phone. A and
+B need only an iPhone source and can start before phase 5; C needs the broadcast; D builds on B; E
+needs phase 5 and a phase that opens the address.
+
 ## Decided by the owner
 
 2026-11-19:
@@ -327,6 +388,8 @@ that need TURN. The phone-to-Mac leg is not measured yet.
 
 - No AirPlay receiver. The phone sends its own screen through a broadcast extension in Threading
   Remote, planned as phase 5, ahead of paired people.
+- What a phone in the chat makes possible is planned as a track of its own: show the agent, the
+  last 30 seconds, narration, logs on the same clock and share from the phone.
 
 Still open:
 
@@ -334,6 +397,8 @@ Still open:
 - The free tier's monthly allowance of relayed traffic.
 - Whether a paired person without the trust setting is offered the share at all, or only sees it
   once they ask.
+- Whether a Face ID approval on the phone being shared may stand in for the Mac's prompt when a
+  share starts from the phone (track E).
 
 ## Tests
 
@@ -348,6 +413,10 @@ Still open:
   replaced delta frames.
 - Pane: a viewer keeps a hidden pane capturing; the last viewer leaving releases it; the badge
   follows the share.
+- Track A: no picture without the chat's grant, a grant from an agent refused, revocation ending
+  access at once, and no input path reachable from the view tool. Track B: the ring's time and byte
+  bounds, a clip starting at a keyframe, an `.mp4` written without encoding, and nothing on disk
+  before Send. Track D: a log line and a picture at the same Mac time land together in the viewer.
 - Broadcast: the extension's frames decode on the Mac; a phone that is cabled and broadcasting is
   one device and the cable wins; forwarded frames drop to a keyframe under exhausted credit and ask
   the phone for one; a revoked pairing ends the broadcast; the extension stays inside its memory
