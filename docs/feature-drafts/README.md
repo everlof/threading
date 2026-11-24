@@ -38,16 +38,17 @@ reshuffling it is a line move.
 
 ### Now — in active design
 
-- [Screen sharing](screen-sharing.md) — **Share Screen…** from an iPhone or Simulator pane, with
-  the audience chosen at start: paired people in their app (trusted ones without asking), or anyone
-  at the owner's `device.here` address, admitted by Ask to watch or Open while sharing. Chosen
-  names and own domains for subscribers. View only, time-limited and approved on the Mac. H.264
-  over Hosted Direct rather than JPEG, because the delay is what a Workroom feels. Without a cable,
-  the phone broadcasts its own screen from Threading Remote, not AirPlay. A track for the phone in
-  the chat: show the agent, the last 30 seconds, narration, logs on the same clock, share from the
-  phone. Live USB video, the
-  header's iPhone button, watching from the owner's iPhone and H.264 on that route are
-  **implemented** (2026-11-24).
+- [Screen sharing](screen-sharing.md) — one system for showing a chat's screens, a device, a
+  simulator or a window, to whoever may take their pictures: the owner's iPhone, paired people in
+  their app (trusted ones without asking), anyone at the owner's `device.here` address (Ask to
+  watch or Open while sharing), the chat's agent, and the chat itself as a clip of the last 30
+  seconds. One seam and one wire, so a kind of screen and a consumer are each written once. Shares
+  are view only, time-limited and approved on the Mac, with chosen names and own domains for
+  subscribers. H.264 over Hosted Direct rather than JPEG, because the delay is what a Workroom
+  feels. Without a cable, the phone broadcasts its own screen from Threading Remote, not AirPlay.
+  Windows are a browser tab first, then a Mac window the person picks. Live USB video, the header's
+  iPhone button, watching from the owner's iPhone and H.264 on that route are **implemented**
+  (2026-11-24).
 
 - [Threading accounts](threading-accounts.md) — invite a person, not a link: Sign in with Apple
   on the iPhone and through the web on the Mac, workroom memberships that belong to an account
