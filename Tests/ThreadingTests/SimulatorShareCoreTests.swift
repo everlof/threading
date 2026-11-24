@@ -1,6 +1,9 @@
 import CoreGraphics
+import CoreMedia
+import CoreVideo
 import ImageIO
 import ThreadingRemoteKit
+import VideoToolbox
 import XCTest
 import os
 @testable import Threading
@@ -60,7 +63,112 @@ final class SimulatorShareFrameEncoderTests: XCTestCase {
     }
 }
 
+/// The video encoder's bytes are decoded here with VideoToolbox, the same framework the phone uses,
+/// so a stream the phone could not read fails on the Mac first.
+final class SimulatorShareVideoEncoderTests: XCTestCase {
+    func testTheFirstFrameIsAKeyframeThatDecodesAtTheViewersSize() throws {
+        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 200)
+        guard case .keyframe(let payload) = encoder.encode(try picture(width: 301, height: 600, shade: 0.3),
+                                                           keyframe: false) else {
+            return XCTFail("a stream starts with a keyframe")
+        }
+        let decoder = try H264TestDecoder()
+        let decoded = try decoder.decode(keyframe: payload)
+        XCTAssertEqual(CVPixelBufferGetWidth(decoded), 100, "rounded down to an even width")
+        XCTAssertEqual(CVPixelBufferGetHeight(decoded), 200)
+        XCTAssertEqual(try shade(of: decoded), 0.3, accuracy: 0.05)
+    }
+
+    func testAChangeIsADeltaAndAStillScreenSettlesThenGoesQuiet() throws {
+        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 400)
+        guard case .keyframe(let keyframe) = encoder.encode(try picture(width: 120, height: 240, shade: 0.3),
+                                                            keyframe: false) else {
+            return XCTFail("first frame")
+        }
+        let changed = try picture(width: 120, height: 240, shade: 0.7)
+        guard case .delta(let delta) = encoder.encode(changed, keyframe: false) else {
+            return XCTFail("a change is a delta")
+        }
+        let decoder = try H264TestDecoder()
+        _ = try decoder.decode(keyframe: keyframe)
+        XCTAssertEqual(try shade(of: try decoder.decode(delta: delta)), 0.7, accuracy: 0.08)
+
+        var settled = 0
+        while case .delta = encoder.encode(changed, keyframe: false) { settled += 1; if settled > 10 { break } }
+        XCTAssertEqual(settled, 2, "two settle frames sharpen a screen that stopped, then nothing is sent")
+        XCTAssertEqual(encoder.encode(changed, keyframe: false), .unchanged)
+        guard case .keyframe = encoder.encode(changed, keyframe: true) else {
+            return XCTFail("a keyframe can be asked for even of a still screen")
+        }
+    }
+
+    func testANewSizeStartsANewStreamWithAKeyframe() throws {
+        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 400)
+        _ = encoder.encode(try picture(width: 120, height: 240, shade: 0.3), keyframe: false)
+        guard case .keyframe(let payload) = encoder.encode(try picture(width: 240, height: 120, shade: 0.3),
+                                                           keyframe: false) else {
+            return XCTFail("a rotated screen is a new stream")
+        }
+        let decoded = try H264TestDecoder().decode(keyframe: payload)
+        XCTAssertEqual(CVPixelBufferGetWidth(decoded), 240)
+        XCTAssertEqual(CVPixelBufferGetHeight(decoded), 120)
+    }
+
+    func testAFrameOverTheCeilingIsNotSentAndTheNextIsAKeyframe() throws {
+        let encoder = SimulatorShareVideoEncoder(maximumLongSide: 400, maximumBytes: 8)
+        XCTAssertEqual(encoder.encode(try picture(width: 120, height: 240, shade: 0.3), keyframe: false), .tooLarge)
+        XCTAssertEqual(encoder.encode(try picture(width: 120, height: 240, shade: 0.6), keyframe: false), .tooLarge,
+                       "the keyframe that would follow is over the ceiling too")
+    }
+
+    func testTheBitRateFollowsTheSizeWithinBounds() {
+        XCTAssertEqual(SimulatorShareVideoEncoder.bitRate(width: 10, height: 10), 1_000_000)
+        XCTAssertEqual(SimulatorShareVideoEncoder.bitRate(width: 590, height: 1_280), 590 * 1_280 * 3)
+        XCTAssertEqual(SimulatorShareVideoEncoder.bitRate(width: 2_048, height: 2_048), 6_000_000)
+    }
+}
+
 final class SimulatorShareViewerStreamTests: XCTestCase {
+    func testVideoStartsWithAKeyframeAndAViewerThatLostItsPlaceGetsAnother() throws {
+        let sent = SentFrames()
+        let stream = SimulatorShareViewerStream(
+            pixelLongSide: 400, codec: .h264, send: { sent.append($0) }, minimumInterval: 0
+        )
+        stream.offer(try picture(width: 120, height: 240, shade: 0.2)); stream.drainForTesting()
+        stream.offer(try picture(width: 120, height: 240, shade: 0.5)); stream.drainForTesting()
+        XCTAssertEqual(sent.tags, [.h264Key, .h264Delta])
+
+        stream.requestKeyframe(); stream.drainForTesting()
+        XCTAssertEqual(sent.tags, [.h264Key, .h264Delta, .h264Key],
+                       "the screen has not changed, and still a keyframe of it is sent")
+    }
+
+    func testVideoKeepsMorePicturesInFlightThanStillsAndStillWaits() throws {
+        let sent = SentFrames()
+        let stream = SimulatorShareViewerStream(
+            pixelLongSide: 400, codec: .h264, send: { sent.append($0) }, minimumInterval: 0
+        )
+        for step in 0..<20 {
+            stream.offer(try picture(width: 120, height: 240, shade: 0.1 + Double(step) * 0.04))
+            stream.drainForTesting()
+        }
+        XCTAssertEqual(sent.sequences.count, RemoteSimulatorShare.maximumUnacknowledgedVideoFrames,
+                       "small frames are bounded by count")
+        stream.acknowledge(UInt32(RemoteSimulatorShare.maximumUnacknowledgedVideoFrames))
+        stream.drainForTesting()
+        XCTAssertEqual(sent.sequences.count, RemoteSimulatorShare.maximumUnacknowledgedVideoFrames + 1,
+                       "only the newest waiting picture goes")
+    }
+
+    func testAStillsViewerIgnoresAKeyframeRequest() throws {
+        let sent = SentFrames()
+        let stream = SimulatorShareViewerStream(pixelLongSide: 400, send: { sent.append($0) }, minimumInterval: 0)
+        stream.offer(try picture(width: 40, height: 80, shade: 0.1)); stream.drainForTesting()
+        stream.acknowledge(1)
+        stream.requestKeyframe(); stream.drainForTesting()
+        XCTAssertEqual(sent.tags, [.jpeg])
+    }
+
     func testNoMoreThanTwoPicturesAreInFlightAndTheNewestWaits() throws {
         let sent = SentFrames()
         let stream = SimulatorShareViewerStream(
@@ -207,6 +315,12 @@ private final class SentFrames: @unchecked Sendable {
         return frames.map(\.sequence)
     }
 
+    var tags: [RemoteSimulatorFrameTag] {
+        lock.lock()
+        defer { lock.unlock() }
+        return frames.map(\.tag)
+    }
+
     /// The grey each sent picture decodes to.
     var shades: [Double] {
         lock.lock()
@@ -220,6 +334,93 @@ private final class SentFrames: @unchecked Sendable {
             return Double(bytes[1]) / 255
         }
     }
+}
+
+/// Decodes the share stream's frames the way the phone does, on the Mac.
+private final class H264TestDecoder {
+    private var session: VTDecompressionSession?
+    private var format: CMVideoFormatDescription?
+
+    init() throws {}
+
+    deinit {
+        if let session { VTDecompressionSessionInvalidate(session) }
+    }
+
+    func decode(keyframe payload: Data) throws -> CVPixelBuffer {
+        let keyframe = try XCTUnwrap(RemoteSimulatorVideoKeyframe(payload: payload))
+        let pointers = keyframe.parameterSets.map { set -> UnsafeMutablePointer<UInt8> in
+            let pointer = UnsafeMutablePointer<UInt8>.allocate(capacity: set.count)
+            set.copyBytes(to: pointer, count: set.count)
+            return pointer
+        }
+        defer { pointers.forEach { $0.deallocate() } }
+        var created: CMFormatDescription?
+        let status = pointers.map { UnsafePointer($0) }.withUnsafeBufferPointer { sets in
+            keyframe.parameterSets.map(\.count).withUnsafeBufferPointer { sizes in
+                CMVideoFormatDescriptionCreateFromH264ParameterSets(
+                    allocator: nil, parameterSetCount: sets.count, parameterSetPointers: sets.baseAddress!,
+                    parameterSetSizes: sizes.baseAddress!, nalUnitHeaderLength: 4, formatDescriptionOut: &created
+                )
+            }
+        }
+        XCTAssertEqual(status, noErr, "the parameter sets describe a stream")
+        format = try XCTUnwrap(created)
+        let attributes = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA] as CFDictionary
+        var decompression: VTDecompressionSession?
+        XCTAssertEqual(VTDecompressionSessionCreate(
+            allocator: nil, formatDescription: format!, decoderSpecification: nil,
+            imageBufferAttributes: attributes, outputCallback: nil, decompressionSessionOut: &decompression
+        ), noErr)
+        session = try XCTUnwrap(decompression)
+        return try decode(sample: keyframe.sample)
+    }
+
+    func decode(delta: Data) throws -> CVPixelBuffer {
+        try decode(sample: delta)
+    }
+
+    private func decode(sample data: Data) throws -> CVPixelBuffer {
+        let session = try XCTUnwrap(session)
+        var block: CMBlockBuffer?
+        XCTAssertEqual(CMBlockBufferCreateWithMemoryBlock(
+            allocator: nil, memoryBlock: nil, blockLength: data.count, blockAllocator: nil,
+            customBlockSource: nil, offsetToData: 0, dataLength: data.count,
+            flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block
+        ), kCMBlockBufferNoErr)
+        let buffer = try XCTUnwrap(block)
+        _ = data.withUnsafeBytes {
+            CMBlockBufferReplaceDataBytes(
+                with: $0.baseAddress!, blockBuffer: buffer, offsetIntoDestination: 0, dataLength: data.count
+            )
+        }
+        var sample: CMSampleBuffer?
+        var size = data.count
+        XCTAssertEqual(CMSampleBufferCreateReady(
+            allocator: nil, dataBuffer: buffer, formatDescription: format, sampleCount: 1,
+            sampleTimingEntryCount: 0, sampleTimingArray: nil, sampleSizeEntryCount: 1,
+            sampleSizeArray: &size, sampleBufferOut: &sample
+        ), noErr)
+        let result = OSAllocatedUnfairLock<CVImageBuffer?>(uncheckedState: nil)
+        let status = VTDecompressionSessionDecodeFrame(
+            session, sampleBuffer: try XCTUnwrap(sample), flags: [], infoFlagsOut: nil
+        ) { status, _, image, _, _ in
+            if status == noErr, let image { result.withLockUnchecked { $0 = image } }
+        }
+        _ = VTDecompressionSessionWaitForAsynchronousFrames(session)
+        XCTAssertEqual(status, noErr)
+        return try XCTUnwrap(result.withLockUnchecked { $0 }, "the frame decodes to a picture")
+    }
+}
+
+/// The grey at the centre of a decoded picture.
+private func shade(of buffer: CVPixelBuffer) throws -> Double {
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+    let offset = CVPixelBufferGetHeight(buffer) / 2 * CVPixelBufferGetBytesPerRow(buffer)
+        + CVPixelBufferGetWidth(buffer) / 2 * 4
+    return Double(base[offset + 1]) / 255
 }
 
 private final class ManualClock: @unchecked Sendable {

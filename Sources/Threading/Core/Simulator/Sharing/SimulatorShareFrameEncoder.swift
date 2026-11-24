@@ -129,10 +129,11 @@ final class SimulatorShareFrameEncoder {
         return true
     }
 
-    private enum Fit { case kept, reallocated, failed }
+    enum Fit { case kept, reallocated, failed }
 
-    /// Keeps `buffer` at exactly this size, reallocating only when the size changes.
-    private static func fit(_ buffer: inout vImage_Buffer, width: Int, height: Int) -> Fit {
+    /// Keeps `buffer` at exactly this size, reallocating only when the size changes. The video
+    /// encoder keeps its source picture the same way.
+    static func fit(_ buffer: inout vImage_Buffer, width: Int, height: Int) -> Fit {
         if buffer.data != nil,
            buffer.width == vImagePixelCount(width),
            buffer.height == vImagePixelCount(height) {

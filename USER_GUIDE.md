@@ -4447,7 +4447,9 @@ controls instead of reaching the device. While a phone watches, the device's sta
 mark when Show Touches is on. The device has one finger: a click on the Mac, another phone, or an
 agent cannot lift a finger someone is holding — the agent is told to try again. A phone paired as
 view-only always only watches. Pictures pause while the Mac installs or opens an app and resume by
-themselves; a still screen sends nothing.
+themselves; a still screen sends nothing. An up-to-date iPhone app receives the screen as video,
+up to 30 frames a second, so scrolling and animations stay smooth; an older app gets still pictures
+at up to 15 a second.
 
 **Layouts.** **Auto** considers the available pane space and each device's current screen shape:
 portrait phones normally sit side by side, landscape phones normally stack above and below.

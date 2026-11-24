@@ -578,6 +578,7 @@
 				ThreadingMobile/MobileSimulatorStage.swift,
 				ThreadingMobile/MobileSimulatorStageOverlay.swift,
 				ThreadingMobile/MobileSimulatorTouchClassifier.swift,
+				ThreadingMobile/MobileSimulatorVideoDecoder.swift,
 				ThreadingMobile/MobileProjectDisclosureStore.swift,
 				ThreadingMobile/MobileProjectChatPreview.swift,
 				ThreadingMobile/MobileProjectDefaultAccounts.swift,

@@ -4561,7 +4561,8 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                     sessionID: sessionID,
                     deviceID: deviceID,
                     canDrive: authorization.canDriveSimulators,
-                    pixelLongSide: target.pixelLongSide
+                    pixelLongSide: target.pixelLongSide,
+                    codecs: target.codecs
                 )
                 guard attached else { return }
                 self.services.eventLog.recordRemoteEvent("Remote simulator viewer connected", [

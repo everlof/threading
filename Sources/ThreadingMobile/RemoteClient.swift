@@ -2010,12 +2010,14 @@ struct RemoteClient {
     func simulatorWebSocketTask(
         sessionID: String,
         deviceID: String,
-        pixelLongSide: Int
+        pixelLongSide: Int,
+        codecs: [RemoteSimulatorCodec]
     ) throws -> URLSessionWebSocketTask {
         guard let url = link.simulatorWebSocketURL(
             sessionID: sessionID,
             deviceID: deviceID,
-            pixelLongSide: pixelLongSide
+            pixelLongSide: pixelLongSide,
+            codecs: codecs
         ) else {
             throw RemoteClientError.invalidResponse
         }

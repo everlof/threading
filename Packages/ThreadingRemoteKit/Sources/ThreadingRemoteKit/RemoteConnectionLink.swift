@@ -530,7 +530,12 @@ public struct RemoteConnectionLink: Codable, Equatable, Hashable, Sendable {
 
     /// One simulator a session shows. The device and the size asked for travel as query items, so
     /// a device id is escaped like any other value rather than reshaping the path.
-    public func simulatorWebSocketURL(sessionID: String, deviceID: String, pixelLongSide: Int) -> URL? {
+    public func simulatorWebSocketURL(
+        sessionID: String,
+        deviceID: String,
+        pixelLongSide: Int,
+        codecs: [RemoteSimulatorCodec] = []
+    ) -> URL? {
         guard let url = webSocketURL(.simulator, id: sessionID),
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         components.queryItems = [
@@ -540,6 +545,12 @@ public struct RemoteConnectionLink: Codable, Equatable, Hashable, Sendable {
                 value: String(RemoteSimulatorShare.clampedPixelLongSide(pixelLongSide))
             ),
         ]
+        if !codecs.isEmpty {
+            components.queryItems?.append(URLQueryItem(
+                name: RemoteSimulatorShare.codecsQueryName,
+                value: RemoteSimulatorCodec.query(codecs)
+            ))
+        }
         return components.url
     }
 

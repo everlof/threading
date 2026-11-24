@@ -7,10 +7,13 @@ import UIKit
 ///
 /// The Mac decides everything — what this phone may do with the device, whether a touch went
 /// through, every pixel. Pictures are decoded off the main actor and each is acknowledged once it
-/// is on screen, which is the Mac's signal to send the next: it never runs more than
-/// `RemoteSimulatorShare.maximumUnacknowledgedFrames` ahead, so a slow route lowers the frame rate
-/// instead of building a queue. A lost route reconnects by itself; an ending the Mac announced
-/// does not.
+/// is on screen, which is the Mac's signal to send the next: it never runs more than a bounded
+/// amount ahead, so a slow route lowers the frame rate instead of building a queue. A lost route
+/// reconnects by itself; an ending the Mac announced does not.
+///
+/// The phone asks for H.264 video and draws JPEG stills too, since an older Mac, or one whose
+/// encoder failed, sends those. Each socket gets a fresh video decoder: a new socket is a new
+/// stream on the Mac, starting with a keyframe.
 @MainActor
 final class MobileSimulatorConnection {
     enum Phase: Equatable {
@@ -41,6 +44,8 @@ final class MobileSimulatorConnection {
     private let sessionID: String
     private let deviceID: String
     private let pixelLongSide: Int
+    /// What this phone decodes beyond JPEG stills, which every viewer draws.
+    nonisolated static let decodedCodecs: [RemoteSimulatorCodec] = [.h264]
     private var task: URLSessionWebSocketTask?
     private var receiveTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
@@ -80,7 +85,8 @@ final class MobileSimulatorConnection {
             let task = try client.simulatorWebSocketTask(
                 sessionID: sessionID,
                 deviceID: deviceID,
-                pixelLongSide: pixelLongSide
+                pixelLongSide: pixelLongSide,
+                codecs: Self.decodedCodecs
             )
             task.maximumMessageSize = RemoteSimulatorShare.maximumFrameBytes + RemoteSimulatorFrame.headerBytes + 1_024
             self.task = task
@@ -93,8 +99,9 @@ final class MobileSimulatorConnection {
                 protocolVersion: RemoteProtocol.current,
                 protocolMinimum: RemoteProtocol.minimumSupported
             ), on: task)
+            let video = MobileSimulatorVideoDecoder()
             receiveTask = Task { [weak self, task] in
-                await self?.receiveLoop(task: task, generation: generation)
+                await self?.receiveLoop(task: task, generation: generation, video: video)
             }
         } catch {
             scheduleReconnect()
@@ -118,19 +125,26 @@ final class MobileSimulatorConnection {
 
     // MARK: Receiving
 
-    private func receiveLoop(task: URLSessionWebSocketTask, generation: Int) async {
+    private func receiveLoop(
+        task: URLSessionWebSocketTask,
+        generation: Int,
+        video: MobileSimulatorVideoDecoder
+    ) async {
         do {
             while !Task.isCancelled {
                 let message = try await task.receive()
                 guard self.generation == generation, !isStopped else { return }
                 switch message {
                 case .data(let data):
+                    // One frame at a time: the next is not received until this one is decoded,
+                    // which is what lets the decoder keep state without a lock.
                     let frame = await Task.detached(priority: .userInitiated) {
-                        Self.decodeFrame(data)
+                        Self.decodeFrame(data, video: video)
                     }.value
                     guard self.generation == generation, !isStopped, let frame else { continue }
                     failedAttempts = 0
                     if let image = frame.image { onFrame?(image) }
+                    if frame.asksForKeyframe { send(.keyframeRequest) }
                     // Acknowledged even when the picture would not decode: the Mac holds the next
                     // one back until it hears about this one.
                     send(.ack(frame: frame.sequence))
@@ -222,17 +236,35 @@ final class MobileSimulatorConnection {
         case .refused:
             return (try? JSONDecoder().decode(RemoteSimulatorRefusedDTO.self, from: data))
                 .map { Event.refused($0.refusal) } ?? .ignored
-        case .ack, .tap, .touch, nil:
+        case .ack, .tap, .touch, .keyframe, nil:
             return .ignored
         }
     }
 
+    struct DecodedFrame {
+        let sequence: UInt32
+        let image: UIImage?
+        let asksForKeyframe: Bool
+    }
+
     /// The sequence of a frame this build can read, with its picture drawn ready for display.
-    nonisolated static func decodeFrame(_ data: Data) -> (sequence: UInt32, image: UIImage?)? {
+    /// Video frames go through `video`; without one they are acknowledged and not drawn.
+    nonisolated static func decodeFrame(_ data: Data, video: MobileSimulatorVideoDecoder? = nil) -> DecodedFrame? {
         guard let frame = RemoteSimulatorFrame(data: data) else { return nil }
         switch frame.tag {
         case .jpeg:
-            return (frame.sequence, UIImage(data: frame.payload)?.preparingForDisplay())
+            return DecodedFrame(
+                sequence: frame.sequence,
+                image: UIImage(data: frame.payload)?.preparingForDisplay(),
+                asksForKeyframe: false
+            )
+        case .h264Key, .h264Delta:
+            let output = video?.decode(frame)
+            return DecodedFrame(
+                sequence: frame.sequence,
+                image: output?.image,
+                asksForKeyframe: output?.asksForKeyframe ?? false
+            )
         }
     }
 

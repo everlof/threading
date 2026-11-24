@@ -6,12 +6,16 @@ import Foundation
 ///
 /// The Mac owns everything: which simulators a viewer may see, whether it may touch them, and
 /// every pixel. A viewer opens one socket per simulator,
-/// `/ws/simulator/<session>?device=<id>&px=<long side>`, authenticates with the ordinary first
-/// `auth` frame, and then receives its whole state as `simulatorState` text frames and the screen
-/// as tagged binary frames (`RemoteSimulatorFrame`). It answers each frame it has drawn with
-/// `simulatorAck`. The Mac keeps at most `maximumUnacknowledgedFrames` in flight and holds only
-/// the newest picture beyond that, so a slow route shows a lower frame rate instead of growing a
+/// `/ws/simulator/<session>?device=<id>&px=<long side>&codecs=<list>`, authenticates with the
+/// ordinary first `auth` frame, and then receives its whole state as `simulatorState` text frames
+/// and the screen as tagged binary frames (`RemoteSimulatorFrame`). It answers each frame it has
+/// drawn with `simulatorAck`. The Mac keeps only a bounded amount in flight and holds only the
+/// newest picture beyond that, so a slow route shows a lower frame rate instead of growing a
 /// queue — the server closes a socket whose send backlog passes 2 MiB.
+///
+/// A viewer that lists `h264` in `codecs` gets video: keyframes that carry their own parameter
+/// sets, then deltas. Any other viewer gets JPEG stills, and a viewer that asked for video must
+/// still draw a JPEG frame, since the Mac falls back to stills when it cannot encode.
 ///
 /// What a viewer may do is decided on the Mac for every message, never from what the phone
 /// shows: input from a `view` viewer is refused.
@@ -20,8 +24,19 @@ public enum RemoteSimulatorShare {
     public static let deviceQueryName = "device"
     /// The query item asking for frames at most this many pixels on their longest side.
     public static let pixelLongSideQueryName = "px"
-    /// Frames the Mac may have sent that the phone has not acknowledged.
+    /// The query item listing the codecs a viewer decodes, separated by commas.
+    public static let codecsQueryName = "codecs"
+    /// The most codecs a viewer's list is read for.
+    public static let maximumListedCodecs = 8
+    /// JPEG stills the Mac may have sent that the phone has not acknowledged.
     public static let maximumUnacknowledgedFrames = 2
+    /// Video's credit: bytes the Mac may have sent that the phone has not acknowledged. A video
+    /// frame is far smaller than a still, so credit is counted in bytes, with a frame bound
+    /// beside it to keep the delay short on a fast route.
+    public static let maximumUnacknowledgedVideoBytes = 256 * 1_024
+    public static let maximumUnacknowledgedVideoFrames = 6
+    /// The most frames a second the Mac encodes as video for one viewer.
+    public static let maximumVideoFramesPerSecond = 30
     /// The largest encoded frame. Two in flight stay well under the server's 2 MiB send backlog.
     public static let maximumFrameBytes = 768 * 1_024
     /// The bounds of what a viewer may ask for. The Mac never encodes above the device's own
@@ -97,6 +112,44 @@ public enum RemoteSimulatorAccess: RemoteLosslessStringToken {
     public var allowsInput: Bool {
         if case .control = self { return true }
         return false
+    }
+}
+
+/// A way of drawing the screen that a viewer can decode.
+public enum RemoteSimulatorCodec: RemoteLosslessStringToken {
+    /// Complete JPEG stills. Every viewer draws these.
+    case jpeg
+    /// H.264 video: `h264Key` and `h264Delta` frames.
+    case h264
+    case unknown(String)
+
+    public init(rawValue: String) {
+        switch rawValue {
+        case "jpeg": self = .jpeg
+        case "h264": self = .h264
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .jpeg: return "jpeg"
+        case .h264: return "h264"
+        case let .unknown(value): return value
+        }
+    }
+
+    /// The codecs a `codecs` query value lists, at most `maximumListedCodecs` of them.
+    public static func list(fromQuery value: String?) -> [RemoteSimulatorCodec] {
+        guard let value else { return [] }
+        return value.split(separator: ",")
+            .prefix(RemoteSimulatorShare.maximumListedCodecs)
+            .map { RemoteSimulatorCodec(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
+    }
+
+    /// The `codecs` query value for a list.
+    public static func query(_ codecs: [RemoteSimulatorCodec]) -> String {
+        codecs.map(\.rawValue).joined(separator: ",")
     }
 }
 
@@ -354,6 +407,8 @@ public enum RemoteSimulatorMessageType: String, CaseIterable, Sendable {
     case ack = "simulatorAck"
     case tap = "simulatorTap"
     case touch = "simulatorTouch"
+    /// The phone cannot decode the video it has; the Mac's next frame is a keyframe.
+    case keyframe = "simulatorKeyframe"
 }
 
 /// One phase of a continuous touch.
@@ -418,6 +473,8 @@ public struct RemoteSimulatorClientMessage: Codable, Equatable, Sendable {
         Self(type: .touch, phase: phase, x: x, y: y)
     }
 
+    public static let keyframeRequest = Self(type: .keyframe)
+
     /// The point, when it is a real one inside the picture.
     public var point: (x: Double, y: Double)? {
         guard let x, let y, x.isFinite, y.isFinite, (0...1).contains(x), (0...1).contains(y) else {
@@ -429,11 +486,72 @@ public struct RemoteSimulatorClientMessage: Codable, Equatable, Sendable {
 
 /// What a binary frame on a simulator socket carries.
 ///
-/// A tag this build does not know is skipped by the phone, so a newer Mac can add a codec without
-/// breaking a viewer that only draws stills.
+/// A tag this build does not know is skipped by the phone. A Mac sends video tags only to a viewer
+/// that listed `h264`, so a viewer that only draws stills never sees one.
 public enum RemoteSimulatorFrameTag: UInt8, Sendable {
     /// One complete JPEG picture of the upright screen.
     case jpeg = 1
+    /// An H.264 keyframe with the stream's parameter sets (`RemoteSimulatorVideoKeyframe`).
+    case h264Key = 2
+    /// An H.264 frame that depends on the frames before it, back to the last keyframe: its
+    /// NAL units, each after a four-byte big-endian length.
+    case h264Delta = 3
+}
+
+/// The payload of an `h264Key` frame: the stream's parameter sets, then the picture.
+///
+/// Every keyframe carries its parameter sets, so a viewer can start, or start again, from any
+/// keyframe, and a new size is simply a keyframe with new ones. The layout is a count byte, then
+/// each set after a two-byte big-endian length, then the picture's NAL units, each after a
+/// four-byte big-endian length, as VideoToolbox writes them.
+public struct RemoteSimulatorVideoKeyframe: Equatable, Sendable {
+    /// H.264 needs a sequence and a picture parameter set; a stream may carry a few more.
+    public static let maximumParameterSets = 8
+    /// The bytes before each NAL unit in `sample`.
+    public static let naluLengthBytes = 4
+
+    public let parameterSets: [Data]
+    public let sample: Data
+
+    public init(parameterSets: [Data], sample: Data) {
+        self.parameterSets = parameterSets
+        self.sample = sample
+    }
+
+    /// Nil when the payload has no parameter set, too many, an empty or cut-off one, or no
+    /// picture after them.
+    public init?(payload: Data) {
+        let bytes = [UInt8](payload)
+        guard let count = bytes.first, (1...Self.maximumParameterSets).contains(Int(count)) else { return nil }
+        var offset = 1
+        var sets: [Data] = []
+        for _ in 0..<count {
+            guard offset + 2 <= bytes.count else { return nil }
+            let length = Int(bytes[offset]) << 8 | Int(bytes[offset + 1])
+            offset += 2
+            guard length > 0, offset + length <= bytes.count else { return nil }
+            sets.append(Data(bytes[offset..<(offset + length)]))
+            offset += length
+        }
+        guard offset < bytes.count else { return nil }
+        parameterSets = sets
+        sample = Data(bytes[offset...])
+    }
+
+    /// Nil when there are no parameter sets, too many, or one too long for its length field.
+    public var payload: Data? {
+        guard (1...Self.maximumParameterSets).contains(parameterSets.count),
+              parameterSets.allSatisfy({ !$0.isEmpty && $0.count <= Int(UInt16.max) }),
+              !sample.isEmpty else { return nil }
+        var data = Data([UInt8(parameterSets.count)])
+        for set in parameterSets {
+            data.append(UInt8(set.count >> 8))
+            data.append(UInt8(set.count & 0xFF))
+            data.append(set)
+        }
+        data.append(sample)
+        return data
+    }
 }
 
 /// One binary frame: a tag byte, a big-endian sequence number and the payload.

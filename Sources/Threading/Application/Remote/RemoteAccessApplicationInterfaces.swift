@@ -235,7 +235,8 @@ protocol RemoteSimulatorSharing: AnyObject {
         sessionID: SessionID,
         deviceID: SharedDeviceID,
         canDrive: Bool,
-        pixelLongSide: Int
+        pixelLongSide: Int,
+        codecs: [RemoteSimulatorCodec]
     ) -> Bool
     func receiveSimulatorMessage(
         _ message: RemoteSimulatorClientMessage,

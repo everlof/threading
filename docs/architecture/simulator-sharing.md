@@ -45,14 +45,14 @@ Taking control back lifts a finger that is down and sends every watching phone i
 |---|---|---|
 | Wire | `Packages/ThreadingRemoteKit/…/RemoteSimulatorShare.swift` | Modes, states, reasons, refusals, the binary frame, the client messages, every bound |
 | Core | `Core/Simulator/Sharing/SimulatorShareCenter.swift` | Viewers, access per message, the touch watchdog, state fan-out |
-| Core | `SimulatorShareFrameEncoder.swift`, `SimulatorShareViewerStream.swift` | Scaling, change detection, JPEG, the in-flight window |
+| Core | `SimulatorShareFrameEncoder.swift`, `SimulatorShareVideoEncoder.swift`, `SimulatorShareViewerStream.swift` | Scaling, change detection, JPEG stills, H.264 video, the in-flight window |
 | Core | `SimulatorPhoneControlGrants.swift` | Which devices phones may drive |
 | Source | `SimulatorPaneViewController` (`// MARK: - Simulator sharing`) | Frames, status, input through the pane's own path, the one finger |
 | Source | `RealDevicePaneViewController` (`// MARK: - Sharing`) | A cabled physical iPhone's frames and status; never input |
 | Identity | `SharedDeviceID.swift` | A Simulator or a physical iPhone, and its wire form |
 | Resolver | `MainWindowController+SimulatorSharing.swift` | A chat's devices: its Simulator workspace, then its iPhone tab |
 | Door | `RemoteAccessServer` (`authenticateSimulatorViewer`, `handleSimulatorMessage`) | Upgrade, authentication, forwarding — nothing else |
-| Phone | `MobileSimulatorConnection.swift`, `MobileSimulatorStage*.swift`, `MobileSimulatorTouchClassifier.swift` | Socket, stage, touches |
+| Phone | `MobileSimulatorConnection.swift`, `MobileSimulatorVideoDecoder.swift`, `MobileSimulatorStage*.swift`, `MobileSimulatorTouchClassifier.swift` | Socket, video decoding, stage, touches |
 | Phone | `SessionWorkspaceView` (`.simulator` row) | The first place that shows a shared device |
 
 Core never reaches a pane: the window installs a `SimulatorShareSourceResolving`, and the Mac's
@@ -72,17 +72,51 @@ showing it would. Public `simctl` transactions pause every phone (`deviceBusy`) 
 screenshot all reach the pane, its presenter and the phones from one place, upright, so nobody
 disagrees about what the device shows. The phone's first picture is the one already on screen.
 
-**At most two pictures in flight, and only the newest waits.** The remote server closes a socket
-whose send backlog passes 2 MiB, and Hosted Direct is one ordered data channel with 256 KiB stream
-windows, so a slow route must lower the frame rate rather than build a queue. Each viewer has its
-own serial queue (`SimulatorShareViewerStream`): a frame is encoded only when the viewer has
-acknowledged enough (`maximumUnacknowledgedFrames` = 2), the frame interval has passed (15 fps at
-most), and the picture changed. A frame is at most 768 KiB, so two in flight stay well under the
-backlog (`RemoteSimulatorShareTests` pins the arithmetic).
+**A bounded amount in flight, and only the newest picture waits.** The remote server closes a
+socket whose send backlog passes 2 MiB, and Hosted Direct is one ordered data channel with 256 KiB
+stream windows, so a slow route must lower the frame rate rather than build a queue. Each viewer
+has its own serial queue (`SimulatorShareViewerStream`): a frame is encoded only when the viewer
+has acknowledged enough, the frame interval has passed, and the picture changed. Stills allow two
+unacknowledged frames at 15 fps; video allows 256 KiB or six frames, whichever comes first, at
+30 fps. A frame is at most 768 KiB, so either window stays well under the backlog
+(`RemoteSimulatorShareTests` pins the arithmetic).
+
+**Video for a phone that asks, stills for everyone.** The phone lists what it decodes in the
+socket's `codecs` query item. A phone that lists `h264` gets VideoToolbox's hardware H.264 in
+real-time, low-latency mode, with no reordered frames: an `h264Key` frame carries the stream's
+parameter sets and its picture, and each `h264Delta` after it carries only what changed. A moving
+phone screen costs kilobytes per frame instead of the hundred or more of a JPEG still, which is
+what doubles the frame rate over the same route. The bit rate follows the encoded size (3 bits a
+second per pixel, between 1 and 6 Mbps; a 1280-pixel phone picture is about 2.3 Mbps). A phone
+built before video sends no `codecs` and an older Mac ignores them, so both still meet on JPEG.
+
+**A picture is encoded only once it is certain to be sent.** Mirror's draft has the Mac drop
+encoded frames and wait for a keyframe when credit runs out, because its frames come encoded from a
+helper. Here the stream encodes on its own queue, so a picture that cannot go yet is simply
+replaced by a newer one before it is ever encoded. No delta frame is dropped or replaced, and the
+phone's reference chain is exactly the frames it receives. A frame over the ceiling is not sent
+and the next is a keyframe. A new screen size is a new stream with new parameter sets.
+
+**A phone that loses its place asks once.** A frame that will not decode leaves the phone's
+decoder waiting for a keyframe: it skips deltas rather than drawing them wrong and sends one
+`simulatorKeyframe`, then another only after 30 skipped frames. The Mac's next frame is then a
+keyframe, made from the last picture if the screen has stopped changing. Every frame is still
+acknowledged, so the window never stalls. The encoder also inserts a keyframe every minute by
+itself, as a backstop. Each socket gets a fresh decoder, and a fresh stream on the Mac starts with
+a keyframe.
+
+**When the encoder fails, that viewer gets stills.** A session that cannot be created or a frame
+that fails to encode turns that viewer over to JPEG for the rest of its life. Every phone that
+asks for video also draws JPEG, so nothing is announced and nothing reconnects.
 
 **A still screen costs nothing.** The helper captures at its own rate whether or not anything
-moved. The encoder scales into reused vImage buffers, compares with the last picture it encoded and
-skips identical ones, so a phone watching a static app receives nothing after the first picture.
+moved. Both encoders scale with vImage, compare with the last picture they encoded and skip
+identical ones, so a phone watching a static app receives nothing after the first picture. The
+video encoder makes one exception: the first two identical pictures after a change are still
+encoded. The frames of a moving screen are coded coarsely to stay inside the bit rate, and these
+let the encoder sharpen the screen once it has stopped. Each costs well under a kilobyte. The
+video encoder scales straight into a buffer from its session's own pool, so the hardware reads the
+picture with no further copy.
 vImage, not a bitmap context: `check_ui_structure.py` counts `CGContext` outside `UI/Design` as
 drawing, and scaling for the wire is not drawing.
 
@@ -152,16 +186,22 @@ phone keeps its own bound of four and drops the iPhone only beside four Simulato
 |---|---|---|---|
 | Viewers | 1 | 4 per device, 8 per Mac | Refused past the bound with `tooManyViewers` |
 | Listed devices | 1 | 5 (a workspace's members and the chat's iPhone) | `maximumListedSimulators` |
-| Pictures | ~0 while still, ≤ 15/s while moving | Helper at 60 fps | Two in flight, newest waits, identical skipped |
+| Pictures | ~0 while still; ≤ 15/s as stills, ≤ 30/s as video while moving | Helper at 60 fps | Stills: two in flight; video: 256 KiB or six frames; newest waits, identical skipped |
+| Keyframe requests | 0 | A phone that cannot decode | One per loss, again only after 30 skipped frames; one flag on the Mac |
 | Touch messages | ≤ 60/s | A flooding client | Thinned on the Mac; 1 KiB each |
 
 Encoding, scaling and JSON run on workers; the main actor hands an image reference on and mutates
-small state. The phone decodes JPEG and JSON off the main actor and acknowledges after drawing.
+small state. The phone decodes JPEG, H.264 and JSON off the main actor, one frame at a time, and
+acknowledges after drawing. A decoded video frame becomes a `UIImage` for the stage's image view,
+the same view a still goes to; moving to `AVSampleBufferDisplayLayer` would save that conversion
+if it ever shows up in a profile.
 
 ## Not yet
 
-- **Video.** H.264 from the Mac's own encoder instead of JPEG stills; the frame tag leaves room
-  (`RemoteSimulatorFrameTag`), and Mirror's draft has the credit and keyframe rules.
+- **Measured video.** CPU, bit rate and frame rate on a real phone over the LAN and Hosted
+  Direct have not been recorded yet; the encoder's settings are first choices from the Mirror draft.
+- **Adapting the bit rate** to a slow route. Today the frame window lowers the frame rate and
+  every frame keeps its quality.
 - **Guests.** A Linked Workroom person reaches no session, so a share for them will be an explicit
   record with an audience and a lifetime, approved on the Mac, ideally on a fresh empty device —
   a simulator shares the Mac's network, so a guest who can touch can reach the Mac's localhost.
@@ -173,11 +213,15 @@ small state. The phone decodes JPEG and JSON off the main actor and acknowledges
 
 ## Tests
 
-- `RemoteSimulatorShareTests` (kit): frame bytes, reserved keys, newer tokens, workspace
-  compatibility, bounds. `RemoteRouteVocabularyTests` and `RemoteRouteRoundTripTests`: the route.
+- `RemoteSimulatorShareTests` (kit): frame bytes, the video tags and the keyframe layout, the codec
+  list, the keyframe request, reserved keys, newer tokens, workspace compatibility, bounds and the
+  video window's arithmetic. `RemoteRouteVocabularyTests` and `RemoteRouteRoundTripTests`: the route.
 - `SimulatorShareCenterTests`: access per message and credential, refusals, one finger, watchdog,
   revocation, endings, acknowledgements; the shared id's wire forms and a physical iPhone listed
-  and served as watch-only. `SimulatorShareCoreTests`: encoder, stream window, grants.
+  and served as watch-only; a viewer that asks for video getting a keyframe and another on request,
+  and one that does not getting stills. `SimulatorShareCoreTests`: both encoders, with the video
+  decoded by VideoToolbox on the Mac (size, grey, settle frames, a new size, the ceiling), the
+  stream windows for stills and video, keyframe requests, and grants.
 - `SimulatorPaneSharingTests`: the real pane as a source — hidden stream kept, pictures delivered,
   agents and other phones refused while a finger is down, a leaving phone lifts its finger.
 - `RealDevicePaneTests` (`// MARK: - Sharing`): a never-shown iPhone tab found and kept live for a
@@ -185,3 +229,6 @@ small state. The phone decodes JPEG and JSON off the main actor and acknowledges
   refused, and closing the tab ending the viewer.
 - `MobileSimulatorShareTests`: classifier, picture geometry, message decoding, reconnect policy,
   stage model, the Workspace refresh signal, an iPhone stage's words and an older Mac's records.
+  `MobileSimulatorVideoDecoderTests` decodes a keyframe and a delta made by the Mac's encoder,
+  checks that a delta with nothing to build on asks once and waits, and that video reaches the
+  decoder through the connection.

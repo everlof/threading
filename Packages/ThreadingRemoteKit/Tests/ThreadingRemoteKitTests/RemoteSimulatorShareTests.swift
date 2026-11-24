@@ -37,6 +37,57 @@ final class RemoteSimulatorShareTests: XCTestCase {
         XCTAssertLessThan(worstCase, backlog)
     }
 
+    func testVideoCreditStaysUnderTheServerSendBacklog() {
+        // The Mac sends while it is under the byte credit, so the most in flight is just under the
+        // credit, plus one frame at the ceiling, plus every frame's header.
+        let backlog = 2 * 1_024 * 1_024
+        let worstCase = RemoteSimulatorShare.maximumUnacknowledgedVideoBytes
+            + RemoteSimulatorShare.maximumFrameBytes
+            + RemoteSimulatorShare.maximumUnacknowledgedVideoFrames * (RemoteSimulatorFrame.headerBytes + 14)
+        XCTAssertLessThan(worstCase, backlog)
+    }
+
+    func testVideoFramesKeepTheirTags() throws {
+        XCTAssertEqual(RemoteSimulatorFrameTag.h264Key.rawValue, 2)
+        XCTAssertEqual(RemoteSimulatorFrameTag.h264Delta.rawValue, 3)
+        let delta = RemoteSimulatorFrame(tag: .h264Delta, sequence: 9, payload: Data([0, 0, 0, 1, 0x41]))
+        XCTAssertEqual(RemoteSimulatorFrame(data: delta.encoded), delta)
+    }
+
+    func testAKeyframeCarriesItsParameterSetsBeforeThePicture() throws {
+        let sps = Data([0x67, 0x64, 0x00, 0x1F])
+        let pps = Data([0x68, 0xEE, 0x3C, 0x80])
+        let picture = Data([0, 0, 0, 2, 0x65, 0x88])
+        let keyframe = RemoteSimulatorVideoKeyframe(parameterSets: [sps, pps], sample: picture)
+        let payload = try XCTUnwrap(keyframe.payload)
+        XCTAssertEqual([UInt8](payload), [2, 0, 4] + [UInt8](sps) + [0, 4] + [UInt8](pps) + [UInt8](picture))
+        XCTAssertEqual(RemoteSimulatorVideoKeyframe(payload: payload), keyframe)
+        XCTAssertEqual(RemoteSimulatorVideoKeyframe(payload: payload.dropFirst(0)), keyframe,
+                       "a slice reads like the bytes it holds")
+    }
+
+    func testAKeyframeThatCannotBeReadIsNoKeyframe() {
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(payload: Data()), "empty")
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(payload: Data([0, 1, 2])), "no parameter sets")
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(payload: Data([9] + [UInt8](repeating: 1, count: 40))),
+                     "more parameter sets than a stream has")
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(payload: Data([1, 0, 9, 0x67])), "a cut-off set")
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(payload: Data([1, 0, 0, 0x65])), "an empty set")
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(payload: Data([1, 0, 1, 0x67])), "no picture after the sets")
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(parameterSets: [], sample: Data([1])).payload)
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(parameterSets: [Data()], sample: Data([1])).payload)
+        XCTAssertNil(RemoteSimulatorVideoKeyframe(parameterSets: [Data([1])], sample: Data()).payload)
+    }
+
+    func testCodecsAreAShortListAndUnknownOnesSurvive() {
+        XCTAssertEqual(RemoteSimulatorCodec.list(fromQuery: "h264,jpeg"), [.h264, .jpeg])
+        XCTAssertEqual(RemoteSimulatorCodec.list(fromQuery: "av1, h264"), [.unknown("av1"), .h264])
+        XCTAssertEqual(RemoteSimulatorCodec.list(fromQuery: nil), [])
+        let long = Array(repeating: "x", count: 50).joined(separator: ",")
+        XCTAssertEqual(RemoteSimulatorCodec.list(fromQuery: long).count, RemoteSimulatorShare.maximumListedCodecs)
+        XCTAssertEqual(RemoteSimulatorCodec.query([.h264, .unknown("av1")]), "h264,av1")
+    }
+
     // MARK: Messages
 
     func testStateKeepsItsWireShapeAndAvoidsTheSessionEnvelopeKeys() throws {
@@ -74,6 +125,12 @@ final class RemoteSimulatorShareTests: XCTestCase {
     func testOnlyControlAllowsInput() {
         XCTAssertTrue(RemoteSimulatorAccess.control.allowsInput)
         XCTAssertFalse(RemoteSimulatorAccess.view.allowsInput)
+    }
+
+    func testAKeyframeRequestIsATypeAndNothingElse() throws {
+        let data = try JSONEncoder().encode(RemoteSimulatorClientMessage.keyframeRequest)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object as? [String: String], ["type": "simulatorKeyframe"])
     }
 
     func testClientMessagesKeepTheirKeys() throws {

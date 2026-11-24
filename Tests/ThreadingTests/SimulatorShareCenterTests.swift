@@ -136,6 +136,34 @@ final class SimulatorShareCenterTests: XCTestCase {
         XCTAssertTrue(source.observers.isEmpty, "a closed socket gives the frames back")
     }
 
+    func testAViewerThatDecodesVideoGetsAKeyframeAndCanAskForAnother() throws {
+        let source = resolver.add(device, to: sessionID)
+        let channel = FakeShareChannel()
+        XCTAssertTrue(attach(channel, canDrive: false, codecs: [.unknown("av1"), .h264]))
+        let still = try picture(width: 120, height: 240, shade: 0.4)
+        source.show(still)
+        try waitUntil { channel.frames.count == 1 }
+        XCTAssertEqual(channel.frames.first?.tag, .h264Key, "video starts with a keyframe")
+        let first = try XCTUnwrap(channel.frames.first)
+        center.receiveSimulatorMessage(.ack(frame: first.sequence), from: channel, canDrive: false)
+
+        center.receiveSimulatorMessage(.keyframeRequest, from: channel, canDrive: false)
+        try waitUntil { channel.frames.contains { $0.sequence != first.sequence && $0.tag == .h264Key } }
+        center.detachSimulatorViewer(channel)
+    }
+
+    func testAViewerThatListsNoVideoGetsStills() throws {
+        let source = resolver.add(device, to: sessionID)
+        let channel = FakeShareChannel()
+        XCTAssertTrue(attach(channel, canDrive: false, codecs: [.unknown("av1")]))
+        source.show(try picture(width: 120, height: 240, shade: 0.4))
+        try waitUntil { channel.frames.count == 1 }
+        XCTAssertEqual(channel.frames.first?.tag, .jpeg)
+        center.receiveSimulatorMessage(.keyframeRequest, from: channel, canDrive: false)
+        center.drainMessagesForTesting()
+        center.detachSimulatorViewer(channel)
+    }
+
     func testAnUnknownDeviceIsRefusedWithAReason() {
         let channel = FakeShareChannel()
         XCTAssertFalse(attach(channel, canDrive: true))
@@ -328,10 +356,15 @@ final class SimulatorShareCenterTests: XCTestCase {
     // MARK: Helpers
 
     @discardableResult
-    private func attach(_ channel: FakeShareChannel, to deviceID: SharedDeviceID? = nil, canDrive: Bool) -> Bool {
+    private func attach(
+        _ channel: FakeShareChannel,
+        to deviceID: SharedDeviceID? = nil,
+        canDrive: Bool,
+        codecs: [RemoteSimulatorCodec] = []
+    ) -> Bool {
         center.attachSimulatorViewer(
             channel, sessionID: sessionID, deviceID: deviceID ?? .simulator(device),
-            canDrive: canDrive, pixelLongSide: 400
+            canDrive: canDrive, pixelLongSide: 400, codecs: codecs
         )
     }
 

@@ -5,8 +5,10 @@ the physical iPhone pane
 ([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#live-video-over-usb)), the
 header's iPhone button
 ([`physical-iphone-pane.md`](../architecture/physical-iphone-pane.md#the-headers-iphone-button)),
-and the cabled iPhone watched from the owner's own paired iPhone
-([`simulator-sharing.md`](../architecture/simulator-sharing.md#physical-iphones)). Everything below
+the cabled iPhone watched from the owner's own paired iPhone
+([`simulator-sharing.md`](../architecture/simulator-sharing.md#physical-iphones)), and H.264 video on
+that route for phones that decode it
+([`simulator-sharing.md`](../architecture/simulator-sharing.md#rules)). Everything below
 extends [Simulator sharing](../architecture/simulator-sharing.md)'s wire, core and socket rather
 than adding a second path.
 
@@ -173,15 +175,20 @@ changed screen in a few kilobytes, so the same route carries 30–60 fps and the
 half a round trip plus a frame. That is why the guest path starts with video rather than shipping
 a browser JPEG viewer that would then be replaced.
 
-- **Encoder.** One `VTCompressionSession` per share and size, with real-time low-latency rate
-  control, no B-frames, and a keyframe on join and on demand. It is fed from the share's newest
-  frame, never a queue. It is created only while someone watches.
-- **Frames.** The reserved tags `RemoteSimulatorFrameTag` left room for: parameter sets, key,
-  delta, geometry. JPEG stays tag 1 for owner phones that predate video, negotiated through
-  `RemoteRESTFeature`.
-- **Credit.** A byte window instead of a frame count. When credit runs out, the Mac drops frames
-  until it can send a keyframe, and never replaces a delta in a queue, because a dropped P-frame
-  corrupts the picture until the next keyframe. These are the Mirror draft's rules (§5.4).
+- **Encoder.** Shipped in phase 4 as one `VTCompressionSession` per viewer and size, with
+  real-time low-latency rate control, no B-frames, and a keyframe on join and on demand. It is fed
+  from the viewer's newest frame, never a queue, and exists only while that viewer watches. Four
+  viewers per device keep that bounded; a larger audience would share one encoder per share, with
+  a keyframe for each viewer who joins.
+- **Frames.** Shipped as two tags: an `h264Key` frame carries the parameter sets with its picture,
+  and `h264Delta` carries the rest, so a new size is simply a keyframe with new parameter sets and
+  needs no geometry frame. JPEG stays tag 1. The phone asks for video in the socket's `codecs`
+  query item rather than through `RemoteRESTFeature`, so each socket settles it for itself and
+  older builds on either side meet on JPEG.
+- **Credit.** Shipped as a byte window (256 KiB) beside a frame bound (six). The Mirror draft (§5.4)
+  drops encoded frames until a keyframe when credit runs out, because its frames arrive encoded.
+  Here a picture is encoded only once it is certain to be sent, so nothing encoded is ever dropped
+  or replaced and the phone's reference chain is exactly what it received.
 - **Head-of-line blocking.** Hosted Direct is one ordered, reliable channel, so a lost packet
   stalls the stream for one round trip. Measure first. If it shows, add a second, unordered data
   channel with no retransmits for video only. A WebRTC media track would need the codec factories
@@ -223,7 +230,9 @@ Each phase is useful on its own, and the public pieces come last.
    Shipped, watch-only: [Simulator sharing](../architecture/simulator-sharing.md#physical-iphones)
    and [the iPhone pane](../architecture/physical-iphone-pane.md#watched-from-a-paired-iphone).
 4. **Video on the share route.** VideoToolbox encoder, byte credit and keyframe rules. The owner's
-   iPhone decodes it, and the JPEG path stays for older phones.
+   iPhone decodes it, and the JPEG path stays for older phones. Shipped:
+   [Simulator sharing](../architecture/simulator-sharing.md#rules). Not yet measured on a real
+   phone over Hosted Direct.
 5. **Paired people, in the Threading app.** The `deviceScreen` scope and record, the sheet, the
    SHARING badge, Watching now, the per-person trust setting and Ask to watch for the rest. Their
    app already reaches the Mac and already shows a device picture, so this needs neither a public

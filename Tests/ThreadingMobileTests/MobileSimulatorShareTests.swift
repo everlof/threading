@@ -209,3 +209,72 @@ final class MobileWorkspaceSimulatorActivityTests: XCTestCase {
         XCTAssertNil(activity.latestBrowserActivityID)
     }
 }
+
+/// The phone's video decoder, fed frames from the Mac's own encoder.
+final class MobileSimulatorVideoDecoderTests: XCTestCase {
+    // `SimulatorShareVideoEncoder` at a 128-pixel long side: a 64×128 picture of grey 0.3 as a
+    // keyframe, then the same picture at grey 0.7 as a delta.
+    private static let keyframe = Data(base64Encoded:
+        "AgAWJ2QMFKwTFBAMEeBB5uAgICDwgEIQgAAEKO48sAAAAEsluABAAIV/tUBrn1XgJSqv+81rIlpwZgAD743QKOZ9UJA0lnG2Y8kizUWcP5X8uwl/22AAClF0mwABvRzIGDZvbGxtrnPTIez6wEA="
+    )!
+    private static let delta = Data(base64Encoded:
+        "AAAALyHgAgASVnWFf6idAamff/xAmbe5s3vbzm9XFcwTrFZpIsny599Id0LzUEELIjHE"
+    )!
+
+    func testTheMacsKeyframeAndDeltaDecodeToTheirPictures() throws {
+        let decoder = MobileSimulatorVideoDecoder()
+        let first = decoder.decode(RemoteSimulatorFrame(tag: .h264Key, sequence: 1, payload: Self.keyframe))
+        XCTAssertFalse(first.asksForKeyframe)
+        let picture = try XCTUnwrap(first.image?.cgImage)
+        XCTAssertEqual(picture.width, 64)
+        XCTAssertEqual(picture.height, 128)
+        XCTAssertEqual(try shade(of: picture), 0.3, accuracy: 0.05)
+
+        let second = decoder.decode(RemoteSimulatorFrame(tag: .h264Delta, sequence: 2, payload: Self.delta))
+        XCTAssertEqual(try shade(of: try XCTUnwrap(second.image?.cgImage)), 0.7, accuracy: 0.08)
+    }
+
+    func testADeltaWithoutItsKeyframeAsksOnceAndWaits() {
+        let decoder = MobileSimulatorVideoDecoder()
+        let delta = RemoteSimulatorFrame(tag: .h264Delta, sequence: 1, payload: Self.delta)
+        let lost = decoder.decode(delta)
+        XCTAssertNil(lost.image)
+        XCTAssertTrue(lost.asksForKeyframe, "a delta with nothing to build on asks for a keyframe")
+        for _ in 1..<MobileSimulatorVideoDecoder.reaskAfterSkippedFrames {
+            XCTAssertEqual(decoder.decode(delta), .init(image: nil, asksForKeyframe: false),
+                           "while waiting, deltas are skipped without asking again")
+        }
+        XCTAssertTrue(decoder.decode(delta).asksForKeyframe, "a keyframe slow to come is asked for again")
+
+        XCTAssertNotNil(decoder.decode(RemoteSimulatorFrame(tag: .h264Key, sequence: 2, payload: Self.keyframe)).image)
+        XCTAssertNotNil(decoder.decode(delta).image, "the keyframe gives the deltas something to build on")
+    }
+
+    func testAKeyframeThatCannotBeReadAsksForAnother() {
+        let decoder = MobileSimulatorVideoDecoder()
+        let output = decoder.decode(RemoteSimulatorFrame(tag: .h264Key, sequence: 1, payload: Data([1, 0, 1, 0x67])))
+        XCTAssertNil(output.image)
+        XCTAssertTrue(output.asksForKeyframe)
+    }
+
+    func testTheConnectionRoutesVideoThroughItsDecoderAndAsksForVideo() throws {
+        let encoded = RemoteSimulatorFrame(tag: .h264Key, sequence: 5, payload: Self.keyframe).encoded
+        let decoded = try XCTUnwrap(MobileSimulatorConnection.decodeFrame(encoded, video: MobileSimulatorVideoDecoder()))
+        XCTAssertEqual(decoded.sequence, 5)
+        XCTAssertNotNil(decoded.image)
+
+        let undecoded = try XCTUnwrap(MobileSimulatorConnection.decodeFrame(encoded))
+        XCTAssertEqual(undecoded.sequence, 5, "a frame with no decoder is still acknowledged")
+        XCTAssertNil(undecoded.image)
+
+        XCTAssertEqual(MobileSimulatorConnection.decodedCodecs, [.h264])
+    }
+
+    /// The grey at the centre of a picture.
+    private func shade(of image: CGImage) throws -> Double {
+        let data = try XCTUnwrap(image.dataProvider?.data)
+        let bytes = try XCTUnwrap(CFDataGetBytePtr(data))
+        let offset = image.height / 2 * image.bytesPerRow + image.width / 2 * image.bitsPerPixel / 8
+        return Double(bytes[offset + 1]) / 255
+    }
+}

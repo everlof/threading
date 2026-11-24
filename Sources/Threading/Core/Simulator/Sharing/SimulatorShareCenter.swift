@@ -218,7 +218,8 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
         sessionID: SessionID,
         deviceID: SharedDeviceID,
         canDrive: Bool,
-        pixelLongSide: Int
+        pixelLongSide: Int,
+        codecs: [RemoteSimulatorCodec] = []
     ) -> Bool {
         let key = ObjectIdentifier(channel)
         guard viewerIDsByChannel[key] == nil else { return true }
@@ -236,7 +237,8 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
 
         let id = SimulatorShareViewerID()
         let stream = SimulatorShareViewerStream(
-            pixelLongSide: RemoteSimulatorShare.clampedPixelLongSide(pixelLongSide)
+            pixelLongSide: RemoteSimulatorShare.clampedPixelLongSide(pixelLongSide),
+            codec: codecs.contains(.h264) ? .h264 : .jpeg
         ) { [weak channel] frame in
             channel?.sendBinary(frame.encoded)
         }
@@ -271,6 +273,8 @@ final class SimulatorShareCenter: RemoteSimulatorSharing {
         switch RemoteSimulatorMessageType(rawValue: message.type) {
         case .ack:
             if let frame = message.frame { viewer.stream.acknowledge(frame) }
+        case .keyframe:
+            viewer.stream.requestKeyframe()
         case .tap:
             guard let point = admittedPoint(message, for: viewer) else { return }
             guard viewer.source?.shareTouchOwner == nil else {

@@ -339,6 +339,8 @@ struct RemoteSimulatorSocketTarget: Equatable, Sendable {
     let sessionID: String
     let deviceID: String
     let pixelLongSide: Int
+    /// What the viewer can decode beyond JPEG stills, in its own order.
+    let codecs: [RemoteSimulatorCodec]
 }
 
 /// Validation that runs on the remote server queue before anything is retained on or enqueued

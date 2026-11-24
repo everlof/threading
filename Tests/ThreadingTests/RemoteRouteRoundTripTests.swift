@@ -375,7 +375,9 @@ final class RemoteRouteRoundTripTests: XCTestCase {
                 )
             case .simulator:
                 let url = try XCTUnwrap(
-                    link.simulatorWebSocketURL(sessionID: sessionID, deviceID: "8F2C-UDID", pixelLongSide: 9_000)
+                    link.simulatorWebSocketURL(
+                        sessionID: sessionID, deviceID: "8F2C-UDID", pixelLongSide: 9_000, codecs: [.h264]
+                    )
                 )
                 let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
                 let path = try wirePath(url)
@@ -390,6 +392,7 @@ final class RemoteRouteRoundTripTests: XCTestCase {
                 XCTAssertEqual(target.deviceID, "8F2C-UDID")
                 XCTAssertEqual(target.pixelLongSide, RemoteSimulatorShare.maximumPixelLongSide,
                                "an oversized request is clamped on both ends")
+                XCTAssertEqual(target.codecs, [.h264], "the codecs the phone decodes reach the Mac")
             }
         }
     }

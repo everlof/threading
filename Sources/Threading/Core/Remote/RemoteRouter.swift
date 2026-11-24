@@ -139,7 +139,10 @@ struct RemoteRouter {
         return RemoteSimulatorSocketTarget(
             sessionID: sessionID,
             deviceID: deviceID,
-            pixelLongSide: RemoteSimulatorShare.clampedPixelLongSide(pixels)
+            pixelLongSide: RemoteSimulatorShare.clampedPixelLongSide(pixels),
+            codecs: RemoteSimulatorCodec.list(
+                fromQuery: queryValue(named: RemoteSimulatorShare.codecsQueryName, in: rawPath)
+            )
         )
     }
 
