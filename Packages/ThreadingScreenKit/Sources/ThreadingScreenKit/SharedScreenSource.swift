@@ -13,6 +13,27 @@ public struct ScreenShareViewerID: Hashable, Sendable {
     }
 }
 
+/// When a screen showed a picture, on this Mac's uptime clock (`DispatchTime.uptimeNanoseconds`).
+///
+/// Every source on one Mac shares that clock, and Core Media's host time runs on it too, so the
+/// pictures of any screen, and lines logged beside them, can be laid on one timeline. A source gives
+/// the moment a picture was captured when its stream says so, and the moment it arrived otherwise.
+public struct SharedScreenTime: Comparable, Hashable, Sendable {
+    public let uptimeNanoseconds: UInt64
+
+    public init(uptimeNanoseconds: UInt64) {
+        self.uptimeNanoseconds = uptimeNanoseconds
+    }
+
+    public static var now: SharedScreenTime {
+        SharedScreenTime(uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds)
+    }
+
+    public static func < (lhs: SharedScreenTime, rhs: SharedScreenTime) -> Bool {
+        lhs.uptimeNanoseconds < rhs.uptimeNanoseconds
+    }
+}
+
 /// Who holds a screen's one finger. A screen that takes input takes a single contact, so whoever
 /// put it down keeps it until it lifts; anyone else's touch is refused rather than allowed to lift
 /// theirs.
@@ -87,7 +108,8 @@ public protocol SharedScreenSource: AnyObject {
     var shareTraits: SharedScreenTraits { get }
     var shareTouchOwner: SharedScreenTouchOwner? { get }
     /// Starts pictures for the viewer, adopting the device first when nothing has yet. The
-    /// consumer hears every picture and every change until `removeShareViewer`.
+    /// consumer gets the picture already on screen at once, with the time it was shown, then hears
+    /// every picture and every change until `removeShareViewer`.
     func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer)
     /// Stops the viewer's pictures and lifts any finger it still holds.
     func removeShareViewer(_ viewer: ScreenShareViewerID)
@@ -106,9 +128,9 @@ public protocol SharedScreenSource: AnyObject {
 /// Anything that takes a screen's pictures.
 @MainActor
 public protocol SharedScreenConsumer: AnyObject {
-    /// Every upright picture the source shows. Called on the main actor at the stream's rate, so
-    /// it must only hand the image on.
-    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage)
+    /// Every upright picture the source shows, and when. Called on the main actor at the stream's
+    /// rate, so it must only hand the image on.
+    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage, at time: SharedScreenTime)
     /// The status, the touch owner, the screen or its name changed.
     func shareSourceDidChange(_ source: any SharedScreenSource)
     /// The tab closed or the pane was torn down.

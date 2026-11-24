@@ -7,38 +7,36 @@ import XCTest
 
 /// A phone watching a device is one more viewer of the pane's own stream: it holds frames flowing
 /// while the pane is hidden, reaches the device only through the pane's input path, and holds the
-/// device's one finger the way the person at the Mac does.
+/// device's one finger the way the person at the Mac does. What every screen promises its
+/// consumers is `SharedScreenSourceContract`'s; the rest is the Simulator's own.
 @MainActor
 final class SimulatorPaneSharingTests: HostedStoreTestCase {
-    func testAPhoneKeepsAHiddenPanesStreamAndGivesItBack() async throws {
-        let (pane, stream) = try await readyPane()
-        let watcher = FakeShareObserver()
-        let viewer = ScreenShareViewerID()
-
-        pane.addShareViewer(viewer, consumer: watcher)
-        pane.setPresented(false)
-        try await eventually { pane.shareStatus == .live }
-        XCTAssertEqual(stream.session.lastVisibility, true, "a phone is still watching")
-
-        pane.removeShareViewer(viewer)
-        try await eventually { stream.session.lastVisibility == false }
+    func testTheSimulatorPaneKeepsTheSharedScreenContract() async throws {
+        try await SharedScreenSourceContract.verify(SimulatorPaneFixture())
     }
 
-    func testEveryPictureReachesTheWatchingPhone() async throws {
+    func testALiveFrameKeepsTheTimeTheHelperCapturedIt() async throws {
         let (pane, stream) = try await readyPane()
-        let watcher = FakeShareObserver()
+        let watcher = RecordingScreenConsumer()
         pane.addShareViewer(ScreenShareViewerID(), consumer: watcher)
+        let captured = SharedScreenTime(uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds - 40_000_000)
+        stream.session.yield(try picture(width: 30, height: 60, shade: 0.4), capturedAt: captured)
+        try await eventually { watcher.pictures.last?.time == captured }
+
         let shown = watcher.pictures.count
-        stream.session.yield(try picture(width: 30, height: 60, shade: 0.4))
-        try await eventually { watcher.pictures.count == shown + 1 }
+        let future = SharedScreenTime(uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds + 10_000_000_000)
+        stream.session.yield(try picture(width: 30, height: 60, shade: 0.5), capturedAt: future)
+        try await eventually { watcher.pictures.count > shown }
+        XCTAssertLessThanOrEqual(try XCTUnwrap(watcher.pictures.last?.time), .now,
+                                 "a stamp from the future is not a capture time")
     }
 
     func testAPhonesFingerIsNeverLiftedByAnotherTouchOrAnAgent() async throws {
         let (pane, stream) = try await readyPane()
         let phone = ScreenShareViewerID()
         let other = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: FakeShareObserver())
-        pane.addShareViewer(other, consumer: FakeShareObserver())
+        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
+        pane.addShareViewer(other, consumer: RecordingScreenConsumer())
 
         XCTAssertEqual(pane.shareTraits.input, .oneFinger)
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
@@ -62,7 +60,7 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
     func testAPhoneThatLeavesWithItsFingerDownLiftsIt() async throws {
         let (pane, stream) = try await readyPane()
         let phone = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: FakeShareObserver())
+        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
         try await eventually { stream.session.inputs.contains("touch.began") }
 
@@ -74,7 +72,7 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
     func testHidingThePaneOnTheMacLeavesAPhonesFingerDown() async throws {
         let (pane, _) = try await readyPane()
         let phone = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: FakeShareObserver())
+        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
         pane.setPresented(false)
         XCTAssertEqual(pane.shareTouchOwner, .viewer(phone), "switching tabs on the Mac is not the phone lifting")
@@ -83,21 +81,13 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
     func testAPhoneTapGoesThroughThePanesConsentedPath() async throws {
         let (pane, stream) = try await readyPane()
         let phone = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: FakeShareObserver())
+        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
         let tapped = expectation(description: "accepted")
         pane.shareTap(at: CGPoint(x: 0.3, y: 0.7), from: phone) { outcome in
             if outcome == .accepted { tapped.fulfill() }
         }
         await fulfillment(of: [tapped], timeout: 2)
         XCTAssertTrue(stream.session.inputs.contains("tap"))
-    }
-
-    func testClosingTheTabTellsThePhone() async throws {
-        let (pane, _) = try await readyPane()
-        let watcher = FakeShareObserver()
-        pane.addShareViewer(ScreenShareViewerID(), consumer: watcher)
-        pane.terminate()
-        XCTAssertTrue(watcher.wentAway)
     }
 
     // MARK: Fixture
@@ -129,15 +119,43 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
 // MARK: - Fakes
 
+/// The Simulator pane as the shared-screen contract drives it: a ready device, the pane hidden.
 @MainActor
-private final class FakeShareObserver: SharedScreenConsumer {
-    var pictures: [CGImage] = []
-    var changes = 0
-    var wentAway = false
+private final class SimulatorPaneFixture: SharedScreenSourceFixture {
+    private struct NotLive: Error {}
+    private var streams: [ObjectIdentifier: SharingStreamCoordinatorFake] = [:]
 
-    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage) { pictures.append(image) }
-    func shareSourceDidChange(_ source: any SharedScreenSource) { changes += 1 }
-    func shareSourceDidGoAway(_ source: any SharedScreenSource) { wentAway = true }
+    func makeHiddenSource() async throws -> SimulatorPaneViewController {
+        let stream = SharingStreamCoordinatorFake()
+        let pane = SimulatorPaneViewController(
+            control: SharingControlFake(),
+            streamCoordinator: stream,
+            inputAuthorizer: GrantingAuthorizer()
+        )
+        _ = pane.view
+        pane.setPresented(true)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while pane.shareStatus != .live {
+            guard ContinuousClock.now < deadline else { throw NotLive() }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        pane.setPresented(false)
+        streams[ObjectIdentifier(pane)] = stream
+        return pane
+    }
+
+    func isCapturing(_ source: SimulatorPaneViewController) async -> Bool {
+        streams[ObjectIdentifier(source)]?.session.lastVisibility == true
+    }
+
+    func showNewPicture(on source: SimulatorPaneViewController) async throws {
+        streams[ObjectIdentifier(source)]?.session.yield(try picture(width: 30, height: 60, shade: 0.4))
+    }
+
+    func close(_ source: SimulatorPaneViewController) {
+        source.terminate()
+        streams[ObjectIdentifier(source)] = nil
+    }
 }
 
 @MainActor
@@ -193,10 +211,11 @@ private final class SharingStreamSessionFake: SimulatorLiveStreamSession, @unche
         return received
     }
 
-    func yield(_ image: CGImage) {
+    /// A frame the helper captured now, or at `capturedAt`, stamped as the helper stamps them.
+    func yield(_ image: CGImage, capturedAt: SharedScreenTime = .now) {
         lock.lock(); sequence += 1; let next = sequence; lock.unlock()
         continuation.yield(.frame(SimulatorLiveFrame(
-            sequence: next, image: image, codec: .h264, presentationTimeNanoseconds: next
+            sequence: next, image: image, codec: .h264, presentationTimeNanoseconds: capturedAt.uptimeNanoseconds
         )))
     }
 

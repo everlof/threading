@@ -405,7 +405,7 @@ private final class Viewer: SharedScreenConsumer {
         self.center = center
     }
 
-    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage) {
+    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage, at time: SharedScreenTime) {
         stream.offer(image)
     }
 

@@ -747,6 +747,24 @@ final class RealDevicePaneTests: HostedStoreTestCase {
 
     // MARK: - Sharing
 
+    func testTheIPhoneTabKeepsTheSharedScreenContract() async throws {
+        try await SharedScreenSourceContract.verify(IPhoneTabFixture())
+    }
+
+    func testALiveFrameKeepsTheTimeItReachedTheMac() async throws {
+        let feed = LiveScreenFeed()
+        let controller = RealDevicePaneViewController(
+            preferredDeviceID: physicalDeviceTestFixture.id, control: RealDeviceControlFake(live: [.live(feed.screen)])
+        )
+        _ = controller.view
+        defer { controller.terminate() }
+        let watcher = RecordingScreenConsumer()
+        controller.addShareViewer(ScreenShareViewerID(), consumer: watcher)
+        let arrived = DispatchTime.now().uptimeNanoseconds - 40_000_000
+        feed.send(width: 6, height: 13, arrivedUptimeNanoseconds: arrived)
+        try await eventually { watcher.pictures.last?.time == SharedScreenTime(uptimeNanoseconds: arrived) }
+    }
+
     /// A restored tab nobody has opened yet: a paired phone watching it finds the iPhone, keeps
     /// its video coming while the tab stays hidden, and lets it go when it leaves.
     func testAWatchingPhoneKeepsAHiddenTabsVideoUntilItLeaves() async throws {
@@ -757,7 +775,7 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         )
         _ = controller.view
         defer { controller.terminate() }
-        let watcher = ShareObserverFake()
+        let watcher = RecordingScreenConsumer()
         let viewer = ScreenShareViewerID()
         XCTAssertEqual(controller.shareScreenID, SharedScreenID(iPhone: physicalDeviceTestFixture.id))
 
@@ -789,7 +807,7 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         feed.send(width: 6, height: 13)
         try await eventually { controller.frameImageForTesting != nil }
 
-        let watcher = ShareObserverFake()
+        let watcher = RecordingScreenConsumer()
         let viewer = ScreenShareViewerID()
         controller.addShareViewer(viewer, consumer: watcher)
         XCTAssertEqual(watcher.pictures.count, 1, "the phone does not wait for the screen to change")
@@ -807,18 +825,6 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         feed.send(width: 6, height: 13)
         try await eventually { controller.frameImageForTesting != nil }
         XCTAssertFalse(feed.isStopped, "the tab is still on screen, so its video stays")
-    }
-
-    func testClosingTheTabEndsEveryWatchingPhone() {
-        let controller = RealDevicePaneViewController(
-            preferredDeviceID: physicalDeviceTestFixture.id, control: RealDeviceControlFake()
-        )
-        let watcher = ShareObserverFake()
-        controller.addShareViewer(ScreenShareViewerID(), consumer: watcher)
-
-        controller.terminate()
-
-        XCTAssertEqual(watcher.wentAway, 1)
     }
 
     private func eventually(
@@ -848,16 +854,34 @@ private let physicalDeviceTestFixture = PhysicalDevice(
     developerServicesAvailable: true
 )
 
-/// A paired phone's viewer as the pane sees it.
+/// The iPhone tab as the shared-screen contract drives it: a restored tab nobody has opened, its
+/// cabled phone ready to stream.
 @MainActor
-private final class ShareObserverFake: SharedScreenConsumer {
-    var pictures: [CGImage] = []
-    var changes = 0
-    var wentAway = 0
+private final class IPhoneTabFixture: SharedScreenSourceFixture {
+    private var phones: [ObjectIdentifier: (control: RealDeviceControlFake, feed: LiveScreenFeed)] = [:]
 
-    func shareSource(_ source: any SharedScreenSource, didShow image: CGImage) { pictures.append(image) }
-    func shareSourceDidChange(_ source: any SharedScreenSource) { changes += 1 }
-    func shareSourceDidGoAway(_ source: any SharedScreenSource) { wentAway += 1 }
+    func makeHiddenSource() async throws -> RealDevicePaneViewController {
+        let feed = LiveScreenFeed()
+        let control = RealDeviceControlFake(live: [.live(feed.screen)])
+        let controller = RealDevicePaneViewController(preferredDeviceID: physicalDeviceTestFixture.id, control: control)
+        _ = controller.view
+        phones[ObjectIdentifier(controller)] = (control, feed)
+        return controller
+    }
+
+    func isCapturing(_ source: RealDevicePaneViewController) async -> Bool {
+        guard let phone = phones[ObjectIdentifier(source)] else { return false }
+        return await phone.control.counts().liveOpenings > 0 && !phone.feed.isStopped
+    }
+
+    func showNewPicture(on source: RealDevicePaneViewController) async throws {
+        phones[ObjectIdentifier(source)]?.feed.send(width: 6, height: 13)
+    }
+
+    func close(_ source: RealDevicePaneViewController) {
+        source.terminate()
+        phones[ObjectIdentifier(source)] = nil
+    }
 }
 
 /// A live stream the test drives: frames it sends, an end it chooses, and whether the pane
@@ -881,7 +905,7 @@ private final class LiveScreenFeed: Sendable {
 
     var isStopped: Bool { stopped.withLock { $0 } }
 
-    func send(width: Int, height: Int) {
+    func send(width: Int, height: Int, arrivedUptimeNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
@@ -889,7 +913,9 @@ private final class LiveScreenFeed: Sendable {
         )!
         context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        continuation.yield(PhysicalDeviceLiveFrame(image: context.makeImage()!, surface: nil))
+        continuation.yield(PhysicalDeviceLiveFrame(
+            image: context.makeImage()!, surface: nil, arrivedUptimeNanoseconds: arrivedUptimeNanoseconds
+        ))
     }
 
     /// The cable came out: the stream finishes without the pane asking.

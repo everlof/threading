@@ -441,7 +441,7 @@ private final class FakeScreenSource: SharedScreenSource {
     }
 
     func show(_ image: CGImage) {
-        consumers.values.forEach { $0.shareSource(self, didShow: image) }
+        consumers.values.forEach { $0.shareSource(self, didShow: image, at: .now) }
     }
 
     func changed() {

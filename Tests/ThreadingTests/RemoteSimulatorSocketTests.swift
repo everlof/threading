@@ -264,7 +264,7 @@ private final class SocketTestSource: SharedScreenSource {
     func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
         viewers[viewer] = consumer
         if let image = try? picture(width: 40, height: 80, shade: 0.6) {
-            consumer.shareSource(self, didShow: image)
+            consumer.shareSource(self, didShow: image, at: .now)
         }
     }
 

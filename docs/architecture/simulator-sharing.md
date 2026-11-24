@@ -89,6 +89,14 @@ showing it would. Public `simctl` transactions pause every phone (`deviceBusy`) 
 screenshot all reach the pane, its presenter and the phones from one place, upright, so nobody
 disagrees about what the device shows. The phone's first picture is the one already on screen.
 
+**Every picture carries its time** (`SharedScreenTime`), on this Mac's uptime clock, which every
+source shares and Core Media's host time runs on. It is the capture time wherever a stream knows
+it: the Simulator helper stamps each frame that way, and an iPhone frame is stamped as it reaches
+the Mac, before it is copied. An Android transport stamps on the emulator's clock, and a stamp from
+the future is no capture time, so those count from arrival, as screenshots do from the moment they
+return. The picture already on screen keeps the time it was shown. Viewers ignore it today; the
+last 30 seconds and logs on the same clock read it.
+
 **A bounded amount in flight, and only the newest picture waits.** The remote server closes a
 socket whose send backlog passes 2 MiB, and Hosted Direct is one ordered data channel with 256 KiB
 stream windows, so a slow route must lower the frame rate rather than build a queue. Each viewer
@@ -251,11 +259,19 @@ if it ever shows up in a profile.
   control grant and the Mac's consent deciding control, a cabled iPhone only watched, a chat the
   door may not show offering nothing, and a grant taken back lifting the finger and telling the
   chat. `SimulatorPhoneControlGrantsTests`: grants per device, remembered and bounded.
-- `SimulatorPaneSharingTests`: the real pane as a source — hidden stream kept, pictures delivered,
-  agents and other phones refused while a finger is down, a leaving phone lifts its finger.
-- `RealDevicePaneTests` (`// MARK: - Sharing`): a never-shown iPhone tab found and kept live for a
-  watching phone and released when it leaves, the picture on screen delivered at once, input
-  refused, and closing the tab ending the viewer.
+- `SharedScreenSourceContract` (in Threading's tests): what every source promises its consumers,
+  run by each pane's tests against the real pane. A consumer keeps a hidden source capturing and the
+  last to leave lets it go, an arriving consumer gets the picture on screen at once with the time it
+  was shown, pictures carry times in order between their request and arrival, closing the tab ends
+  every consumer, and a screen that takes no input refuses every touch. It is not in the kit yet: a
+  test product linked into the hosted bundle would put a second copy of the static kit in the
+  process.
+- `SimulatorPaneSharingTests`: the contract, the helper's capture time passed through (and a stamp
+  from the future refused), agents and other phones refused while a finger is down, a leaving phone
+  lifts its finger.
+- `RealDevicePaneTests` (`// MARK: - Sharing`): the contract, a frame's arrival time passed through,
+  a never-shown iPhone tab found and kept live for a watching phone and released when it leaves,
+  and input refused on a tab on screen.
 - `MobileSimulatorShareTests`: classifier, picture geometry, message decoding, reconnect policy,
   stage model, the Workspace refresh signal, an iPhone stage's words and an older Mac's records.
   `MobileSimulatorVideoDecoderTests` decodes a keyframe and a delta made by the Mac's encoder,

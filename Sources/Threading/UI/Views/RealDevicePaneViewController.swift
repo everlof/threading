@@ -58,6 +58,8 @@ final class RealDevicePaneViewController: NSViewController {
     private var touchTimer: Timer?
     private var recordingTimer: Timer?
     private var latestFrame: CGImage?
+    /// When `latestFrame` was captured, for a phone that arrives while it is on screen.
+    private var latestFrameTime = SharedScreenTime.now
     private var recorder: DevicePreviewCapture?
     private var recordingStartTask: Task<Bool, Never>?
     private var frameWriteTask: Task<Void, Never>?
@@ -876,7 +878,12 @@ final class RealDevicePaneViewController: NSViewController {
                         control.stopPreview()
                         for await frame in screen.frames {
                             guard let self, self.isCurrentCapture(generation, of: device) else { return }
-                            self.presentCapturedFrame(frame.image, surface: frame.surface, live: true)
+                            self.presentCapturedFrame(
+                                frame.image,
+                                surface: frame.surface,
+                                live: true,
+                                at: SharedScreenTime(uptimeNanoseconds: frame.arrivedUptimeNanoseconds)
+                            )
                         }
                         guard let self, !Task.isCancelled, self.captureGeneration == generation else { return }
                         self.showsLiveVideo = false
@@ -899,12 +906,13 @@ final class RealDevicePaneViewController: NSViewController {
                     let started = ContinuousClock.now
                     if self?.captureState == .capturing { try await control.preparePreview(of: device) }
                     let data = try await control.screenshot(of: device)
+                    let takenAt = SharedScreenTime.now
                     try Task.checkCancellation()
                     guard let cgImage = await Self.decodedCGImage(from: data) else {
                         throw PhysicalDeviceControlError.invalidScreenshot
                     }
                     guard let self, self.isCurrentCapture(generation, of: device) else { return }
-                    self.presentCapturedFrame(cgImage, surface: nil, live: false)
+                    self.presentCapturedFrame(cgImage, surface: nil, live: false, at: takenAt)
                     try await Task.sleep(until: started.advanced(by: control.frameInterval), clock: .continuous)
                 } catch is CancellationError {
                     return
@@ -937,14 +945,14 @@ final class RealDevicePaneViewController: NSViewController {
     /// One picture from either route. A movie has one size, so any new size ends it. Only a new
     /// shape (a rotation) ends the control grant: the two routes may deliver the same screen at
     /// different sizes, and touch coordinates are normalized, so a scale change moves no touch.
-    private func presentCapturedFrame(_ image: CGImage, surface: IOSurface?, live: Bool) {
+    private func presentCapturedFrame(_ image: CGImage, surface: IOSurface?, live: Bool, at time: SharedScreenTime) {
         if let previous = screenView.image,
            previous.size != NSSize(width: image.width, height: image.height) {
             stopRecording()
             let wasPortrait = previous.size.height >= previous.size.width
             if wasPortrait != (image.height >= image.width) { revokeControl() }
         }
-        showFrame(image, surface: surface)
+        showFrame(image, surface: surface, at: time)
         showsLiveVideo = live
         if captureState != .live { captureState = .live }
     }
@@ -1198,8 +1206,9 @@ final class RealDevicePaneViewController: NSViewController {
     }
 
     /// `surface` is the live frame's own buffer, shown without a copy; a screenshot has none.
-    private func showFrame(_ image: CGImage, surface: IOSurface?) {
+    private func showFrame(_ image: CGImage, surface: IOSurface?, at time: SharedScreenTime) {
         latestFrame = image
+        latestFrameTime = time
         let frame = NSImage(cgImage: image, size: .zero)
         screenView.image = frame
         screenView.surface = surface
@@ -1207,7 +1216,7 @@ final class RealDevicePaneViewController: NSViewController {
         presenter?.screenView.surface = surface
         presenter?.adoptFrameSize(frame.size)
         appendRecordingFrame(image)
-        for consumer in shareViewers.values { consumer.shareSource(self, didShow: image) }
+        for consumer in shareViewers.values { consumer.shareSource(self, didShow: image, at: time) }
     }
 
     private func appendRecordingFrame(_ image: CGImage) {
@@ -1603,7 +1612,7 @@ extension RealDevicePaneViewController: SharedScreenSource {
         if let selectedDevice {
             if captureTask == nil { startCaptureLoop(for: selectedDevice) }
             // The phone gets the picture already on screen instead of waiting for the next one.
-            if let latestFrame { consumer.shareSource(self, didShow: latestFrame) }
+            if let latestFrame { consumer.shareSource(self, didShow: latestFrame, at: latestFrameTime) }
         } else if discoveryTask == nil {
             // A restored tab that was never shown has not found its phone yet. Watching it finds
             // the phone the way showing the tab would.

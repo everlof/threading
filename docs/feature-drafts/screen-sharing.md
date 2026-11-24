@@ -188,15 +188,20 @@ The seam step also adds four things, with no change in behaviour:
 - **Traits** on every source. Shipped with the move for Input: the center's access decision reads
   it instead of asking whether the id is a Simulator. The others arrive with the consumers that
   read them, Personal with track A.
-- **A time on every picture**: the Mac's clock at capture, handed to consumers with the image. The
-  ring, a clip's timestamps and track D all read it.
+- **A time on every picture**. Shipped (`SharedScreenTime`): this Mac's uptime clock, at capture
+  where a stream knows it and at arrival otherwise, handed to consumers with the image. The ring, a
+  clip's timestamps and track D will read it.
 - **A role for every consumer** (viewer, agent, ring) and one summary per screen, from which the
-  tab's row is drawn. A pane's own presenter and recording report into the same summary.
-- **One contract suite that every source runs**, shipped by the kit for its hosts' tests: a hidden
-  tab kept capturing for a consumer, the picture already on screen delivered at once, the last
-  consumer leaving releasing the device, closing the tab ending every consumer, and input refused
-  where the trait says none. `SimulatorPaneSharingTests` and `RealDevicePaneTests` assert these
-  separately today.
+  tab's row is drawn. A pane's own presenter and recording report into the same summary. **Moved to
+  track B**, which brings the second role: with viewers the only consumers, a role would tell
+  nothing apart, and the row is new UI that deserves the first indicator it has to show beside
+  another.
+- **One contract suite that every source runs**. Shipped as `SharedScreenSourceContract`: a hidden
+  tab kept capturing for a consumer, the picture already on screen delivered at once with its time,
+  times in order, the last consumer leaving releasing the device, closing the tab ending every
+  consumer, and input refused where the trait says none. Both panes run it. It lives in Threading's
+  tests rather than the kit for now, because a second, test-only product linked into the hosted
+  test bundle would put a second copy of the static kit in the process. A second host moves it.
 
 Encoded frames from a source join the seam with phase 5, the first source that has them.
 
@@ -631,9 +636,9 @@ names, kept so earlier references hold; the table is in the proposed order.
 | 2 | Entry | The header's iPhone button: Ready when a trusted phone is plugged in, Showing while it is on screen | 1 | Shipped |
 | 3 | Consumer | The cabled iPhone as a share source, to the owner's own iPhone, watch-only, as stills | | Shipped: [Simulator sharing](../architecture/simulator-sharing.md#physical-iphones) and [the iPhone pane](../architecture/physical-iphone-pane.md#watched-from-a-paired-iphone) |
 | 4 | Stream | H.264 on the share route: VideoToolbox encoder, byte credit and keyframe rules, with stills kept for older phones | | Shipped: [Simulator sharing](../architecture/simulator-sharing.md#rules). Not yet measured on a real phone over Hosted Direct |
-| **S** | Seam | [The package](#the-package): the core extracted into `ThreadingScreenKit` under its new names, with the traits, a time on every picture, a role for every consumer, the tab's row and the contract suite. No change in behaviour | | The package, the names and the Input trait shipped 2026-11-24; the rest is next |
+| **S** | Seam | [The package](#the-package): the core extracted into `ThreadingScreenKit` under its new names, with the traits, a time on every picture, a role for every consumer, the tab's row and the contract suite. No change in behaviour | | Shipped 2026-11-24: the package, the names, the Input trait, a time on every picture and the contract. Roles and the tab's row moved to B |
 | **A** | Consumer | [Show the agent](#in-the-chat), on a cabled iPhone first | S | |
-| **B** | Consumer | [The last 30 seconds](#in-the-chat), on a Simulator and a cabled iPhone first | S | |
+| **B** | Consumer | [The last 30 seconds](#in-the-chat), on a Simulator and a cabled iPhone first, with consumer roles and the tab's row | S | |
 | 5 | Screen | [The phone shares itself, without the cable](#without-the-cable): a ReplayKit broadcast extension in Threading Remote, started from a chat's Workspace, arriving as that chat's iPhone over the LAN, its own H.264 forwarded | S | |
 | **C** | Sound | [Narration](#in-the-chat), from the broadcast's microphone | 5, B | |
 | **D** | Logs | [Logs on the same clock](#in-the-chat) | B | |

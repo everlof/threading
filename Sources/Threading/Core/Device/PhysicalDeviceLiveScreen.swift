@@ -51,6 +51,14 @@ enum PhysicalDeviceLiveScreenOpening: Sendable {
 struct PhysicalDeviceLiveFrame: @unchecked Sendable {
     let image: CGImage
     let surface: IOSurface?
+    /// When the frame reached this Mac, on its uptime clock (`DispatchTime.uptimeNanoseconds`).
+    let arrivedUptimeNanoseconds: UInt64
+
+    init(image: CGImage, surface: IOSurface?, arrivedUptimeNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds) {
+        self.image = image
+        self.surface = surface
+        self.arrivedUptimeNanoseconds = arrivedUptimeNanoseconds
+    }
 }
 
 /// A running live stream of one phone's screen. Frames are newest-only: a consumer that falls
@@ -119,7 +127,10 @@ final class PhysicalDeviceFrameCopier {
     private var poolWidth = 0
     private var poolHeight = 0
 
-    func copy(_ source: CVPixelBuffer) -> PhysicalDeviceLiveFrame? {
+    func copy(
+        _ source: CVPixelBuffer,
+        arrivedUptimeNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds
+    ) -> PhysicalDeviceLiveFrame? {
         let width = CVPixelBufferGetWidth(source)
         let height = CVPixelBufferGetHeight(source)
         guard CVPixelBufferGetPixelFormatType(source) == kCVPixelFormatType_32BGRA,
@@ -146,7 +157,7 @@ final class PhysicalDeviceFrameCopier {
         guard VTCreateCGImageFromCVPixelBuffer(destination, options: nil, imageOut: &image) == noErr,
               let image else { return nil }
         let surface = CVPixelBufferGetIOSurface(destination)?.takeUnretainedValue()
-        return PhysicalDeviceLiveFrame(image: image, surface: surface)
+        return PhysicalDeviceLiveFrame(image: image, surface: surface, arrivedUptimeNanoseconds: arrivedUptimeNanoseconds)
     }
 
     private func makeBuffer(width: Int, height: Int) -> CVPixelBuffer? {
@@ -330,8 +341,10 @@ private final class ScreenCaptureStream: NSObject, AVCaptureVideoDataOutputSampl
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        // Stamped before the copy, so the time is the frame's arrival rather than the copy's end.
+        let arrived = DispatchTime.now().uptimeNanoseconds
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-              let frame = copier.copy(pixelBuffer) else { return }
+              let frame = copier.copy(pixelBuffer, arrivedUptimeNanoseconds: arrived) else { return }
         continuation.yield(frame)
     }
 }

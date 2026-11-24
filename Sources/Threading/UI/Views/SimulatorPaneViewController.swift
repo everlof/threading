@@ -424,6 +424,8 @@ final class SimulatorPaneViewController: NSViewController {
     /// Phones watching this device through screen sharing (`ScreenShareCenter`). Each keeps
     /// frames flowing the way the presenter window does, and none of them owns the device.
     private var shareViewers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
+    /// When the picture on screen was captured, for a phone that arrives while it is shown.
+    private var shownFrameTime = SharedScreenTime.now
     /// Shows a presenter window. A test seam: a hosted test builds the window but never orders it
     /// on screen.
     private let showPresenterWindow: @MainActor (SimulatorPresenterWindowController) -> Void
@@ -1384,6 +1386,7 @@ final class SimulatorPaneViewController: NSViewController {
             defer { SimulatorDeviceTransactions.shared.end(on: device.id) }
             do {
                 let data = try await control.screenshot(of: device.id)
+                let takenAt = SharedScreenTime.now
                 try Task.checkCancellation()
                 guard let capture = await SimulatorUprightCapture.upright(data, orientation: orientation) else {
                     throw SimulatorControlError.invalidScreenshot
@@ -1393,7 +1396,7 @@ final class SimulatorPaneViewController: NSViewController {
                     completion(.failure("The selected Simulator changed during capture."))
                     return
                 }
-                self.showFrame(capture.image, orientation: orientation)
+                self.showFrame(capture.image, orientation: orientation, at: takenAt)
                 completion(.success(SimulatorPaneScreenshot(data: capture.png, device: device)))
             } catch is CancellationError {
                 completion(.failure("The Simulator capture was cancelled."))
@@ -1721,7 +1724,7 @@ final class SimulatorPaneViewController: NSViewController {
                     case .frame(let frame):
                         let orientation = session.screenOrientation ?? .portrait
                         self.lastConfirmedOrientation = orientation
-                        self.showFrame(frame.image, orientation: orientation)
+                        self.showFrame(frame.image, orientation: orientation, at: self.captureTime(of: frame))
                         self.feedStreamRecorder(frame.image)
                         self.resumeLiveFrameWaiters(with: frame)
                     case .statistics:
@@ -1808,13 +1811,14 @@ final class SimulatorPaneViewController: NSViewController {
                     }
                     let orientation = gate.orientation
                     let data = try await control.screenshot(of: deviceID)
+                    let takenAt = SharedScreenTime.now
                     try Task.checkCancellation()
                     guard let capture = await SimulatorUprightCapture.upright(data, orientation: orientation) else {
                         throw SimulatorControlError.invalidScreenshot
                     }
                     try Task.checkCancellation()
                     guard let self, self.lease?.device.id == deviceID else { return }
-                    self.showFrame(capture.image, orientation: orientation)
+                    self.showFrame(capture.image, orientation: orientation, at: takenAt)
                     if let device = self.lease?.device { self.presentationState = .ready(device) }
                     try await Task.sleep(nanoseconds: Timing.fallbackFrameInterval)
                 } catch is CancellationError {
@@ -2847,12 +2851,31 @@ final class SimulatorPaneViewController: NSViewController {
 
     // MARK: - Frame fan-out
 
+    /// When a live frame was captured. The helper stamps its frames on this Mac's uptime clock;
+    /// an Android transport stamps on the emulator's own, so its frames count from arrival. A
+    /// stamp from the future, or none at all, is not a capture time either.
+    private func captureTime(of frame: SimulatorLiveFrame) -> SharedScreenTime {
+        let now = SharedScreenTime.now
+        switch liveBackend {
+        case .direct, .sharedMemory:
+            let stamp = SharedScreenTime(uptimeNanoseconds: frame.presentationTimeNanoseconds)
+            return stamp.uptimeNanoseconds > 0 && stamp <= now ? stamp : now
+        case .android, .screenshotFallback, nil:
+            return now
+        }
+    }
+
     /// Every picture of the device goes through here, so the pane, its presenter window and the
     /// phones watching it never disagree about what the device shows.
-    private func showFrame(_ frame: CGImage, orientation: SimulatorScreenOrientation = .portrait) {
+    private func showFrame(
+        _ frame: CGImage,
+        orientation: SimulatorScreenOrientation = .portrait,
+        at time: SharedScreenTime
+    ) {
         if orientation != displayedFrameOrientation { cancelWorkspaceTouch() }
         displayedFrameOrientation = orientation
-        for consumer in shareViewers.values { consumer.shareSource(self, didShow: frame) }
+        shownFrameTime = time
+        for consumer in shareViewers.values { consumer.shareSource(self, didShow: frame, at: time) }
         let image = NSImage(cgImage: frame, size: .zero)
         let previousSize = screenView.image?.size
         screenView.image = image
@@ -3924,7 +3947,7 @@ extension SimulatorPaneViewController: SharedScreenSource {
             startFrameLoop()
             // The phone gets the picture already on screen instead of waiting for it to change.
             if let picture = screenView.image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                consumer.shareSource(self, didShow: picture)
+                consumer.shareSource(self, didShow: picture, at: shownFrameTime)
             }
         } else if let deviceID = selectedDeviceID {
             // A restored pane that was never shown has not adopted its device yet. Watching it
