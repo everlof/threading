@@ -172,6 +172,14 @@ Part of the [CLAUDE.md](../../CLAUDE.md) index.
     Threading treats either state as occupied and performs its deferred relaunch from that callback.
     Do not restore our former lifecycle copy when resyncing. Threading still owns that higher-level
     deferred relaunch decision, and the remote window-size delivery seam below remains ours.
+  - **The child's descriptors are ours** (2026-11-24). On macOS `PseudoTerminalHelpers.fork`
+    closes every descriptor above standard error in the child before `execve`, listing them with
+    `proc_pidinfo` into a buffer the parent allocated, since nothing may allocate between fork and
+    exec. Upstream's child kept every descriptor the app had not marked close-on-exec: two login
+    shells held the Face ID approvals listener, cache files, pipes and `project-activity.json`.
+    Keep this when resyncing; `TerminalChildDescriptorTests` is the regression test. Linux still
+    inherits as upstream does, and `threading-ptyd` has its own `forkpty` and its own
+    close-on-exec discipline.
   - **The managed-grid seam is ours**, on both platforms. `TerminalView.shouldApplyFrameSizeChange`
     is consulted at the top of `processSizeChange`, *before* the emulator is touched, so a view
     whose grid does not follow its pixel size can refuse a frame-driven resize outright. The

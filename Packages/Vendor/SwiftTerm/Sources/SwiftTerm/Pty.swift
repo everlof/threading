@@ -48,8 +48,37 @@ public class PseudoTerminalHelpers {
         array.base.deallocate()
     }
 
+#if os(macOS)
+    /// How many descriptors one listing holds. The child lists again until nothing above standard
+    /// error is left, so this bounds a pass, not how many are closed.
+    private static let inheritedDescriptorPage = 256
+
+    /// Closes every descriptor above standard error that the child inherited.
+    ///
+    /// `forkpty` copies the parent's whole descriptor table and `execve` keeps whatever is not
+    /// close-on-exec, so an embedding app's sockets, pipes and open files reached every shell and
+    /// everything it started. This runs between fork and exec: it allocates nothing (`listing`
+    /// is the parent's) and makes only system calls, `proc_pidinfo` and `close`.
+    private static func closeInheritedDescriptors(_ listing: UnsafeMutablePointer<proc_fdinfo>, capacity: Int) {
+        let bytes = Int32(capacity * MemoryLayout<proc_fdinfo>.stride)
+        while true {
+            let filled = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, listing, bytes)
+            guard filled > 0 else { return }
+            var closed = false
+            for index in 0..<(Int(filled) / MemoryLayout<proc_fdinfo>.stride) where listing[index].proc_fd > STDERR_FILENO {
+                _ = close(listing[index].proc_fd)
+                closed = true
+            }
+            guard closed else { return }
+        }
+    }
+#endif
+
     /**
      * This method both forks and executes the provided command under a Pseudo Terminal (pty)
+     *
+     * On macOS the child starts with standard input, output and error only: every other
+     * descriptor the caller had open is closed before the command runs.
      * - Parameter andExec: the name of the executable to run
      * - Parameter args: arguments to be passed to the executable
      * - Parameter env: the environment variables for the child process
@@ -93,7 +122,12 @@ public class PseudoTerminalHelpers {
         }
 
         var master: Int32 = 0
-        
+#if os(macOS)
+        // Allocated here, because the child may not allocate between fork and exec.
+        let listing = UnsafeMutablePointer<proc_fdinfo>.allocate(capacity: inheritedDescriptorPage)
+        defer { listing.deallocate() }
+#endif
+
         let pid = forkpty(&master, nil, nil, &desiredWindowSize)
         if pid < 0 {
             return nil
@@ -112,6 +146,9 @@ public class PseudoTerminalHelpers {
             _ = signal(SIGTSTP, SIG_DFL)
             _ = signal(SIGTTIN, SIG_DFL)
             _ = signal(SIGTTOU, SIG_DFL)
+#if os(macOS)
+            closeInheritedDescriptors(listing, capacity: inheritedDescriptorPage)
+#endif
 
             if let cCurrentDirectory {
                 _ = chdir(cCurrentDirectory)
