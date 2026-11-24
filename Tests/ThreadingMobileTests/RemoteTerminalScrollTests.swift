@@ -337,10 +337,24 @@ final class RemoteTerminalScrollTests: XCTestCase {
         XCTAssertNotNil(visibleTopLine(of: view), "the emulator fixture must contain visible text")
         XCTAssertGreaterThan(view.contentOffset.y, 0, "the fixture must exercise a real offset")
         XCTAssertGreaterThan(
-            try visibleInkPixelCount(in: view),
+            try inkOnceDrawn(in: view),
             Fixture.minimumVisibleInkPixels,
             "scrollback rows existed in the emulator but were painted outside the visible layer"
         )
+    }
+
+    /// The visible ink once the scrolled frame has reached the layer. A counted render can be
+    /// one requested before the scroll, so on a loaded host the first capture after it could
+    /// still be blank (2026-11-23). Rows painted outside the layer never arrive, and the bound
+    /// only decides when that counts as a hang.
+    private func inkOnceDrawn(in view: RemoteTerminalView, timeout: TimeInterval = 10) throws -> Int {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        var ink = try visibleInkPixelCount(in: view)
+        while ink <= Fixture.minimumVisibleInkPixels, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            ink = try visibleInkPixelCount(in: view)
+        }
+        return ink
     }
 
     /// Repainting a finger-owned offset must not turn that repaint into scroll ownership. At the

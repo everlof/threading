@@ -361,8 +361,10 @@ final class MobileDraftWelcomeTests: XCTestCase {
 
     /// UIKit navigation and first-responder delivery complete asynchronously. Observe their
     /// actual result instead of assuming the simulator has finished after a fixed sleep.
+    /// A hang bound, not a measurement. Five seconds ran out for the draft's focus in every
+    /// complete run on a swapping Mac (2026-11-23), though the class passed on its own.
     private func waitForNavigation(_ condition: () -> Bool) async throws -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while !condition(), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
