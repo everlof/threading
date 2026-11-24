@@ -30,7 +30,10 @@ final class TerminalAttachmentScanReuseTests: XCTestCase {
         super.tearDown()
     }
 
-    private func waitForScan(_ observer: TerminalAttachmentObserver, timeout: TimeInterval = 2) {
+    /// A hang bound, not a measurement: the scan goes through the shared scan worker, which a full
+    /// run of the target keeps busy. Two seconds failed there on a loaded Mac (2026-11-23) while
+    /// the scan finished in well under one on its own.
+    private func waitForScan(_ observer: TerminalAttachmentObserver, timeout: TimeInterval = 15) {
         let deadline = Date().addingTimeInterval(timeout)
         while observer.isScanInFlight, Date() < deadline {
             RunLoop.main.run(until: min(deadline, Date().addingTimeInterval(0.005)))

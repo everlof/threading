@@ -3295,7 +3295,8 @@ final class ThemedIndicatorsTests: XCTestCase {
 
         let settled = expectation(description: "both transitions finished")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { settled.fulfill() }
-        wait(for: [settled], timeout: 2)
+        // A hang bound for a busy main queue in a full run, not the transitions' duration.
+        wait(for: [settled], timeout: 10)
 
         XCTAssertFalse(card.isHidden, "a stale vanish hid a card that had been asked back")
         XCTAssertEqual(card.alphaValue, 1, accuracy: 0.001)

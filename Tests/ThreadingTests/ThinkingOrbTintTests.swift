@@ -24,10 +24,11 @@ final class ThinkingOrbTintTests: XCTestCase {
     /// real time — a directory read off the main actor and its hop back. One second was enough
     /// alone and marginal in a full run of the target, where it surfaced as "attachment
     /// resolution did not finish" and then as every assertion after it. This is a hang bound,
-    /// not a measurement, so it can afford to be generous.
+    /// not a measurement, so it can afford to be generous: five seconds ran out too in a full run
+    /// on a loaded Mac (2026-11-23), queued behind the shared scan worker.
     private func waitForAttachmentScan(
         _ observer: TerminalAttachmentObserver,
-        timeout: TimeInterval = 5
+        timeout: TimeInterval = 15
     ) {
         let deadline = Date().addingTimeInterval(timeout)
         while observer.isScanInFlight, Date() < deadline {

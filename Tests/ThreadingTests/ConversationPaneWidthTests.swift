@@ -246,7 +246,8 @@ final class ConversationPaneWidthTests: HostedStoreTestCase {
         window.setContentSize(NSSize(width: 1_400, height: 800))
         let restored = expectation(description: "session divider restoration")
         DispatchQueue.main.async { restored.fulfill() }
-        wait(for: [restored], timeout: 2)
+        // A hang bound for a busy main queue in a full run, not how long restoration takes.
+        wait(for: [restored], timeout: 10)
         controller.containerViewController.showComposer(projectID: project.id)
         let composer = controller.containerViewController.composerViewController
         composer.promptView.stringValue = "A draft kept while browsing the conversation."
