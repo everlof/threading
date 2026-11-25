@@ -355,6 +355,42 @@ final class PTYHostPipeSessionTests: XCTestCase {
         )
     }
 
+    // MARK: - The root a local inspector reads
+
+    /// A remote daemon's pid names a process in *its* kernel, so no stream offers it as a root.
+    ///
+    /// Every reader of the root walks this Mac's process table beneath it, and the process
+    /// observer turns what it finds there into an offer to move the chat. Only the ACP stream,
+    /// Grok's and Cursor's, ever answered with the remote number.
+    func testNoStreamOffersARemoteChildsPidAsItsRoot() {
+        let launchPlan = AgentLaunchPlan(
+            executable: Fixture.localExecutable,
+            arguments: ["-u"],
+            resumeState: .unavailable
+        )
+        let remote = hostPlan(for: SessionID(), answering: .spawned, into: TransportBox(), isRemote: true)
+        let streams: [any ConversationStreamSession] = [
+            ClaudeStreamSession(sessionID: SessionID(), hostPlan: { remote }) { launchPlan },
+            CodexStreamSession(sessionID: SessionID(), hostPlan: { remote }) { launchPlan },
+            ACPStreamSession(
+                sessionID: SessionID(),
+                workingDirectory: NSTemporaryDirectory(),
+                profile: .grok,
+                hostPlan: { remote }
+            ) { launchPlan },
+        ]
+
+        for stream in streams {
+            stream.start()
+            defer { stream.terminate() }
+            XCTAssertTrue(stream.isHostBacked, "\(type(of: stream)) never reached the daemon")
+            XCTAssertNil(
+                stream.rootProcessIdentifier,
+                "\(type(of: stream)) offered pid \(Fixture.hostPid) from another kernel"
+            )
+        }
+    }
+
     // MARK: - Asking with nobody there
 
     /// The case this whole slice creates: the CLI is running and Threading is not.
@@ -446,8 +482,28 @@ final class PTYHostPipeSessionTests: XCTestCase {
         onExit: @escaping @Sendable (Int32) -> Void = { _ in }
     ) throws -> AgentChildProcess {
         let sessionID = SessionID()
+        let process = try AgentChildProcess.launch(
+            executable: Fixture.localExecutable,
+            arguments: ["-u"],
+            environment: ["B": "2", "A": "1"],
+            sessionID: sessionID,
+            ledger: ledger,
+            host: hostPlan(for: sessionID, answering: answer, into: box, isRemote: isRemote),
+            onExit: onExit
+        )
+        launched.append(process)
+        return process
+    }
+
+    /// A daemon that answers each spawn the way `answer` says, its transport left in `box`.
+    private func hostPlan(
+        for sessionID: SessionID,
+        answering answer: FakePipeTransport.Answer,
+        into box: TransportBox,
+        isRemote: Bool
+    ) -> PTYHostChildPlan {
         let identity = PTYHostSessionIdentity(TerminalInstanceIdentity.agentSession(sessionID))
-        let plan = PTYHostChildPlan(
+        return PTYHostChildPlan(
             identity: identity,
             factory: { events in
                 let transport = FakePipeTransport(
@@ -461,18 +517,6 @@ final class PTYHostPipeSessionTests: XCTestCase {
             workingDirectory: NSTemporaryDirectory(),
             isRemote: isRemote
         )
-
-        let process = try AgentChildProcess.launch(
-            executable: Fixture.localExecutable,
-            arguments: ["-u"],
-            environment: ["B": "2", "A": "1"],
-            sessionID: sessionID,
-            ledger: ledger,
-            host: plan,
-            onExit: onExit
-        )
-        launched.append(process)
-        return process
     }
 
     private func launchLocally() throws -> AgentChildProcess {

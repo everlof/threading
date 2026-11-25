@@ -39,7 +39,7 @@ final class ACPStreamSession:
 
     var rootProcessIdentifier: pid_t? {
         guard let process, process.isRunning else { return nil }
-        return process.processIdentifier
+        return process.localProcessIdentifier
     }
 
     private let workingDirectory: String

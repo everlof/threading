@@ -47,6 +47,11 @@ protocol ConversationStreamSession: AnyObject {
     ///
     /// This is the *subprocess*, so it is deliberately not `isRunning`: logical session state
     /// and transport lifetime are related but are not the same fact.
+    ///
+    /// Only a pid in this kernel, so a child on a remote host answers nil. Every reader walks this
+    /// Mac's process table beneath it — the info panel, an extension's runtime snapshot and the
+    /// process observer, which would offer to move the chat to wherever an unrelated local
+    /// process with the same number happens to be working.
     var rootProcessIdentifier: pid_t? { get }
 
     /// Whether the CLI behind this conversation lives in `threading-ptyd` rather than in this
