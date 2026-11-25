@@ -1104,7 +1104,8 @@ final class ProjectStore: Sendable {
     ///
     /// Applied on the session's next launch, where the flags are built. Nothing here changes the
     /// mode of a session that is already running: Claude's own Shift+Tab does that, and the CLI
-    /// does not report the result back.
+    /// does not report the result back. A resumed Codex conversation keeps the posture saved in
+    /// it, because Codex refuses permission flags on a remote resume (`CodexLaunchCommand`).
     @discardableResult
     func setPermissionMode(
         _ mode: AgentPermissionMode?,

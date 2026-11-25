@@ -44,6 +44,7 @@ enum AgentLauncher {
         executionProject.folderPath = session.workingDirectory(in: project)
         let command: ShellCommand
         let resumeState: ResumeState
+        let attachesToServer = attachesToPrivateServer(session, in: project)
 
         switch session.kind {
         case .claude:
@@ -53,7 +54,8 @@ enum AgentLauncher {
                 prompt: initialPrompt
             )
         case .codex:
-            (command, resumeState) = codexCommand(for: session, prompt: initialPrompt)
+            (command, resumeState) = codexCommand(for: session, prompt: initialPrompt,
+                                                  attachesToServer: attachesToServer)
         case .grok:
             (command, resumeState) = grokCommand(for: session, prompt: initialPrompt)
         case .openCode:
@@ -64,7 +66,7 @@ enum AgentLauncher {
 
         var route = routed(command, for: session, brokersPermissions: brokersTerminalRun(session),
                            rendersTerminalUI: true)
-        if project.executionHost == nil, session.kind.supports(.queuedTerminalMail) {
+        if attachesToServer {
             var overrides = ShellCommand()
             appendCodexConversationOverrides(for: session, to: &overrides)
             var hooks = ShellCommand()
@@ -301,6 +303,57 @@ enum AgentLauncher {
             writingTo: ClaudeUsageCache.feedFileURL(forConfigPath: account.configPath),
             reporting: ClaudeTerminalRunReport.destination(for: session),
             then: ownCommand
+        )
+    }
+
+    /// A local queue-capable terminal runs as a `--remote` client of its own private app-server.
+    static func attachesToPrivateServer(_ session: AgentSession, in project: Project) -> Bool {
+        project.executionHost == nil && session.kind.supports(.queuedTerminalMail)
+    }
+
+    /// Whether this session's next launch can carry a permission mode at all.
+    ///
+    /// False for a terminal conversation that will resume through its private server: Codex
+    /// refuses a remote resume that states permissions, so the conversation keeps the posture
+    /// saved in it and a mode chosen in Threading cannot reach it. The menus that only change
+    /// the record ask this rather than offering a choice that would change nothing.
+    static func nextLaunchSendsPermissionMode(for session: AgentSession, in project: Project) -> Bool {
+        guard session.kind.supportsPermissionModes else { return false }
+        return session.usesNativeUI
+            || session.resumeState.transcriptID == nil
+            || !attachesToPrivateServer(session, in: project)
+    }
+
+    /// What `plan(for:in:initialPrompt:)` or `streamPlan(for:in:)` decides about this session,
+    /// as the record a failed launch keeps. It asks the same questions the plan does. Model,
+    /// effort and speed are the chat's own choices; nil leaves them to the agent's defaults,
+    /// which are not read again here because reading them can touch the settings files.
+    static func launchContext(for session: AgentSession, in project: Project) -> SessionLaunchContext {
+        let local = project.executionHost == nil
+        let selection = local ? AgentLocalLaunch.store?.selection(for: session.kind) : nil
+        let mode = permissionMode(for: session)
+        let place: SessionLaunchContext.Place = session.automationWorkspace != nil
+            ? .automationWorkspace
+            : session.managedWorkspace != nil ? .managedWorkspace : .projectFolder
+        let privateServer = !session.usesNativeUI && attachesToPrivateServer(session, in: project)
+        return SessionLaunchContext(
+            runtime: session.kind,
+            client: !local ? .remoteHost : selection?.managed == false ? .selected : .managed,
+            clientVersion: selection?.version,
+            surface: session.usesNativeUI ? .native : .terminal,
+            start: session.resumeState.transcriptID == nil ? .new : .resume,
+            permissionMode: mode,
+            permissionModeSource: mode == nil ? nil : session.permissionMode != nil ? .chat : .appDefault,
+            permissionModeWithheld: mode != nil && !nextLaunchSendsPermissionMode(for: session, in: project),
+            model: session.model,
+            reasoningEffort: session.reasoningEffort,
+            fastMode: session.fastMode,
+            usesAlternateAccount: session.accountHandle != .standard,
+            place: place,
+            workspaceState: session.managedWorkspace?.state.rawValue,
+            launcherLog: privateServer
+                ? CodexTerminalLaunch.logPath(forSocket: CodexTerminalLaunch.socketPath(for: session.id))
+                : nil
         )
     }
 
@@ -1327,7 +1380,8 @@ enum AgentLauncher {
     /// the identifier is recovered afterwards by `CodexSessionDiscovery`.
     private static func codexCommand(
         for session: AgentSession,
-        prompt: String?
+        prompt: String?,
+        attachesToServer: Bool
     ) -> (ShellCommand, ResumeState) {
         var overrides = ShellCommand()
         appendCodexConversationOverrides(for: session, to: &overrides)
@@ -1340,7 +1394,8 @@ enum AgentLauncher {
             permissionMode: mode,
             hookFlags: hooks,
             resumeState: session.resumeState,
-            prompt: prompt
+            prompt: prompt,
+            attachesToServer: attachesToServer
         )
     }
 

@@ -144,7 +144,7 @@ with log_path.open('w+') as log:
         assert report['term'] == 'xterm-256color' and report['color'] == 'truecolor', report
         argv = report['argv']
         assert '--no-alt-screen' in argv and '--ask-for-approval' in argv and '--sandbox' in argv, argv
-        assert argv[argv.index('--ask-for-approval') + 1] == 'untrusted', argv
+        assert argv[argv.index('--ask-for-approval') + 1] == 'on-request', argv
         assert argv[argv.index('--sandbox') + 1] == 'read-only', argv
         assert 'resume' not in argv, argv
         with sqlite3.connect(str(Path(store) / 'threading.db')) as database:

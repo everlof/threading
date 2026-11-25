@@ -96,7 +96,92 @@ final class SessionLaunchFailureTests: XCTestCase {
         XCTAssertTrue(report.contains("Error: missing an ordinal"))
     }
 
+    /// The report that started this: "Codex stopped right after starting", an empty screen, and
+    /// a day of questions to learn it was a resumed terminal chat in Accept Edits on 0.163.0.
+    func testTheReportNamesTheLaunchItCameFrom() {
+        let report = Self.contextualFailure.report
+        XCTAssertTrue(report.contains("Ran for: 2.0 s"), report)
+        XCTAssertTrue(report.contains("Client: Codex 0.163.0, installed by Threading"), report)
+        XCTAssertTrue(report.contains("Chat: terminal, resumed conversation"), report)
+        XCTAssertTrue(report.contains(
+            "Permission mode: \(AgentPermissionMode.acceptEdits.displayName(for: .codex)), set on this chat; "
+            + "not sent, the conversation keeps its own"), report)
+        XCTAssertTrue(report.contains("Account: the default login"), report)
+        XCTAssertTrue(report.contains("Runs in: a managed workspace (active)"), report)
+        XCTAssertTrue(report.contains("Launcher log: ~/threading-codex/one.log"), report)
+        XCTAssertTrue(report.contains("Threading: Codex exited with status 1 right after starting."))
+    }
+
+    func testAPathUnderTheHomeFolderIsWrittenFromTheTilde() {
+        XCTAssertFalse(Self.contextualFailure.report.contains(NSHomeDirectory()))
+        XCTAssertEqual(SessionLaunchFailure.homeRelative(NSHomeDirectory() + "/a/b"), "~/a/b")
+        XCTAssertEqual(SessionLaunchFailure.homeRelative(NSHomeDirectory() + "other/b"),
+                       NSHomeDirectory() + "other/b", "a sibling folder sharing the prefix is not home")
+        XCTAssertEqual(SessionLaunchFailure.homeRelative("/tmp/x.sock"), "/tmp/x.sock")
+    }
+
+    func testAReportSaysItsSummaryOnce() {
+        let session = AgentSession(kind: .codex, title: "t")
+        let body = LaunchFailureReport.body(Self.contextualFailure, session: session)
+        XCTAssertEqual(body.components(separatedBy: Self.contextualFailure.summary).count, 2, body)
+        XCTAssertFalse(body.contains("Agent: "), "the context already names the agent")
+
+        let older = SessionLaunchFailure(origin: .processExit, exitCode: 1, summary: "It stopped.")
+        let olderBody = LaunchFailureReport.body(older, session: session)
+        XCTAssertTrue(olderBody.hasPrefix("Agent: Codex\nIt stopped."), olderBody)
+        XCTAssertEqual(olderBody.components(separatedBy: "It stopped.").count, 2, olderBody)
+    }
+
+    func testARefusalTakesTheLaunchContextOnlyWhenItHasNone() {
+        let refusal = SessionLaunchFailure(origin: .preflight, summary: "No.")
+        let context = Self.contextualFailure.context
+        XCTAssertEqual(refusal.with(context: context).context, context)
+        XCTAssertNil(refusal.with(context: nil).context)
+        let other = SessionLaunchContext(
+            runtime: .claude, client: .remoteHost, clientVersion: nil, surface: .native, start: .new,
+            permissionMode: nil, permissionModeSource: nil, permissionModeWithheld: false,
+            model: nil, reasoningEffort: nil, fastMode: nil, usesAlternateAccount: true,
+            place: .projectFolder, workspaceState: nil, launcherLog: nil
+        )
+        XCTAssertEqual(Self.contextualFailure.with(context: other).context, context,
+                       "the launch a failure came from is never replaced")
+    }
+
     // MARK: - Persistence
+
+    func testARecordWithItsLaunchSurvivesTheStoredForm() throws {
+        let decoded = try JSONDecoder().decode(
+            SessionLaunchFailure.self,
+            from: JSONEncoder().encode(Self.contextualFailure)
+        )
+        XCTAssertEqual(decoded, Self.contextualFailure)
+    }
+
+    /// Records written before the launch was kept carry no `context` key at all.
+    func testARecordSavedBeforeTheLaunchWasKeptStillOpens() throws {
+        let stored = Data("""
+        {"origin":"processExit","exitCode":1,"ranFor":0.5,"detectedAt":0,\
+        "summary":"Codex stopped right after starting.","detail":[]}
+        """.utf8)
+        let decoded = try JSONDecoder().decode(SessionLaunchFailure.self, from: stored)
+        XCTAssertNil(decoded.context)
+        XCTAssertEqual(decoded.summary, "Codex stopped right after starting.")
+    }
+
+    private static let contextualFailure = SessionLaunchFailure(
+        origin: .processExit,
+        exitCode: 1,
+        ranFor: 2.04,
+        summary: "Codex stopped right after starting.",
+        detail: ["Threading: Codex exited with status 1 right after starting."],
+        context: SessionLaunchContext(
+            runtime: .codex, client: .managed, clientVersion: "0.163.0", surface: .terminal,
+            start: .resume, permissionMode: .acceptEdits, permissionModeSource: .chat,
+            permissionModeWithheld: true, model: nil, reasoningEffort: nil, fastMode: nil,
+            usesAlternateAccount: false, place: .managedWorkspace, workspaceState: "active",
+            launcherLog: NSHomeDirectory() + "/threading-codex/one.log"
+        )
+    )
 
     func testARecordSurvivesTheRoundTripThroughASessionsStoredForm() throws {
         // The record has to outlive the app: a failure the user comes back to tomorrow must

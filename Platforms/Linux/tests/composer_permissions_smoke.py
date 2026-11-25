@@ -96,9 +96,9 @@ def choose(identity):
 
 modes = [None, 'manual', 'plan', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions']
 codex_axes = {
-    'manual': ('untrusted', 'read-only', 'user'),
+    'manual': ('on-request', 'read-only', 'user'),
     'plan': ('never', 'read-only', 'user'),
-    'acceptEdits': ('untrusted', 'workspace-write', 'user'),
+    'acceptEdits': ('on-request', 'workspace-write', 'user'),
     'auto': ('on-request', 'workspace-write', 'auto_review'),
     'dontAsk': ('never', 'workspace-write', 'user'),
     'bypassPermissions': ('never', 'danger-full-access', 'user'),

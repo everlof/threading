@@ -2066,9 +2066,9 @@ documents and the flag accepts is `manual`.
 
 | Mode | Claude `--permission-mode` | Codex approval / sandbox / reviewer |
 |---|---|---|
-| Manual | `manual` | `untrusted` / `read-only` / `user` — must ask to change anything |
+| Manual | `manual` | `on-request` / `read-only` / `user` — Codex's own Read Only preset; must ask to change anything |
 | Plan | `plan` | `never` / `read-only` / `user` — reads, writes nothing, never interrupts |
-| Accept Edits | `acceptEdits` | `untrusted` / `workspace-write` / `user` — edits in place, commands still gated |
+| Accept Edits | `acceptEdits` | `on-request` / `workspace-write` / `user` — Codex's own Default preset; edits in place, leaving the workspace still gated |
 | Auto | `auto` | `on-request` / `workspace-write` / `auto_review` — **Auto (Approve for me)**; a reviewer agent answers eligible boundary crossings |
 | Don't Ask | `dontAsk` | `never` / `workspace-write` / `user` |
 | Bypass Permissions | `bypassPermissions` | `never` / `danger-full-access` / `user` |
@@ -2082,13 +2082,46 @@ reviewer agent. The sandbox still carries most of the remaining meaning: Manual 
 share an approval policy and differ only there. Codex has no plan concept, so Plan is only the
 enforceable half — the menu says so rather than implying parity.
 
+Codex 0.163.0, the pinned client, accepts only `on-request` and `never`. Manual and Accept Edits
+asked for `untrusted` until then, and every launch in either mode was a usage error before Codex
+drew anything (`invalid value 'untrusted' for '--ask-for-approval'`, exit 2). They are now
+Codex's own Read Only and Default presets; Auto differs from Accept Edits only in its reviewer.
+`AgentPermissionModeTests` lists the approval values `codex --help` prints, so a client update
+that withdraws another one fails a test rather than a launch.
+
+**`codex app-server` reads `--config` only.** `--ask-for-approval` and `--sandbox` are TUI
+options: placed before `app-server` they parse and are dropped, so a native chat in Plan ran with
+`config.toml`'s posture — writable — while its chip said read-only. The server states a mode as
+`approval_policy`, `sandbox_mode` and `approvals_reviewer` overrides (`codexAppServerFlags`),
+which outrank `config.toml`, including a `default_permissions` profile there. A fresh terminal
+still states the TUI flags, because a `--remote` TUI sends its own posture in `thread/start`.
+
+**A resumed local Codex terminal keeps the posture saved in its conversation.** The terminal is a
+`--remote` client of its private server, and Codex refuses a remote resume that states any
+permission: "Permission overrides are not supported when resuming a remote task." (exit 1, inside
+the launch-failure window). Every resumed chat with a mode failed that way. The resume now states
+none, and the server restores the approval policy and permission profile the conversation last
+ran with; the server's own configuration does not outrank them. So a mode changed on a dormant
+Codex terminal chat does not reach a resume — the CLI offers no way to send it — and applies to
+the next fresh start only. A native chat could send it in `thread/resume`, which the server
+accepts; that is not built.
+
+The menus follow the command line rather than the record. `AgentLauncher.nextLaunchSendsPermissionMode`
+is the one answer: false only for that resumed terminal, and the session row's Permission Mode
+submenu is absent there, because a choice would change the record and nothing the agent runs with.
+The Overview's Session Settings row stays, read-only, as "The conversation's own". A test holds
+the answer to the launch line for every runtime with a terminal, fresh and resumed.
+
 **Nil is a third state, not "off".** It emits no flag, leaving Claude's `permissions.defaultMode`
 and Codex's `config.toml` deciding — the same reasoning as `remoteControl` above, and the same
 trap: a mode written to mean "no opinion" would override a config the user set deliberately, on
 the one axis where being wrong either nags them all day or stops asking when it should not have.
-The native Codex transport is the one exception: unstated, it keeps its fixed
+The native Codex transport was meant to be the one exception: unstated, it passes a fixed
 `--sandbox workspace-write`, because a natively rendered session that inherited a read-only
-`config.toml` would stop being able to edit and would say so only through failing tools.
+`config.toml` would stop being able to edit and would say so only through failing tools. The
+server drops that flag (above), so `config.toml` decides there too. Stating it as
+`sandbox_mode` would make it real, and would also make the native chip, which reads
+`config.toml`, wrong; that choice is still open.
 
 **Threading honours the mode in its own broker too, because the CLI does not honour it for us.**
 Measured: `PreToolUse` fires under `bypassPermissions` and `dontAsk` exactly as under `manual`.

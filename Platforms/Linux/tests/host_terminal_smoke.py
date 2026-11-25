@@ -120,7 +120,7 @@ assert reports[0]["cwd"] == folder
 assert reports[0]["codexHome"] is None, "standard Codex launch inherited an alternate home"
 assert argv[-2:] == ["--", prompt], argv
 assert "--no-alt-screen" in argv
-assert argv[argv.index("--ask-for-approval") + 1] == "untrusted"
+assert argv[argv.index("--ask-for-approval") + 1] == "on-request"
 assert argv[argv.index("--sandbox") + 1] == "read-only"
 configs = [argv[i+1] for i, word in enumerate(argv[:-1]) if word == "--config"]
 assert 'approvals_reviewer="user"' in configs, argv

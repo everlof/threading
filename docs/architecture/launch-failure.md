@@ -279,6 +279,21 @@ way to guarantee that is to make it the thing they are looking at and free to cu
 block stays `GitHubIssueEnvironment`'s — safe by construction — and is composed separately, as
 [`github.md`](github.md) requires.
 
+**The record says what was launched.** `SessionLaunchContext` is snapshotted when the launch is
+planned (`AgentLauncher.launchContext`) and kept on the failure: the runtime and client version,
+whether Threading installed it, terminal or native, new or resumed, the permission mode with where
+it came from and whether the launch could carry it, the chat's own model, effort and speed,
+default or another login, where it ran (project folder, managed workspace and its state,
+automation workspace) and the launcher's log. Settings and closed tokens only, never conversation
+text. Snapshotted rather than read at report time, because a person who changes the mode after a
+failure would otherwise report the new value as the one that failed. One report took a day of
+back and forth to learn it was a resumed Codex terminal in Accept Edits on 0.163.0; each of those
+facts is now a line of the report. Refusals made before a plan exists take the context the
+controller already holds.
+
+The report states its summary once (the body used to repeat it above `report`) and writes paths
+under the home folder from `~`, which keeps the account name out of a text a person sends.
+
 ## Repair by agent
 
 Offered only for a failure with a named conversation file **and** a cause about that file. A

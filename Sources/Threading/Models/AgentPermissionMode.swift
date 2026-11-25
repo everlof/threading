@@ -243,10 +243,13 @@ enum AgentPermissionMode: String, Codable, CaseIterable, Sendable {
     /// `never` is not "approve everything": Codex returns the failure to the model instead of
     /// asking, which is why it serves both `dontAsk` and `bypassPermissions` — what separates
     /// those two is the sandbox below, not this.
+    ///
+    /// Manual and Accept Edits are Codex 0.163.0's own Read Only and Default presets, both
+    /// `on-request`; they asked for `untrusted` until Codex removed it, and every launch in
+    /// either mode then failed on the flag. Auto shares the policy and differs in its reviewer.
     var codexApprovalPolicy: String {
         switch self {
-        case .manual, .acceptEdits: AgentDefaults.codexApprovalUntrusted
-        case .auto: AgentDefaults.codexApprovalOnRequest
+        case .manual, .acceptEdits, .auto: AgentDefaults.codexApprovalOnRequest
         case .plan, .dontAsk, .bypassPermissions: AgentDefaults.codexApprovalNever
         }
     }
@@ -279,13 +282,29 @@ enum AgentPermissionMode: String, Codable, CaseIterable, Sendable {
         "\(AgentDefaults.codexApprovalsReviewerKey)=\"\(codexApprovalsReviewer)\""
     }
 
+    /// All three axes as `--config` overrides, the only form `codex app-server` reads.
+    ///
+    /// `--ask-for-approval` and `--sandbox` belong to Codex's TUI. Placed before `app-server`
+    /// they parse and are then dropped, so a native chat in Plan ran with whatever
+    /// `config.toml` said — writable — while its chip said read-only.
+    var codexAppServerFlags: [AgentLaunchFlag] {
+        [
+            (AgentDefaults.codexApprovalPolicyKey, codexApprovalPolicy),
+            (AgentDefaults.codexSandboxModeKey, codexSandboxMode),
+            (AgentDefaults.codexApprovalsReviewerKey, codexApprovalsReviewer)
+        ].map { key, value in
+            AgentLaunchFlag(name: AgentDefaults.codexConfigFlag, value: "\(key)=\"\(value)\"")
+        }
+    }
+
     /// The mode a Codex configuration's three axes name together, or nil when they name none of
     /// the six. An omitted reviewer uses Codex's documented `user` default.
     ///
     /// The inverse of the configuration above, and exact rather than nearest: the six land on
     /// six *distinct* configurations, so a configuration either is one of them or is a posture
-    /// this vocabulary cannot state — `on-request` with `read-only`, say, which is neither Auto
-    /// nor Plan. Naming the closest one would be the guess this whole file avoids.
+    /// this vocabulary cannot state — `on-request` with `read-only` and the automatic reviewer,
+    /// say, which is neither Auto nor Manual. Naming the closest one would be the guess this
+    /// whole file avoids.
     ///
     /// Approval policy and sandbox are required. Codex defaults them independently and this app
     /// does not infer either one. The reviewer has a documented `user` default, so only that axis

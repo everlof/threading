@@ -85,6 +85,9 @@ final class AgentSessionViewController: NSViewController {
     /// ones awaiting an identifier. `SessionLaunchFailure` is decided on how long a process
     /// lived, so the clock has to start for launches that already know who they are.
     private var processLaunchDate: Date?
+    /// What the launch in progress decided, kept so a failure — refused before the process or
+    /// captured after it — reports the settings it was started with. Replaced on every launch.
+    private var launchContext: SessionLaunchContext?
 
     /// Cancels the "this launch survived" check when the process exits before it fires.
     private var launchSurvivalWorkItem: DispatchWorkItem?
@@ -494,6 +497,7 @@ final class AgentSessionViewController: NSViewController {
             ThreadingLogger.agent.error("Cannot launch session \(self.sessionID, privacy: .public): not found in store")
             return
         }
+        launchContext = AgentLauncher.launchContext(for: agentSession, in: project)
 
         // A project can outlive a checkout removed outside Threading. Refuse before the login
         // shell spends a process on a `cd` that cannot succeed; this also gives an existing row a
@@ -727,6 +731,7 @@ final class AgentSessionViewController: NSViewController {
     }
 
     private func recordLaunchRefusal(_ refusal: SessionLaunchFailure) {
+        let refusal = refusal.with(context: launchContext)
         launchRefusal = refusal
         EventLog.shared.record(.session, "Refused agent launch", [
             "session": sessionID.uuidString,
@@ -1553,7 +1558,8 @@ final class AgentSessionViewController: NSViewController {
             ),
             detail: detail,
             transcriptPath: transcriptPath,
-            knownCause: diagnosis?.knownCause
+            knownCause: diagnosis?.knownCause,
+            context: launchContext
         )
     }
 

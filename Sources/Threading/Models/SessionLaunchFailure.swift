@@ -76,6 +76,15 @@ struct SessionLaunchFailure: Codable, Equatable {
     /// stay fully handled.
     let knownCause: String?
 
+    /// What was being launched, as decided when the launch was planned. Nil for a record made
+    /// before this existed, and for a refusal that came before any plan.
+    ///
+    /// Snapshotted rather than read back from the session at report time: a person who changes
+    /// the mode after a failure and then reports it would otherwise send the new value as the
+    /// one that failed. A report of a resumed Codex chat said "Codex stopped right after
+    /// starting" and nothing else; the cause turned out to be one setting this would have named.
+    let context: SessionLaunchContext?
+
     // MARK: - Initialization
 
     init(
@@ -86,7 +95,8 @@ struct SessionLaunchFailure: Codable, Equatable {
         summary: String,
         detail: [String] = [],
         transcriptPath: String? = nil,
-        knownCause: String? = nil
+        knownCause: String? = nil,
+        context: SessionLaunchContext? = nil
     ) {
         self.origin = origin
         self.exitCode = exitCode
@@ -96,6 +106,17 @@ struct SessionLaunchFailure: Codable, Equatable {
         self.detail = SessionLaunchFailure.bounded(detail)
         self.transcriptPath = transcriptPath
         self.knownCause = knownCause
+        self.context = context
+    }
+
+    /// The same record, carrying the launch it came from. A refusal is usually built where the
+    /// plan is not in reach; the controller that holds both attaches it.
+    func with(context: SessionLaunchContext?) -> SessionLaunchFailure {
+        guard self.context == nil, let context else { return self }
+        return SessionLaunchFailure(origin: origin, exitCode: exitCode, ranFor: ranFor,
+                                    detectedAt: detectedAt, summary: summary, detail: detail,
+                                    transcriptPath: transcriptPath, knownCause: knownCause,
+                                    context: context)
     }
 
     // MARK: - Public Methods
@@ -129,19 +150,37 @@ struct SessionLaunchFailure: Codable, Equatable {
     }
 
     /// The record as text, for Copy Details and for anything that has to read it as prose.
+    ///
+    /// Paths under the home folder are written from `~`: the account name is in the path and
+    /// says nothing about the failure.
     var report: String {
         var lines = [summary]
         if let exitCode {
             lines.append(L10n.format("Exit code: %@", String(exitCode)))
         }
+        if let ranFor {
+            lines.append(L10n.format("Ran for: %@",
+                                     String(format: SessionLaunchFailureDefaults.secondsFormat, ranFor)))
+        }
         if let transcriptPath {
-            lines.append(L10n.format("Conversation file: %@", transcriptPath))
+            lines.append(L10n.format("Conversation file: %@",
+                                     SessionLaunchFailure.homeRelative(transcriptPath)))
+        }
+        if let context {
+            lines.append("")
+            lines.append(contentsOf: context.reportLines)
         }
         if !detail.isEmpty {
             lines.append("")
             lines.append(contentsOf: detail)
         }
         return lines.joined(separator: "\n")
+    }
+
+    static func homeRelative(_ path: String) -> String {
+        let home = NSHomeDirectory()
+        guard path == home || path.hasPrefix(home + "/") else { return path }
+        return "~" + path.dropFirst(home.count)
     }
 
     // MARK: - Private Methods
@@ -188,4 +227,124 @@ enum SessionLaunchFailureDefaults {
     static let capturedLineLength = 400
 
     static let clipMarker = "…"
+
+    /// Seconds to one decimal, which is the precision `youngProcessWindow` is judged at.
+    static let secondsFormat = "%.1f s"
+}
+
+// MARK: - Session Launch Context
+
+/// The decisions behind one launch, kept with its failure so a report says what was started.
+///
+/// Every field is a setting or a closed token, never conversation text: the report it renders
+/// into is reviewed, but nothing here needs reviewing. Provider-neutral like the record: the
+/// runtime is a value carried, not a branch taken.
+struct SessionLaunchContext: Codable, Equatable {
+
+    // MARK: - Types
+
+    enum Surface: String, Codable { case terminal, native }
+
+    enum Start: String, Codable { case new, resume }
+
+    /// Which program ran: the installation Threading manages, one the person selected in
+    /// Settings, or whatever a remote host has.
+    enum Client: String, Codable { case managed, selected, remoteHost }
+
+    enum ModeSource: String, Codable { case chat, appDefault }
+
+    /// Where the agent ran. A managed workspace is the one with a state worth naming.
+    enum Place: String, Codable { case projectFolder, managedWorkspace, automationWorkspace }
+
+    // MARK: - Properties
+
+    let runtime: AgentKind
+    let client: Client
+    let clientVersion: String?
+    let surface: Surface
+    let start: Start
+    let permissionMode: AgentPermissionMode?
+    let permissionModeSource: ModeSource?
+    /// A mode was chosen but the launch could not carry it — a resumed Codex terminal, which
+    /// keeps the posture saved in its conversation.
+    let permissionModeWithheld: Bool
+    let model: String?
+    let reasoningEffort: String?
+    let fastMode: Bool?
+    let usesAlternateAccount: Bool
+    let place: Place
+    let workspaceState: String?
+    /// A log the launch keeps of its own, such as the private Codex server's standard error.
+    let launcherLog: String?
+
+    // MARK: - Report
+
+    var reportLines: [String] {
+        var lines = [L10n.string("Launch")]
+        let version = clientVersion.map { "\(runtime.displayName) \($0)" } ?? runtime.displayName
+        lines.append(L10n.format("Client: %@", "\(version), \(clientTitle)"))
+        lines.append(L10n.format("Chat: %@", "\(surfaceTitle), \(startTitle)"))
+        lines.append(L10n.format("Permission mode: %@", permissionTitle))
+        if let model { lines.append(L10n.format("Model: %@", model)) }
+        if let reasoningEffort { lines.append(L10n.format("Effort: %@", reasoningEffort)) }
+        if let fastMode {
+            lines.append(L10n.format("Speed: %@",
+                                     fastMode ? L10n.string("Fast") : L10n.string("Standard")))
+        }
+        lines.append(L10n.format("Account: %@", usesAlternateAccount
+            ? L10n.string("another login") : L10n.string("the default login")))
+        lines.append(L10n.format("Runs in: %@", placeTitle))
+        if let launcherLog {
+            lines.append(L10n.format("Launcher log: %@", SessionLaunchFailure.homeRelative(launcherLog)))
+        }
+        return lines
+    }
+
+    private var clientTitle: String {
+        switch client {
+        case .managed: L10n.string("installed by Threading")
+        case .selected: L10n.string("chosen in Settings")
+        case .remoteHost: L10n.string("on the remote host")
+        }
+    }
+
+    private var surfaceTitle: String {
+        switch surface {
+        case .terminal: L10n.string("terminal")
+        case .native: L10n.string("native")
+        }
+    }
+
+    private var startTitle: String {
+        switch start {
+        case .new: L10n.string("new conversation")
+        case .resume: L10n.string("resumed conversation")
+        }
+    }
+
+    private var permissionTitle: String {
+        guard let permissionMode else { return L10n.string("Agent's Setting") }
+        var title = permissionMode.displayName(for: runtime)
+        switch permissionModeSource {
+        case .chat: title += ", " + L10n.string("set on this chat")
+        case .appDefault: title += ", " + L10n.string("from Settings")
+        case nil: break
+        }
+        if permissionModeWithheld {
+            title += "; " + L10n.string("not sent, the conversation keeps its own")
+        }
+        return title
+    }
+
+    private var placeTitle: String {
+        switch place {
+        case .projectFolder:
+            L10n.string("the project folder")
+        case .managedWorkspace:
+            workspaceState.map { L10n.format("a managed workspace (%@)", $0) }
+                ?? L10n.string("a managed workspace")
+        case .automationWorkspace:
+            L10n.string("an automation workspace")
+        }
+    }
 }

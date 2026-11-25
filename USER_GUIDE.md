@@ -1393,8 +1393,11 @@ The available actions depend on the cause:
   Its name and history are kept, including Claude's subagent conversations. This is also available
   under **Move to Checkout** in the chat menu and through the command palette. Threading does not
   choose a different branch for you. If you restore the original folder, **Try Again** works too.
-- **Copy Details** puts the whole account on the clipboard: the sentence, the exit code, the
-  conversation file, and the output.
+- **Copy Details** puts the whole account on the clipboard: the sentence, the exit code, how long
+  it ran, the conversation file, what was launched (the agent and its version, terminal or
+  native, new or resumed, the permission mode and where it came from, the chat's model, effort and
+  speed, which login and where it ran), and the output. Paths in your home folder are written
+  from `~`.
 - **Report a Problem…** opens the usual report sheet with all of that already written in, for you
   to read, edit and send — or not.
 - **Install <agent>…** replaces **Report a Problem…** when the agent's command isn't on this Mac.
@@ -1959,14 +1962,23 @@ Set it in three places:
   still decide. Threading reads both, so the chip and the menu can still name the mode you will
   get: Claude's four settings layers (a managed policy, the project's `.claude/settings.local.json`
   and `settings.json`, then your account's), and Codex's `approval_policy`, `sandbox_mode`, and
-  `approvals_reviewer` values. Codex's ordinary human-reviewed Auto preset is not labelled
-  **Approve for me**; that name appears only when the reviewer is `auto_review`. A repository
+  `approvals_reviewer` values. Codex's own Read Only preset reads as **Manual** and its Default
+  preset as **Accept Edits**; **Approve for me** appears only when the reviewer is `auto_review`. A repository
   cannot grant *Auto* to itself — Claude ignores that one value outside your
   own settings, so Threading does not report it either.
 
 Codex has no plan mode of its own, so Plan there stops it writing but does not ask it to plan;
 the menu says so. Changing a running chat's mode applies the next time it launches — Claude's
-own Shift+Tab moves it in the meantime, and Threading cannot see that.
+own Shift+Tab moves it in the meantime, and Threading cannot see that. A Codex chat that resumes
+keeps the mode its conversation last ran in, because Codex does not accept a new one on resume;
+a changed mode applies to the next new Codex chat. A resumed Codex terminal chat therefore has no
+**Permission Mode** submenu, and its Overview shows the mode as *The conversation's own*.
+
+When a Codex terminal chat stops before it gets going, the lines Threading adds start with
+`Threading:` and say why — a private folder with the wrong permissions, Codex's background server
+quitting before the chat could connect, or Codex exiting right after it started — followed by the
+last lines of that server's log. The log is kept at `/tmp/threading-codex-<your user id>/<chat>.log`
+until the chat next starts.
 
 OpenCode keeps its richer per-tool policy in `opencode.json`; its `--auto` option is not one of
 these six postures. OpenCode sessions therefore show no Threading Permission Mode control.

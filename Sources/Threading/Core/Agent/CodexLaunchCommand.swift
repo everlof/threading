@@ -15,7 +15,7 @@ enum CodexLaunchCommand {
         }
         command.append(contentsOf: conversationOverrides)
         if let permissionMode {
-            for flag in permissionMode.launchFlags(for: .codex) {
+            for flag in permissionMode.codexAppServerFlags {
                 command.append(flag: flag.name, value: flag.value)
             }
         } else if suppliesDefaultSandbox {
@@ -43,7 +43,8 @@ enum CodexLaunchCommand {
         permissionMode: AgentPermissionMode?,
         hookFlags: ShellCommand = ShellCommand(),
         resumeState: ResumeState,
-        prompt: String?
+        prompt: String?,
+        attachesToServer: Bool = false
     ) -> (ShellCommand, ResumeState) {
         var command = invocation(executable: executable)
         // Inline mode gives terminal scrollback one owner instead of using Codex's alternate screen.
@@ -56,7 +57,11 @@ enum CodexLaunchCommand {
                 value: "\(AgentDefaults.codexReasoningEffortKey)=\(tomlString(reasoningEffort))")
         }
         command.append(contentsOf: conversationOverrides)
-        if let permissionMode {
+        // A `--remote` terminal that resumes may not state permissions: Codex 0.163.0 exits with
+        // "Permission overrides are not supported when resuming a remote task." The server
+        // restores the conversation's own saved approval policy and permission profile instead.
+        let resumesThroughServer = attachesToServer && resumeState.transcriptID != nil
+        if let permissionMode, !resumesThroughServer {
             for flag in permissionMode.launchFlags(for: .codex) {
                 command.append(flag: flag.name, value: flag.value)
             }

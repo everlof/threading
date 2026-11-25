@@ -118,13 +118,14 @@ final class ResolvedPermissionModeTests: XCTestCase {
             sandboxMode: nil,
             approvalsReviewer: nil
         ))
-        XCTAssertNil(
+        XCTAssertEqual(
             AgentPermissionMode(
                 codexApprovalPolicy: AgentDefaults.codexApprovalOnRequest,
                 sandboxMode: AgentDefaults.codexSandboxWorkspaceWrite,
                 approvalsReviewer: nil
             ),
-            "Codex's default human reviewer is plain Auto, not Auto (Approve for me)"
+            .acceptEdits,
+            "Codex's default human reviewer is its Default preset, not Auto (Approve for me)"
         )
     }
 
@@ -159,8 +160,9 @@ final class ResolvedPermissionModeTests: XCTestCase {
         )
     }
 
-    /// `on-request` plus `workspace-write` is Codex's ordinary Auto preset until the reviewer
-    /// axis opts into Auto-review. The chip must not promise Approve for me from only the pair.
+    /// `on-request` plus `workspace-write` is Codex's own Default preset, which is Accept Edits
+    /// here, until the reviewer axis opts into Auto-review. The chip must not promise Approve
+    /// for me from only the pair.
     func testCodexConfigurationNamesAutoOnlyWithTheAutomaticReviewer() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("codex-auto-review-config-\(UUID().uuidString)")
@@ -179,12 +181,13 @@ final class ResolvedPermissionModeTests: XCTestCase {
             sandbox_mode = "workspace-write"
             """.utf8
         ).write(to: config)
-        XCTAssertNil(
+        XCTAssertEqual(
             ResolvedPermissionMode.configured(
                 for: .codex,
                 account: account,
                 projectDirectory: nil
-            )
+            ),
+            .acceptEdits
         )
 
         try Data(

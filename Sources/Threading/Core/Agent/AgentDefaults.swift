@@ -69,7 +69,9 @@ enum AgentDefaults {
     static let codexSandboxModeKey = "sandbox_mode"
     static let codexApprovalsReviewerKey = "approvals_reviewer"
 
-    static let codexApprovalUntrusted = "untrusted"
+    /// The two policies Codex 0.163.0 accepts. `untrusted` is gone: `--ask-for-approval
+    /// untrusted` is a usage error and `approval_policy = "untrusted"` refuses to load, so a
+    /// mode that asked for it could not start at all.
     static let codexApprovalOnRequest = "on-request"
     static let codexApprovalNever = "never"
 

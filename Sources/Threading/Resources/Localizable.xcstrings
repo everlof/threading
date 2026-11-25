@@ -6508,6 +6508,17 @@
         }
       }
     },
+    "Account: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto: %@"
+          }
+        }
+      }
+    },
     "Accounts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14579,6 +14590,17 @@
         }
       }
     },
+    "Chat: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatt: %@"
+          }
+        }
+      }
+    },
     "Chat: %@\nProxy address: %@\nInspect HTTPS: %@\n\nAllow Once admits the connections waiting now. This Capture lasts until capture stops. Always Allow remembers this IP, proxy address and HTTPS scope. An IP can belong to a different device later. Forget saved IPs in Settings → Tools. Deny blocks retries until capture stops." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16727,6 +16749,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klient-ID"
+          }
+        }
+      }
+    },
+    "Client: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klient: %@"
           }
         }
       }
@@ -24691,6 +24724,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resonemangsnivå"
+          }
+        }
+      }
+    },
+    "Effort: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resonemangsnivå: %@"
           }
         }
       }
@@ -34004,6 +34048,17 @@
         }
       }
     },
+    "Launcher log: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startlogg: %@"
+          }
+        }
+      }
+    },
     "Layout" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -37311,6 +37366,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modell × nivå"
+          }
+        }
+      }
+    },
+    "Model: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell: %@"
           }
         }
       }
@@ -45521,6 +45587,17 @@
         }
       }
     },
+    "Permission mode: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behörighetsläge: %@"
+          }
+        }
+      }
+    },
     "Permission needed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48532,6 +48609,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Körde 1 kommando"
+          }
+        }
+      }
+    },
+    "Ran for: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Körtid: %@"
           }
         }
       }
@@ -53648,6 +53736,17 @@
         }
       }
     },
+    "Runs in: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Körs i: %@"
+          }
+        }
+      }
+    },
     "Runs on %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -54169,6 +54268,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sparad i projektet"
+          }
+        }
+      }
+    },
+    "Saved in the conversation, which a resume cannot change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparat i konversationen, som inte kan ändras när den återupptas"
           }
         }
       }
@@ -60666,6 +60776,17 @@
         }
       }
     },
+    "Speed: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hastighet: %@"
+          }
+        }
+      }
+    },
     "Spend one banked reset on this account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65733,6 +65854,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bara konversationstråden."
+          }
+        }
+      }
+    },
+    "The conversation's own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konversationens eget"
           }
         }
       }
@@ -80905,6 +81037,28 @@
         }
       }
     },
+    "a managed workspace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en hanterad arbetsyta"
+          }
+        }
+      }
+    },
+    "a managed workspace (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en hanterad arbetsyta (%@)"
+          }
+        }
+      }
+    },
     "a turn still running at %@ is interrupted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -81092,6 +81246,17 @@
         }
       }
     },
+    "an automation workspace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en automationsarbetsmapp"
+          }
+        }
+      }
+    },
     "and more than %d others" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -81110,6 +81275,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "animation"
+          }
+        }
+      }
+    },
+    "another login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en annan inloggning"
           }
         }
       }
@@ -81616,6 +81792,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "checks"
+          }
+        }
+      }
+    },
+    "chosen in Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vald i Inställningar"
           }
         }
       }
@@ -82412,6 +82599,17 @@
         }
       }
     },
+    "from Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "från Inställningar"
+          }
+        }
+      }
+    },
     "from the Claude CLI's last saved reading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82975,6 +83173,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "installera"
+          }
+        }
+      }
+    },
+    "installed by Threading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "installerad av Threading"
           }
         }
       }
@@ -83762,6 +83971,17 @@
         }
       }
     },
+    "native" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inbyggd"
+          }
+        }
+      }
+    },
     "navigator well" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -83802,6 +84022,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "avbryter aldrig en tur som fortfarande pågår"
+          }
+        }
+      }
+    },
+    "new conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ny konversation"
           }
         }
       }
@@ -84114,6 +84345,17 @@
         }
       }
     },
+    "not sent, the conversation keeps its own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "skickades inte, konversationen behåller sitt eget"
+          }
+        }
+      }
+    },
     "not signed by any identified developer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -84220,6 +84462,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "på begäran"
+          }
+        }
+      }
+    },
+    "on the remote host" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "på fjärrdatorn"
           }
         }
       }
@@ -85105,6 +85358,17 @@
         }
       }
     },
+    "resumed conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "återupptagen konversation"
+          }
+        }
+      }
+    },
     "return" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85431,6 +85695,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "konversationer"
+          }
+        }
+      }
+    },
+    "set on this chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vald för den här chatten"
           }
         }
       }
@@ -85787,6 +86062,17 @@
         }
       }
     },
+    "terminal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "terminal"
+          }
+        }
+      }
+    },
     "terminal bell" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85930,6 +86216,17 @@
         }
       }
     },
+    "the default login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "standardinloggningen"
+          }
+        }
+      }
+    },
     "the inverted terminal background" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85959,6 +86256,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sidan före %@ kl. %@"
+          }
+        }
+      }
+    },
+    "the project folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "projektmappen"
           }
         }
       }

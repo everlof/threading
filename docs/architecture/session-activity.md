@@ -1555,9 +1555,23 @@ permissions. Codex 0.163 publishes it as a symlink into its own private socket d
 `CodexMailQueue` checks ownership of the endpoint and resolved socket, requires both containing
 directories to be owner-only real directories, and connects to the resolved socket. Dangling
 links, non-sockets and shared directories are refused. These fixed-count filesystem checks stay
-on the queue worker. The supervisor refuses an existing symlink; a live direct socket also refuses
-a second supervisor. A dead direct socket can be replaced;
-normal exit and signals retire the server with a two-second escalation bound and remove the socket.
+on the queue worker. The supervisor refuses an existing symlink and replaces any other leftover
+socket. (A probe once meant to refuse a live one, `nc -z -U`, answers "not listening" for a
+listening socket on macOS, so its refusal never ran; it was removed rather than kept as a check that
+looked like one.) Normal exit and signals retire the server with a two-second escalation bound and
+remove the socket.
+
+**Every way the supervisor ends before Codex runs says why.** Its own lines start `Threading:` and
+go to the terminal, because the screen is what a launch failure captures: a refused private folder
+names its owner and mode, a server that exits before its socket names its status, and a server
+that never opens one names the ten-second wait. The server's standard error goes to `<session>.log`
+beside the socket, replaced on each launch, instead of `/dev/null`; those three cases, and a Codex
+that exits non-zero inside the launch-failure window, print its last five lines (colour codes
+stripped, 240 columns each). A report of a chat that "stopped right after starting" with an empty
+screen was exactly this: 0.11.1 started a Manual chat's server with a policy 0.163.0 refuses, and
+every word of the refusal went to `/dev/null`. The log grows only with the server's error output,
+one file per session in a folder macOS clears at boot. The help-probe fallbacks run the plain CLI
+and print nothing, since that launch can still succeed.
 The selected executable is resolved before wrapping, and the account/token env prefix stays
 outside the long-lived shell script. A background-hosted PTY retains both server and TUI while
 Threading is closed, so its same socket is available after reattachment.

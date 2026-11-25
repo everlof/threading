@@ -337,15 +337,16 @@ struct LaunchRecoveryAccount {
 // MARK: - Launch Failure Report
 
 /// The prefilled body of a report about a launch that failed.
+///
+/// `failure.report` already opens with the summary, so it is not written a second time; the
+/// agent line stays for an old record whose context predates `SessionLaunchContext`.
 enum LaunchFailureReport {
 
     static func body(_ failure: SessionLaunchFailure, session: AgentSession?) -> String {
         var lines: [String] = []
-        if let session {
+        if let session, failure.context == nil {
             lines.append(L10n.format("Agent: %@", session.kind.displayName))
         }
-        lines.append(failure.summary)
-        lines.append("")
         lines.append(failure.report)
         return lines.joined(separator: "\n")
     }

@@ -154,7 +154,19 @@ struct SessionSettingsPresentation: Equatable {
             ))
         }
 
-        if kind.supportsPermissionModes {
+        if kind.supportsPermissionModes,
+           let project, !AgentLauncher.nextLaunchSendsPermissionMode(for: session, in: project) {
+            // A resumed Codex terminal keeps the posture saved in its conversation, so neither
+            // the record nor the defaults name what it runs with, and a choice here would change
+            // nothing. The row says so instead of offering one.
+            rows.append(Row(
+                id: .permissionMode,
+                title: L10n.string("Permission mode"),
+                detail: L10n.string("Saved in the conversation, which a resume cannot change"),
+                value: L10n.string("The conversation's own"),
+                isEditable: false
+            ))
+        } else if kind.supportsPermissionModes {
             let inherited = ResolvedPermissionMode.inherited(
                 for: kind,
                 account: account,

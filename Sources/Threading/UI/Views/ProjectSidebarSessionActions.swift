@@ -1588,10 +1588,17 @@ extension ProjectSidebarViewController {
     /// Record-only from here whichever agent it is, which is why the rows carry the
     /// restart note: unlike the reply composer's chip, this menu never touches the running
     /// process. See `setPermissionMode` below.
+    ///
+    /// Absent for a conversation whose next launch cannot carry a mode — a resumed Codex
+    /// terminal, which keeps the posture saved in it. A choice there would change the record and
+    /// nothing else; the Overview's Session Settings row says why instead.
     private func permissionModeEntry(for session: AgentSession) -> ThemedMenuEntry? {
         guard session.kind.supportsPermissionModes else { return nil }
 
         let project = projectStore.executionProject(forSessionID: session.id)
+        if let project, !AgentLauncher.nextLaunchSendsPermissionMode(for: session, in: project) {
+            return nil
+        }
 
         return .item(ThemedMenuItem(
             title: L10n.string("Permission Mode"),

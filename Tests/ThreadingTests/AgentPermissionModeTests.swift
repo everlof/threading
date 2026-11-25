@@ -93,8 +93,11 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
             )
 
             // Codex spends the mode on three axes and names neither `--permission-mode`; the
-            // shared claim is that *something* on the line carries it.
-            let stated = AgentPermissionMode.plan.launchFlags(for: kind)
+            // shared claim is that *something* on the line carries it. Its native transport is
+            // `codex app-server`, which reads only `--config`.
+            let stated = kind == .codex
+                ? AgentPermissionMode.plan.codexAppServerFlags
+                : AgentPermissionMode.plan.launchFlags(for: kind)
             XCTAssertFalse(stated.isEmpty, "\(kind) claims the vocabulary but produces no flags")
 
             for flag in stated {
@@ -131,8 +134,10 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
                 Self.codexConfigOverride(AgentDefaults.codexApprovalsReviewerKey, in: words)
             )
 
+            // The values `codex --help` lists for --ask-for-approval in 0.163.0, the pinned
+            // client. `untrusted` was removed; asking for it made every launch a usage error.
             XCTAssertTrue(
-                ["untrusted", "on-request", "never"].contains(approval),
+                ["on-request", "never"].contains(approval),
                 "\(mode) asked Codex for an approval policy it does not have: \(approval)"
             )
             XCTAssertTrue(
@@ -171,6 +176,85 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
         )
     }
 
+    /// A local Codex terminal is a `--remote` client of its own app-server, and Codex 0.163.0
+    /// refuses a remote resume that states permissions: "Permission overrides are not supported
+    /// when resuming a remote task." Every resumed chat with a mode exited 1 within a second.
+    /// The resume states none and the server restores the conversation's saved posture; the
+    /// private server still carries the mode as configuration, and a fresh start states it.
+    func testAResumeThroughThePrivateCodexServerLeavesPermissionsToTheConversation() throws {
+        for mode in AgentPermissionMode.allCases {
+            var session = Self.session(kind: .codex, mode: mode)
+            session.resumeState = .resumable(TranscriptID("01a20cbc-19b3-7600-9125-75b1e0211cae"))
+            let words = try Self.tokenizing(
+                XCTUnwrap(try AgentLauncher.plan(for: session, in: Self.project).arguments.last)
+            )
+            let script = try XCTUnwrap(words.first { $0.contains("app-server") })
+
+            XCTAssertEqual(words.suffix(2), ["resume", "01a20cbc-19b3-7600-9125-75b1e0211cae"])
+            XCTAssertFalse(words.contains("--ask-for-approval"), "\(mode) resume states a policy")
+            XCTAssertFalse(words.contains("--sandbox"), "\(mode) resume states a sandbox")
+            XCTAssertNil(
+                Self.codexConfigOverride(AgentDefaults.codexApprovalsReviewerKey, in: words),
+                "\(mode) resume states a reviewer"
+            )
+            XCTAssertTrue(
+                script.contains("approval_policy=\"\(mode.codexApprovalPolicy)\""),
+                "\(mode) left its private server without the mode"
+            )
+            XCTAssertFalse(script.contains("--ask-for-approval"), "\(mode) server got a TUI flag")
+        }
+    }
+
+    /// The menus that only change the record, and a failure's account of its launch, ask one
+    /// question. Its answer has to be the command line's: a mode is offered exactly where the
+    /// next launch states it.
+    func testAModeIsOfferedOnlyWhereTheNextLaunchStatesIt() throws {
+        let transcript = TranscriptID("01a20cbc-19b3-7600-9125-75b1e0211cae")
+        for kind in AgentKind.allCases where kind.supportsPermissionModes && kind.supports(.terminalUI) {
+            for resumes in [false, true] {
+                var session = Self.session(kind: kind, mode: .plan)
+                if resumes { session.resumeState = .resumable(transcript) }
+                let words = try Self.tokenizing(
+                    XCTUnwrap(try AgentLauncher.plan(for: session, in: Self.project).arguments.last)
+                )
+                // Whole words only: the private server's script is one word, and it carries the mode
+                // as server configuration whether or not the client may state it.
+                let stated = AgentPermissionMode.plan.launchFlags(for: kind)
+                    .allSatisfy { words.contains($0.name) && words.contains($0.value) }
+                XCTAssertEqual(
+                    AgentLauncher.nextLaunchSendsPermissionMode(for: session, in: Self.project), stated,
+                    "\(kind) resumes=\(resumes)"
+                )
+                let context = AgentLauncher.launchContext(for: session, in: Self.project)
+                XCTAssertEqual(context.permissionModeWithheld, !stated, "\(kind) resumes=\(resumes)")
+                XCTAssertEqual(context.start, resumes ? .resume : .new)
+            }
+        }
+        var native = Self.session(kind: .codex, mode: .plan, usesNativeUI: true)
+        native.resumeState = .resumable(transcript)
+        XCTAssertTrue(AgentLauncher.nextLaunchSendsPermissionMode(for: native, in: Self.project))
+    }
+
+    func testALaunchRecordNamesTheModeAndWhereItCameFrom() {
+        var chosen = Self.session(kind: .codex, mode: .acceptEdits)
+        chosen.resumeState = .resumable(TranscriptID("01a20cbc-19b3-7600-9125-75b1e0211cae"))
+        let context = AgentLauncher.launchContext(for: chosen, in: Self.project)
+        XCTAssertEqual(context.runtime, .codex)
+        XCTAssertEqual(context.surface, .terminal)
+        XCTAssertEqual(context.permissionMode, .acceptEdits)
+        XCTAssertEqual(context.permissionModeSource, .chat)
+        XCTAssertEqual(context.place, .projectFolder)
+        XCTAssertEqual(
+            context.launcherLog,
+            CodexTerminalLaunch.logPath(forSocket: CodexTerminalLaunch.socketPath(for: chosen.id))
+        )
+
+        let claude = AgentLauncher.launchContext(for: Self.session(kind: .claude, mode: nil),
+                                                 in: Self.project)
+        XCTAssertNil(claude.launcherLog, "only the private Codex server keeps a launcher log")
+        XCTAssertFalse(claude.permissionModeWithheld, "no mode chosen is not a mode withheld")
+    }
+
     /// Manual and Accept edits share an approval policy and differ only in the sandbox, which is
     /// the half of the mapping that carries the meaning: read-only has to ask before changing
     /// anything, workspace-write may edit in place.
@@ -186,12 +270,13 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
         XCTAssertEqual(Self.value(after: "--sandbox", in: accept), "workspace-write")
     }
 
-    /// The native Codex transport fixes `--sandbox workspace-write` when no mode is stated,
-    /// because a natively rendered session that inherited a read-only `config.toml` would stop
-    /// being able to edit and would say so only through failing tools. A stated mode *replaces*
-    /// that value — it must not arrive as a second `--sandbox`, where the last one silently wins.
-    func testTheNativeCodexTransportCarriesExactlyOneSandbox() throws {
-        for mode in [nil] + AgentPermissionMode.allCases.map(Optional.init) {
+    /// A stated mode reaches the native Codex transport as `--config` overrides, the only form
+    /// `codex app-server` reads, and replaces the no-mode `--sandbox` rather than arriving
+    /// beside it. The TUI's `--ask-for-approval` and `--sandbox` parse before `app-server` and
+    /// are then dropped, so a native chat in Plan once ran writable while its chip said
+    /// read-only.
+    func testTheNativeCodexTransportStatesAModeAsServerConfiguration() throws {
+        for mode in AgentPermissionMode.allCases {
             let session = Self.session(kind: .codex, mode: mode)
             let words = try Self.tokenizing(
                 XCTUnwrap(try AgentLauncher.streamPlan(
@@ -200,14 +285,19 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
                 ).arguments.last)
             )
 
+            XCTAssertFalse(words.contains("--sandbox"), "\(mode) used a flag the server drops")
+            XCTAssertFalse(words.contains("--ask-for-approval"), "\(mode) used a flag the server drops")
             XCTAssertEqual(
-                words.filter { $0 == "--sandbox" }.count,
-                1,
-                "\(String(describing: mode)) left the native launch with two sandboxes"
+                Self.codexConfigOverride(AgentDefaults.codexApprovalPolicyKey, in: words),
+                "approval_policy=\"\(mode.codexApprovalPolicy)\""
             )
             XCTAssertEqual(
-                Self.value(after: "--sandbox", in: words),
-                mode?.codexSandboxMode ?? "workspace-write"
+                Self.codexConfigOverride(AgentDefaults.codexSandboxModeKey, in: words),
+                "sandbox_mode=\"\(mode.codexSandboxMode)\""
+            )
+            XCTAssertEqual(
+                Self.codexConfigOverride(AgentDefaults.codexApprovalsReviewerKey, in: words),
+                mode.codexApprovalsReviewerOverride
             )
         }
     }

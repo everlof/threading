@@ -3492,8 +3492,11 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             detail: [error.localizedDescription],
             knownCause: hostFailure.map { "ptyHost.\($0.cause)" }
         )
+        let project = project
         ProjectStore.shared.update(sessionID: sessionID) { stored in
-            stored.lastLaunchFailure = failure
+            stored.lastLaunchFailure = failure.with(
+                context: AgentLauncher.launchContext(for: stored, in: project)
+            )
         }
         handleExit(AgentChildProcessDefaults.spawnFailureStatus)
     }

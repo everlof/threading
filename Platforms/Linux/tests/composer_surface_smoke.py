@@ -41,7 +41,7 @@ if mode != 'baseline' or inherited_mode or last_used_mode:
         account.mkdir()
         config = 'model = "speed-model"\nservice_tier = "priority"\n'
         if inherited_mode:
-            config += 'approval_policy = "untrusted"\nsandbox_mode = "read-only"\n'
+            config += 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
         (account / 'config.toml').write_text(config)
         models = [dict(slug='speed-model', display_name='Speed Model', visibility='list',
             service_tiers=[dict(id='priority', name='Fast')], default_service_tier='default',
@@ -578,8 +578,11 @@ try:
         capture('native-general-standard.png')
     if mode == 'permission-general-native':
         if provider == 'codex':
-            assert launch_args[launch_args.index('--ask-for-approval') + 1] == 'never', launch_args
-            assert launch_args[launch_args.index('--sandbox') + 1] == 'read-only', launch_args
+            # `codex app-server` reads only --config; the TUI's flags would be dropped there.
+            assert '--ask-for-approval' not in launch_args, launch_args
+            assert '--sandbox' not in launch_args, launch_args
+            assert 'approval_policy="never"' in launch_args, launch_args
+            assert 'sandbox_mode="read-only"' in launch_args, launch_args
             assert 'approvals_reviewer="user"' in launch_args, launch_args
         else:
             assert launch_args[launch_args.index('--permission-mode') + 1] == 'plan', launch_args
