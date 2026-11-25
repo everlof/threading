@@ -193,9 +193,11 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
     private let remotelyViewingParticipantIDs: @MainActor (SessionID) -> Set<String>
     private let ownerAlertWasAcknowledged: @MainActor (SessionID) -> Void
     private let localSessionVisibilityChanged: @MainActor (SessionID?) -> Void
+    private let processObserver: SessionExecutionProcessObserver
 
     init(
         currentSessionProjection: CurrentSessionProjection,
+        processObserver: SessionExecutionProcessObserver = .shared,
         sessionDependency: @escaping @MainActor (SessionID) -> SessionDependencyState = {
             SessionWatchCenter.shared.dependencyState(for: $0)
         },
@@ -212,6 +214,7 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
     ) {
         self.sessionDependency = sessionDependency
         self.currentSessionProjection = currentSessionProjection
+        self.processObserver = processObserver
         self.readReceipts = readReceipts
         self.remotelyViewingParticipantIDs = remotelyViewingParticipantIDs
         self.ownerAlertWasAcknowledged = ownerAlertWasAcknowledged
@@ -1276,6 +1279,26 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
         RemoteSessionMirrorRegistry.shared.sessionDiscarded(sessionID)
     }
 
+    /// A rendered conversation's agent started or stopped working beneath `rootPID`, which is
+    /// what has the process observer read where its tools run; nil means idle.
+    ///
+    /// Only the surface this session still owns may declare either, the rule exits follow above.
+    /// An outgoing process lives on for a moment after a checkout move starts its replacement, in
+    /// the checkout the chat has just left: its tools read there are the reversal `sessions.md`
+    /// describes, and its idle would end the replacement's observation.
+    func conversationExecutionDidChange(
+        _ surface: any AgentConversationRuntimeSurface,
+        sessionID: SessionID,
+        workingBeneath rootPID: pid_t?
+    ) {
+        guard conversations[sessionID] === surface else { return }
+        if let rootPID {
+            processObserver.noteWorking(sessionID: sessionID, rootPID: rootPID)
+        } else {
+            processObserver.noteIdle(sessionID: sessionID)
+        }
+    }
+
     /// Replaces a process for the same conversation, keeping remote guests able to rejoin.
     func discardForRelaunch(sessionID: SessionID) {
 #if DEBUG
@@ -1328,7 +1351,7 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
         // descendants. Those processes are about to die, and where they were working is a fact
         // about the runtime that is leaving, not about the one a relaunch is about to start —
         // after a checkout move it is precisely the checkout the chat has just left.
-        SessionExecutionProcessObserver.shared.forget(sessionID: sessionID)
+        processObserver.forget(sessionID: sessionID)
 
         if let conversation = conversations.removeValue(forKey: sessionID) {
             discardedRuntime = true

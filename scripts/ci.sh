@@ -157,6 +157,9 @@ python3 "${repository_directory}/scripts/tests/test_plugin_sdk_export.py"
 say "Testing agent feedback audit"
 python3 "${repository_directory}/scripts/tests/test_agent_feedback_audit.py"
 
+say "Testing checkout journey audit"
+python3 "${repository_directory}/scripts/tests/test_checkout_journey_audit.py"
+
 say "Testing release tag policy"
 python3 "${repository_directory}/scripts/tests/test_release_tag_policy.py"
 python3 "${repository_directory}/scripts/tests/test_appcast_rollout.py"

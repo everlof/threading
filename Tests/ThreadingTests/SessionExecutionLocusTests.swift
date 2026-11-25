@@ -450,7 +450,111 @@ final class SessionExecutionLocusTests: XCTestCase {
         XCTAssertEqual(tracker.drift(forSessionID: session.id), .siblingCheckout(sibling))
     }
 
+    // MARK: - Rendered conversations
+
+    /// A rendered conversation's stream is silent while its tool runs, so one declaration has to
+    /// keep it sampled. Before it did, the observer was fed only by terminal output, and a native
+    /// chat that ran `cd ../sibling && …` was observed in another checkout none of 13 times.
+    func testAWorkingConversationIsSampledAgainWithoutOutput() {
+        let sessionID = SessionID()
+        let log = SampleLog(sessionID: sessionID)
+        let observer = makeObserver(log: log)
+
+        observer.noteWorking(sessionID: sessionID, rootPID: 100)
+        waitUntil { log.samples.count >= 3 }
+
+        XCTAssertTrue(log.samples.allSatisfy { $0.contains("/repo/sibling") })
+        XCTAssertEqual(observer.workingRoots[sessionID], 100)
+    }
+
+    func testDeclaringIdleEndsTheRepetition() {
+        let sessionID = SessionID()
+        let log = SampleLog(sessionID: sessionID)
+        let observer = makeObserver(log: log)
+        observer.noteWorking(sessionID: sessionID, rootPID: 100)
+        waitUntil { !log.samples.isEmpty }
+
+        observer.noteIdle(sessionID: sessionID)
+        let settled = log.samples.count
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        XCTAssertLessThanOrEqual(log.samples.count, settled + 1, "only the scan already requested may run")
+        XCTAssertNil(observer.workingRoots[sessionID])
+    }
+
+    /// Forgetting is what discarding a runtime and committing a move both do. The outgoing
+    /// process is still working in the checkout the chat has just left, so neither its in-flight
+    /// sample nor a repetition of it may be delivered afterwards.
+    func testForgettingEndsAWorkingDeclarationAndDropsItsScan() {
+        let sessionID = SessionID()
+        let log = SampleLog(sessionID: sessionID)
+        let observer = makeObserver(log: log)
+        observer.noteWorking(sessionID: sessionID, rootPID: 100)
+        waitUntil { !log.samples.isEmpty }
+
+        observer.forget(sessionID: sessionID)
+        let settled = log.samples.count
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        XCTAssertEqual(log.samples.count, settled)
+        XCTAssertNil(observer.workingRoots[sessionID])
+    }
+
+    func testARootWithoutALocalProcessIsNeverDeclaredWorking() {
+        let sessionID = SessionID()
+        let observer = makeObserver(log: SampleLog(sessionID: sessionID))
+        observer.noteWorking(sessionID: sessionID, rootPID: 100)
+
+        observer.noteWorking(sessionID: sessionID, rootPID: 0)
+
+        XCTAssertNil(observer.workingRoots[sessionID])
+    }
+
     // MARK: - Fixture
+
+    @MainActor
+    private final class SampleLog {
+        let sessionID: SessionID
+        var samples: [[String]] = []
+
+        init(sessionID: SessionID) {
+            self.sessionID = sessionID
+        }
+    }
+
+    /// One agent root in the owned checkout with one tool child in a sibling, scanned on a
+    /// short interval so repetition is observable in a fraction of a second.
+    private func makeObserver(log: SampleLog) -> SessionExecutionProcessObserver {
+        let table: [pid_t: ProcessSummary] = [
+            100: process(pid: 100, parent: 1, order: 1),
+            101: process(pid: 101, parent: 100, order: 2)
+        ]
+        let directories: [pid_t: String] = [100: "/repo/main", 101: "/repo/sibling"]
+        return SessionExecutionProcessObserver(
+            scanQueue: DispatchQueue(label: "SessionExecutionLocusTests.process"),
+            tableReader: { table },
+            workingDirectoryReader: { directories[$0] },
+            initialDelay: 0.01,
+            minimumScanInterval: 0.02,
+            deliver: { [log] paths, sessionID, _ in
+                guard sessionID == log.sessionID else { return }
+                log.samples.append(paths)
+            }
+        )
+    }
+
+    private func waitUntil(
+        _ condition: () -> Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            if condition() { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTFail("the observer never sampled", file: file, line: line)
+    }
 
     private var ownedPath: String { project.folderPath }
 

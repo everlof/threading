@@ -724,6 +724,18 @@ to ten working sessions; even the stress case of every live session producing ou
 shared table walk and a bounded handful of syscalls per session. Roots are disjoint, parentage is
 built once, and the main actor only receives the bounded path values.
 
+**A rendered conversation has no output to sample on, so it declares that it is working.** The
+observer was fed only by terminal output, and a native chat's stream is silent for exactly the
+stretch a tool runs in, which is when there are descendants to read. The audit below found what
+that cost: a native chat's visits writing files in a sibling checkout were observed none of 13
+times. `ConversationViewController` now tells `AgentRuntime.conversationExecutionDidChange` its
+CLI's root pid while a turn is in flight or work it backgrounded is still running, and nil when
+neither is; the observer then samples that root at its own interval, inside the same one walk per
+second, until the conversation is idle. Only the surface the session still owns may declare
+either way, the rule exits already follow: after a move, the outgoing process lives on for a
+moment in the checkout the chat has just left, and reading its tools there is the reversal the
+damping below exists for. A child on an SSH host has no local pid and declares nothing.
+
 **Absence from that window is not absence.** A chat whose agent kept a dozen polling loops in its
 own checkout and one long corpus run in a sibling was announced in that sibling **791 times on
 2026-10-31**, each time with a fresh Move Chat band: every loop restarting its `sleep` pushed the
@@ -850,6 +862,22 @@ Reading the journal for any of this: the hosted test bundle writes to the same f
 `Checkout move following abandoned` or a six-move burst whose `checkout` sits under
 `/var/folders/…/SessionCheckoutCoordinatorTests-…` is `testFollowingIsAbandonedOnceTheCeilingIsReached`
 running, not a chat. Every such line since the fix shipped has been one.
+
+**How it goes for a person is audited from three sources, not from the journal alone.**
+`scripts/audit_checkout_journeys.py` joins the journal, a read-only read of the store and each
+chat's own provider transcript into a private report under `.build/checkout-journeys/`:
+`report.html`, and a `summary.json` of counts only, for comparing one run with the next. A journal
+line counts when its chat is in the store, not when its path looks real, because a test that
+names no scratch path is otherwise indistinguishable from a chat. The transcripts are what the
+observer is measured against: Claude's write tools and Codex's `CommandExecution` and `FileChange`
+items say exactly where an agent worked. The first run, over 9–25 November 2026, found 92% of
+observations corroborated by the transcript, and terminal chats' visits that wrote in a sibling
+checkout observed 135 times out of 141. On the chat surface it was none of 13:
+`SessionExecutionProcessObserver` was fed only by terminal output, so a natively rendered chat's
+only evidence was its hook `cwd`, which a per-command `cd` never moves — the gap the declared
+working state above closes, and the number a rerun should now move. The report's Blind spots
+section lists what the journal cannot answer yet: an offer's outcome, the return home, and which
+request a move line belongs to.
 
 **The integrated route is atomic, not required for correctness.**
 `create_session_worktree(branch, authority_basis, reason)` still creates through

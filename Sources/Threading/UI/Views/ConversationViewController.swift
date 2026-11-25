@@ -652,6 +652,26 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             LimitEscapeSuggestionStore.shared.refusalCleared(for: sessionID)
             refreshLimitEscapeStrip()
         }
+        declareExecution()
+    }
+
+    /// Whether this conversation's agent is working: a turn in flight, or work it backgrounded
+    /// that is still running. Read live rather than at the boundary, unlike the attention edge
+    /// above, because it decides where tools are looked for, not whether the session finished.
+    var isAgentExecuting: Bool {
+        !isReplaying && (isTurnInFlight || !backgroundWorkInFlight.isEmpty)
+    }
+
+    /// Has the process observer read where this conversation's tools run while its agent works.
+    ///
+    /// A terminal session gets this from its output; this stream is silent while a tool runs,
+    /// so a chat that ran `cd ../sibling && …` was never seen anywhere but its own checkout.
+    private func declareExecution() {
+        AgentRuntime.shared.conversationExecutionDidChange(
+            self,
+            sessionID: sessionID,
+            workingBeneath: isAgentExecuting ? stream.rootProcessIdentifier : nil
+        )
     }
 
     // MARK: - The Limit Escape Ribbon
@@ -2253,6 +2273,8 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
         workingStatusTimer?.invalidate()
         workingStatusTimer = nil
         presentedStatus = .ended(code: 0)
+        // The status is set without its edge, so the turn may still read as in flight.
+        AgentRuntime.shared.conversationExecutionDidChange(self, sessionID: sessionID, workingBeneath: nil)
         #if DEBUG
         let viewportEnded = DispatchTime.now().uptimeNanoseconds
         #endif
@@ -3167,6 +3189,16 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
         // read where it matters, at the turn boundary in `ConversationRendering`.
         if case .backgroundWork(let inFlight) = event {
             backgroundWorkInFlight = inFlight
+            declareExecution()
+        }
+        // A tool is about to run, which is when there are descendants to read. Declared here as
+        // well as at the turn's opening edge because that edge can come first: an opening prompt
+        // queued while the conversation launches enters `working` before its process exists.
+        if !isReplaying, case .assistantMessage(let blocks) = event, blocks.contains(where: {
+            if case .toolUse = $0 { return true }
+            return false
+        }) {
+            declareExecution()
         }
         // Only a *failed* turn is asked. A provider's refusal arrives through the same channel
         // as a network fault and as the user's own Stop, and only the outcome tells them apart
@@ -3444,6 +3476,7 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
         pausedOnOwnWork = false
         backgroundWork.forget()
         apply(.status(.ended(code: status)))
+        declareExecution()
         promptContentContainer.isHidden = true
         AgentRuntime.shared.conversationSurfaceDidEnd(self, sessionID: sessionID)
         delegate?.conversation(self, didExitWithCode: status)

@@ -108,7 +108,7 @@ final class SessionExecutionLocusTracker {
     /// this callback cheap happens against these strings, before anything is resolved.
     private var lastReportedPath: [SessionID: String] = [:]
 
-    /// The bounded descendant sample last considered for each terminal session. Kept separate
+    /// The bounded descendant sample last considered for each sampled session. Kept separate
     /// from `lastReportedPath`: a lifecycle report that repeats the launch directory after a
     /// tool ran elsewhere says nothing new and must not erase that stronger execution evidence.
     private var lastProcessPathSignature: [SessionID: String] = [:]
@@ -666,11 +666,12 @@ struct SessionExecutionProcessSnapshot {
     }
 }
 
-/// Coalesces terminal-output edges into a bounded, background process sample.
+/// Coalesces terminal-output edges, and the working state of rendered conversations, into a
+/// bounded, background process sample.
 ///
 /// Expected load is one to ten simultaneously working sessions on a machine with hundreds of
-/// processes; the stress boundary is every live session reporting output together. They share
-/// one process-table walk per second, and each contributes at most eight newest-descendant cwd
+/// processes; the stress boundary is every live session working together. They share one
+/// process-table walk per second, and each contributes at most eight newest-descendant cwd
 /// reads, eight re-reads of retained evidence and one of its root. The output callback itself
 /// only replaces one dictionary value and schedules work on the main queue.
 @MainActor
@@ -679,6 +680,7 @@ final class SessionExecutionProcessObserver: @unchecked Sendable {
 
     typealias TableReader = @Sendable () -> [pid_t: ProcessSummary]
     typealias WorkingDirectoryReader = @Sendable (pid_t) -> String?
+    typealias Delivery = @MainActor (_ paths: [String], _ sessionID: SessionID, _ observedAt: Date) -> Void
 
     private struct Request: Sendable {
         let rootPID: pid_t
@@ -694,8 +696,20 @@ final class SessionExecutionProcessObserver: @unchecked Sendable {
     private let scanQueue: DispatchQueue
     private let tableReader: TableReader
     private let workingDirectoryReader: WorkingDirectoryReader
+    private let deliver: Delivery
+    private let initialDelay: TimeInterval
+    private let minimumScanInterval: TimeInterval
     private var pending: [SessionID: Request] = [:]
     private var generations: [SessionID: UInt64] = [:]
+
+    /// The rendered conversations whose agent is working, each with the root it is sampled under.
+    ///
+    /// A terminal session is sampled on its output, and its CLI goes on drawing while a tool
+    /// runs. A rendered conversation's stream is silent for exactly that stretch, which is when
+    /// the descendants worth reading exist, so its state is declared rather than inferred from
+    /// bytes: every finished scan asks again for each session here, which samples it at this
+    /// observer's own interval, sharing the one table walk, until it is declared idle.
+    private(set) var workingRoots: [SessionID: pid_t] = [:]
 
     /// What each session's next sample re-reads; see `SessionExecutionProcessSnapshot.sample`.
     private var evidence: [SessionID: [SessionExecutionProcessEvidence]] = [:]
@@ -711,11 +725,21 @@ final class SessionExecutionProcessObserver: @unchecked Sendable {
         tableReader: @escaping TableReader = { ProcessUtility.processTable() },
         workingDirectoryReader: @escaping WorkingDirectoryReader = {
             ProcessUtility.workingDirectory(forPid: $0)?.path
+        },
+        initialDelay: TimeInterval = SessionExecutionLocusDefaults.processInitialDelay,
+        minimumScanInterval: TimeInterval = SessionExecutionLocusDefaults.processMinimumScanInterval,
+        deliver: @escaping Delivery = { paths, sessionID, observedAt in
+            SessionExecutionLocusTracker.shared.observeProcessWorkingDirectories(
+                paths, sessionID: sessionID, observedAt: observedAt
+            )
         }
     ) {
         self.scanQueue = scanQueue
         self.tableReader = tableReader
         self.workingDirectoryReader = workingDirectoryReader
+        self.initialDelay = initialDelay
+        self.minimumScanInterval = minimumScanInterval
+        self.deliver = deliver
     }
 
     func noteOutput(sessionID: SessionID, rootPID: pid_t) {
@@ -727,21 +751,34 @@ final class SessionExecutionProcessObserver: @unchecked Sendable {
         scheduleIfNeeded()
     }
 
+    /// Samples `rootPID`'s descendants now and at every later scan, until `noteIdle`.
+    func noteWorking(sessionID: SessionID, rootPID: pid_t) {
+        guard rootPID > 0 else {
+            noteIdle(sessionID: sessionID)
+            return
+        }
+        workingRoots[sessionID] = rootPID
+        noteOutput(sessionID: sessionID, rootPID: rootPID)
+    }
+
+    /// Ends `noteWorking`'s repetition. A sample already requested still runs, once.
+    func noteIdle(sessionID: SessionID) {
+        workingRoots[sessionID] = nil
+    }
+
     func forget(sessionID: SessionID) {
         generations[sessionID, default: 0] &+= 1
         pending[sessionID] = nil
         evidence[sessionID] = nil
+        workingRoots[sessionID] = nil
     }
 
     private func scheduleIfNeeded() {
         guard !pending.isEmpty, !scanScheduled, !scanInFlight else { return }
         scanScheduled = true
         let elapsed = ProcessInfo.processInfo.systemUptime - lastScanAt
-        let intervalDelay = max(
-            SessionExecutionLocusDefaults.processMinimumScanInterval - elapsed,
-            0
-        )
-        let delay = max(SessionExecutionLocusDefaults.processInitialDelay, intervalDelay)
+        let intervalDelay = max(minimumScanInterval - elapsed, 0)
+        let delay = max(initialDelay, intervalDelay)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             MainActor.assumeIsolated { self?.startScan() }
         }
@@ -791,10 +828,12 @@ final class SessionExecutionProcessObserver: @unchecked Sendable {
         where generations[sessionID, default: 0] == observation.request.generation {
             evidence[sessionID] = observation.sample.evidence.isEmpty
                 ? nil : observation.sample.evidence
-            SessionExecutionLocusTracker.shared.observeProcessWorkingDirectories(
-                observation.sample.paths,
-                sessionID: sessionID,
-                observedAt: observation.observedAt
+            deliver(observation.sample.paths, sessionID, observation.observedAt)
+        }
+        for (sessionID, rootPID) in workingRoots where pending[sessionID] == nil {
+            pending[sessionID] = Request(
+                rootPID: rootPID,
+                generation: generations[sessionID, default: 0]
             )
         }
         scheduleIfNeeded()
