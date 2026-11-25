@@ -56,10 +56,12 @@ enum SubagentCheckout {
     /// The checkout at `path`, or why a subagent may not run there.
     ///
     /// `parentFolder` is the parent's own project folder; its repository is the one the target
-    /// must share. A managed workspace is recognised the two ways the checkout coordinator
-    /// recognises one: under `managedRoot`, where Threading provisions them (injected so a test
-    /// can name a temporary one), or at any root a session's `managedWorkspace` records —
-    /// `managedWorktreeRoots`, gathered from the store on the main actor by the caller.
+    /// must share. A managed workspace is recognised the three ways the checkout coordinator
+    /// recognises one: under `managedRoot`, Threading's own folder for them (injected so a test
+    /// can name a temporary one); by the lock Threading writes on every one, which is what
+    /// still marks a checkout beside its repository once its session is gone; or at any root a
+    /// session's `managedWorkspace` records — `managedWorktreeRoots`, gathered from the store
+    /// on the main actor by the caller.
     nonisolated static func validate(
         path: String,
         parentFolder: String,
@@ -95,7 +97,8 @@ enum SubagentCheckout {
             URL(fileURLWithPath: $0, isDirectory: true)
                 .standardizedFileURL.resolvingSymlinksInPath().path == root
         }
-        guard root != managed, !root.hasPrefix(managed + "/"), !recorded else {
+        guard root != managed, !root.hasPrefix(managed + "/"), !recorded,
+              !ManagedGitWorkspace.isLockedByThreading(target) else {
             return .failure(.managedWorkspace)
         }
         guard let branch = GitInfo.currentBranch(for: target) else {

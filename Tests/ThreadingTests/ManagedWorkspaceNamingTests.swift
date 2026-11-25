@@ -124,4 +124,161 @@ final class ManagedWorkspaceNamingTests: XCTestCase {
         XCTAssertFalse(name.hasPrefix("-"))
         XCTAssertFalse(name.contains(".."))
     }
+
+    // MARK: - Placement
+
+    /// The default: next to the checkout it came from, in the folder a person already lists,
+    /// led by the project's own name so it sorts beside it.
+    func testBesideTheRepositoryTheCheckoutIsASiblingNamedAfterTheProjectAndTheTask() throws {
+        let container = try temporaryContainer()
+        let source = container.appendingPathComponent("my-app", isDirectory: true)
+
+        let root = ManagedWorkspaceNaming.worktreeRoot(
+            for: sessionID,
+            title: "Deliver a running child's output as it arrives",
+            sourceRoot: source,
+            placement: .preferred(.besideRepository)
+        )
+
+        XCTAssertEqual(
+            root.path,
+            container.appendingPathComponent("my-app-deliver-a-running-childs-63baa514").path
+        )
+    }
+
+    /// The session's part of a sibling's name is exactly the plain name, so every rule above —
+    /// the cap, the transliteration, the UUID group — holds beside the repository too. Untitled,
+    /// the project's name says what the bare UUID was there to say.
+    func testASiblingsNameIsTheProjectsNameThenTheSessionsPart() {
+        let source = URL(fileURLWithPath: "/Users/someone/repo/my-app", isDirectory: true)
+
+        XCTAssertEqual(
+            ManagedWorkspaceNaming.siblingDirectoryName(
+                for: sessionID,
+                title: "Städa förrådet före släppet",
+                beside: source
+            ),
+            "my-app-" + ManagedWorkspaceNaming.directoryName(
+                for: sessionID,
+                title: "Städa förrådet före släppet"
+            )
+        )
+        XCTAssertEqual(
+            ManagedWorkspaceNaming.siblingDirectoryName(for: sessionID, title: nil, beside: source),
+            "my-app-63baa514"
+        )
+        XCTAssertEqual(
+            ManagedWorkspaceNaming.siblingDirectoryName(
+                for: sessionID,
+                title: "🎉 …!",
+                beside: source
+            ),
+            "my-app-63baa514"
+        )
+    }
+
+    /// A submodule, or a repository kept inside another one's folder: a sibling would be an
+    /// untracked directory of the outer repository, which makes it dirty, and a dirty source
+    /// refuses every merge made from it. So the checkout goes to Threading's folder instead.
+    func testARepositoryInsideAnotherOnesWorkingTreeKeepsItsCheckoutInThreadingsFolder() throws {
+        let container = try temporaryContainer()
+        let outer = container.appendingPathComponent("outer", isDirectory: true)
+        let vendor = outer.appendingPathComponent("Vendor", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: outer.appendingPathComponent(".git", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(at: vendor, withIntermediateDirectories: true)
+
+        let root = ManagedWorkspaceNaming.worktreeRoot(
+            for: sessionID,
+            title: "Fix issue 4711",
+            sourceRoot: vendor.appendingPathComponent("inner", isDirectory: true),
+            placement: .preferred(.besideRepository)
+        )
+
+        XCTAssertEqual(root, threadingFolderRoot(title: "Fix issue 4711"))
+    }
+
+    /// `git worktree add` could only fail in a folder this user cannot write to.
+    func testAFolderThatCannotBeWrittenKeepsItsCheckoutInThreadingsFolder() throws {
+        let container = try temporaryContainer()
+        let readOnly = container.appendingPathComponent("read-only", isDirectory: true)
+        try FileManager.default.createDirectory(at: readOnly, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: readOnly.path)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: readOnly.path
+            )
+        }
+
+        let root = ManagedWorkspaceNaming.worktreeRoot(
+            for: sessionID,
+            title: "Fix issue 4711",
+            sourceRoot: readOnly.appendingPathComponent("my-app", isDirectory: true),
+            placement: .preferred(.besideRepository)
+        )
+
+        XCTAssertEqual(root, threadingFolderRoot(title: "Fix issue 4711"))
+    }
+
+    /// Threading's folder holds nothing but managed checkouts, so the plain name is enough there,
+    /// and a caller naming its own parent gets the plain name inside it.
+    func testThreadingsFolderAndAnExplicitParentUseThePlainName() throws {
+        let source = URL(fileURLWithPath: "/Users/someone/repo/my-app", isDirectory: true)
+        let parent = try temporaryContainer()
+
+        XCTAssertEqual(
+            ManagedWorkspaceNaming.worktreeRoot(
+                for: sessionID,
+                title: "Fix issue 4711",
+                sourceRoot: source,
+                placement: .preferred(.applicationSupport)
+            ),
+            threadingFolderRoot(title: "Fix issue 4711")
+        )
+        XCTAssertEqual(
+            ManagedWorkspaceNaming.worktreeRoot(
+                for: sessionID,
+                title: "Fix issue 4711",
+                sourceRoot: source,
+                placement: .inside(parent)
+            ).path,
+            parent.appendingPathComponent("fix-issue-4711-63baa514").path
+        )
+    }
+
+    /// A machine that never opened the setting gets the sibling, which is the whole request.
+    @MainActor
+    func testBesideTheRepositoryIsTheDefault() throws {
+        let suite = "ManagedWorkspaceNamingTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+
+        let settings = AppSettings(defaults: defaults)
+
+        XCTAssertEqual(settings.managedWorkspaceLocation, .besideRepository)
+        settings.managedWorkspaceLocation = .applicationSupport
+        XCTAssertEqual(AppSettings(defaults: defaults).managedWorkspaceLocation, .applicationSupport)
+    }
+
+    // MARK: - Helpers
+
+    private func threadingFolderRoot(title: String) -> URL {
+        ManagedWorkspaceNaming.defaultRoot.appendingPathComponent(
+            ManagedWorkspaceNaming.directoryName(for: sessionID, title: title),
+            isDirectory: true
+        )
+    }
+
+    private func temporaryContainer() throws -> URL {
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "ManagedWorkspaceNamingTests-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: container) }
+        return container
+    }
 }

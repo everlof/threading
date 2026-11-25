@@ -22,6 +22,34 @@ enum ManagedWorkspacePublication: String, Codable, Sendable, Equatable, CaseIter
   case ready
 }
 
+/// Where a new managed workspace's checkout is made.
+///
+/// Read once, when the worktree is provisioned. The checkout's path is its agent's working
+/// directory for the whole session and the identity provider transcripts are filed under, so
+/// changing this moves nothing that already exists; it decides where the next one goes.
+///
+/// `.besideRepository` is the default because a checkout next to the one it came from keeps
+/// working where one under Application Support does not: a relative reference to a neighbouring
+/// repository (`../shared`) resolves to the same folder from both. It also sits where a person
+/// already looks — Finder, `ls ~/repo`, an editor's recent folders — named after its project.
+enum ManagedWorkspaceLocation: String, CaseIterable, Sendable {
+  /// Next to the checkout it was made from: `~/repo/AnotherTerminal-fix-login-63baa514`.
+  case besideRepository
+
+  /// Under Threading's own Application Support folder, where every managed checkout was made
+  /// before this was a choice.
+  case applicationSupport
+
+  /// The settings pop-up's wording, read as the end of its row's title: "New isolated
+  /// worktrees go ▸ Beside the repository".
+  var settingsTitle: String {
+    switch self {
+    case .besideRepository: return L10n.string("Beside the repository")
+    case .applicationSupport: return L10n.string("In Threading’s folder")
+    }
+  }
+}
+
 /// The small, frozen choice made in the composer. Nil on a draft/session means the feature is
 /// off, so records written before managed workspaces decode with precisely their old behaviour.
 struct ManagedWorkspacePlan: Codable, Sendable, Equatable {

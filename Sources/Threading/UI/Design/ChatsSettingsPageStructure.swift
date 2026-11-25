@@ -9,6 +9,8 @@ enum ChatsSettingsPageStructure {
         let openingMessage: SettingsCard
         let attachments: SettingsCard?
         let scratchpad: SettingsCard
+        /// Where isolated worktrees are made. Nil on a host that provisions none.
+        var isolatedWorktrees: SettingsCard? = nil
     }
 
     static var attachmentsHelpTopic: HelpTopic {
@@ -34,6 +36,9 @@ enum ChatsSettingsPageStructure {
             let help = attachmentsHelpButton
                 ?? HelpPopoverButton(topic: attachmentsHelpTopic)
             result.append(section("Attachments", content: attachments, helpButton: help))
+        }
+        if let isolatedWorktrees = content.isolatedWorktrees {
+            result.append(section("Isolated Worktrees", content: isolatedWorktrees))
         }
         result.append(section("Scratchpad", content: content.scratchpad))
         return result

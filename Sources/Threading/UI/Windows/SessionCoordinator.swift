@@ -1184,7 +1184,8 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
                     sessionID: sessionID,
                     from: targetProject,
                     plan: managedWorkspacePlan,
-                    title: title
+                    title: title,
+                    placement: .preferred(environment.settings.managedWorkspaceLocation)
                 )
                 opening = ManagedWorkspaceInstructions.append(
                     to: opening,
@@ -1397,7 +1398,8 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
                       sessionID: sessionID,
                       from: project,
                       plan: managedWorkspacePlan,
-                      title: title
+                      title: title,
+                      placement: .preferred(environment.settings.managedWorkspaceLocation)
                   ) else { return nil }
             managedWorkspace = provisioned
             opening = ManagedWorkspaceInstructions.append(
@@ -1523,7 +1525,8 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
                 sessionID: sessionID,
                 from: targetProject,
                 plan: managedPlan,
-                title: sessionName
+                title: sessionName,
+                placement: .preferred(environment.settings.managedWorkspaceLocation)
             )
             guard workspace != nil else { return nil }
         } else {

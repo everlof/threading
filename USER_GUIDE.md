@@ -894,6 +894,15 @@ change request. It needs a git project whose checkout is on a branch, and an age
 receives Threading's session tools; the checkbox's tooltip says which of the two is missing when
 it is unavailable.
 
+**The isolated checkout is made beside your repository**, named after the project and the chat:
+starting "Fix the login crash" in `~/repo/my-app` works in `~/repo/my-app-fix-the-login-crash-63baa514`.
+It shows in Finder next to the project, and relative paths to neighbouring repositories, such as
+`../shared`, keep working. Where that folder would land inside another repository — a submodule,
+say — or somewhere you cannot write, it goes in Threading's own folder under Application Support
+instead. To always use Threading's folder, set **Settings ▸ Chats ▸ New isolated worktrees go** to
+**In Threading's folder**. The setting decides where the next one goes; checkouts that already
+exist stay where they are, because each is its agent's working directory.
+
 **Your own uncommitted work is not in the way of starting one.** The isolated checkout is made
 from the current commit, so what you have in progress is neither copied into it nor at risk from
 it — which is the situation the isolation is most useful in. Only the merge at the end needs your
@@ -6867,6 +6876,8 @@ What a new chat starts as.
   before the task, after it, or both; see [Creating](#creating)
 - **Attachments** — one **Detect attachments from …** switch per agent, **Include files outside
   the project**, and **Keep the page as it was before each agent action**
+- **Isolated Worktrees** — **New isolated worktrees go** **Beside the repository** (the default)
+  or **In Threading's folder**; see [Creating](#creating)
 - **Scratchpad** — where chats about no project live; **Choose…** and **Use Default**
 
 ### Notifications

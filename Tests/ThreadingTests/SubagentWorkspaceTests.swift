@@ -143,6 +143,30 @@ final class SubagentCheckoutTests: XCTestCase {
         XCTAssertEqual(refusal(workspace.path), .managedWorkspace)
     }
 
+    /// Beside its repository a managed checkout sits under no managed root, and once its session
+    /// is gone no record names it either. The lock Threading wrote on it still does — the one
+    /// provisioning writes and the one Archive Undo writes alike.
+    func testAWorktreeThreadingLockedIsRefusedWithNoRootOrRecordNamingIt() throws {
+        for (branch, reason) in [
+            ("provisioned", ManagedGitWorkspace.lockReason(for: SessionID())),
+            ("restored", ManagedWorkspaceLockDefaults.restoredReason)
+        ] {
+            let sibling = root.appendingPathComponent("main-\(branch)", isDirectory: true)
+            _ = try GitProcess.run(["worktree", "add", "--quiet", "-b", branch, sibling.path], in: main)
+            _ = try GitProcess.run(["worktree", "lock", "--reason", reason, sibling.path], in: main)
+
+            XCTAssertEqual(refusal(sibling.path), .managedWorkspace, branch)
+        }
+    }
+
+    /// The lock is Threading's mark only when Threading wrote it: a worktree a person locked
+    /// for a reason of their own is still somewhere a subagent may run.
+    func testAWorktreeLockedForAnotherReasonIsAccepted() throws {
+        _ = try GitProcess.run(["worktree", "lock", "--reason", "on a USB disk", feature.path], in: main)
+
+        XCTAssertNil(refusal(feature.path))
+    }
+
     // MARK: - Helpers
 
     private func refusal(_ path: String) -> SubagentCheckout.Refusal? {

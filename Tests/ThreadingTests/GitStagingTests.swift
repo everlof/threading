@@ -550,7 +550,7 @@ final class GitStagingTests: XCTestCase {
             sessionID: SessionID(),
             from: project,
             plan: ManagedWorkspacePlan(),
-            rootDirectory: workspaceParent
+            placement: .inside(workspaceParent)
         )
 
         let hookPath = try String(contentsOf: observedPath, encoding: .utf8)
@@ -602,7 +602,7 @@ final class GitStagingTests: XCTestCase {
             sessionID: SessionID(),
             from: Project(name: "Fixture", folderURL: root),
             plan: ManagedWorkspacePlan(),
-            rootDirectory: workspaceParent
+            placement: .inside(workspaceParent)
         )
         let worktree = URL(fileURLWithPath: workspace.worktreeRoot, isDirectory: true)
         _ = try GitProcess.run([
@@ -641,7 +641,7 @@ final class GitStagingTests: XCTestCase {
             sessionID: SessionID(),
             from: Project(name: "Fixture", folderURL: root),
             plan: ManagedWorkspacePlan(),
-            rootDirectory: workspaceParent
+            placement: .inside(workspaceParent)
         )
         let worktree = URL(fileURLWithPath: workspace.worktreeRoot, isDirectory: true)
         _ = try GitProcess.run([
@@ -758,7 +758,7 @@ final class GitStagingTests: XCTestCase {
             sessionID: sessionID,
             from: project,
             plan: ManagedWorkspacePlan(publication: .draft),
-            rootDirectory: workspaceParent
+            placement: .inside(workspaceParent)
         )
 
         let worktree = URL(fileURLWithPath: workspace.worktreeRoot, isDirectory: true)

@@ -216,6 +216,35 @@ enum ManagedGitWorkspace {
         GitInfo.repositoryRoot(for: project.folderPath) != nil
     }
 
+    /// The reason Git records for the checkout provisioned for one session.
+    static func lockReason(for sessionID: SessionID) -> String {
+        ManagedWorkspaceLockDefaults.provisionedPrefix + sessionID.uuidString.lowercased()
+    }
+
+    /// Whether a checkout is one Threading locked as a managed workspace, wherever it sits.
+    ///
+    /// Under `ManagedWorkspaceNaming.defaultRoot` a managed checkout is recognisable by its path.
+    /// Beside its repository it is one more sibling folder, so the mark has to travel with the
+    /// checkout rather than with its parent, and Git already keeps one: the lock. Provisioning and
+    /// Archive Undo both write it before any session record exists, it stays for as long as the
+    /// checkout does — kept for review, refused at the finish — and only removing the checkout
+    /// takes it away. So it still answers once the session that owned the checkout is gone, which
+    /// a stored record cannot.
+    ///
+    /// One bounded read of Git's lock file; a repository's main checkout has none to read.
+    static func isLockedByThreading(_ location: GitInfo.WorktreeLocation) -> Bool {
+        guard location.worktreeName != nil else { return false }
+        let lock = URL(fileURLWithPath: location.worktreeIdentity, isDirectory: true)
+            .appendingPathComponent(ManagedWorkspaceLockDefaults.lockFile)
+        guard let data = try? BoundedFileReader.read(
+            lock,
+            maximumBytes: GitDefaults.maximumControlFileBytes
+        ) else { return false }
+        let reason = String(decoding: data, as: UTF8.self)
+        return reason.hasPrefix(ManagedWorkspaceLockDefaults.provisionedPrefix)
+            || reason.hasPrefix(ManagedWorkspaceLockDefaults.restoredReason)
+    }
+
     /// Last-moment write gate for an unattended agent using the user's existing checkout.
     /// A non-Git project has no repository worktree to protect and is therefore clean for this
     /// particular check; ordinary filesystem permissions still govern the session.
@@ -261,13 +290,15 @@ enum ManagedGitWorkspace {
     ///
     /// `title` is the session's own name, and it names the checkout too: see
     /// `ManagedWorkspaceNaming` for why the directory the agent spends the session inside is
-    /// worth more than a UUID. It is read once, here, and never again.
+    /// worth more than a UUID. It is read once, here, and never again — and so is `placement`,
+    /// which every caller states rather than inherits, so no route can quietly ignore the
+    /// person's setting.
     static func provision(
         sessionID: SessionID,
         from project: Project,
         plan: ManagedWorkspacePlan,
         title: String? = nil,
-        rootDirectory: URL? = nil
+        placement: ManagedWorkspacePlacement
     ) throws -> ManagedWorkspace {
         ThreadingLogger.git.info(
             "Managed workspace provisioning started session=\(sessionID.uuidString, privacy: .public) mode=\(plan.delivery.rawValue, privacy: .public) publication=\(plan.publication != nil, privacy: .public)"
@@ -298,26 +329,25 @@ enum ManagedGitWorkspace {
             }
         }
 
-        let parent = rootDirectory ?? ManagedWorkspaceNaming.defaultRoot
-        let worktreeRoot = parent.appendingPathComponent(
-            ManagedWorkspaceNaming.directoryName(for: sessionID, title: title),
-            isDirectory: true
+        let worktreeRoot = ManagedWorkspaceNaming.worktreeRoot(
+            for: sessionID,
+            title: title,
+            sourceRoot: sourceRoot,
+            placement: placement
         )
         guard !FileManager.default.fileExists(atPath: worktreeRoot.path) else {
             throw Failure.destinationExists(worktreeRoot.path)
         }
 
         try FileManager.default.createDirectory(
-            at: parent,
+            at: worktreeRoot.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
         do {
             try run(["worktree", "add", "--detach", worktreeRoot.path, baseCommit], in: sourceRoot)
             try copyIncludedIgnoredFiles(from: sourceRoot, to: worktreeRoot)
             try run([
-                "worktree", "lock", "--reason",
-                "Threading managed session \(sessionID.uuidString.lowercased())",
-                worktreeRoot.path
+                "worktree", "lock", "--reason", lockReason(for: sessionID), worktreeRoot.path
             ], in: sourceRoot)
         } catch {
             // This directory did not exist before this call and no agent has run in it. A
@@ -533,7 +563,7 @@ enum ManagedGitWorkspace {
         do {
             try run(["worktree", "add", "--detach", worktree.path, targetCommit], in: source)
             try run([
-                "worktree", "lock", "--reason", "Threading restored managed session",
+                "worktree", "lock", "--reason", ManagedWorkspaceLockDefaults.restoredReason,
                 worktree.path
             ], in: source)
         } catch {
@@ -646,6 +676,18 @@ enum ManagedGitWorkspace {
     private static func succeeds(_ arguments: [String], in directory: URL) -> Bool {
         (try? GitWorktree.run(arguments, in: directory)) != nil
     }
+}
+
+/// What Threading writes into Git's lock for a managed checkout, and reads back to recognise one.
+enum ManagedWorkspaceLockDefaults {
+    /// Git's record of a locked worktree, inside that worktree's administrative directory.
+    static let lockFile = "locked"
+
+    /// Written by provisioning, followed by the session's full UUID.
+    static let provisionedPrefix = "Threading managed session "
+
+    /// Written by Archive Undo when it recreates a removed checkout at its recorded path.
+    static let restoredReason = "Threading restored managed session"
 }
 
 /// A managed checkout can finish itself only when the selected runtime surface receives

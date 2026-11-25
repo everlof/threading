@@ -1061,6 +1061,25 @@ final class AppSettings {
         }
     }
 
+    /// Where a new managed workspace's checkout is made. Read once per workspace, when it is
+    /// provisioned, so changing it never moves one that exists.
+    ///
+    /// A recorded choice rather than behaviour under test, so it lives in the user-choice
+    /// domain: a hosted test writing `.standard` would decide where the developer's own next
+    /// isolated worktree goes.
+    var managedWorkspaceLocation: ManagedWorkspaceLocation {
+        get {
+            AppSettingDefinitions.managedWorkspaceLocation.read(from: userChoiceDefaults)
+                .flatMap(ManagedWorkspaceLocation.init(rawValue:)) ?? .besideRepository
+        }
+        set {
+            AppSettingDefinitions.managedWorkspaceLocation.write(
+                newValue.rawValue,
+                to: userChoiceDefaults
+            )
+        }
+    }
+
     /// Which same-repository checkout moves an agent may queue without another question.
     var sessionCheckoutAuthorityPolicy: SessionCheckoutAuthorityPolicy {
         get {

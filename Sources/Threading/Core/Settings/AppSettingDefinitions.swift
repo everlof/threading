@@ -61,6 +61,7 @@ enum AppSettingIdentity: String, CaseIterable, Sendable {
     case disabledAttachmentDetectionAgentKinds
     case includesAttachmentsOutsideProject
     case capturesPageBeforeAgentActions
+    case managedWorkspaceLocation
     case sessionCheckoutAuthorityPolicy
     case checkoutNoticesMuted
     case disabledToolGroupIDs
@@ -1073,6 +1074,16 @@ enum AppSettingDefinitions {
                             "Keep the page as it was before each agent action",
                             ["attachments", "browser"])]
     )
+    /// Where a new managed workspace's checkout is made. See `ManagedWorkspaceLocation`.
+    static let managedWorkspaceLocation = AppSettingDescriptor<String>(
+        identity: .managedWorkspaceLocation,
+        persistenceKey: "managedWorkspaceLocation",
+        absence: .registered(ManagedWorkspaceLocation.besideRepository.rawValue),
+        validation: .allowedStrings(Set(ManagedWorkspaceLocation.allCases.map(\.rawValue))),
+        presentations: [row("chats", 8, "Isolated Worktrees", "New isolated worktrees go",
+                            ["worktree", "managed worktree", "workspace", "isolated",
+                             "folder", "location", "beside the repository", "Application Support"])]
+    )
     static let sessionCheckoutAuthorityPolicy = AppSettingDescriptor<String>(
         identity: .sessionCheckoutAuthorityPolicy,
         persistenceKey: "sessionCheckoutAuthorityPolicy",
@@ -1745,6 +1756,7 @@ enum AppSettingDefinitions {
         .init(autoHidesInactiveProjects), .init(projectAutoHideDays),
         .init(silencesAllSounds), .init(disabledAttachmentDetectionAgentKinds),
         .init(includesAttachmentsOutsideProject), .init(capturesPageBeforeAgentActions),
+        .init(managedWorkspaceLocation),
         .init(sessionCheckoutAuthorityPolicy),
         .init(checkoutNoticesMuted),
         .init(disabledToolGroupIDs), .init(usesContainedExtensionLauncher),

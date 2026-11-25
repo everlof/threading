@@ -1,7 +1,7 @@
 import AppKit
 
 /// Chats preferences: what a new chat starts as, what it is told first, what Threading lifts out
-/// of its output, and where chats about no project live.
+/// of its output, where its isolated worktree is made, and where chats about no project live.
 ///
 /// Every row here is a default a chat is *born* with — the agent, how much it may do, its speed,
 /// its opening message — or a reading of what it prints. That is the line between this page and
@@ -22,6 +22,9 @@ final class ChatsPreferencesViewController: NSViewController {
     )
     private let outsideProjectAttachmentToggle = ThemedToggle()
     private let beforeActionCaptureToggle = ThemedToggle()
+    /// Where the next isolated worktree is made. A pop-up rather than the scratchpad's move:
+    /// a worktree's path is its agent's working directory, so the ones that exist stay put.
+    private let isolatedWorktreeLocationPopUp = ThemedPopUp()
 
     /// The two halves of the opening message, either side of the task. One timer settles
     /// whichever of them was typed into, because both write the same kind of value and neither
@@ -114,6 +117,23 @@ final class ChatsPreferencesViewController: NSViewController {
             action: #selector(beforeActionCaptureChanged)
         )
 
+        for location in ManagedWorkspaceLocation.allCases {
+            isolatedWorktreeLocationPopUp.addItem(
+                ThemedMenuItem(title: location.settingsTitle, representedValue: location)
+            )
+        }
+        isolatedWorktreeLocationPopUp.selectItem(
+            at: ManagedWorkspaceLocation.allCases.firstIndex(
+                of: AppSettings.shared.managedWorkspaceLocation
+            ) ?? 0
+        )
+        isolatedWorktreeLocationPopUp.target = self
+        isolatedWorktreeLocationPopUp.action = #selector(isolatedWorktreeLocationChanged)
+        isolatedWorktreeLocationPopUp.setAccessibilityIdentifier(
+            "settings.chats.isolated-worktree-location"
+        )
+        SettingsUI.preferControlWidth(isolatedWorktreeLocationPopUp)
+
         newChatOpeningPrefixField.placeholderString =
             L10n.string(OpeningMessageSettingsStructure.prefixPlaceholder)
         newChatOpeningPrefixField.stringValue = AppSettings.shared.newChatOpeningPrefix
@@ -163,7 +183,8 @@ final class ChatsPreferencesViewController: NSViewController {
             newChats: newChatsCard(),
             openingMessage: openingMessageCard(),
             attachments: attachmentDetectionCard(),
-            scratchpad: SettingsCard(rows: [scratchpadRow()])
+            scratchpad: SettingsCard(rows: [scratchpadRow()]),
+            isolatedWorktrees: isolatedWorktreesCard()
         )
         let page = SettingsUI.page(title: "Chats",
             sections: ChatsSettingsPageStructure.sections(content))
@@ -223,6 +244,33 @@ final class ChatsPreferencesViewController: NSViewController {
             SettingsUI.row(title: row.title, subtitle: row.subtitle,
                            help: row.help?.topic, control: control)
         }
+    }
+
+    /// Where the next isolated worktree goes. One row: the fallback to Threading's folder,
+    /// wherever beside the repository would do harm, is the same sentence for every repository,
+    /// so it is said on the row's "?" rather than offered as a third choice.
+    private func isolatedWorktreesCard() -> SettingsCard {
+        SettingsCard(rows: [SettingsUI.row(
+            title: "New isolated worktrees go",
+            subtitle: "Applies to worktrees made from now on. Existing ones stay where they are.",
+            help: Self.isolatedWorktreesHelpTopic,
+            control: isolatedWorktreeLocationPopUp
+        )])
+    }
+
+    private static var isolatedWorktreesHelpTopic: HelpTopic {
+        HelpTopic(title: L10n.string("New isolated worktrees go"), paragraphs: [
+            L10n.string(
+                "“Beside the repository” puts each one next to the checkout it was made from, "
+                    + "named after the project and the chat: my-app-fix-login-63baa514 beside "
+                    + "my-app. It shows in Finder, and relative paths such as ../shared still "
+                    + "resolve."
+            ),
+            L10n.string(
+                "Where that would land inside another repository, or in a folder you cannot "
+                    + "write to, it goes in Threading’s folder instead."
+            )
+        ])
     }
 
     /// Where the scratchpad's folder is, and the two ways to move it. The path is the row's
@@ -342,6 +390,12 @@ final class ChatsPreferencesViewController: NSViewController {
 
     @objc private func beforeActionCaptureChanged() {
         AppSettings.shared.capturesPageBeforeAgentActions = beforeActionCaptureToggle.state == .on
+    }
+
+    @objc private func isolatedWorktreeLocationChanged() {
+        guard let location = isolatedWorktreeLocationPopUp.selectedItem?.representedValue
+            as? ManagedWorkspaceLocation else { return }
+        AppSettings.shared.managedWorkspaceLocation = location
     }
 
     /// Restates the path and whether there is anything to reset to.

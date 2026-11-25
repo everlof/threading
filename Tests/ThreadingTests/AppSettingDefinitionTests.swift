@@ -262,6 +262,10 @@ final class AppSettingDefinitionTests: XCTestCase {
                 key: "capturesPageBeforeAgentActions",
                 valueType: .boolean
             ),
+            .managedWorkspaceLocation: .init(
+                key: "managedWorkspaceLocation",
+                valueType: .string
+            ),
             .sessionCheckoutAuthorityPolicy: .init(
                 key: "sessionCheckoutAuthorityPolicy",
                 valueType: .string
@@ -559,9 +563,9 @@ final class AppSettingDefinitionTests: XCTestCase {
     func testNavigationAndRemoteCatalogueRowsProjectFromDefinitions() {
         let authoredRows = AppSettingDefinitions.all.flatMap(\.presentations)
 #if DEBUG || THREADING_INTERNAL
-        XCTAssertEqual(authoredRows.count, 119)
+        XCTAssertEqual(authoredRows.count, 120)
 #else
-        XCTAssertEqual(authoredRows.count, 118)
+        XCTAssertEqual(authoredRows.count, 119)
 #endif
         // Markdown associations are OS-owned actions, not persisted AppSettings: General states
         // them after its projected rows, and they are the only rows not projected.
@@ -618,7 +622,8 @@ final class AppSettingDefinitionTests: XCTestCase {
             "New sessions use", "New sessions start in", "Claude sessions start in",
             "Codex sessions start in", "Before the task you write", "After the task you write",
             "Include files outside the project",
-            "Keep the page as it was before each agent action"
+            "Keep the page as it was before each agent action",
+            "New isolated worktrees go"
         ])
         XCTAssertEqual(actual["notifications"], [
             "Notify when a session needs you", "Alert sound", "Sounds for each alert",

@@ -10147,6 +10147,17 @@
         }
       }
     },
+    "Applies to worktrees made from now on. Existing ones stay where they are." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gäller worktrees som skapas från och med nu. Befintliga ligger kvar där de är."
+          }
+        }
+      }
+    },
     "Apply Capture Settings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12154,6 +12165,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ljudsignaler"
+          }
+        }
+      }
+    },
+    "Beside the repository" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bredvid repot"
           }
         }
       }
@@ -31291,6 +31313,17 @@
         }
       }
     },
+    "In Threading’s folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I Threadings mapp"
+          }
+        }
+      }
+    },
     "In an hour" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32578,6 +32611,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inbjudna"
+          }
+        }
+      }
+    },
+    "Isolated Worktrees" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isolerade worktrees"
           }
         }
       }
@@ -38932,6 +38976,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nya filer"
+          }
+        }
+      }
+    },
+    "New isolated worktrees go" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nya isolerade worktrees hamnar"
           }
         }
       }
@@ -79246,6 +79301,17 @@
         }
       }
     },
+    "Where that would land inside another repository, or in a folder you cannot write to, it goes in Threading’s folder instead." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Där det skulle hamna inuti ett annat repo, eller i en mapp du inte kan skriva i, hamnar det i Threadings mapp i stället."
+          }
+        }
+      }
+    },
     "Where to next?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82291,6 +82357,17 @@
         }
       }
     },
+    "folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mapp"
+          }
+        }
+      }
+    },
     "font" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -83023,6 +83100,17 @@
         }
       }
     },
+    "isolated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "isolerad"
+          }
+        }
+      }
+    },
     "joined %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -83388,6 +83476,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "hanterad inställning"
+          }
+        }
+      }
+    },
+    "managed worktree" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hanterat worktree"
           }
         }
       }
@@ -86436,6 +86535,17 @@
         }
       }
     },
+    "workspace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "arbetsyta"
+          }
+        }
+      }
+    },
     "worktree removed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -86850,6 +86960,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "”Bedöm, åtgärda sedan” skickar åtgärden som en andra prompt, och det kan bara Chatt leverera. Välj Chatt, eller ett annat läge för terminalen."
+          }
+        }
+      }
+    },
+    "“Beside the repository” puts each one next to the checkout it was made from, named after the project and the chat: my-app-fix-login-63baa514 beside my-app. It shows in Finder, and relative paths such as ../shared still resolve." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "”Bredvid repot” lägger varje worktree intill utcheckningen det skapades från, namngivet efter projektet och chatten: my-app-fix-login-63baa514 bredvid my-app. Det syns i Finder, och relativa sökvägar som ../shared fungerar fortfarande."
           }
         }
       }

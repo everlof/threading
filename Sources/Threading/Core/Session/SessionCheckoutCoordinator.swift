@@ -207,7 +207,7 @@ final class SessionCheckoutCoordinator {
         guard target.repositoryIdentity == sourceRepositoryIdentity else {
             return .failure(.differentRepository)
         }
-        guard !isManagedWorkspace(target.root) else { return .failure(.managedWorkspace) }
+        guard !isManagedWorkspace(target) else { return .failure(.managedWorkspace) }
         guard let branch = GitInfo.currentBranch(for: target) else {
             return .failure(.detachedHead)
         }
@@ -942,11 +942,15 @@ final class SessionCheckoutCoordinator {
         }
     }
 
-    private func isManagedWorkspace(_ root: URL) -> Bool {
+    /// Three answers, cheapest first: under Threading's own folder; locked by Threading, which
+    /// is how a checkout beside its repository is known once its session is gone; or the
+    /// checkout a session records.
+    private func isManagedWorkspace(_ target: GitInfo.WorktreeLocation) -> Bool {
         let managed = ManagedWorkspaceNaming.defaultRoot
             .standardizedFileURL.resolvingSymlinksInPath().path
-        let path = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = target.root.standardizedFileURL.resolvingSymlinksInPath().path
         if path == managed || path.hasPrefix(managed + "/") { return true }
+        if ManagedGitWorkspace.isLockedByThreading(target) { return true }
         return projects.projects.lazy.flatMap(\.sessions).contains { session in
             guard let workspace = session.managedWorkspace else { return false }
             return URL(fileURLWithPath: workspace.worktreeRoot)

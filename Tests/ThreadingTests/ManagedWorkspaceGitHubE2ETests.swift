@@ -27,7 +27,7 @@ final class ManagedWorkspaceGitHubE2ETests: XCTestCase {
             sessionID: sessionID,
             from: Project(name: GitHubE2EDefaults.projectName, folderURL: fixture.source),
             plan: ManagedWorkspacePlan(publication: .draft),
-            rootDirectory: fixture.workspaceParent
+            placement: .inside(fixture.workspaceParent)
         )
 
         let worktree = URL(fileURLWithPath: workspace.worktreeRoot, isDirectory: true)

@@ -1144,9 +1144,10 @@ A scratchpad chat belongs to no project, but an agent still has to be launched *
 scratchpad is a real folder and a real `Project` row; what is decided here is which folder.
 
 **Not Application Support**, which is the answer the rest of this file would predict and the one
-that is wrong. A managed worktree lives there (`ManagedWorkspaces/<session-uuid>`) and is right to,
+that is wrong. A managed worktree may live there (`ManagedWorkspaces/<name>`) and is right to,
 because it is reproducible from a real checkout: Reset Everything moving it aside costs nothing but
-disk. A scratchpad is reproducible from nothing — it is the only copy of prose the user wrote. The
+disk. (By default one is now made beside its repository instead, where the reset does not reach it
+at all — see [`managed-workspaces.md`](managed-workspaces.md#where-the-checkout-is-made).) A scratchpad is reproducible from nothing — it is the only copy of prose the user wrote. The
 reset does not delete, but the app comes back "as if newly installed" with those notes sitting in
 `Threading Resets/<timestamp>/`, which nobody looking for their notes will ever open. Application
 Support is also hidden in Finder, excluded from Spotlight, and an awkward path to `cd` into, and

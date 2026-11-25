@@ -24,7 +24,9 @@ state, and launch behaviour for every ordinary session and for records written b
 feature existed.
 
 There is no name field. A local managed session has no feature branch to name: Threading creates
-a locked detached worktree under its Application Support directory, named after the session.
+a locked detached worktree beside the repository it was made from — or in its own Application
+Support folder, by choice or where a sibling would do harm (see
+[Where the checkout is made](#where-the-checkout-is-made)) — named after the session.
 The logical `Project` remains the sidebar, theme, grouping, and persistence owner. Only APIs that
 execute or inspect session files receive an `executionProject` copy whose folder points at the
 managed checkout.
@@ -111,6 +113,70 @@ The session record is minted before provisioning so its identity is available to
 name. The record is persisted only after provisioning succeeds; if session creation then fails,
 the untouched worktree is removed with an ordinary, non-forced Git operation.
 
+## Where the checkout is made
+
+`ManagedWorkspaceLocation` is a recorded choice on **Settings ▸ Chats ▸ Isolated Worktrees**, and
+its default is `.besideRepository`: the checkout is made next to the one it came from,
+`~/repo/AnotherTerminal-fix-login-crash-63baa514` beside `~/repo/AnotherTerminal`. The
+alternative, `.applicationSupport`, is where every managed checkout was made before this was a
+choice — `~/Library/Application Support/Threading/ManagedWorkspaces/<name>`.
+
+The sibling is the default for reasons that are behaviour rather than taste:
+
+- **Relative references keep resolving.** A repository that reaches a neighbour as `../shared` —
+  a SwiftPM `path:` package, an npm `file:../` dependency, an Xcode project reference — builds in a
+  sibling, whose parent is the original's parent, and fails under Application Support, where `../`
+  is `ManagedWorkspaces/`.
+- **It is where a person already looks**: Finder, `ls ~/repo`, an editor's recent folders. A
+  managed checkout kept for review is something to open, and Application Support is hidden in
+  Finder and awkward to `cd` into.
+- **It is an ordinary path.** No space, no `Library` — the shape every seam that derives
+  something from a path was written against (see
+  [A workspace path is not an ordinary checkout path](#a-workspace-path-is-not-an-ordinary-checkout-path)).
+
+`ManagedWorkspaceNaming.worktreeRoot` gives way to Threading's folder where a sibling would do harm
+rather than merely be somewhere else, and logs which:
+
+- **Inside another repository's working tree** (`inside_repository`) — the source is a submodule,
+  or a repository nested in another one's folder. The sibling would be an untracked directory of
+  the outer repository; `isClean` counts untracked files, so the outer checkout would turn dirty
+  and refuse every merge-and-clean made from it.
+- **In a folder this user cannot write to** (`not_writable`) — a repository at a volume's root, or
+  under a parent owned by somebody else — where `git worktree add` could only fail.
+
+Neither fallback weakens the request: isolation is the promise, and a checkout in Threading's
+folder is exactly as isolated. Synced folders are deliberately *not* detected: a repository kept in
+iCloud Drive or Dropbox gets its sibling synced as well, which is the person's own choice of where
+the repository lives applied once more.
+
+The placement is read **once, at provisioning**, exactly like the name, and for the same reason: the
+path is the agent's working directory and the identity provider transcripts are filed under, so
+changing the setting moves nothing that exists. `ManagedGitWorkspace.provision` takes a
+`ManagedWorkspacePlacement` with no default value, so every route — the composer, a phone report,
+a scheduled or subagent start — states `.preferred(environment.settings.managedWorkspaceLocation)`
+rather than inheriting a constant that would quietly ignore the setting. Tests state
+`.inside(<container>)`, which keeps the plain name inside their own temporary directory.
+
+The choice is stored through the user-choice domain (`PreferenceStore`) rather than `.standard`:
+it is a recorded choice, and a hosted test that set it on `.standard` would decide where the
+developer's own next isolated worktree goes.
+
+**Recognising one no longer works by path alone.** Two validators refuse to run anything in another
+session's managed checkout — `SessionCheckoutCoordinator.validate` for a chat moving between
+checkouts and `SubagentCheckout.validate` for a subagent's `checkout_path`. Both used to know a
+managed checkout two ways: under `ManagedWorkspaceNaming.defaultRoot`, or at a root a session
+records. A sibling is under no managed root, and once its session is deleted no record names it.
+So both now also ask `ManagedGitWorkspace.isLockedByThreading`, one bounded read of Git's own lock
+file: provisioning writes `Threading managed session <uuid>` and Archive Undo writes
+`Threading restored managed session`, both before any record exists, and the lock stays for exactly
+as long as the checkout does. A worktree a person locked for a reason of their own is not mistaken
+for one.
+
+**Reset Everything no longer reaches a sibling.** The reset moves Application Support aside, which
+used to carry every managed checkout with it. A sibling stays where it is, still a locked, registered
+worktree whose session record is gone; `git worktree unlock` and `git worktree remove` dispose of
+it. Its commits were never at risk either way — they live in the shared repository's object store.
+
 ## Naming the checkout
 
 `ManagedWorkspaceNaming` builds the directory basename from the session's own title plus the
@@ -119,6 +185,11 @@ is the agent's working directory, so it is what its status line, its shell promp
 every path it prints for the whole session are made of. Named by the bare UUID, all of those read
 `63baa514-da0f-4789-9756-221dc0df3d89@HEAD`, which says nothing about the task and does not
 distinguish nine parallel workspaces of one repository from each other.
+
+Beside the repository the basename leads with the source checkout's folder name as well —
+`AnotherTerminal-deliver-a-running-childs-63baa514` — because there it sits among every other
+folder in `~/repo`, and the project's name is what groups it with the checkout it came from. The
+session's part after it is exactly the name below, so every rule here holds for it.
 
 The rules that are load-bearing rather than taste:
 
@@ -132,10 +203,14 @@ The rules that are load-bearing rather than taste:
 - **Transliterate, then filter.** A title written outside ASCII is romanised and stripped of
   diacritics *before* non-alphanumerics are dropped; filtering first empties exactly those
   titles and quietly puts them back on a UUID.
-- **Never longer than the UUID it replaced**, so nothing that fitted on screen before stops
-  fitting: the words are capped at 24 characters and cut at a word boundary.
+- **The session's part is never longer than the UUID it replaced**, so nothing that fitted on
+  screen before stops fitting: the words are capped at 24 characters and cut at a word boundary.
+  A sibling's project prefix comes on top of that, and its whole path is still far shorter than
+  one under `~/Library/Application Support/Threading/ManagedWorkspaces/`.
 - **A title that yields no letters or digits falls back to the plain UUID** — the pre-existing
-  name, which is still the correct answer when there is nothing to say.
+  name, which is still the correct answer when there is nothing to say. Beside the repository it
+  falls back to the project's name and the UUID's first group, `AnotherTerminal-63baa514`: the
+  full UUID was there because a bare group says nothing, and the project's name already does.
 
 Publication branches are deliberately *not* named this way. `threading/<uuid>` is an opaque
 generated ref pushed to a shared remote; the readable name is for the local directory a person
@@ -204,8 +279,9 @@ settle at its 320-point minimum and truncated a sentence that would have fitted.
 
 ## A workspace path is not an ordinary checkout path
 
-The worktree lives under `Application Support`, which has a space in it, and that made every
-managed session unresumable for as long as `ClaudeTranscript.projectSlug` replaced only `/`.
+Before the sibling became the default, every worktree lived under `Application Support`, which has
+a space in it — and Threading's folder still does — and that made every managed session
+unresumable for as long as `ClaudeTranscript.projectSlug` replaced only `/`.
 Claude files a conversation under its launch directory encoded with **every** non-alphanumeric
 character replaced, so the app looked for `…-Application Support-…`, found no directory, read that
 as "no conversation was recorded", and relaunched with `--session-id` naming an id Claude had
@@ -213,13 +289,19 @@ already used — which exits 1 immediately. On screen: a Resume button that does
 session's own "target branch moved" refusal sitting in the corner card as a plausible but
 unrelated explanation.
 
-The lesson generalises past this one encoding. A managed workspace is the app's only routine
-producer of paths that are not `~/repo/<name>`, so it is where a seam that assumed the ordinary
-shape gets found — and it gets found silently, because a path built from a wrong assumption is a
-path that simply does not exist, and an absent file is what "nothing here yet" looks like. A new
-seam that derives a filename, directory or identifier from the execution path belongs in a test
-with a spaced path in it. The encoding and its measured cases are in
-[`sessions.md`](sessions.md#launch-and-resume).
+The lesson generalises past this one encoding. A managed workspace in Threading's folder is the
+app's only routine producer of paths that are not `~/repo/<name>`, so it is where a seam that
+assumed the ordinary shape gets found — and it gets found silently, because a path built from a
+wrong assumption is a path that simply does not exist, and an absent file is what "nothing here
+yet" looks like. The sibling default makes that path rarer, not impossible: the fallbacks above and
+the `.applicationSupport` choice still produce it. A new seam that derives a filename, directory
+or identifier from the execution path belongs in a test with a spaced path in it. The encoding and
+its measured cases are in [`sessions.md`](sessions.md#launch-and-resume).
+
+The sibling has its own trap, which is the opposite one: its path *looks* like a checkout, and
+`~/repo/AnotherTerminal-fix-login-63baa514` begins with the string `~/repo/AnotherTerminal`. A
+seam that asks whether a path belongs to a project with a bare `hasPrefix(folderPath)` — no
+trailing `/` — attributes the sibling to the project it sits beside.
 
 ## Finish handshake
 
@@ -346,7 +428,10 @@ scenarios separately prove the shared exact-revision lease check before branch d
 
 Most scenarios prove provisioning, the process working directory, Git handoff, local delivery,
 publication and disposal directly. Their final output line models the fixture asking to archive,
-which keeps the state matrix small and makes failures local.
+which keeps the state matrix small and makes failures local. They provision with
+`.inside(<container>/workspaces)`, except the one that proves the default: it provisions
+`.preferred(.besideRepository)`, which puts the sibling of `<container>/source` inside the same
+container, and checks the source stays clean, the lock is recognised, and the merge disposes of it.
 
 One whole-app scenario crosses the remaining boundary. A per-session DEBUG-only launch-plan
 override starts the same deterministic fixture in a real terminal controller. The child reports

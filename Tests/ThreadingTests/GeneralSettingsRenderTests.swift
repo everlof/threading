@@ -226,6 +226,36 @@ final class GeneralSettingsRenderTests: XCTestCase {
         XCTAssertTrue(labels.contains(L10n.string("Codex sessions start in")))
     }
 
+    /// The isolated worktree row offers both places and shows the one the next provisioning will
+    /// use, and its "?" carries what the pop-up cannot: where a sibling gives way to Threading's
+    /// folder. Read-only, like the other pickers here — asserting the choice needs no write.
+    @MainActor
+    func testIsolatedWorktreeRowOffersBothPlacesAndNamesTheFallback() throws {
+        let controller = ChatsPreferencesViewController()
+        laidOut(controller.view, width: SettingsUIDefaults.pageWidth)
+
+        let popUp = try XCTUnwrap(
+            Self.view(in: controller.view, identifiedBy: "settings.chats.isolated-worktree-location")
+                as? ThemedPopUp,
+            "the Chats page has no reachable isolated worktree control"
+        )
+        XCTAssertEqual(
+            (0..<popUp.numberOfItems).compactMap { popUp.item(at: $0)?.title },
+            ManagedWorkspaceLocation.allCases.map(\.settingsTitle)
+        )
+        XCTAssertEqual(
+            popUp.selectedItem?.representedValue as? ManagedWorkspaceLocation,
+            AppSettings.shared.managedWorkspaceLocation
+        )
+        XCTAssertTrue(
+            Self.labels(in: controller.view).contains(L10n.string("New isolated worktrees go"))
+        )
+        XCTAssertTrue(
+            Self.helpText(in: controller.view).contains { $0.contains("inside another repository") },
+            "the row has to say where a sibling gives way to Threading's folder"
+        )
+    }
+
     /// The subscription picker is the only way back off a beta, so it has to offer both levels
     /// and show the one currently in force.
     ///

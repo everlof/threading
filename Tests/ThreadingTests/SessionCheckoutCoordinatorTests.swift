@@ -170,6 +170,22 @@ final class SessionCheckoutCoordinatorTests: XCTestCase {
         )), .managedWorkspace)
     }
 
+    /// A managed checkout beside its repository is under no managed root, and its session may
+    /// be gone; the lock Threading wrote on it still refuses the move.
+    func testValidationRejectsAWorktreeThreadingLockedThatNoSessionRecords() throws {
+        let project = try XCTUnwrap(store.addProject(folderURL: main))
+        let session = try XCTUnwrap(store.addSession(to: project.id, kind: .codex))
+        try git([
+            "worktree", "lock", "--reason", ManagedGitWorkspace.lockReason(for: SessionID()),
+            sibling.path
+        ], in: main)
+
+        XCTAssertEqual(failure(makeCoordinator().validate(
+            checkoutPath: sibling.path,
+            forSessionID: session.id
+        )), .managedWorkspace)
+    }
+
     func testAtomicMoveCreatesTargetAndPreservesSessionRecord() throws {
         let source = try XCTUnwrap(store.addProject(folderURL: main))
         let remaining = try XCTUnwrap(store.addSession(to: source.id, kind: .claude))

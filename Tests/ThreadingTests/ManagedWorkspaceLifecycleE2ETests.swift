@@ -340,6 +340,52 @@ final class ManagedWorkspaceLifecycleE2ETests: HostedStoreTestCase {
         )
     }
 
+    /// The default placement end to end: the checkout is a sibling of the source, named after
+    /// it and the work, outside the source's working tree — so the source stays clean — and it
+    /// carries the same lock, merges the same way and is disposed of the same way as anywhere.
+    func testBesideTheRepositoryTheCheckoutIsASiblingThatMergesAndDisposes() throws {
+        let fixture = try ManagedWorkspaceScenarioRepository()
+        defer { fixture.remove() }
+
+        let sessionID = SessionID()
+        let workspace = try ManagedGitWorkspace.provision(
+            sessionID: sessionID,
+            from: Project(name: "Fixture Package", folderURL: fixture.project),
+            plan: ManagedWorkspacePlan(),
+            title: "Fix the login crash",
+            placement: .preferred(.besideRepository)
+        )
+
+        XCTAssertEqual(
+            workspace.worktreeRoot,
+            fixture.container.appendingPathComponent(
+                "source-fix-the-login-crash-\(sessionID.uuidString.lowercased().prefix(8))"
+            ).path
+        )
+        XCTAssertEqual(
+            workspace.executionURL.lastPathComponent,
+            fixture.project.lastPathComponent
+        )
+        XCTAssertEqual(try fixture.output("status", "--porcelain", "--untracked-files=all"), "")
+        let location = try XCTUnwrap(
+            GitInfo.worktreeLocation(for: workspace.worktreeRoot, refresh: true)
+        )
+        XCTAssertTrue(ManagedGitWorkspace.isLockedByThreading(location))
+
+        _ = try ManagedWorkspaceFixtureAgent.run(.commit, in: workspace.executionURL)
+        guard case .completed(let completed) =
+                ManagedGitWorkspace.finishLocalDelivery(workspace) else {
+            return XCTFail("a clean committed fixture run should complete beside its repository")
+        }
+
+        XCTAssertEqual(completed.state, .integrated)
+        XCTAssertEqual(
+            try String(contentsOf: fixture.project.appendingPathComponent("agent-change.txt")),
+            ManagedWorkspaceFixtureAgent.changeContents + "\n"
+        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.worktreeRoot))
+    }
+
     func testKeepForReviewRetainsTheExactWorkspaceAndRestoreMakesItActive() throws {
         let fixture = try ManagedWorkspaceScenarioRepository()
         defer { fixture.remove() }
@@ -895,7 +941,7 @@ private final class ManagedWorkspaceScenarioRepository {
             from: Project(name: "Fixture Package", folderURL: project),
             plan: plan,
             title: title,
-            rootDirectory: workspaces
+            placement: .inside(workspaces)
         )
     }
 
