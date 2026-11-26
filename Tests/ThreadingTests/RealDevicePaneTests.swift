@@ -751,6 +751,28 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         try await SharedScreenSourceContract.verify(IPhoneTabFixture())
     }
 
+    func testTheLastSecondsFollowRecordingInTheMenuAndShowInTheStatusLine() async throws {
+        let feed = LiveScreenFeed()
+        let controller = RealDevicePaneViewController(
+            preferredDeviceID: physicalDeviceTestFixture.id, control: RealDeviceControlFake(live: [.live(feed.screen)])
+        )
+        _ = controller.view
+        defer { controller.terminate() }
+        controller.setPresented(true)
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.shareStatus == .live }
+
+        let titles = controller.screenMenuEntries().menuTitles
+        let record = try XCTUnwrap(titles.firstIndex(of: "Record Video"))
+        XCTAssertEqual(Array(titles[(record + 1)...(record + 2)]), ["Keep the Last 30 Seconds", "Send Last 30 Seconds"],
+                       "the same two rows follow recording on every kind of screen")
+
+        controller.toggleKeepingLastSeconds()
+        defer { if controller.isKeepingLastSeconds { controller.toggleKeepingLastSeconds() } }
+        XCTAssertTrue(controller.isKeepingLastSeconds)
+        XCTAssertTrue(controller.statusForTesting.contains("Keeping the last 30 seconds"))
+    }
+
     func testALiveFrameKeepsTheTimeItReachedTheMac() async throws {
         let feed = LiveScreenFeed()
         let controller = RealDevicePaneViewController(
@@ -759,7 +781,7 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         _ = controller.view
         defer { controller.terminate() }
         let watcher = RecordingScreenConsumer()
-        controller.addShareViewer(ScreenShareViewerID(), consumer: watcher)
+        controller.addShareConsumer(SharedScreenConsumerID(), consumer: watcher)
         let arrived = DispatchTime.now().uptimeNanoseconds - 40_000_000
         feed.send(width: 6, height: 13, arrivedUptimeNanoseconds: arrived)
         try await eventually { watcher.pictures.last?.time == SharedScreenTime(uptimeNanoseconds: arrived) }
@@ -776,10 +798,10 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         _ = controller.view
         defer { controller.terminate() }
         let watcher = RecordingScreenConsumer()
-        let viewer = ScreenShareViewerID()
+        let viewer = SharedScreenConsumerID()
         XCTAssertEqual(controller.shareScreenID, SharedScreenID(iPhone: physicalDeviceTestFixture.id))
 
-        controller.addShareViewer(viewer, consumer: watcher)
+        controller.addShareConsumer(viewer, consumer: watcher)
         try await eventually { await control.counts().liveOpenings == 1 }
         feed.send(width: 6, height: 13)
         try await eventually { watcher.pictures.count == 1 }
@@ -788,12 +810,12 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         XCTAssertEqual(controller.shareStatus, .live)
         XCTAssertEqual(controller.shareScreenName, physicalDeviceTestFixture.name)
         XCTAssertEqual(controller.shareRuntimeName, physicalDeviceTestFixture.runtimeName)
-        XCTAssertTrue(controller.statusForTesting.contains("Shown on paired iPhone"))
+        XCTAssertTrue(controller.statusForTesting.contains("Shown on iPhone"))
         XCTAssertGreaterThan(watcher.changes, 0, "the phone heard the tab go from connecting to live")
 
-        controller.removeShareViewer(viewer)
+        controller.removeShareConsumer(viewer)
         try await eventually { feed.isStopped }
-        XCTAssertFalse(controller.statusForTesting.contains("Shown on paired iPhone"))
+        XCTAssertFalse(controller.statusForTesting.contains("Shown on iPhone"))
     }
 
     func testAPhoneArrivingGetsThePictureOnScreenAndCannotTouchThePhone() async throws {
@@ -808,8 +830,8 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         try await eventually { controller.frameImageForTesting != nil }
 
         let watcher = RecordingScreenConsumer()
-        let viewer = ScreenShareViewerID()
-        controller.addShareViewer(viewer, consumer: watcher)
+        let viewer = SharedScreenConsumerID()
+        controller.addShareConsumer(viewer, consumer: watcher)
         XCTAssertEqual(watcher.pictures.count, 1, "the phone does not wait for the screen to change")
 
         var tapOutcome: SharedScreenInputOutcome?
@@ -821,7 +843,7 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         let inputs = await control.inputs()
         XCTAssertTrue(inputs.isEmpty)
 
-        controller.removeShareViewer(viewer)
+        controller.removeShareConsumer(viewer)
         feed.send(width: 6, height: 13)
         try await eventually { controller.frameImageForTesting != nil }
         XCTAssertFalse(feed.isStopped, "the tab is still on screen, so its video stays")

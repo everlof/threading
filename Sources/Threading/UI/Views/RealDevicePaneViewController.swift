@@ -85,11 +85,13 @@ final class RealDevicePaneViewController: NSViewController {
     }
     private var presenter: SimulatorPresenterWindowController?
     private var menuSession: AnyObject?
-    /// Paired phones watching this iPhone (`ScreenShareCenter`).
-    private var shareViewers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
+    /// The chat whose tab this is, where its last 30 seconds go.
+    var chatSessionID: SessionID?
+    /// Paired phones watching this iPhone (`ScreenShareCenter`), and the last 30 seconds when kept.
+    private var shareConsumers = SharedScreenConsumers()
     private var wantsPreview: Bool {
         isPresented || presenter != nil || recordingState == .starting || recordingState == .recording
-            || !shareViewers.isEmpty
+            || !shareConsumers.isEmpty
     }
 
     private let control: any PhysicalDeviceControlling
@@ -502,7 +504,7 @@ final class RealDevicePaneViewController: NSViewController {
         } else {
             revokeControl()
             // A watching phone may be waiting on this discovery for its first picture.
-            if shareViewers.isEmpty { stopDiscovery() }
+            if shareConsumers.isEmpty { stopDiscovery() }
             stopControlSupportProbe()
             if !wantsPreview { stopCapture() }
         }
@@ -510,9 +512,7 @@ final class RealDevicePaneViewController: NSViewController {
     }
 
     func terminate() {
-        let watchers = Array(shareViewers.values)
-        shareViewers.removeAll()
-        for watcher in watchers { watcher.shareSourceDidGoAway(self) }
+        shareConsumers.goAway(from: self)
         stopRecording()
         closePresenterWindow()
         captureMessage = nil
@@ -563,7 +563,7 @@ final class RealDevicePaneViewController: NSViewController {
     }
 
     private func discover(_ requestedID: PhysicalDeviceID?) {
-        guard isPresented || !shareViewers.isEmpty else { return }
+        guard isPresented || !shareConsumers.isEmpty else { return }
         discoveryGeneration += 1
         let generation = discoveryGeneration
         discoveryTask?.cancel()
@@ -1008,7 +1008,7 @@ final class RealDevicePaneViewController: NSViewController {
             case .toolingRequired: deviceParts.append(L10n.string("Setup required"))
             case .failed(let message): deviceParts.append(message)
             }
-            if !shareViewers.isEmpty { deviceParts.append(L10n.string("Shown on paired iPhone")) }
+            deviceParts += SharedScreenStatusWords.parts(for: shareConsumers.summary)
             statusLabel.stringValue = [
                 deviceParts.joined(separator: " · "),
                 controlSupportSummary,
@@ -1216,7 +1216,7 @@ final class RealDevicePaneViewController: NSViewController {
         presenter?.screenView.surface = surface
         presenter?.adoptFrameSize(frame.size)
         appendRecordingFrame(image)
-        for consumer in shareViewers.values { consumer.shareSource(self, didShow: image, at: time) }
+        shareConsumers.show(image, at: time, from: self)
     }
 
     private func appendRecordingFrame(_ image: CGImage) {
@@ -1417,7 +1417,7 @@ final class RealDevicePaneViewController: NSViewController {
     }
 
     private func notifyShareViewersChanged() {
-        for consumer in Array(shareViewers.values) { consumer.shareSourceDidChange(self) }
+        shareConsumers.changed(self)
     }
 
     // MARK: - Touch overlays
@@ -1519,6 +1519,7 @@ final class RealDevicePaneViewController: NSViewController {
             .item(ThemedMenuItem(title: isRecordingForCommands ? L10n.string("Stop Recording") : L10n.string("Record Video"),
                 isEnabled: isRecordingForCommands || canRecord,
                 onChoose: { [weak self] in self?.toggleRecording() })),
+        ] + lastSecondsMenuEntries() + [
             .separator,
         ] + touchEntries() + [
             .separator,
@@ -1607,8 +1608,8 @@ extension RealDevicePaneViewController: SharedScreenSource {
 
     var shareTouchOwner: SharedScreenTouchOwner? { nil }
 
-    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
-        shareViewers[viewer] = consumer
+    func addShareConsumer(_ id: SharedScreenConsumerID, consumer: any SharedScreenConsumer) {
+        shareConsumers.add(consumer, as: id)
         if let selectedDevice {
             if captureTask == nil { startCaptureLoop(for: selectedDevice) }
             // The phone gets the picture already on screen instead of waiting for the next one.
@@ -1621,16 +1622,16 @@ extension RealDevicePaneViewController: SharedScreenSource {
         renderState()
     }
 
-    func removeShareViewer(_ viewer: ScreenShareViewerID) {
-        guard shareViewers.removeValue(forKey: viewer) != nil else { return }
-        if !isPresented, shareViewers.isEmpty { stopDiscovery() }
+    func removeShareConsumer(_ id: SharedScreenConsumerID) {
+        guard shareConsumers.remove(id) else { return }
+        if !isPresented, shareConsumers.isEmpty { stopDiscovery() }
         releaseUnwatchedPreview()
         renderState()
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: ScreenShareViewerID,
+        from viewer: SharedScreenConsumerID,
         completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         completion(.refused(.viewOnly))
@@ -1639,8 +1640,17 @@ extension RealDevicePaneViewController: SharedScreenSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: ScreenShareViewerID
+        from viewer: SharedScreenConsumerID
     ) -> SharedScreenInputOutcome {
         .refused(.viewOnly)
+    }
+}
+
+// MARK: - Last 30 seconds
+
+extension RealDevicePaneViewController: ScreenClipKeepingTab {
+    func showClipMessage(_ message: String) {
+        captureMessage = message
+        renderState()
     }
 }

@@ -48,19 +48,19 @@ enum SharedScreenSourceContract {
         try await eventually("a hidden source with nobody taking its pictures stops capturing", file: file, line: line) {
             await !fixture.isCapturing(source)
         }
-        let first = ScreenShareViewerID()
-        let second = ScreenShareViewerID()
-        source.addShareViewer(first, consumer: RecordingScreenConsumer())
-        source.addShareViewer(second, consumer: RecordingScreenConsumer())
+        let first = SharedScreenConsumerID()
+        let second = SharedScreenConsumerID()
+        source.addShareConsumer(first, consumer: RecordingScreenConsumer())
+        source.addShareConsumer(second, consumer: RecordingScreenConsumer())
         try await eventually("a consumer keeps a hidden source capturing", file: file, line: line) {
             await fixture.isCapturing(source)
         }
-        source.removeShareViewer(first)
+        source.removeShareConsumer(first)
         try await Task.sleep(for: .milliseconds(100))
         let stillCapturing = await fixture.isCapturing(source)
         XCTAssertTrue(stillCapturing, "one consumer leaving does not let the device go while another stays",
                       file: file, line: line)
-        source.removeShareViewer(second)
+        source.removeShareConsumer(second)
         try await eventually("the last consumer leaving lets the device go", file: file, line: line) {
             await !fixture.isCapturing(source)
         }
@@ -72,7 +72,7 @@ enum SharedScreenSourceContract {
         let source = try await fixture.makeHiddenSource()
         defer { fixture.close(source) }
         let watching = RecordingScreenConsumer()
-        source.addShareViewer(ScreenShareViewerID(), consumer: watching)
+        source.addShareConsumer(SharedScreenConsumerID(), consumer: watching)
         let shown = watching.pictures.count
         try await fixture.showNewPicture(on: source)
         try await eventually("a picture reaches a consumer", file: file, line: line) {
@@ -80,7 +80,7 @@ enum SharedScreenSourceContract {
         }
 
         let arriving = RecordingScreenConsumer()
-        source.addShareViewer(ScreenShareViewerID(), consumer: arriving)
+        source.addShareConsumer(SharedScreenConsumerID(), consumer: arriving)
         XCTAssertEqual(arriving.pictures.count, 1, "an arriving consumer does not wait for the screen to change",
                        file: file, line: line)
         XCTAssertEqual(arriving.pictures.first?.time, watching.pictures.last?.time,
@@ -93,7 +93,7 @@ enum SharedScreenSourceContract {
         let source = try await fixture.makeHiddenSource()
         defer { fixture.close(source) }
         let watching = RecordingScreenConsumer()
-        source.addShareViewer(ScreenShareViewerID(), consumer: watching)
+        source.addShareConsumer(SharedScreenConsumerID(), consumer: watching)
         let before = SharedScreenTime.now
         let shown = watching.pictures.count
         for count in 1...3 {
@@ -115,7 +115,7 @@ enum SharedScreenSourceContract {
     ) async throws {
         let source = try await fixture.makeHiddenSource()
         let consumers = [RecordingScreenConsumer(), RecordingScreenConsumer()]
-        consumers.forEach { source.addShareViewer(ScreenShareViewerID(), consumer: $0) }
+        consumers.forEach { source.addShareConsumer(SharedScreenConsumerID(), consumer: $0) }
         fixture.close(source)
         XCTAssertEqual(consumers.map(\.wentAway), [1, 1], "every consumer hears the tab close, once",
                        file: file, line: line)
@@ -127,8 +127,8 @@ enum SharedScreenSourceContract {
         let source = try await fixture.makeHiddenSource()
         defer { fixture.close(source) }
         guard source.shareTraits.input == .none else { return }
-        let viewer = ScreenShareViewerID()
-        source.addShareViewer(viewer, consumer: RecordingScreenConsumer())
+        let viewer = SharedScreenConsumerID()
+        source.addShareConsumer(viewer, consumer: RecordingScreenConsumer())
         var tap: SharedScreenInputOutcome?
         source.shareTap(at: CGPoint(x: 0.5, y: 0.5), from: viewer) { tap = $0 }
         try await eventually("a tap is answered", file: file, line: line) { tap != nil }
@@ -157,7 +157,12 @@ enum SharedScreenSourceContract {
 /// A consumer that keeps what it was told.
 @MainActor
 final class RecordingScreenConsumer: SharedScreenConsumer {
+    let shareRole: SharedScreenConsumerRole
     private(set) var pictures: [(image: CGImage, time: SharedScreenTime)] = []
+
+    init(role: SharedScreenConsumerRole = .viewer) {
+        shareRole = role
+    }
     private(set) var changes = 0
     private(set) var wentAway = 0
 
@@ -193,20 +198,20 @@ private final class CarelessScreen: SharedScreenSource {
     let shareTraits = SharedScreenTraits(input: .none)
     let shareTouchOwner: SharedScreenTouchOwner? = nil
     private(set) var isCapturing = false
-    private var consumers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
+    private var consumers: [SharedScreenConsumerID: any SharedScreenConsumer] = [:]
 
-    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
+    func addShareConsumer(_ viewer: SharedScreenConsumerID, consumer: any SharedScreenConsumer) {
         consumers[viewer] = consumer
         isCapturing = true
     }
 
-    func removeShareViewer(_ viewer: ScreenShareViewerID) {
+    func removeShareConsumer(_ viewer: SharedScreenConsumerID) {
         consumers[viewer] = nil
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: ScreenShareViewerID,
+        from viewer: SharedScreenConsumerID,
         completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         completion(.accepted)
@@ -215,7 +220,7 @@ private final class CarelessScreen: SharedScreenSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: ScreenShareViewerID
+        from viewer: SharedScreenConsumerID
     ) -> SharedScreenInputOutcome {
         .accepted
     }
@@ -236,4 +241,14 @@ private struct CarelessScreenFixture: SharedScreenSourceFixture {
     func isCapturing(_ source: CarelessScreen) async -> Bool { source.isCapturing }
     func showNewPicture(on source: CarelessScreen) async throws { try source.show() }
     func close(_ source: CarelessScreen) { source.close() }
+}
+
+extension Array where Element == ThemedMenuEntry {
+    /// The titles of the rows, in order, without separators or headers.
+    var menuTitles: [String] {
+        compactMap { entry in
+            if case .item(let item) = entry { return item.title }
+            return nil
+        }
+    }
 }

@@ -167,15 +167,15 @@ private final class FakeScreen: SharedScreenSource {
         shareTraits = traits
     }
 
-    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {}
+    func addShareConsumer(_ viewer: SharedScreenConsumerID, consumer: any SharedScreenConsumer) {}
 
-    func removeShareViewer(_ viewer: ScreenShareViewerID) {
+    func removeShareConsumer(_ viewer: SharedScreenConsumerID) {
         if shareTouchOwner == .viewer(viewer) { shareTouchOwner = nil }
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: ScreenShareViewerID,
+        from viewer: SharedScreenConsumerID,
         completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         completion(.accepted)
@@ -184,7 +184,7 @@ private final class FakeScreen: SharedScreenSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: ScreenShareViewerID
+        from viewer: SharedScreenConsumerID
     ) -> SharedScreenInputOutcome {
         switch phase {
         case .began:

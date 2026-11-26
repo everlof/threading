@@ -242,6 +242,10 @@ enum AppCommands {
         /// Lets the owner's paired iPhone drive the visible Simulator from its Workspace. A phone
         /// can always watch; this is the write half.
         static let toggleSimulatorPhoneControl = "simulator.phoneControl.toggle"
+        /// The last 30 seconds of the visible screen, a Simulator or an iPhone alike: kept in
+        /// memory while on, and sent to the chat as a movie.
+        static let toggleKeepingLastSeconds = "screen.lastSeconds.keep"
+        static let sendLastSeconds = "screen.lastSeconds.send"
         /// Mirror, which shows the page on the paired iPhone itself. Distinct from the two
         /// presenter commands above, which open a *Mac* window.
         static let togglePhoneMirror = "mirror.toggle"
@@ -504,6 +508,14 @@ enum AppCommands {
                    detail: "Lets your paired iPhone tap, swipe and type in the Simulator. It can always watch.",
                    defaultShortcut: nil, isEditable: true, scope: .session,
                    iconName: "iphone"),
+        AppCommand(id: ID.toggleKeepingLastSeconds, group: .view, title: "Keep the Last 30 Seconds",
+                   detail: "Keeps the visible screen's last 30 seconds in memory, ready to send to the chat.",
+                   defaultShortcut: nil, isEditable: true, scope: .session,
+                   iconName: "clock.arrow.circlepath"),
+        AppCommand(id: ID.sendLastSeconds, group: .view, title: "Send Last 30 Seconds",
+                   detail: "Sends the visible screen's last 30 seconds to its chat as a movie.",
+                   defaultShortcut: nil, isEditable: true, scope: .session,
+                   iconName: "paperplane"),
         AppCommand(id: ID.togglePhoneMirror, group: .view, title: "Start or Stop Mirroring to iPhone",
                    detail: "Shows the visible page full screen on your iPhone, rendered by the phone itself.",
                    defaultShortcut: nil, isEditable: true, scope: .session,

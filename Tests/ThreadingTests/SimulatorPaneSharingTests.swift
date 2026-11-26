@@ -15,10 +15,27 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
         try await SharedScreenSourceContract.verify(SimulatorPaneFixture())
     }
 
+    func testTheLastSecondsFollowRecordingInTheMenuAndShowInTheStatusLine() async throws {
+        let (pane, _) = try await readyPane()
+        let titles = pane.screenMenuEntries(
+            for: SimulatorScreenView.ContextMenuRequest(anchor: .control, point: nil, noteID: nil),
+            includesNotes: true
+        ).menuTitles
+        let keep = try XCTUnwrap(titles.firstIndex(of: "Keep the Last 30 Seconds"))
+        XCTAssertEqual(titles[keep + 1], "Send Last 30 Seconds")
+
+        pane.toggleKeepingLastSeconds()
+        defer { if pane.isKeepingLastSeconds { pane.toggleKeepingLastSeconds() } }
+        XCTAssertTrue(pane.isKeepingLastSeconds)
+        XCTAssertTrue(pane.statusForTesting.contains("Keeping the last 30 seconds"))
+        pane.toggleKeepingLastSeconds()
+        XCTAssertFalse(pane.statusForTesting.contains("Keeping the last 30 seconds"))
+    }
+
     func testALiveFrameKeepsTheTimeTheHelperCapturedIt() async throws {
         let (pane, stream) = try await readyPane()
         let watcher = RecordingScreenConsumer()
-        pane.addShareViewer(ScreenShareViewerID(), consumer: watcher)
+        pane.addShareConsumer(SharedScreenConsumerID(), consumer: watcher)
         let captured = SharedScreenTime(uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds - 40_000_000)
         stream.session.yield(try picture(width: 30, height: 60, shade: 0.4), capturedAt: captured)
         try await eventually { watcher.pictures.last?.time == captured }
@@ -33,10 +50,10 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
     func testAPhonesFingerIsNeverLiftedByAnotherTouchOrAnAgent() async throws {
         let (pane, stream) = try await readyPane()
-        let phone = ScreenShareViewerID()
-        let other = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
-        pane.addShareViewer(other, consumer: RecordingScreenConsumer())
+        let phone = SharedScreenConsumerID()
+        let other = SharedScreenConsumerID()
+        pane.addShareConsumer(phone, consumer: RecordingScreenConsumer())
+        pane.addShareConsumer(other, consumer: RecordingScreenConsumer())
 
         XCTAssertEqual(pane.shareTraits.input, .oneFinger)
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
@@ -59,20 +76,20 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
     func testAPhoneThatLeavesWithItsFingerDownLiftsIt() async throws {
         let (pane, stream) = try await readyPane()
-        let phone = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
+        let phone = SharedScreenConsumerID()
+        pane.addShareConsumer(phone, consumer: RecordingScreenConsumer())
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
         try await eventually { stream.session.inputs.contains("touch.began") }
 
-        pane.removeShareViewer(phone)
+        pane.removeShareConsumer(phone)
         XCTAssertNil(pane.shareTouchOwner)
         try await eventually { stream.session.inputs.contains("touch.cancelled") }
     }
 
     func testHidingThePaneOnTheMacLeavesAPhonesFingerDown() async throws {
         let (pane, _) = try await readyPane()
-        let phone = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
+        let phone = SharedScreenConsumerID()
+        pane.addShareConsumer(phone, consumer: RecordingScreenConsumer())
         XCTAssertEqual(pane.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: phone), .accepted)
         pane.setPresented(false)
         XCTAssertEqual(pane.shareTouchOwner, .viewer(phone), "switching tabs on the Mac is not the phone lifting")
@@ -80,8 +97,8 @@ final class SimulatorPaneSharingTests: HostedStoreTestCase {
 
     func testAPhoneTapGoesThroughThePanesConsentedPath() async throws {
         let (pane, stream) = try await readyPane()
-        let phone = ScreenShareViewerID()
-        pane.addShareViewer(phone, consumer: RecordingScreenConsumer())
+        let phone = SharedScreenConsumerID()
+        pane.addShareConsumer(phone, consumer: RecordingScreenConsumer())
         let tapped = expectation(description: "accepted")
         pane.shareTap(at: CGPoint(x: 0.3, y: 0.7), from: phone) { outcome in
             if outcome == .accepted { tapped.fulfill() }

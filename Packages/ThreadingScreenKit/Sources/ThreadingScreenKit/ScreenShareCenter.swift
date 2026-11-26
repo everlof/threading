@@ -25,8 +25,8 @@ public final class ScreenShareCenter {
     /// supplies it, nothing may be driven.
     private var allowsViewerControl: @MainActor (SharedScreenID) -> Bool = { _ in false }
     private let touchIdleLimit: Duration
-    private var viewers: [ScreenShareViewerID: Viewer] = [:]
-    private var viewerIDsByChannel: [ObjectIdentifier: ScreenShareViewerID] = [:]
+    private var viewers: [SharedScreenConsumerID: Viewer] = [:]
+    private var viewerIDsByChannel: [ObjectIdentifier: SharedScreenConsumerID] = [:]
     /// State text is encoded off the main actor, one message after another.
     private let messageQueue = DispatchQueue(label: "codes.threading.screen-share.messages", qos: .userInitiated)
 
@@ -89,7 +89,7 @@ public final class ScreenShareCenter {
             return false
         }
 
-        let id = ScreenShareViewerID()
+        let id = SharedScreenConsumerID()
         let stream = ScreenShareViewerStream(
             pixelLongSide: RemoteSimulatorShare.clampedPixelLongSide(pixelLongSide),
             codec: codecs.contains(.h264) ? .h264 : .jpeg
@@ -109,7 +109,7 @@ public final class ScreenShareCenter {
         )
         viewers[id] = viewer
         viewerIDsByChannel[key] = id
-        source.addShareViewer(id, consumer: viewer)
+        source.addShareConsumer(id, consumer: viewer)
         publishState(of: viewer)
         return true
     }
@@ -181,7 +181,7 @@ public final class ScreenShareCenter {
               let viewer = viewers.removeValue(forKey: id) else { return }
         viewer.touchWatchdog?.cancel()
         viewer.stream.stop()
-        viewer.source?.removeShareViewer(id)
+        viewer.source?.removeShareConsumer(id)
         notifyViewersChanged(viewer.screen)
     }
 
@@ -368,7 +368,8 @@ public final class ScreenShareCenter {
 
 @MainActor
 private final class Viewer: SharedScreenConsumer {
-    let id: ScreenShareViewerID
+    let shareRole = SharedScreenConsumerRole.viewer
+    let id: SharedScreenConsumerID
     let owner: ScreenOwnerID
     let screen: SharedScreenID
     /// What the screen said it was when this viewer attached.
@@ -384,7 +385,7 @@ private final class Viewer: SharedScreenConsumer {
     private weak var center: ScreenShareCenter?
 
     init(
-        id: ScreenShareViewerID,
+        id: SharedScreenConsumerID,
         owner: ScreenOwnerID,
         screen: SharedScreenID,
         traits: SharedScreenTraits,

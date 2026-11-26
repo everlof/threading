@@ -391,7 +391,7 @@ private final class FakeScreenSource: SharedScreenSource {
     var shareStatus: SharedScreenStatus = .live
     var shareTraits: SharedScreenTraits
     var shareTouchOwner: SharedScreenTouchOwner?
-    var consumers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
+    var consumers: [SharedScreenConsumerID: any SharedScreenConsumer] = [:]
     var taps: [CGPoint] = []
     var touches: [(phase: RemoteSimulatorTouchPhase, point: CGPoint)] = []
 
@@ -400,18 +400,18 @@ private final class FakeScreenSource: SharedScreenSource {
         shareTraits = traits
     }
 
-    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
+    func addShareConsumer(_ viewer: SharedScreenConsumerID, consumer: any SharedScreenConsumer) {
         consumers[viewer] = consumer
     }
 
-    func removeShareViewer(_ viewer: ScreenShareViewerID) {
+    func removeShareConsumer(_ viewer: SharedScreenConsumerID) {
         consumers[viewer] = nil
         if shareTouchOwner == .viewer(viewer) { shareTouchOwner = nil }
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: ScreenShareViewerID,
+        from viewer: SharedScreenConsumerID,
         completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         taps.append(point)
@@ -421,7 +421,7 @@ private final class FakeScreenSource: SharedScreenSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: ScreenShareViewerID
+        from viewer: SharedScreenConsumerID
     ) -> SharedScreenInputOutcome {
         touches.append((phase, point))
         switch phase {

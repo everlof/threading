@@ -46,9 +46,12 @@ Taking control back lifts a finger that is down and sends every watching phone i
 | Wire | `Packages/ThreadingRemoteKit/…/RemoteSimulatorShare.swift` | Modes, states, reasons, refusals, the binary frame, the client messages, the close code, every bound |
 | Kit | `Packages/ThreadingScreenKit/…/ScreenShareCenter.swift` | Viewers, access per message, the touch watchdog, state fan-out |
 | Kit | `ScreenShareFrameEncoder.swift`, `ScreenShareVideoEncoder.swift`, `ScreenShareViewerStream.swift` | Scaling, change detection, JPEG stills, H.264 video, the in-flight window |
-| Kit | `SharedScreenSource.swift`, `SharedScreenID.swift` | The seam: a source, a consumer, a resolver, a screen's traits, its id and its wire form, an owner |
+| Kit | `SharedScreenSource.swift`, `SharedScreenID.swift` | The seam: a source, a consumer and its role, the consumers a source keeps and their summary, a resolver, a screen's traits, its id and its wire form, an owner |
+| Kit | `ScreenClipKeeper.swift`, `ScreenClipRecorder.swift`, `ScreenClip.swift`, `ScreenClipWriter.swift` | The last 30 seconds: the ring consumer, its encoder and queue, the bounded ring, the movie written without encoding |
 | Host | `Core/ScreenSharing/ScreenSharingHost.swift` | Threading's half: the one center, a chat's screens while the door may show it, the phone control grant and the Mac's consent, the door's protocol |
 | Host | `SimulatorPhoneControlGrants.swift`, `SharedScreenID+Threading.swift` | Which devices phones may drive; Threading's ids as the kit holds them, and the check of what a phone addresses |
+| Host | `ScreenClipKeeping.swift` | Which tabs keep their last 30 seconds, the bound of four, and sending a clip to the chat |
+| Tab | `ScreenClipKeepingTab.swift` | The two menu rows and their behaviour, and the words every screen's status line uses, written once for every kind |
 | Source | `SimulatorPaneViewController` (`// MARK: - Simulator sharing`) | Frames, status, input through the pane's own path, the one finger |
 | Source | `RealDevicePaneViewController` (`// MARK: - Sharing`) | A cabled physical iPhone's frames and status; never input |
 | Resolver | `MainWindowController+ScreenSharing.swift` | A chat's screens: its Simulator workspace, then its iPhone tab |
@@ -206,10 +209,52 @@ differ.
 `maximumListedSimulators` is five: a workspace's four Simulators and the chat's iPhone. An older
 phone keeps its own bound of four and drops the iPhone only beside four Simulators.
 
+## The last 30 seconds
+
+Track B of [the plan](../feature-drafts/screen-sharing.md#in-the-chat): the Mac keeps a screen's
+last half minute while the person wants it, and one press puts it in the chat as a movie.
+
+- **A ring is a consumer.** **Keep the Last 30 Seconds** attaches a `ScreenClipKeeper` to the tab's
+  screen in the `ring` role, through the same seam as a viewer. So a hidden tab keeps capturing
+  while it is on, a tab that switches device starts the ring over, and a tab that closes ends it.
+  Keeping is per tab and only in memory (`ScreenClipKeeping`); it never survives a relaunch, and
+  four tabs keep theirs at most.
+- **It encodes for itself.** A viewer's stream skips pictures by that viewer's credit, so it cannot
+  also be the record. The recorder runs the phase 4 encoder in a session of its own on its own
+  queue, at up to thirty pictures a second, keeps the newest picture of a burst once the interval
+  passes, and asks for a keyframe every two seconds of the screen's own time (the pictures' times,
+  not the Mac's clock at encoding). A still screen costs one small keyframe and its two settle
+  frames each time.
+- **Whole groups, bounded twice.** The ring holds groups of pictures that each start at a
+  keyframe. A group goes once the group after it still reaches back thirty seconds, and the oldest
+  goes first when the bytes pass 16 MB; the newest group always stays. A keyframe with new
+  parameter sets, which is what a rotation is, drops everything before it, since a clip is one
+  stream. Nothing reaches disk until a clip is sent.
+- **Written without encoding again.** `ScreenClipWriter` puts each picture into an `.mp4` as it
+  was encoded, through an `AVAssetWriter` input with no output settings, at the time the screen
+  showed it. The file runs on a 90 kHz clock (to about ten microseconds, where nanoseconds would
+  overflow the format's 32-bit sample durations after four seconds), marks which samples stand
+  alone, and lasts until the moment the clip was cut, so a screen that stopped moving is seen to
+  have stopped.
+- **Into the chat by path.** **Send Last 30 Seconds** writes the movie in a temporary folder, files
+  it with the chat's attachments (`recordSnapshot`, the same custody an annotated image gets), and
+  stages a receipt beside the chat's input, or pastes the path into a terminal chat. The receipt
+  carries the copy's absolute path, because `video_frames` reads a movie by path. The person sends
+  it with what they write.
+- **The same everywhere.** Both panes offer the two rows right after recording, the header iPhone
+  button with them, and the commands `screen.lastSeconds.keep` and `screen.lastSeconds.send` act on
+  the visible screen, whichever kind it is. The status line's words come from the consumers'
+  summary through `SharedScreenStatusWords`: **Shown on iPhone** while a phone watches, **iPhone is
+  touching** while its finger is down, and **Keeping the last 30 seconds**.
+
+Not yet: the phone's Live Activity button, which waits for the broadcast (phase 5); touch marks and
+sound in the clip; and the agent asking for one itself, which is track A's.
+
 ## Scaling contract
 
 | Quantity | Expected | Stress | Rule |
 |---|---|---|---|
+| Rings | 0 | 4 per Mac | Refused past the bound; 30 s and 16 MB each, so 64 MB at most; memory only until sent |
 | Viewers | 1 | 4 per device, 8 per Mac | Refused past the bound with `tooManyViewers` |
 | Listed devices | 1 | 5 (a workspace's members and the chat's iPhone) | `maximumListedSimulators` |
 | Pictures | ~0 while still; ≤ 15/s as stills, ≤ 30/s as video while moving | Helper at 60 fps | Stills: two in flight; video: 256 KiB or six frames; newest waits, identical skipped |
@@ -272,6 +317,15 @@ if it ever shows up in a profile.
 - `RealDevicePaneTests` (`// MARK: - Sharing`): the contract, a frame's arrival time passed through,
   a never-shown iPhone tab found and kept live for a watching phone and released when it leaves,
   and input refused on a tab on screen.
+- `ScreenClipTests` (`ThreadingScreenKit`): the ring's time and byte bounds, a delta with nothing
+  to build on dropped, a new stream starting it over, a clip never starting inside a group; the
+  recorder's keyframe every two seconds of the screen's time, a still screen's cost, the newest of
+  a burst kept, a reset; the movie written sample for sample (the first sample is the keyframe's
+  own bytes, every time kept, the keyframes marked) and nothing written of an empty clip; the
+  keeper as a ring consumer, starting over on another screen and ending with its source.
+- `ScreenClipKeepingTests`: keeping per tab, the bound of four, a closed tab ending its ring, why a
+  send sent nothing, and a sent movie of the seconds the screen showed; the words every screen
+  uses. Each pane's tests check the two rows after recording and the status line while keeping.
 - `MobileSimulatorShareTests`: classifier, picture geometry, message decoding, reconnect policy,
   stage model, the Workspace refresh signal, an iPhone stage's words and an older Mac's records.
   `MobileSimulatorVideoDecoderTests` decodes a keyframe and a delta made by the Mac's encoder,

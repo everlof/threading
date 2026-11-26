@@ -5342,6 +5342,14 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         commandDisplayHosts.compactMap(\.currentRealDevice).first
     }
 
+    /// The visible screen whose last 30 seconds the commands keep and send: the focused host's
+    /// Simulator or iPhone, whichever its tab shows.
+    var commandClipTab: (any ScreenClipKeepingTab)? {
+        commandDisplayHosts.lazy.compactMap { host -> (any ScreenClipKeepingTab)? in
+            host.currentSimulator ?? host.currentRealDevice
+        }.first
+    }
+
     private var commandReview: GitReviewViewController? {
         commandDisplayHosts.compactMap(\.currentReview).first
     }

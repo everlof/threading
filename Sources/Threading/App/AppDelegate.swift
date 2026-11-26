@@ -2878,6 +2878,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorTouches, action: #selector(toggleSimulatorTouches)))
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorPresenter, action: #selector(toggleSimulatorPresenter)))
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorPhoneControl, action: #selector(toggleSimulatorPhoneControl)))
+        menu.addItem(commandItem(AppCommands.ID.toggleKeepingLastSeconds, action: #selector(toggleKeepingLastSeconds)))
+        menu.addItem(commandItem(AppCommands.ID.sendLastSeconds, action: #selector(sendLastSeconds)))
         menu.addItem(commandItem(AppCommands.ID.sessionInfo, action: #selector(openInfo)))
         menu.addItem(commandItem(AppCommands.ID.shell, action: #selector(toggleShell)))
         menu.addItem(commandItem(AppCommands.ID.displayPanel, action: #selector(toggleDisplayPanel)))
@@ -3213,6 +3215,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             // The refinement has nothing to refine while grouping is off.
             return values.groupByFact == nil && values.branchGrouping
         }
+        if menuItem.action == #selector(toggleKeepingLastSeconds) {
+            menuItem.state = mainWindowController?.commandClipTab?.isKeepingLastSeconds == true ? .on : .off
+        }
         if menuItem.action == #selector(toggleCompactTree) {
             menuItem.state = NativeSidebarPipelineOptions.compactTree ? .on : .off
             return true
@@ -3465,6 +3470,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             guard let simulator = mainWindowController?.commandSimulator,
                   simulator.canAllowPhoneControl else {
                 return .unavailable(L10n.string("Show an adopted iOS Simulator first."))
+            }
+        case AppCommands.ID.toggleKeepingLastSeconds:
+            guard let tab = mainWindowController?.commandClipTab else {
+                return .unavailable(L10n.string("Show a Simulator or an iPhone first."))
+            }
+            guard tab.canToggleKeepingLastSeconds else {
+                return .unavailable(L10n.string("Four screens keep their last 30 seconds already"))
+            }
+        case AppCommands.ID.sendLastSeconds:
+            guard let tab = mainWindowController?.commandClipTab else {
+                return .unavailable(L10n.string("Show a Simulator or an iPhone first."))
+            }
+            guard tab.canSendLastSeconds else {
+                return .unavailable(L10n.string("Keep the last 30 seconds first."))
             }
         case AppCommands.ID.togglePhoneMirror:
             guard let target = mainWindowController?.commandMirrorSource else {
@@ -3870,6 +3889,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             mainWindowController?.commandSimulator?.togglePresenterWindow()
         case AppCommands.ID.toggleSimulatorPhoneControl:
             mainWindowController?.commandSimulator?.togglePhoneControl()
+        case AppCommands.ID.toggleKeepingLastSeconds:
+            mainWindowController?.commandClipTab?.toggleKeepingLastSeconds()
+        case AppCommands.ID.sendLastSeconds:
+            mainWindowController?.commandClipTab?.sendLastSeconds()
         case AppCommands.ID.togglePhoneMirror:
             if let target = mainWindowController?.commandMirrorSource {
                 target.browser.togglePhoneMirror(source: target.source)
@@ -4500,6 +4523,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     @objc private func toggleSimulatorPhoneControl() {
         _ = hostCommandPlane.invoke(commandID: AppCommands.ID.toggleSimulatorPhoneControl)
+    }
+
+    @objc private func toggleKeepingLastSeconds() {
+        _ = hostCommandPlane.invoke(commandID: AppCommands.ID.toggleKeepingLastSeconds)
+    }
+
+    @objc private func sendLastSeconds() {
+        _ = hostCommandPlane.invoke(commandID: AppCommands.ID.sendLastSeconds)
     }
 
     @objc private func jumpToReviewFile() {

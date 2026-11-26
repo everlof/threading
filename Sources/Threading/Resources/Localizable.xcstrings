@@ -20563,6 +20563,17 @@
         }
       }
     },
+    "Could not write the movie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunde inte skriva filmen"
+          }
+        }
+      }
+    },
     "Couldn't continue the conversation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28672,6 +28683,17 @@
         }
       }
     },
+    "Four screens keep their last 30 seconds already" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fyra skärmar sparar redan sina senaste 30 sekunder"
+          }
+        }
+      }
+    },
     "Frameworks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33459,6 +33481,17 @@
         }
       }
     },
+    "Keep the Last 30 Seconds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spara de senaste 30 sekunderna"
+          }
+        }
+      }
+    },
     "Keep the Original" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33477,6 +33510,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Behåll chatten i sidofältet"
+          }
+        }
+      }
+    },
+    "Keep the last 30 seconds first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spara de senaste 30 sekunderna först."
           }
         }
       }
@@ -33547,6 +33591,17 @@
         }
       }
     },
+    "Keeping the last 30 seconds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparar de senaste 30 sekunderna"
+          }
+        }
+      }
+    },
     "Keeps agents running while Threading is closed. Still experimental." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33565,6 +33620,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sparar den synliga webbsidan som projektets godkända bild av den."
+          }
+        }
+      }
+    },
+    "Keeps the visible screen's last 30 seconds in memory, ready to send to the chat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparar den synliga skärmens senaste 30 sekunder i minnet, redo att skickas till chatten."
+          }
+        }
+      }
+    },
+    "Keeps this screen's last 30 seconds in memory while it is on, ready to send to the chat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparar skärmens senaste 30 sekunder i minnet medan det är på, redo att skickas till chatten."
           }
         }
       }
@@ -33763,6 +33840,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stor"
+          }
+        }
+      }
+    },
+    "Last 30 seconds of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senaste 30 sekunderna av %@"
           }
         }
       }
@@ -41650,6 +41738,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga ändringar har lagts till i index."
+          }
+        }
+      }
+    },
+    "Nothing kept yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inget sparat än"
           }
         }
       }
@@ -56251,6 +56350,17 @@
         }
       }
     },
+    "Send Last 30 Seconds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skicka de senaste 30 sekunderna"
+          }
+        }
+      }
+    },
     "Send Notes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56615,6 +56725,17 @@
         }
       }
     },
+    "Sending the last 30 seconds…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickar de senaste 30 sekunderna…"
+          }
+        }
+      }
+    },
     "Sending to Threading’s private inbox…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56670,6 +56791,28 @@
         }
       }
     },
+    "Sends the last 30 seconds to the chat as a movie." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickar de senaste 30 sekunderna till chatten som en film."
+          }
+        }
+      }
+    },
+    "Sends the visible screen's last 30 seconds to its chat as a movie." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickar den synliga skärmens senaste 30 sekunder till dess chatt som en film."
+          }
+        }
+      }
+    },
     "Sends where there is a send button, otherwise starts a new line." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56721,6 +56864,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skickas en gång före uppgiften och ramar in hur chatten ska arbetas med."
+          }
+        }
+      }
+    },
+    "Sent the last 30 seconds to the chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickade de senaste 30 sekunderna till chatten"
           }
         }
       }
@@ -58164,6 +58318,17 @@
         }
       }
     },
+    "Show a Simulator or an iPhone first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa en simulator eller en iPhone först."
+          }
+        }
+      }
+    },
     "Show a browser before saving a baseline." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -59088,6 +59253,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visas bredvid en chatt medan dess agent arbetar."
+          }
+        }
+      }
+    },
+    "Shown on iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visas på iPhone"
           }
         }
       }
@@ -65474,6 +65650,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chatten och dess agent använder nu samma checkout."
+          }
+        }
+      }
+    },
+    "The chat cannot take it now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatten kan inte ta emot den nu"
           }
         }
       }

@@ -1836,6 +1836,7 @@ final class DisplayPaneController: NSViewController {
       control: physicalDeviceControl ?? PersistentPhysicalDeviceControl()
     )
     addChild(controller)
+    controller.chatSessionID = sessionID
     controller.onSelectedDeviceChange = { [weak self] _ in
       self?.persist(sessionID)
       ScreenSharingHost.shared.screensChanged(in: sessionID)

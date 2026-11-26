@@ -254,27 +254,27 @@ private final class SocketTestSource: SharedScreenSource {
     let shareStatus: SharedScreenStatus = .live
     let shareTraits = SharedScreenTraits(input: .oneFinger)
     var shareTouchOwner: SharedScreenTouchOwner?
-    var viewers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
+    var viewers: [SharedScreenConsumerID: any SharedScreenConsumer] = [:]
     var taps: [CGPoint] = []
 
     init(deviceID: SimulatorDeviceID) {
         shareScreenID = SharedScreenID(simulator: deviceID)
     }
 
-    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
+    func addShareConsumer(_ viewer: SharedScreenConsumerID, consumer: any SharedScreenConsumer) {
         viewers[viewer] = consumer
         if let image = try? picture(width: 40, height: 80, shade: 0.6) {
             consumer.shareSource(self, didShow: image, at: .now)
         }
     }
 
-    func removeShareViewer(_ viewer: ScreenShareViewerID) {
+    func removeShareConsumer(_ viewer: SharedScreenConsumerID) {
         viewers[viewer] = nil
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: ScreenShareViewerID,
+        from viewer: SharedScreenConsumerID,
         completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         taps.append(point)
@@ -284,7 +284,7 @@ private final class SocketTestSource: SharedScreenSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: ScreenShareViewerID
+        from viewer: SharedScreenConsumerID
     ) -> SharedScreenInputOutcome {
         .accepted
     }

@@ -4466,7 +4466,7 @@ command palette (**Allow or Stop iPhone Control of Simulator**). Allowing it ask
 control permission for that device if it was not given yet, and it is remembered for that exact
 device until you turn it off. Without it the phone shows **View only**, and a tap brings up the
 controls instead of reaching the device. While a phone watches, the device's status line says
-**On iPhone**; while its finger is down it says **iPhone is touching**, and the touch shows as a
+**Shown on iPhone**; while its finger is down it says **iPhone is touching**, and the touch shows as a
 mark when Show Touches is on. The device has one finger: a click on the Mac, another phone, or an
 agent cannot lift a finger someone is holding — the agent is told to try again. A phone paired as
 view-only always only watches. Pictures pause while the Mac installs or opens an app and resume by
@@ -4558,6 +4558,18 @@ delivery stay pending.
 **Start or Stop Simulator Recording**, **Show or Hide Simulator Touches** and **Open or Close
 Simulator Presenter Window** are commands too — in the command palette and the View menu, with no
 default shortcut; assign one in **Settings → Keyboard**.
+
+**The last 30 seconds.** For the bug that just happened: turn on **Keep the Last 30 Seconds** in
+the device's **⌄** or right-click menu, and Threading keeps the device's last half minute in memory,
+for as long as it stays on. The status line says **Keeping the last 30 seconds**, and the device keeps
+being captured while you look at another tab. When something goes wrong, choose **Send Last 30
+Seconds**: the moments before it become a movie in the chat, beside its input, ready to send with
+what you write, and the agent opens it by its path with `video_frames`. Nothing is written to disk
+before you send, and turning it off or closing the tab forgets what was kept. Up to four devices
+keep theirs at once. The same two rows are on a physical iPhone's menu, and both are commands —
+**Keep the Last 30 Seconds** and **Send Last 30 Seconds** — in the command palette and the View
+menu, acting on the device you are looking at; assign a shortcut in **Settings → Keyboard** to send
+without reaching for the mouse.
 
 The device chip switches between available iPhones without creating another kind of window. A
 helper or Xcode compatibility failure stays in the tab, with a reason and retry; Threading never
@@ -4725,6 +4737,8 @@ The toolbar offers the same capture and presentation controls as the Simulator:
 - **Presenter Window** shows the phone alone for screen sharing, with **Keep on Top** in its context
   menu. It continues previewing after you switch tabs. Input still requires the phone pane to be
   visible and its exact-device control grant to be active.
+- **Keep the Last 30 Seconds** and **Send Last 30 Seconds**, after Record, work as they do for a
+  Simulator: the phone's last half minute, kept in memory while on, sent to the chat as a movie.
 
 Right-click the device for these actions. Screenshot, recording, touch-overlay and presenter
 commands are also in the command palette and can receive shortcuts in Keyboard Settings. Physical

@@ -37,10 +37,11 @@ MODULE_BOUNDARIES = {
     ),
     "ThreadingScreenKit": (
         pathlib.Path("Packages/ThreadingScreenKit/Sources/ThreadingScreenKit"),
-        # The share core encodes on the Mac: vImage scales, ImageIO writes stills and VideoToolbox
-        # writes H.264. It never draws, never names the app and never imports AppKit.
-        {"Foundation", "Accelerate", "CoreGraphics", "CoreMedia", "CoreVideo", "ImageIO", "os",
-         "ThreadingRemoteKit", "UniformTypeIdentifiers", "VideoToolbox"},
+        # The share core encodes on the Mac: vImage scales, ImageIO writes stills, VideoToolbox
+        # writes H.264 and AVFoundation writes a clip's movie without encoding it again. It never
+        # draws, never names the app and never imports AppKit.
+        {"Foundation", "Accelerate", "AVFoundation", "CoreGraphics", "CoreMedia", "CoreVideo", "ImageIO",
+         "os", "ThreadingRemoteKit", "UniformTypeIdentifiers", "VideoToolbox"},
     ),
     "Threading/Application": (
         pathlib.Path("Sources/Threading/Application"),

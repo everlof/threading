@@ -151,7 +151,7 @@ final class SimulatorPaneViewController: NSViewController {
     /// presenter window on a call, or recording, keeps a live device while they switch to another
     /// session.
     private var wantsFrames: Bool {
-        isPresented || presenter != nil || streamRecorder != nil || !shareViewers.isEmpty
+        isPresented || presenter != nil || streamRecorder != nil || !shareConsumers.isEmpty
     }
     private let hiddenTransportGrace: Duration
     private let liveFrameWait: Duration
@@ -423,7 +423,7 @@ final class SimulatorPaneViewController: NSViewController {
     private var presenter: SimulatorPresenterWindowController?
     /// Phones watching this device through screen sharing (`ScreenShareCenter`). Each keeps
     /// frames flowing the way the presenter window does, and none of them owns the device.
-    private var shareViewers: [ScreenShareViewerID: any SharedScreenConsumer] = [:]
+    private var shareConsumers = SharedScreenConsumers()
     /// When the picture on screen was captured, for a phone that arrives while it is shown.
     private var shownFrameTime = SharedScreenTime.now
     /// Shows a presenter window. A test seam: a hosted test builds the window but never orders it
@@ -1220,9 +1220,7 @@ final class SimulatorPaneViewController: NSViewController {
         // A movie left unfinished is unplayable; closing the tab finishes it where it stands.
         if isRecording { stopRecording() }
         closePresenterWindow()
-        let watchers = Array(shareViewers.values)
-        shareViewers.removeAll()
-        watchers.forEach { $0.shareSourceDidGoAway(self) }
+        shareConsumers.goAway(from: self)
         isPresented = false
         hiddenTransportReleaseTask?.cancel()
         hiddenTransportReleaseTask = nil
@@ -2875,7 +2873,7 @@ final class SimulatorPaneViewController: NSViewController {
         if orientation != displayedFrameOrientation { cancelWorkspaceTouch() }
         displayedFrameOrientation = orientation
         shownFrameTime = time
-        for consumer in shareViewers.values { consumer.shareSource(self, didShow: frame, at: time) }
+        shareConsumers.show(frame, at: time, from: self)
         let image = NSImage(cgImage: frame, size: .zero)
         let previousSize = screenView.image?.size
         screenView.image = image
@@ -3447,6 +3445,7 @@ final class SimulatorPaneViewController: NSViewController {
         entries += captureEntries()
         entries.append(.separator)
         entries += recordEntries(explained: false)
+        entries += lastSecondsMenuEntries()
 
         if includesNotes {
             entries.append(.separator)
@@ -3739,7 +3738,7 @@ final class SimulatorPaneViewController: NSViewController {
             case .direct, .sharedMemory, .android: break
             }
             if let control = controlStatus() { status.append(control) }
-            if let sharing = shareStatusLine() { status.append(sharing) }
+            status += shareStatusParts()
             // A tile beside peers is narrow: what needs attention leads, and the runtime (also in
             // the name's tooltip) is the quiet line only when there is nothing else to say.
             if !(isWorkspaceMember && workspaceRole != .solo && !status.isEmpty) {
@@ -3937,9 +3936,9 @@ extension SimulatorPaneViewController: SharedScreenSource {
 
     var shareTouchOwner: SharedScreenTouchOwner? { touchStreamActive ? touchStreamOwner : nil }
 
-    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer) {
-        shareViewers[viewer] = consumer
-        // The stream now has a viewer even if this pane is hidden.
+    func addShareConsumer(_ id: SharedScreenConsumerID, consumer: any SharedScreenConsumer) {
+        shareConsumers.add(consumer, as: id)
+        // The stream now has a consumer even if this pane is hidden.
         hiddenTransportReleaseTask?.cancel()
         hiddenTransportReleaseTask = nil
         if let device = lease?.device {
@@ -3960,16 +3959,16 @@ extension SimulatorPaneViewController: SharedScreenSource {
         renderState()
     }
 
-    func removeShareViewer(_ viewer: ScreenShareViewerID) {
-        guard shareViewers.removeValue(forKey: viewer) != nil else { return }
-        if touchStreamActive, touchStreamOwner == .viewer(viewer) { cancelWorkspaceTouch() }
+    func removeShareConsumer(_ id: SharedScreenConsumerID) {
+        guard shareConsumers.remove(id) else { return }
+        if touchStreamActive, touchStreamOwner == .viewer(id) { cancelWorkspaceTouch() }
         releaseFramesIfUnwatched()
         renderState()
     }
 
     func shareTap(
         at point: CGPoint,
-        from viewer: ScreenShareViewerID,
+        from viewer: SharedScreenConsumerID,
         completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     ) {
         guard lease != nil else {
@@ -3993,7 +3992,7 @@ extension SimulatorPaneViewController: SharedScreenSource {
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: ScreenShareViewerID
+        from viewer: SharedScreenConsumerID
     ) -> SharedScreenInputOutcome {
         let owner = SharedScreenTouchOwner.viewer(viewer)
         switch phase {
@@ -4070,19 +4069,31 @@ extension SimulatorPaneViewController: SharedScreenSource {
     /// Who holds the finger changed: the status line says when a phone does, and every watching
     /// phone hears it.
     private func touchOwnershipChanged() {
-        guard !shareViewers.isEmpty else { return }
+        guard !shareConsumers.isEmpty else { return }
         renderState()
         // `renderState` says nothing while the pane's view has never been loaded.
         notifyShareViewersChanged()
     }
 
     private func notifyShareViewersChanged() {
-        for consumer in Array(shareViewers.values) { consumer.shareSourceDidChange(self) }
+        shareConsumers.changed(self)
     }
 
-    /// The pane's quiet line says when a phone is watching, and louder when one is touching.
-    private func shareStatusLine() -> String? {
-        if touchStreamActive, case .viewer = touchStreamOwner { return L10n.string("iPhone is touching") }
-        return shareViewers.isEmpty ? nil : L10n.string("On iPhone")
+    /// The pane's quiet line says who is taking its pictures, in the words every screen uses, and
+    /// louder when a phone is touching.
+    private func shareStatusParts() -> [String] {
+        let phoneTouches: Bool
+        if touchStreamActive, case .viewer = touchStreamOwner { phoneTouches = true } else { phoneTouches = false }
+        return SharedScreenStatusWords.parts(for: shareConsumers.summary, viewerHoldsFinger: phoneTouches)
+    }
+}
+
+// MARK: - Last 30 seconds
+
+extension SimulatorPaneViewController: ScreenClipKeepingTab {
+    var chatSessionID: SessionID? { annotationSessionID }
+
+    func showClipMessage(_ message: String) {
+        flashStatus(message)
     }
 }

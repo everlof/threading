@@ -4,8 +4,8 @@ import ThreadingRemoteKit
 
 // MARK: - Values
 
-/// One attached viewer, minted by the center for each socket it serves.
-public struct ScreenShareViewerID: Hashable, Sendable {
+/// One consumer of a screen's pictures: a viewer the center minted for a socket, or a ring.
+public struct SharedScreenConsumerID: Hashable, Sendable {
     public let rawValue: UUID
 
     public init(_ rawValue: UUID = UUID()) {
@@ -40,7 +40,7 @@ public struct SharedScreenTime: Comparable, Hashable, Sendable {
 public enum SharedScreenTouchOwner: Equatable, Sendable {
     /// The person at the host, in the pane or its presenter window.
     case local
-    case viewer(ScreenShareViewerID)
+    case viewer(SharedScreenConsumerID)
 }
 
 /// Where a shared screen stands, as its source knows it.
@@ -107,27 +107,37 @@ public protocol SharedScreenSource: AnyObject {
     var shareStatus: SharedScreenStatus { get }
     var shareTraits: SharedScreenTraits { get }
     var shareTouchOwner: SharedScreenTouchOwner? { get }
-    /// Starts pictures for the viewer, adopting the device first when nothing has yet. The
+    /// Starts pictures for the consumer, adopting the device first when nothing has yet. The
     /// consumer gets the picture already on screen at once, with the time it was shown, then hears
-    /// every picture and every change until `removeShareViewer`.
-    func addShareViewer(_ viewer: ScreenShareViewerID, consumer: any SharedScreenConsumer)
-    /// Stops the viewer's pictures and lifts any finger it still holds.
-    func removeShareViewer(_ viewer: ScreenShareViewerID)
+    /// every picture and every change until `removeShareConsumer`.
+    func addShareConsumer(_ id: SharedScreenConsumerID, consumer: any SharedScreenConsumer)
+    /// Stops the consumer's pictures and lifts any finger it still holds.
+    func removeShareConsumer(_ id: SharedScreenConsumerID)
     func shareTap(
         at point: CGPoint,
-        from viewer: ScreenShareViewerID,
+        from viewer: SharedScreenConsumerID,
         completion: @escaping @MainActor (SharedScreenInputOutcome) -> Void
     )
     func shareTouch(
         _ phase: RemoteSimulatorTouchPhase,
         at point: CGPoint,
-        from viewer: ScreenShareViewerID
+        from viewer: SharedScreenConsumerID
     ) -> SharedScreenInputOutcome
+}
+
+/// What a consumer is to the screen it takes pictures from. A screen's tab says who is taking its
+/// pictures by these, and nothing else about a consumer reaches the tab.
+public enum SharedScreenConsumerRole: Hashable, Sendable {
+    /// Someone watching from elsewhere: a paired phone now, people at an address later.
+    case viewer
+    /// The screen's last moments, kept on the Mac until they are sent.
+    case ring
 }
 
 /// Anything that takes a screen's pictures.
 @MainActor
 public protocol SharedScreenConsumer: AnyObject {
+    var shareRole: SharedScreenConsumerRole { get }
     /// Every upright picture the source shows, and when. Called on the main actor at the stream's
     /// rate, so it must only hand the image on.
     func shareSource(_ source: any SharedScreenSource, didShow image: CGImage, at time: SharedScreenTime)
@@ -142,4 +152,74 @@ public protocol SharedScreenConsumer: AnyObject {
 @MainActor
 public protocol SharedScreenResolving: AnyObject {
     func sharedScreens(for owner: ScreenOwnerID) -> [any SharedScreenSource]
+}
+
+// MARK: - Consumers
+
+/// Who is taking a screen's pictures, as one summary its tab is drawn from, whatever kind of
+/// screen it is.
+public struct SharedScreenConsumerSummary: Equatable, Sendable {
+    public var viewers = 0
+    public var keepsLastMoments = false
+
+    public init(viewers: Int = 0, keepsLastMoments: Bool = false) {
+        self.viewers = viewers
+        self.keepsLastMoments = keepsLastMoments
+    }
+}
+
+/// The consumers taking one screen's pictures, as its source keeps them, so every source hands
+/// pictures on, reports changes and ends its consumers the same way. A consumer is demand: while
+/// this is not empty, the source keeps capturing.
+@MainActor
+public struct SharedScreenConsumers {
+    private var consumers: [SharedScreenConsumerID: any SharedScreenConsumer] = [:]
+
+    public init() {}
+
+    public var isEmpty: Bool { consumers.isEmpty }
+
+    public var summary: SharedScreenConsumerSummary {
+        var summary = SharedScreenConsumerSummary()
+        for consumer in consumers.values {
+            switch consumer.shareRole {
+            case .viewer: summary.viewers += 1
+            case .ring: summary.keepsLastMoments = true
+            }
+        }
+        return summary
+    }
+
+    public mutating func add(_ consumer: any SharedScreenConsumer, as id: SharedScreenConsumerID) {
+        consumers[id] = consumer
+    }
+
+    /// Forgets the consumer; false when it was not one.
+    @discardableResult
+    public mutating func remove(_ id: SharedScreenConsumerID) -> Bool {
+        consumers.removeValue(forKey: id) != nil
+    }
+
+    /// Hands a picture to every consumer.
+    public func show(_ image: CGImage, at time: SharedScreenTime, from source: any SharedScreenSource) {
+        for consumer in consumers.values {
+            consumer.shareSource(source, didShow: image, at: time)
+        }
+    }
+
+    public func changed(_ source: any SharedScreenSource) {
+        // A consumer may end itself while hearing it, so the list is copied first.
+        for consumer in Array(consumers.values) {
+            consumer.shareSourceDidChange(source)
+        }
+    }
+
+    /// Tells every consumer the screen went away, once, and forgets them all.
+    public mutating func goAway(from source: any SharedScreenSource) {
+        let leaving = Array(consumers.values)
+        consumers.removeAll()
+        for consumer in leaving {
+            consumer.shareSourceDidGoAway(source)
+        }
+    }
 }

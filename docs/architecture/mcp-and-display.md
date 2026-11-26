@@ -1174,14 +1174,17 @@ kind from its extension, so a kept row that did not would vanish — but are del
 from the terminal scan: `git format-patch` prints a column of patches and none is a handoff.
 
 **`video_frames` is the one tool that exists because of what an agent kept doing instead.**
-Screen recordings arrive here as a quoted path in a prompt — never as an attachment, since the
-attachment store has only ever held images. So every recording began with the agent shelling out
+Screen recordings arrive here as a quoted path in a prompt. So every recording began with the agent shelling out
 to `ffprobe` and `ffmpeg`, and the transcripts show that costing between 4 and 35 shell calls per
 clip, with the same three mistakes each time: a `drawtext` filter that this machine's Homebrew
 `ffmpeg` is built without, so numbering the cells fails; a contact sheet dense enough to cover the
 clip but too downscaled to read, which then bought nine crop-and-zoom passes; and
 `select='gt(scene,N)'`, which on a screen recording picks one frame, pads the rest of the grid
 black, and misses the transient the uniform sample caught.
+
+A screen's last 30 seconds (`ScreenClipChatHandoff`) is the one movie also filed in the attachment
+store. Its receipt carries the copy's absolute path, because this tool reads a movie by path and
+never looks in the store.
 
 The tool answers all three by construction. It decodes through `AVAssetImageGenerator`
 (`VideoFrameSheet`), so there is no `ffmpeg` and no filter to be missing. The cell-to-time table
