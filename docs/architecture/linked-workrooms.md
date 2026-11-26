@@ -233,7 +233,9 @@ mine to answer". Three layers carry it, and only the first two route anything:
   the question in the asking chat's Workroom tab (`SessionNotificationOpened.workroomQuestionID`),
   and a `workroom` notification to owner devices, which register the kind under *Requests for my
   input*. Only a device that consented to previews gets the text as the body; the others get the
-  question's title. No badge: the icon count is the participant's.
+  question's title. No badge: the icon count is the participant's. A person's message spares their
+  own devices (`workroomDeviceIDs(for:)`): an owner phone that holds their membership too is where
+  it was just written. See *Nobody is told what they wrote*, below.
 
 `WorkroomNote.to` is optional and absent from every older note, so earlier builds decode the record
 and show the message as an ordinary one. The entry DTO carries `to` and `toName`; the phone tags it
@@ -398,11 +400,21 @@ from their own phone.
   membership's registration (`RemoteNotificationRegistrationDTO.workroomEvents`, string tokens, so a
   newer kind reaches an older Mac as `unknown` instead of failing the registration). The Mac keeps the
   choice on the subscription record and sends each notice only to devices that chose its kind
-  (`deliverWorkroom(_:person:badge:news:)`); a phone that predates the choice sends none and hears
-  everything. Questions, messages and reminders may sound; a change or a closure never does. The
+  (`deliverWorkroom(_:person:badge:news:sparing:)`); a phone that predates the choice sends none and
+  hears everything. Questions, messages and reminders may sound; a change or a closure never does. The
   phone's **Settings ▸ Notifications** shows a Linked Workroom section with a switch per kind, and
   nothing else on a phone whose every pairing is a membership; the inbox's ⋯ menu opens it. Someone
   who had switched off the old single "Questions for me" starts with every new kind off.
+- **Nobody is told what they wrote.** A phone keeps one device id for every pairing it holds
+  (`RemoteDeviceIdentity`), so the owner trying the app as a person on their own iPhone holds the
+  owner pairing and that person's membership under one id. On 2026-11-26 the owner's comment then
+  reached that phone as the person's news, and the owner got their own words back as "David
+  Everlöf commented". The writer's devices are spared (`sparing:` on `deliverWorkroom` and
+  `deliverWorkroomToOwner`, applied to the live socket and the push alike): the owner's comment
+  skips every device paired as the owner's (`RemoteAccessCoordinator.ownerDeviceIDs`), and a
+  person's message to the owner skips that person's devices. The person's other devices, the asking
+  chat's mail and the Mac's banner are unchanged. A reminder is not spared: the owner sends it to
+  make the person's phone ring, and on their own phone that is how they see what it says.
 - **A room about to close reminds its people, once.** On each host refresh — at launch, after an
   opening or a close, and every five minutes — `remindRoomsClosingSoon` finds the open rooms whose
   time runs out within a day (`workroomsClosingSoon`, the open publications' index, four pages of

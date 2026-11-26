@@ -4250,7 +4250,8 @@ switch it on in **Settings ▸ Workrooms**.
   Notifications ▸ Linked Workroom**, also reachable from **⋯ ▸ Notifications…** in their inbox; a
   changed or withdrawn question and a closed room never make a sound. A phone that only answers
   workroom questions shows only these switches. The app and the web page tell the person that you
-  see when they first open a question.
+  see when they first open a question. If you try the app as a person on your own iPhone, your
+  comments are not announced back to it, and nor is what you write to yourself as that person.
 - **By chat, on the phone.** The person's questions are listed by the chat that asked them, each
   with its own mark, its name, the room it asked in and how many questions and messages wait;
   chats with nothing waiting come last. A chat opens to its questions under what its room is for,

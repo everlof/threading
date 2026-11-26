@@ -567,6 +567,64 @@ final class RemoteNotificationSubscriptionStoreTests: XCTestCase {
         XCTAssertEqual(service.workroomReach(person: person).silenced, [])
     }
 
+    /// The owner tried the app as a person: one phone held the owner's pairing and the person's
+    /// membership under the one device id a phone keeps for every pairing, so the owner's comment
+    /// reached it as the person's news and told the owner their own words. A person's message to
+    /// the owner came back the same way. The writer's devices are spared, and nobody else's.
+    func testWorkroomNewsSparesTheDevicesOfWhoeverWroteIt() async {
+        let service = RemoteNotificationService(subscriptionStore: ControllableNotificationSubscriptionStore())
+        defer { service.reset() }
+        var pushed: [String] = []
+        var delivered: XCTestExpectation?
+        service.configureHostedPushSender(serviceURL: { self.productionServiceURL }, isAvailable: { true }) {
+            _, registration, _ in
+            pushed.append(registration)
+            delivered?.fulfill()
+            return .init(statusCode: 200, reason: "Accepted", apnsID: nil)
+        }
+        let person = WorkroomPersonID()
+        let ownerPairing = RemoteAuthorization(shareID: "owner-1", capability: .interact, scope: .allSessions,
+                                               boundDeviceID: "owner-phone")
+        func membership(on device: String) -> RemoteAuthorization {
+            RemoteAuthorization(shareID: "account-david-test", capability: .interact,
+                                scope: .workroomPerson(person), boundDeviceID: device)
+        }
+        func hostedID(_ name: String) -> String { "th_push_\(name)_" + String(repeating: "a", count: 40) }
+        for (authorization, name) in [(ownerPairing, "owner"), (membership(on: "owner-phone"), "test"),
+                                      (membership(on: "person-phone"), "person")] {
+            let registration = RemoteNotificationRegistrationDTO(
+                deviceToken: String(repeating: "ab", count: 32), hostedRegistrationID: hostedID(name),
+                environment: .sandbox, enabledKinds: [.workroom], soundEnabledKinds: [.workroom]
+            )
+            XCTAssertEqual(
+                service.register(registration, deviceID: authorization.boundDeviceID!, authorization: authorization),
+                .registered(RemoteNotificationRegistrationResponseDTO(delivery: .push))
+            )
+        }
+        let comment = RemoteNotificationEventDTO(kind: .workroom, hostID: "host", sessionID: "question",
+                                                 title: "David commented", body: "Sounds good, go")
+
+        delivered = expectation(description: "the person's own phone")
+        XCTAssertEqual(service.deliverWorkroom(comment, person: person, badge: 1, news: .message,
+                                               sparing: ["owner-phone"]), 1)
+        await fulfillment(of: [delivered!], timeout: 2)
+        XCTAssertEqual(pushed, [hostedID("person")], "the owner's comment reached the owner's phone")
+
+        delivered = expectation(description: "every device of the person")
+        delivered?.expectedFulfillmentCount = 2
+        XCTAssertEqual(service.deliverWorkroom(comment, person: person, badge: 1, news: .message), 2,
+                       "news nobody on a device wrote reaches all of the person's")
+        await fulfillment(of: [delivered!], timeout: 2)
+
+        delivered = nil
+        XCTAssertEqual(service.deliverWorkroomToOwner(comment, withoutPreview: comment, sparing: ["owner-phone"]), 0,
+                       "a message the person wrote on the owner's phone came back to it")
+        delivered = expectation(description: "the owner's phone")
+        XCTAssertEqual(service.deliverWorkroomToOwner(comment, withoutPreview: comment), 1,
+                       "the agent bringing the owner in still reaches them there")
+        await fulfillment(of: [delivered!], timeout: 2)
+    }
+
     private func ownerAuthorization(
         expiresAt: Date? = nil
     ) -> RemoteAuthorization {

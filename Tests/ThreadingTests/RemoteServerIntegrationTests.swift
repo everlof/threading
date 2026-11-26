@@ -6708,6 +6708,7 @@ final class RemoteGuestSharePersistenceTests: HostedStoreTestCase {
     private static let viktorMember = "wm_" + String(repeating: "v", count: 43)
     private static let annaMember = "wm_" + String(repeating: "a", count: 43)
     private static let strangerMember = "wm_" + String(repeating: "s", count: 43)
+    private static let testerMember = "wm_" + String(repeating: "t", count: 43)
 
     /// A scratch workroom store with one person, never the developer's own `mailbox.db`.
     private func workroomStore() async throws -> (ControllerStore, WorkroomPersonID, URL) {
@@ -6773,6 +6774,40 @@ final class RemoteGuestSharePersistenceTests: HostedStoreTestCase {
         XCTAssertEqual(shares.shares.map(\.id), ["account-" + person.description])
         XCTAssertEqual(shares.shares.first?.targetKind, .workroomPerson)
         XCTAssertEqual(shares.shares.first?.members.count, 2)
+    }
+
+    /// The owner tries the app as a person on their own phone. Its owner pairing and the person's
+    /// membership are known by the one device id the phone keeps, which is what keeps a comment
+    /// written in one role from coming back to that phone as the other role's news.
+    func testAnOwnersPhoneThatAlsoAnswersAsAPersonIsKnownByOneDeviceID() async throws {
+        let (store, _, directory) = try await workroomStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let tester = WorkroomPersonID()
+        _ = try await store.addWorkroomPerson(id: tester, handle: "david-test", name: "David (test)", language: "sv")
+        _ = try await store.inviteWorkroomAccount(tester, expiresAt: Date(timeIntervalSinceNow: 3_600))
+        let coordinator = makeCoordinator(guestShareStore: InMemoryRemoteGuestShareStore())
+        coordinator.workroomStore = { store }
+        let owner = OwnerClaimServiceDouble(redeemable: ["th_claim_owner": "owner-phone"])
+        coordinator.ownerClaimService = { claim, deviceID in try owner.redeem(claim, deviceID) }
+        let members = MemberClaimServiceDouble([
+            "th_member_phone": ("owner-phone", tester.description, Self.testerMember),
+            "th_member_pad": ("owner-pad", tester.description, Self.testerMember),
+        ])
+        coordinator.memberClaimService = { claim, deviceID in try members.redeem(claim, deviceID) }
+
+        let paired = await coordinator.redeemOwnerClaim(claim: "th_claim_owner", deviceID: "owner-phone",
+                                                        displayName: "iPhone")
+        XCTAssertNotNil(paired)
+        let phone = await coordinator.redeemMemberClaim(claim: "th_member_phone", deviceID: "owner-phone",
+                                                        displayName: "iPhone")
+        XCTAssertNotNil(phone, "the owner's phone was refused as the person")
+        let pad = await coordinator.redeemMemberClaim(claim: "th_member_pad", deviceID: "owner-pad",
+                                                      displayName: "iPad")
+        XCTAssertNotNil(pad)
+
+        XCTAssertEqual(coordinator.ownerDeviceIDs, ["owner-phone"])
+        XCTAssertEqual(coordinator.workroomDeviceIDs(for: tester), ["owner-phone", "owner-pad"])
+        XCTAssertEqual(coordinator.workroomDeviceIDs(for: WorkroomPersonID()), [], "another person's devices")
     }
 
     /// Whatever the service says, a device is not admitted for a person this Mac never invited

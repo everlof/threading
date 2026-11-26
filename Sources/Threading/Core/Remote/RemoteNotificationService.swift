@@ -348,12 +348,13 @@ final class RemoteNotificationService {
     /// Linked Workroom news for one person who answers in the app. It goes to that person's
     /// memberships alone, and only to the devices where they chose to hear this kind of news —
     /// live to an open phone, and as a push carrying their waiting count as the badge otherwise.
-    /// Only news that waits on them may sound. Returns how many devices it reached.
+    /// Only news that waits on them may sound. `sparing` names the devices of whoever wrote it,
+    /// which would only hear their own words back. Returns how many devices it reached.
     @discardableResult
     func deliverWorkroom(_ event: RemoteNotificationEventDTO, person: WorkroomPersonID, badge: Int,
-                         news: RemoteWorkroomNotificationEvent) -> Int {
+                         news: RemoteWorkroomNotificationEvent, sparing writer: Set<String> = []) -> Int {
         let summary = deliverIndependentEvent(event, badge: badge, allowsSound: news.mayPlaySound) {
-            $0.authorization.scope.workroomPerson == person && $0.hears(news)
+            $0.authorization.scope.workroomPerson == person && $0.hears(news) && !writer.contains($0.deviceID)
         }
         return summary.liveRecipients + summary.pushTargets
     }
@@ -381,12 +382,15 @@ final class RemoteNotificationService {
     /// A Linked Workroom message for the owner — the person wrote to them, or the agent brought
     /// them in — goes to the owner's paired phones that opened their Linked Workroom to it. The
     /// message is the body only on a phone that consented to previews; any other gets
-    /// `withoutPreview`. No badge: the icon count is the participant's.
+    /// `withoutPreview`. `sparing` names the devices of whoever wrote it. No badge: the icon count
+    /// is the participant's.
     @discardableResult
     func deliverWorkroomToOwner(_ event: RemoteNotificationEventDTO,
-                                withoutPreview: RemoteNotificationEventDTO) -> Int {
+                                withoutPreview: RemoteNotificationEventDTO,
+                                sparing writer: Set<String> = []) -> Int {
         func owner(_ subscription: Subscription) -> Bool {
             subscription.authorization.principal == .ownerDevice && subscription.authorization.scope == .allSessions
+                && !writer.contains(subscription.deviceID)
         }
         let previewed = deliverIndependentEvent(event) { owner($0) && $0.includesResponsePreviews }
         let plain = deliverIndependentEvent(withoutPreview) { owner($0) && !$0.includesResponsePreviews }

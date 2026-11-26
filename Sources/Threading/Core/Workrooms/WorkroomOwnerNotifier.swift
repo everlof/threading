@@ -17,8 +17,12 @@ enum WorkroomOwnerNotifier {
 
     static func notify(_ moment: Moment, text: String, about question: WorkroomQuestion) {
         let title: String
+        var writer: Set<String> = []
         switch moment {
-        case let .personWrote(name): title = L10n.format("%@ wrote to you", name)
+        case let .personWrote(name):
+            title = L10n.format("%@ wrote to you", name)
+            // An owner phone that holds the person's membership too is where they just wrote it.
+            writer = RemoteAccessCoordinator.shared.workroomDeviceIDs(for: question.person)
         case let .agentWrote(name): title = L10n.format("%@ asks for you", name)
         }
         let eventID = UUID().uuidString.lowercased()
@@ -38,7 +42,8 @@ enum WorkroomOwnerNotifier {
         }
         RemoteNotificationService.shared.deliverWorkroomToOwner(
             event(body: text),
-            withoutPreview: event(body: L10n.format("About “%@”", question.draft.title))
+            withoutPreview: event(body: L10n.format("About “%@”", question.draft.title)),
+            sparing: writer
         )
     }
 }

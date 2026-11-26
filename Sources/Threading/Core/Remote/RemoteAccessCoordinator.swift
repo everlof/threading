@@ -1993,6 +1993,17 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         (workroomShares[person] ?? []).flatMap { $0.members.values.map(\.authorization) }
     }
 
+    /// The devices that hold this person's membership, by the stable id each is bound to.
+    func workroomDeviceIDs(for person: WorkroomPersonID) -> Set<String> {
+        Set(workroomAuthorizations(for: person).compactMap(\.boundDeviceID))
+    }
+
+    /// The devices paired as the owner's own. One phone keeps one device id for every pairing it
+    /// holds, so a workroom membership on one of these is the owner trying the app as a person.
+    var ownerDeviceIDs: Set<String> {
+        Set(ownerDevices.devices.map(\.deviceID))
+    }
+
     /// Ends a workroom person's app access: every device and every unused invitation. Called by
     /// the owner, and when the person is removed from Workrooms. False when the Keychain refused
     /// the change, so the grants are still held.

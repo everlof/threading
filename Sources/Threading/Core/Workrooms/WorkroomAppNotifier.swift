@@ -67,16 +67,21 @@ enum WorkroomAppNotifier {
             let title: String
             let body: String
             let news: RemoteWorkroomNotificationEvent
+            var writer: Set<String> = []
             switch moment {
             case let .agentMessage(text):
                 (title, body, news) = (WorkroomNotificationText.message(from: question.askerName, language: language),
                                        text, .message)
             case let .ownerComment(name, text):
                 (title, body, news) = (WorkroomNotificationText.comment(from: name, language: language), text, .message)
+                // A membership on a phone paired as the owner's is the owner trying the app as a
+                // person: told there, they got their own comment back.
+                writer = RemoteAccessCoordinator.shared.ownerDeviceIDs
             case .changed, .asked, .withdrawn:
                 (title, body, news) = (WorkroomNotificationText.changed(language: language), question.draft.title, .change)
             }
-            await deliver(title: title, body: body, slot: question.id.description, person: person, news: news, store: store)
+            await deliver(title: title, body: body, slot: question.id.description, person: person, news: news,
+                          sparing: writer, store: store)
         } catch {
             skipped(error)
         }
@@ -234,11 +239,13 @@ enum WorkroomAppNotifier {
         !RemoteAccessCoordinator.shared.workroomAuthorizations(for: person).isEmpty
     }
 
-    /// Sends one notice to the person's devices that hear this kind of news, and remembers it
-    /// for the owner's pane when it reached any. Returns how many devices it reached.
+    /// Sends one notice to the person's devices that hear this kind of news, except those of
+    /// whoever wrote it, and remembers it for the owner's pane when it reached any. Returns how
+    /// many devices it reached.
     @discardableResult
     private static func deliver(title: String, body: String, slot: String, person: WorkroomPersonID,
-                                news: RemoteWorkroomNotificationEvent, store: ControllerStore) async -> Int {
+                                news: RemoteWorkroomNotificationEvent, sparing writer: Set<String> = [],
+                                store: ControllerStore) async -> Int {
         let event = RemoteNotificationEventDTO(
             kind: .workroom,
             hostID: RemoteHostIdentity.current.id,
@@ -247,7 +254,8 @@ enum WorkroomAppNotifier {
             body: clipped(body)
         )
         let badge = (try? await store.participantWaitingCount(person: person)) ?? 0
-        let devices = RemoteNotificationService.shared.deliverWorkroom(event, person: person, badge: badge, news: news)
+        let devices = RemoteNotificationService.shared.deliverWorkroom(event, person: person, badge: badge, news: news,
+                                                                       sparing: writer)
         guard devices > 0 else { return 0 }
         _ = try? await store.recordWorkroomNotice(person: person, title: event.title, body: event.body, devices: devices)
         NotificationCenter.default.post(WorkroomStatusDidChange())
