@@ -74,6 +74,7 @@ agent commits, verifies, and calls archive_session after its final turn
     +--> merge-and-clean: validate -> fast-forward -> unlock/remove -> archive
     |
     +--> keep-for-review: retain checkout --------------------------> archive
+    |    (a successful automation run with nothing to review: unlock/remove instead)
     |
     +--> publish: preflight credential -> push detached HEAD to opaque remote ref
     |             -> find/create draft or ready review -> persist receipt
@@ -344,6 +345,31 @@ Archive Undo recreates the same stable path when successful local delivery alrea
 This matters because provider transcript lookup can derive identity from the working directory.
 If provider-side archiving fails after local integration, Threading performs the same restoration
 before leaving the session visible.
+
+## An automation run keeps only what it can show
+
+Every automation run with a managed worktree is planned keep-for-review
+(`SessionCoordinator.performTriggerDispatch`): an unattended run must never fast-forward the
+checkout a person is working in. Nothing removed a kept checkout afterwards, and most runs leave
+nothing in it to look at — a triage that records its findings in the shared checkout, or a ticket
+worker whose own land command has already fast-forwarded the target branch. One report triage left
+28 full checkouts of 1.1 GB each in three days, none of them visible on the Storage page.
+
+The archive a successful run requests (`archiveOnSuccess`, see [triggers.md](triggers.md)) is
+therefore marked. `SessionArchiveScheduler.request(successfulAutomation:)` carries the mark through
+`PendingSessionArchive` and `SessionArchiveRequestDidBecomeDue` to `archiveAtAgentRequest`, and
+`finishLocalDelivery` hands such a keep-for-review checkout to `keepForReviewUnlessDelivered`. That
+removes it only on the proof the merge's own disposal rests on: the checkout has no tracked or
+untracked changes, submodules included, and the recorded target branch already contains its
+`HEAD`. Nothing is merged, so the source checkout's state does not matter. The workspace becomes
+`integrated`, which forces the same storage pass and gives Archive Undo the same restoration as a
+merge.
+
+Everything else keeps the checkout exactly as before: a commit the target branch lacks, any
+uncommitted or untracked file, a Git failure on the way, a person's own **Keep workspace for
+review**, a person's Archive, failed and needs-human runs, and automations that do not archive
+successful runs. Ignored files go with a removed checkout, as they do after a merge, so a run that
+should leave something for a person must commit it or write it outside the checkout.
 
 ## Remote publication invariants
 

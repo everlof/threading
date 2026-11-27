@@ -206,7 +206,10 @@ permission questions again.
 
 Tasks can be read-only or permit local edits and tests. Event rules also retain **Assess only**
 and **Assess, then fix if straightforward**. Tasks changing product files use a clean project
-checkout or an isolated worktree. Automation permission does not include pushing, deployment or source write-back.
+checkout or an isolated worktree. A run's isolated worktree is kept afterwards for you to review,
+except when **Archive successful runs** files a successful run's chat and the worktree holds
+nothing to review — no uncommitted change, and no commit the branch it started from lacks. Then
+it is removed with the chat. Automation permission does not include pushing, deployment or source write-back.
 **Sources** connects the Sonda review-required feed with a scoped API key held in Keychain. Its
 **Background listener** row says whether the listener that checks sources is running. When it is
 not — waiting for approval in Login Items, refused by macOS, or stopped — the row says why and

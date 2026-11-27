@@ -100,6 +100,10 @@ struct SessionArchiveRequestDidBecomeDue: AppEvent {
     let sessionID: SessionID
     let reason: String?
     let requestedByManagerID: SessionID?
+
+    /// Set only when a successful automation run asked for the archive. See
+    /// `PendingSessionArchive.successfulAutomation`.
+    var successfulAutomation = false
 }
 
 /// A local archive flag changed through provider synchronization.

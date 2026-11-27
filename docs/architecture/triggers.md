@@ -589,6 +589,9 @@ and dropped the dispatches a sweep had just reserved.
 and an authoritative transition back to a ready prompt. A process exit or blocker keeps the run
 visible. The automation request rechecks prompt readiness during the grace period and at firing;
 new work or a question cancels it. Failed and needs-human results never request archive.
+The request is marked as a successful automation's, which lets local delivery remove a
+managed-worktree run's kept checkout when it holds nothing to review
+([managed-workspaces.md](managed-workspaces.md#an-automation-run-keeps-only-what-it-can-show)).
 The durable run and result remain in Activity. Deleting a definition clears its editable/active
 pointers and stops scheduling while retaining immutable revisions and receipts.
 

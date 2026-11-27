@@ -256,8 +256,14 @@ enum ManagedGitWorkspace {
     /// Applies the selected local delivery and turns every validation refusal into the durable
     /// state the session coordinator presents. Publication has its own asynchronous path; this
     /// method owns only the two local outcomes selected in the composer.
+    ///
+    /// `successfulAutomation` is set only for the archive a successful automation run asked for.
+    /// That run's keep-for-review plan was chosen by the host rather than by a person, so its
+    /// checkout is kept only while it holds something to review; see
+    /// `keepForReviewUnlessDelivered(_:)`.
     static func finishLocalDelivery(
-        _ workspace: ManagedWorkspace
+        _ workspace: ManagedWorkspace,
+        successfulAutomation: Bool = false
     ) -> ManagedWorkspaceLocalFinishOutcome {
         ThreadingLogger.git.info(
             "Managed workspace local delivery started mode=\(workspace.delivery.rawValue, privacy: .public) workspace=\(workspace.worktreeRoot, privacy: .private(mask: .hash))"
@@ -268,7 +274,9 @@ enum ManagedGitWorkspace {
             case .mergeAndCleanUp:
                 completed = try integrateAndClean(workspace)
             case .keepForReview:
-                completed = keepForReview(workspace)
+                completed = successfulAutomation
+                    ? keepForReviewUnlessDelivered(workspace)
+                    : keepForReview(workspace)
             }
             ThreadingLogger.git.info(
                 "Managed workspace local delivery completed mode=\(workspace.delivery.rawValue, privacy: .public) state=\(completed.state.rawValue, privacy: .public) workspace=\(workspace.worktreeRoot, privacy: .private(mask: .hash))"
@@ -535,6 +543,49 @@ enum ManagedGitWorkspace {
         kept.state = .kept
         kept.lastError = nil
         return kept
+    }
+
+    /// Keeps a successful automation run's checkout only while it holds something to review.
+    ///
+    /// Every automation run with a managed worktree is planned keep-for-review, because an
+    /// unattended run must never fast-forward the checkout a person is working in. Most runs
+    /// leave nothing in that checkout to look at, though: a triage that records its findings
+    /// outside it, or a run whose own tooling already landed its commits on the target branch.
+    /// Nothing removed a kept checkout later, so each of those runs left a full one behind; one
+    /// report triage had left 28 checkouts of 1.1 GB each after three days.
+    ///
+    /// Nothing to review is the proof the merge's own disposal rests on: no tracked or untracked
+    /// changes, and the recorded target branch already contains `HEAD`. The source checkout's
+    /// state is irrelevant because nothing is merged into it. Ignored files go with the checkout,
+    /// as they do after a merge. A checkout that fails the proof, or a Git failure on the way, is
+    /// kept exactly as before, and Archive Undo recreates a disposed one at the same path.
+    static func keepForReviewUnlessDelivered(_ workspace: ManagedWorkspace) -> ManagedWorkspace {
+        let source = URL(fileURLWithPath: workspace.sourceCheckoutPath, isDirectory: true)
+        let worktree = URL(fileURLWithPath: workspace.worktreeRoot, isDirectory: true)
+        do {
+            guard FileManager.default.fileExists(atPath: worktree.path),
+                  try isClean(worktree) else { return keepForReview(workspace) }
+            let finalCommit = try run(["rev-parse", "HEAD"], in: worktree)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard succeeds(
+                ["merge-base", "--is-ancestor", finalCommit, "refs/heads/\(workspace.targetBranch)"],
+                in: source
+            ) else { return keepForReview(workspace) }
+
+            try removeCleanWorktree(worktree, from: source)
+
+            var delivered = workspace
+            delivered.baseCommit = finalCommit
+            delivered.finalCommit = finalCommit
+            delivered.state = .integrated
+            delivered.lastError = nil
+            return delivered
+        } catch {
+            ThreadingLogger.git.error(
+                "Managed workspace automation disposal kept the checkout workspace=\(workspace.worktreeRoot, privacy: .private(mask: .hash)): \(error.localizedDescription, privacy: .private(mask: .hash))"
+            )
+            return keepForReview(workspace)
+        }
     }
 
     /// Recreates the stable cwd behind Archive's Undo after a successfully integrated workspace

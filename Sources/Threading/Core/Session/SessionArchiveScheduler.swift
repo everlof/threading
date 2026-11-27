@@ -39,6 +39,11 @@ struct PendingSessionArchive: Sendable, Equatable {
     let requestedAt: Date
     var requiresPromptReady: Bool = false
 
+    /// A successful automation run asked for this archive, so its managed checkout was kept by
+    /// the host's plan rather than by a person's choice. Delivery may dispose of one that holds
+    /// nothing to review; see `ManagedGitWorkspace.keepForReviewUnlessDelivered(_:)`.
+    var successfulAutomation: Bool = false
+
     /// The parent of a working subagent asked for it to be stopped and filed. Its turn has been
     /// asked to stop already, and the archive lands after the settle grace whether or not that
     /// turn has reported its end — archiving ends a turn that ignored the stop, rather than
@@ -170,6 +175,7 @@ final class SessionArchiveScheduler {
             requestedByManagerID: requestedByManagerID,
             requestedAt: Date(),
             requiresPromptReady: successfulAutomation,
+            successfulAutomation: successfulAutomation,
             stopsRunningTurn: stopsRunningTurn && requestedByManagerID != nil
         )
 
@@ -263,7 +269,8 @@ final class SessionArchiveScheduler {
             SessionArchiveRequestDidBecomeDue(
                 sessionID: sessionID,
                 reason: request.reason,
-                requestedByManagerID: request.requestedByManagerID
+                requestedByManagerID: request.requestedByManagerID,
+                successfulAutomation: request.successfulAutomation
             )
         )
     }

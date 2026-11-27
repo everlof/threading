@@ -449,6 +449,23 @@ final class SessionArchiveSchedulerTests: XCTestCase {
         XCTAssertEqual(due.map(\.sessionID), [session.id])
     }
 
+    /// Delivery may dispose of a successful automation's kept checkout, and of no other: the
+    /// mark travels with the archive it was requested for and with nothing else.
+    func testOnlyASuccessfulAutomationsArchiveArrivesMarkedAsOne() {
+        let scheduler = scheduler()
+        reportActivity(.idle)
+        XCTAssertEqual(scheduler.request(sessionID: session.id, reason: "Done", successfulAutomation: true), .scheduled)
+        settle()
+        XCTAssertEqual(due.map(\.successfulAutomation), [true])
+
+        due = []
+        reportActivity(.working)
+        XCTAssertEqual(scheduler.request(sessionID: session.id, reason: "committed the parser fix"), .scheduled)
+        reportActivity(.idle)
+        settle()
+        XCTAssertEqual(due.map(\.successfulAutomation), [false])
+    }
+
     func testAutomationArchiveIsCancelledByQuestionExitOrNewWork() {
         let scheduler = scheduler()
         for state: SessionActivity in [.awaitingUser, .dormant, .working, .limitReached, .readyWithBackgroundWork] {

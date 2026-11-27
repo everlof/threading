@@ -109,7 +109,8 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
             self?.archiveAtAgentRequest(
                 event.sessionID,
                 reason: event.reason,
-                requestedByManagerID: event.requestedByManagerID
+                requestedByManagerID: event.requestedByManagerID,
+                successfulAutomation: event.successfulAutomation
             )
         }
 
@@ -424,11 +425,13 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
     /// `agentArchiveToast(for:reason:wasRunning:undo:)`.
     ///
     /// Arriving here at all means the request already waited for the turn to end
-    /// (`SessionArchiveScheduler`); this is only the archive.
+    /// (`SessionArchiveScheduler`); this is only the archive. A successful automation run's
+    /// archive also disposes of a kept checkout that holds nothing to review.
     func archiveAtAgentRequest(
         _ sessionID: SessionID,
         reason: String?,
-        requestedByManagerID managerID: SessionID? = nil
+        requestedByManagerID managerID: SessionID? = nil,
+        successfulAutomation: Bool = false
     ) {
         if let workspace = environment.projectStore.session(withID: sessionID)?.managedWorkspace {
             if workspace.publication != nil {
@@ -440,7 +443,10 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
                 )
                 return
             }
-            switch ManagedGitWorkspace.finishLocalDelivery(workspace) {
+            switch ManagedGitWorkspace.finishLocalDelivery(
+                workspace,
+                successfulAutomation: successfulAutomation
+            ) {
             case .completed(let completed):
                 environment.projectStore.update(sessionID: sessionID) {
                     $0.managedWorkspace = completed

@@ -677,6 +677,81 @@ final class GitStagingTests: XCTestCase {
         ))
     }
 
+    // MARK: - A successful automation's kept checkout
+
+    /// A report triage records its findings outside its checkout and leaves only an ignored
+    /// ticket body inside it, while other agents keep the source checkout dirty. Nothing in the
+    /// checkout is left to review, so the successful run's archive disposes of it.
+    func testSuccessfulAutomationDisposesACheckoutWithNothingLeftToReview() throws {
+        let (workspace, worktree) = try provisionAutomationWorkspace()
+        let build = worktree.appendingPathComponent("build", isDirectory: true)
+        try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
+        try "ticket body\n".write(
+            to: build.appendingPathComponent("ticket.md"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try write("other agents' work\n", to: "app.swift")
+
+        let completed = try finishedDelivery(of: workspace, successfulAutomation: true)
+
+        XCTAssertEqual(completed.state, .integrated)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.worktreeRoot))
+        XCTAssertFalse(
+            try output("worktree", "list", "--porcelain").contains(worktree.lastPathComponent),
+            "the worktree registration goes with the checkout"
+        )
+        XCTAssertEqual(
+            try output("status", "--porcelain"),
+            " M app.swift",
+            "nothing is merged, so the dirty source is left exactly as it was"
+        )
+    }
+
+    /// A run whose own tooling rebased its commit onto the target branch and fast-forwarded the
+    /// source, as a ticket worker's land command does, has delivered already.
+    func testSuccessfulAutomationDisposesACheckoutWhoseRunLandedItsOwnCommit() throws {
+        let (workspace, worktree) = try provisionAutomationWorkspace()
+        let landed = try commit("landed.txt", in: worktree)
+        try git("merge", "--quiet", "--ff-only", landed)
+
+        let completed = try finishedDelivery(of: workspace, successfulAutomation: true)
+
+        XCTAssertEqual(completed.state, .integrated)
+        XCTAssertEqual(completed.finalCommit, landed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.worktreeRoot))
+    }
+
+    /// A commit the target branch lacks, or a change nobody committed, is exactly what a person
+    /// would review, so the checkout stays.
+    func testSuccessfulAutomationKeepsACheckoutWithSomethingToReview() throws {
+        let (unlanded, unlandedCheckout) = try provisionAutomationWorkspace()
+        try commit("unlanded.txt", in: unlandedCheckout)
+        let (uncommitted, uncommittedCheckout) = try provisionAutomationWorkspace()
+        try "draft\n".write(
+            to: uncommittedCheckout.appendingPathComponent("draft.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        for workspace in [unlanded, uncommitted] {
+            let completed = try finishedDelivery(of: workspace, successfulAutomation: true)
+
+            XCTAssertEqual(completed.state, .kept)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: workspace.worktreeRoot))
+        }
+    }
+
+    /// Keep workspace for review chosen by a person is kept even with nothing in it to review.
+    func testAPersonsKeepForReviewKeepsEvenADeliveredCheckout() throws {
+        let (workspace, _) = try provisionAutomationWorkspace()
+
+        let completed = try finishedDelivery(of: workspace, successfulAutomation: false)
+
+        XCTAssertEqual(completed.state, .kept)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: workspace.worktreeRoot))
+    }
+
     func testManagedPublicationDisablesInheritedSubmoduleRecursion() async throws {
         let submoduleSource = try addCommittedFixtureSubmodule()
         let submoduleCheckout = root.appendingPathComponent("Vendor/Fixture", isDirectory: true)
@@ -978,6 +1053,56 @@ final class GitStagingTests: XCTestCase {
         )
         try git("commit", "--quiet", "--message", "add fixture submodule")
         return source
+    }
+
+    /// The keep-for-review checkout an automation run is given, in a source that ignores `build/`.
+    private func provisionAutomationWorkspace() throws -> (ManagedWorkspace, URL) {
+        if try output("ls-files", ".gitignore").isEmpty {
+            try write("build/\n", to: ".gitignore")
+            try git("add", ".gitignore")
+            try git("commit", "--quiet", "--message", "ignore build output")
+        }
+        let parent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ThreadingManaged-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: parent) }
+
+        let workspace = try ManagedGitWorkspace.provision(
+            sessionID: SessionID(),
+            from: Project(name: "Fixture", folderURL: root),
+            plan: ManagedWorkspacePlan(delivery: .keepForReview, publication: nil),
+            placement: .inside(parent)
+        )
+        return (workspace, URL(fileURLWithPath: workspace.worktreeRoot, isDirectory: true))
+    }
+
+    @discardableResult
+    private func commit(_ name: String, in checkout: URL) throws -> String {
+        try "\(name)\n".write(
+            to: checkout.appendingPathComponent(name),
+            atomically: true,
+            encoding: .utf8
+        )
+        _ = try GitProcess.run(["add", name], in: checkout)
+        _ = try GitProcess.run(["commit", "--quiet", "--message", name], in: checkout)
+        return try GitDiffParser.decode(GitProcess.run(["rev-parse", "HEAD"], in: checkout))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func finishedDelivery(
+        of workspace: ManagedWorkspace,
+        successfulAutomation: Bool
+    ) throws -> ManagedWorkspace {
+        switch ManagedGitWorkspace.finishLocalDelivery(
+            workspace,
+            successfulAutomation: successfulAutomation
+        ) {
+        case .completed(let completed):
+            return completed
+        case .needsAttention(let refused):
+            XCTFail("delivery refused: \(refused.lastError ?? "no reason")")
+            return refused
+        }
     }
 
     @discardableResult
