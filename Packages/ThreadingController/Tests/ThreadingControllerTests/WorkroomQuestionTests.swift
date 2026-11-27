@@ -178,6 +178,21 @@ struct WorkroomQuestionTests {
         #expect(openIDs.count == WorkroomLimits.openQuestionsPerRoom)
         #expect(Set(openIDs).count == openIDs.count)
         #expect(!openIDs.contains(first.id) && openIDs.contains(overflowID))
+
+        // The owner's list: the person's newest page heads it, and the rest are below it, once each.
+        let waiting = try await f.store.ownerWaitingWorkroomQuestions()
+        #expect(waiting.complete && waiting.people.map(\.waiting) == [WorkroomLimits.openQuestionsPerRoom])
+        #expect(waiting.shown.count == WorkroomLimits.ownerWaitingPerPerson && waiting.shown.first == overflowID)
+        let history = try await f.store.ownerWorkroomQuestions(skipping: Set(waiting.shown))
+        #expect(history.items.count == 20 && history.more)
+        #expect(Set(history.items.map(\.question.id)).isDisjoint(with: waiting.shown))
+        // Past the scan's bound a count is only a lower bound, and says so.
+        let second = try await f.store.createWorkroom(id: WorkroomID(), scope: "project-a", title: "Second", purpose: "",
+                                                      createdBy: f.session)
+        _ = try await f.store.openWorkroom(second.id, people: [f.person.id], expiresAt: nil)
+        _ = try await f.store.askWorkroom(id: QuestionID(), roomID: second.id, scope: "project-a", asker: f.session,
+                                          personHandle: "expert", draft: draft(title: "Past the scan"), gitContext: nil)
+        #expect(try await !f.store.ownerWaitingWorkroomQuestions().complete)
     }
 
     @Test func answersAreRevisionsMailedBackAsRepliesThatWakeTheSession() async throws {
@@ -694,6 +709,90 @@ struct WorkroomQuestionTests {
             _ = try await ask(f, title: "Batch \(index)")
         }
         #expect(try await f.store.ownerOpenQuestionCount() == WorkroomLimits.ownerWaitingCap)
+    }
+
+    @Test func theOwnerSeesWhatWaitsByPersonAndEveryOtherQuestionOnceBelowIt() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let (participant, _) = try await participantToken(f)
+        let viktor = try await f.store.addWorkroomPerson(id: WorkroomPersonID(), handle: "viktor", name: "Viktor",
+                                                         language: "sv")
+        _ = try await f.store.openWorkroom(f.room.id, people: [viktor.id], expiresAt: nil)
+        let unopened = try await f.store.createWorkroom(id: WorkroomID(), scope: "project-a", title: "Not opened",
+                                                        purpose: "", createdBy: f.session)
+        func askViktor(_ title: String, asker: MailAddress) async throws -> WorkroomQuestion {
+            try await f.store.askWorkroom(id: QuestionID(), roomID: f.room.id, scope: "project-a", asker: asker,
+                                          personHandle: "viktor", draft: draft(title: title), gitContext: nil)
+        }
+        let answered = try await ask(f, title: "Answered")
+        let older = try await ask(f, title: "Older")
+        let viktors = try await askViktor("Viktor's", asker: f.session)
+        let unseen = try await f.store.askWorkroom(id: QuestionID(), roomID: unopened.id, scope: "project-a",
+                                                   asker: f.session, personHandle: "expert",
+                                                   draft: draft(title: "Nobody can see it"), gitContext: nil)
+        let newest = try await ask(f, title: "Newest")
+        _ = try await f.store.participantAnswer(person: participant.person.id, id: answered.id,
+                                                answers: [WorkroomFieldAnswer(field: "rule", values: ["keep"]),
+                                                          WorkroomFieldAnswer(field: "agree", values: ["agree"])], comment: "")
+
+        // Whoever has the newest waiting question comes first, and each person's newest first.
+        let waiting = try await f.store.ownerWaitingWorkroomQuestions()
+        #expect(waiting.complete)
+        #expect(waiting.people.map(\.name) == ["Domain Expert", "Viktor"])
+        #expect(waiting.people.map(\.waiting) == [2, 1], "an answered question and one in a room not open wait on nobody")
+        #expect(waiting.shown == [newest.id, older.id, viktors.id])
+
+        // Below it, every other question newest first, and none of those again.
+        let history = try await f.store.ownerWorkroomQuestions(skipping: Set(waiting.shown))
+        #expect(history.items.map(\.question.id) == [unseen.id, answered.id])
+        #expect(!history.more)
+        #expect(history.items.map(\.personName) == ["Domain Expert", "Domain Expert"])
+
+        // One chat's list: what it asked, whoever it went to.
+        let other = MailAddress(host: f.host, kind: .session, id: UUID())
+        _ = try await f.store.registerMailbox(other, name: "Other chat")
+        _ = try await askViktor("Someone else's", asker: other)
+        #expect(try await f.store.ownerWaitingWorkroomQuestions(asker: f.session).shown == [newest.id, older.id, viktors.id])
+        let everyone = try await f.store.ownerWaitingWorkroomQuestions()
+        #expect(everyone.people.map(\.name) == ["Viktor", "Domain Expert"])
+        #expect(everyone.people.map(\.waiting) == [2, 2])
+    }
+
+    @Test func aPersonsRankIsWhenTheyWereAddedAndRemovingSomeoneMovesNoOne() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let second = try await f.store.addWorkroomPerson(id: WorkroomPersonID(), handle: "second", name: "Second",
+                                                         language: "sv")
+        let third = try await f.store.addWorkroomPerson(id: WorkroomPersonID(), handle: "third", name: "Third",
+                                                        language: "sv")
+        let ranks = try await f.store.workroomPersonRanks([f.person.id, second.id, third.id])
+        #expect(ranks == [f.person.id: 0, second.id: 1, third.id: 2])
+        _ = try await f.store.removeWorkroomPerson(id: second.id)
+        #expect(try await f.store.workroomPersonRanks([third.id]) == [third.id: 2], "a removed person keeps their place")
+        #expect(try await f.store.workroomPersonRanks([]) == [:])
+    }
+
+    @Test func theOwnersWaitingListStopsAtTheCountItIsOpenedFrom() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        var handles = ["expert"]
+        for index in 1 ..< 5 {
+            _ = try await f.store.addWorkroomPerson(id: WorkroomPersonID(), handle: "p\(index)", name: "P\(index)",
+                                                    language: "sv")
+            handles.append("p\(index)")
+        }
+        for handle in handles {
+            for index in 0 ..< WorkroomLimits.ownerWaitingPerPerson {
+                _ = try await f.store.askWorkroom(id: QuestionID(), roomID: f.room.id, scope: "project-a", asker: f.session,
+                                                  personHandle: handle, draft: draft(title: "\(handle) \(index)"),
+                                                  gitContext: nil)
+            }
+        }
+        let waiting = try await f.store.ownerWaitingWorkroomQuestions()
+        #expect(waiting.people.map(\.name) == ["P4", "P3", "P2", "P1", "Domain Expert"])
+        #expect(waiting.people.map(\.waiting) == Array(repeating: WorkroomLimits.ownerWaitingPerPerson, count: 5))
+        #expect(waiting.people.map(\.shown.count) == [20, 20, 20, 20, 19])
+        #expect(waiting.shown.count == WorkroomLimits.ownerWaitingCap)
     }
 
     @Test func closingWithdrawsOpenQuestionsAndTellsTheirAskers() async throws {

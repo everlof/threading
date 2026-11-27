@@ -12,6 +12,18 @@ import XCTest
 final class WorkroomChatMarkDrawingTests: XCTestCase {
     private let side = 64
 
+    /// A person's colour is a palette colour of its own for each of the first people added, and
+    /// none of the first four is one a question's state already uses.
+    func testEachOfTheFirstPeopleGetsAColourOfTheirOwnApartFromTheStates() {
+        let palette = WorkroomChatMarkDrawing.palette.count
+        let colours = (0 ..< palette).map(WorkroomPersonColour.paletteIndex(rank:))
+        XCTAssertEqual(Set(colours).count, palette)
+        XCTAssertTrue(colours.allSatisfy { (0 ..< palette).contains($0) })
+        let states: Set<Int> = [4, 6, 7, 8] // green, amber, orange, red
+        XCTAssertTrue(states.isDisjoint(with: colours.prefix(4)))
+        XCTAssertEqual(WorkroomPersonColour.paletteIndex(rank: palette), colours[0], "past the palette it wraps")
+    }
+
     func testEveryStyleDrawsTheMarkAndTheColourIsTheMarksNotTheNames() throws {
         let mark = RemoteWorkroomChatMarkDTO(key: "k", colour: 3, shape: 2, texture: 1)
         for style in WorkroomChatMarkStyle.allCases {

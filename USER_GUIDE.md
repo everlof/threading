@@ -4238,10 +4238,15 @@ switch it on in **Settings ▸ Workrooms**.
   **Invite to App…** is offered only while it would help. **Sign Out…** ends their app access on every device, their
   sign-in and their browsers, and can invite them again in the same step; **Remove…** ends the person too. On your own paired iPhone, the
   **Linked Workroom** row at the top of the chats says how many questions wait for an answer and
-  lists every question; you can read the conversation and **comment** — the person and the agent
-  both see it — but you never answer for the person. A chat's own questions, whoever they went to,
-  are under **Linked Workroom** in that chat's Workspace (the drawer from the right edge), with the
-  same reading and commenting.
+  lists every question. **Waiting for an answer** comes first, grouped by the person each question
+  waits on, with how many wait on them and their newest twenty; **Other questions** below holds the
+  rest, newest first, and every row there says whom the question went to. Each person has their
+  own colour, a quiet tint behind their initial, the same in every list and at the top of an opened
+  question, where whom it went to stands as plainly as the chat that asked. You can read the
+  conversation and **comment** — the person and the agent both see it — but you never answer for
+  the person. A chat's own questions, whoever they went to, are under **Linked Workroom** in that
+  chat's Workspace (the drawer from the right edge), laid out the same way, with the same reading
+  and commenting.
 - **What the person is told.** In the app, the person gets a notification when a room is opened to
   them or a question is asked (questions asked in a row arrive as one notification), when the agent
   or you write on one of their questions, when a question they have not answered is changed, when

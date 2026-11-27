@@ -138,6 +138,9 @@ final class MobileWorkroomTests: XCTestCase {
             ("workroom-question", "workroom-question-answered", 2_200, { _ in
                 AnyView(NavigationStack { WorkroomQuestionView(questionID: MobileWorkroomFixture.answeredID) })
             }),
+            ("workroom-question", "workroom-question-owner", 1_800, { _ in
+                AnyView(NavigationStack { WorkroomQuestionView(questionID: MobileWorkroomFixture.ownerQuestionID) })
+            }),
         ]
         for scene in scenes {
             setenv(MobileDemoScene.environmentKey, scene.scene, 1)
@@ -458,6 +461,44 @@ final class MobileWorkroomTests: XCTestCase {
             state: RemoteWorkroomStateDTO(version: "1", waiting: 0)
         ))
         XCTAssertEqual(pages.cursors(advancing: .latest), MobileWorkroomInboxCursors(replies: 0, open: 0, recent: 42))
+    }
+
+    /// The owner's list mixed questions to two people and named the recipient only on the first
+    /// row of a run. What waits now comes person by person, cut by the Mac's counts, not by names.
+    func testTheOwnersWaitingSectionIsCutIntoPeopleByTheMacsCounts() {
+        var pages = WorkroomInboxPages()
+        let groups = [RemoteWorkroomWaitingGroupDTO(name: "David (test)", shown: 2, waiting: 3),
+                      RemoteWorkroomWaitingGroupDTO(name: "Viktor", shown: 1, waiting: 1)]
+        pages.replace(with: RemoteWorkroomInboxDTO(
+            viewer: .owner, personName: nil, language: nil,
+            sections: [RemoteWorkroomSectionDTO(kind: .open, items: [summary("d1"), summary("d2"), summary("v1")],
+                                                next: 0, more: false, groups: groups),
+                       RemoteWorkroomSectionDTO(kind: .latest, items: [summary("d3")], next: 5, more: false)],
+            state: RemoteWorkroomStateDTO(version: "1", waiting: 4)
+        ))
+        let waiting = pages.sections.first { $0.kind == .open }?.waitingGroups
+        XCTAssertEqual(waiting?.map(\.person.name), ["David (test)", "Viktor"])
+        XCTAssertEqual(waiting?.map { $0.items.map(\.id) }, [["d1", "d2"], ["v1"]])
+        XCTAssertTrue(pages.showsWaitingByPerson, "the list below is then everything else")
+        XCTAssertNil(pages.sections.first { $0.kind == .latest }?.waitingGroups)
+
+        // Counts that do not add up to the rows are shown as one list rather than misattributed.
+        let uneven = WorkroomInboxPages.Section(kind: .open, items: [summary("d1")], next: 0, more: false, groups: groups)
+        XCTAssertNil(uneven.waitingGroups)
+        XCTAssertEqual(WorkroomInboxView.count(500, atLeast: true), "500+")
+        XCTAssertEqual(WorkroomInboxView.count(3, atLeast: false), "3")
+
+        // An older Mac's one list: every row says whom it went to, so a run shares only its room.
+        var older = WorkroomInboxPages()
+        older.replace(with: RemoteWorkroomInboxDTO(
+            viewer: .owner, personName: nil, language: nil,
+            sections: [RemoteWorkroomSectionDTO(kind: .latest, items: [summary("d1")], next: 0, more: false)],
+            state: RemoteWorkroomStateDTO(version: "1", waiting: 1)))
+        XCTAssertFalse(older.showsWaitingByPerson)
+        let annas = RemoteWorkroomQuestionSummaryDTO(id: "a1", title: "a1", roomTitle: "Rum", askerName: "Agent",
+                                                     personName: "Anna", state: .open, unreadPreview: nil,
+                                                     askedAt: 0, updatedAt: 0)
+        XCTAssertTrue(WorkroomQuestionRow.sameOrigin(summary("v1"), annas))
     }
 
     /// A chat's Workspace offers its Linked Workroom only to the Mac's owner on a Mac that can

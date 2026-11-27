@@ -42,8 +42,10 @@ enum RemoteWorkroomRefusal: Error {
 /// anything is read or the main actor is asked. Anything else is a 404.
 enum WorkroomRemoteRoute: Equatable, Sendable {
     /// `session`: the owner's list narrowed to the questions that chat asked. `chat`: a
-    /// participant's narrowed to one asking chat, by its mark's opaque key.
-    case inbox(replies: Int64, open: Int64, recent: Int64, session: SessionID? = nil, chat: String? = nil)
+    /// participant's narrowed to one asking chat, by its mark's opaque key. `waiting`: the owner's
+    /// list with what waits for an answer first, grouped by person; a participant's ignores it.
+    case inbox(replies: Int64, open: Int64, recent: Int64, session: SessionID? = nil, chat: String? = nil,
+               waiting: Bool = false)
     /// A participant's questions as the chats that asked them.
     case chats
     case state(session: SessionID? = nil)
@@ -75,7 +77,10 @@ enum WorkroomRemoteRoute: Equatable, Sendable {
             let chat = query(RemoteWorkroomPath.chatQuery)
             if let chat, chat.isEmpty || chat.utf8.count > 64
                 || !chat.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { return nil }
-            self = .inbox(replies: replies, open: open, recent: recent, session: session, chat: chat)
+            let waiting = query(RemoteWorkroomPath.waitingQuery)
+            if let waiting, waiting != RemoteWorkroomPath.waitingValue { return nil }
+            self = .inbox(replies: replies, open: open, recent: recent, session: session, chat: chat,
+                          waiting: waiting != nil)
         case ("GET", 1) where parts[0] == RemoteWorkroomPath.chats:
             self = .chats
         case ("GET", 1) where parts[0] == RemoteWorkroomPath.state:
@@ -135,10 +140,10 @@ enum WorkroomRemoteBridge {
             switch (route, viewer) {
             // A participant's list is already one person's; a session's is the owner's view, and
             // a chat key is the participant's.
-            case (.inbox(_, _, _, .some, _), .participant), (.state(.some), .participant), (.inbox(_, _, _, _, .some), .owner),
-                 (.chats, .owner):
+            case (.inbox(_, _, _, .some, _, _), .participant), (.state(.some), .participant),
+                 (.inbox(_, _, _, _, .some, _), .owner), (.chats, .owner):
                 return RemoteRouter.error(404, "Not Found")
-            case let (.inbox(replies, open, recent, nil, chat), .participant(person)):
+            case let (.inbox(replies, open, recent, nil, chat, _), .participant(person)):
                 var asker: MailAddress?
                 if let chat {
                     // A key this Mac never gave out names nothing, rather than every question.
@@ -147,14 +152,17 @@ enum WorkroomRemoteBridge {
                 }
                 return RemoteRouter.json(try await participantInbox(store, person: person,
                                                                     cursors: (replies, open, recent), asker: asker))
-            case let (.inbox(_, _, recent, session, nil), .owner):
-                return RemoteRouter.json(try await ownerInbox(store, before: recent, session: session))
+            case let (.inbox(_, _, recent, session, nil, waiting), .owner):
+                return RemoteRouter.json(try await ownerInbox(store, before: recent, session: session,
+                                                              splitsWaiting: waiting))
             case let (.chats, .participant(person)):
                 return RemoteRouter.json(try await participantChats(store, person: person))
             case let (.state(nil), .participant(person)):
                 return RemoteRouter.json(try await participantState(store, person: person))
             case let (.state(session), .owner):
-                return RemoteRouter.json(try await ownerInbox(store, before: 0, session: session).state)
+                let asker = try await ownerAsker(store, session: session)
+                return RemoteRouter.json(try await ownerState(
+                    store, asker: asker, waiting: try await store.ownerWaitingWorkroomQuestions(asker: asker)))
             case let (.question(id), _):
                 return RemoteRouter.json(try await question(store, id: id, viewer: viewer))
             case (.answer, _), (.message, _), (.decline, _):
@@ -300,27 +308,71 @@ enum WorkroomRemoteBridge {
                                waiting: try await store.participantWaitingCount(person: person))
     }
 
-    /// Every question on this Mac, or with `session` the ones that chat asked, to whoever.
-    private static func ownerInbox(_ store: ControllerStore, before cursor: Int64,
-                                   session: SessionID? = nil) async throws -> RemoteWorkroomInboxDTO {
-        let asker: MailAddress? = if let session {
-            MailAddress(host: try await store.host().id, kind: .session, id: session.rawValue)
-        } else { nil }
-        let page = try await store.ownerWorkroomQuestions(before: cursor, asker: asker)
-        let items = page.items.map {
-            summary($0.question, roomTitle: $0.roomTitle, personName: $0.personName, unread: nil)
+    /// Every question on this Mac, or with `session` the ones that chat asked, to whoever. With
+    /// `splitsWaiting`, what waits for an answer comes first as the `open` section, grouped by
+    /// the person it waits on, and `latest` holds the rest: each question is in one section.
+    private static func ownerInbox(_ store: ControllerStore, before cursor: Int64, session: SessionID? = nil,
+                                   splitsWaiting: Bool = false) async throws -> RemoteWorkroomInboxDTO {
+        let asker = try await ownerAsker(store, session: session)
+        let waiting = try await store.ownerWaitingWorkroomQuestions(asker: asker)
+        let waitingItems = splitsWaiting ? try await store.ownerWorkroomItems(waiting.shown) : []
+        let page = try await store.ownerWorkroomQuestions(before: cursor, asker: asker,
+                                                          skipping: splitsWaiting ? Set(waiting.shown) : [])
+        let colours = try await personColours(
+            store, Set(page.items.map(\.question.person) + (splitsWaiting ? waiting.people.map(\.id) : [])))
+        var sections: [RemoteWorkroomSectionDTO] = []
+        if splitsWaiting {
+            sections.append(RemoteWorkroomSectionDTO(
+                kind: .open, items: waitingItems.map { ownerSummary($0, colours: colours) }, next: 0, more: false,
+                groups: waiting.people.map {
+                    RemoteWorkroomWaitingGroupDTO(name: $0.name, shown: $0.shown.count, waiting: $0.waiting,
+                                                  atLeast: !waiting.complete, colour: colours[$0.id])
+                }
+            ))
         }
-        // The newest page's identities and page versions: it changes when a question arrives or
-        // anything on the first page moves. Older pages are read on demand.
-        let first = cursor == 0 ? page.items : try await store.ownerWorkroomQuestions(asker: asker).items
-        let version = WorkroomRemoteBridge.fingerprint(first.map { "\($0.question.id):\($0.question.pageVersion)" })
+        sections.append(RemoteWorkroomSectionDTO(kind: .latest, items: page.items.map { ownerSummary($0, colours: colours) },
+                                                 next: page.next, more: page.more))
         return RemoteWorkroomInboxDTO(
-            viewer: .owner, personName: nil, language: nil,
-            sections: [RemoteWorkroomSectionDTO(kind: .latest, items: items, next: page.next, more: page.more)],
-            // What waits for an answer across every room: the count beside Linked Workroom on the
-            // owner's dashboard. Bounded by the store (`ownerOpenQuestionCount`).
-            state: RemoteWorkroomStateDTO(version: version, waiting: try await store.ownerOpenQuestionCount())
+            viewer: .owner, personName: nil, language: nil, sections: sections,
+            state: try await ownerState(store, asker: asker, waiting: waiting,
+                                        newest: cursor == 0 && !splitsWaiting ? page.items : nil)
         )
+    }
+
+    /// What the owner's list polls. The fingerprint covers the newest page's identities and page
+    /// versions — a question arriving or anything on the first page moving; older pages are read
+    /// on demand — and who has what waiting, so a question that stops waiting reloads the list
+    /// however far down it is. The inbox and the state compute it alike, split or not, or a poll
+    /// would never match what is shown. `waiting` is the whole Mac's count beside Linked
+    /// Workroom on the owner's dashboard, bounded by the store (`ownerOpenQuestionCount`).
+    /// `newest` is the unskipped first page when the caller already read it.
+    private static func ownerState(_ store: ControllerStore, asker: MailAddress?, waiting: WorkroomOwnerWaiting,
+                                   newest: [WorkroomOwnerItem]? = nil) async throws -> RemoteWorkroomStateDTO {
+        let first: [WorkroomOwnerItem]
+        if let newest { first = newest } else { first = try await store.ownerWorkroomQuestions(asker: asker).items }
+        let parts = first.map { "\($0.question.id):\($0.question.pageVersion)" }
+            + waiting.people.map { "\($0.id):\($0.waiting):\($0.shown.map(\.description).joined(separator: ","))" }
+            + [waiting.complete ? "complete" : "partial"]
+        return RemoteWorkroomStateDTO(version: fingerprint(parts), waiting: try await store.ownerOpenQuestionCount())
+    }
+
+    /// The asking chat's mailbox, for the owner's list of one chat's questions.
+    private static func ownerAsker(_ store: ControllerStore, session: SessionID?) async throws -> MailAddress? {
+        guard let session else { return nil }
+        return MailAddress(host: try await store.host().id, kind: .session, id: session.rawValue)
+    }
+
+    private static func ownerSummary(_ item: WorkroomOwnerItem,
+                                     colours: [WorkroomPersonID: Int]) -> RemoteWorkroomQuestionSummaryDTO {
+        summary(item.question, roomTitle: item.roomTitle, personName: item.personName, unread: nil,
+                personColour: colours[item.question.person])
+    }
+
+    /// Each person's colour on the owner's devices, from when they were added, so questions to
+    /// different people tell apart in one list and the colour never moves.
+    private static func personColours(_ store: ControllerStore,
+                                      _ people: Set<WorkroomPersonID>) async throws -> [WorkroomPersonID: Int] {
+        try await store.workroomPersonRanks(people).mapValues(WorkroomPersonColour.paletteIndex(rank:))
     }
 
     private static func question(_ store: ControllerStore, id: QuestionID, viewer: WorkroomRemoteViewer) async throws
@@ -339,12 +391,16 @@ enum WorkroomRemoteBridge {
         let owner = try await ownerName(store)
         let writable = await MainActor.run { AppSettings.shared.workroomOwnerMessagesEnabled }
         var position: (index: Int, count: Int)?
-        if case let .participant(person) = viewer {
+        var colour: Int?
+        switch viewer {
+        case let .participant(person):
             position = try await store.participantQuestionPosition(person: person, id: id)
+        case .owner:
+            colour = try await personColours(store, [detail.question.person])[detail.question.person]
         }
         let chat = try await store.workroomChatMarks([detail.question])[detail.question.asker].map(mark)
         return project(detail, viewer: viewer, next: next, ownerName: owner, ownerTakesMessages: writable,
-                       chat: chat, position: position)
+                       chat: chat, position: position, personColour: colour)
     }
 
     // MARK: - Projection
@@ -354,7 +410,7 @@ enum WorkroomRemoteBridge {
     static func project(_ detail: WorkroomQuestionDetail, viewer: WorkroomRemoteViewer,
                         next: QuestionID?, ownerName: String? = nil,
                         ownerTakesMessages: Bool = false, chat: RemoteWorkroomChatMarkDTO? = nil,
-                        position: (index: Int, count: Int)? = nil) -> RemoteWorkroomQuestionDTO {
+                        position: (index: Int, count: Int)? = nil, personColour: Int? = nil) -> RemoteWorkroomQuestionDTO {
         let question = detail.question
         let draft = question.draft
         let writable = question.state == .open || question.state == .answered
@@ -390,7 +446,8 @@ enum WorkroomRemoteBridge {
             chat: chat,
             roomPurpose: detail.room.purpose,
             position: position?.index,
-            positionCount: position?.count
+            positionCount: position?.count,
+            personColour: isParticipant ? nil : personColour
         )
     }
 
@@ -451,13 +508,14 @@ enum WorkroomRemoteBridge {
     }
 
     private static func summary(_ question: WorkroomQuestion, roomTitle: String, personName: String,
-                                unread: String?, chat: RemoteWorkroomChatMarkDTO? = nil) -> RemoteWorkroomQuestionSummaryDTO {
+                                unread: String?, chat: RemoteWorkroomChatMarkDTO? = nil,
+                                personColour: Int? = nil) -> RemoteWorkroomQuestionSummaryDTO {
         RemoteWorkroomQuestionSummaryDTO(
             id: question.id.description, title: question.draft.title, roomTitle: roomTitle,
             askerName: question.askerName, personName: personName,
             state: RemoteWorkroomQuestionState(rawValue: question.state.rawValue),
             unreadPreview: unread, askedAt: seconds(question.askedAt), updatedAt: seconds(question.updatedAt),
-            chat: chat
+            chat: chat, personColour: personColour
         )
     }
 

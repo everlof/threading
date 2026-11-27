@@ -6709,18 +6709,19 @@ extension RemoteAppModel {
     }
 
     /// `sessionID`: the questions that chat asked. `chat`: a participant's questions from one
-    /// asking chat, by its mark's key. The state still counts what waits on the whole Mac, so it
-    /// is noted the same way.
+    /// asking chat, by its mark's key. `waiting`: the owner's list with what waits first, by
+    /// person. The state still counts what waits on the whole Mac, so it is noted the same way.
     func fetchWorkroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors(),
-                            sessionID: String? = nil, chat: String? = nil) async throws -> RemoteWorkroomInboxDTO {
+                            sessionID: String? = nil, chat: String? = nil,
+                            waiting: Bool = false) async throws -> RemoteWorkroomInboxDTO {
 #if DEBUG
         if MobileWorkroomFixture.isActive {
             if chat != nil { return MobileWorkroomFixture.inbox(chat: chat) }
-            return sessionID == nil ? MobileWorkroomFixture.inbox : MobileWorkroomFixture.chatInbox
+            return sessionID == nil ? MobileWorkroomFixture.inbox : MobileWorkroomFixture.chatInbox(waiting: waiting)
         }
 #endif
         let (client, hostID) = try workroomClient()
-        let inbox = try await client.workroomInbox(cursors: cursors, sessionID: sessionID, chat: chat)
+        let inbox = try await client.workroomInbox(cursors: cursors, sessionID: sessionID, chat: chat, waiting: waiting)
         noteWorkroomWaiting(inbox.state, for: hostID)
         return inbox
     }

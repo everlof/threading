@@ -437,6 +437,17 @@
         }
       }
     },
+    "%@ waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ väntar"
+          }
+        }
+      }
+    },
     "%@ waiting for an answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10623,6 +10634,17 @@
         }
       }
     },
+    "Other questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Övriga frågor"
+          }
+        }
+      }
+    },
     "Out of usage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16499,6 +16521,17 @@
         }
       }
     },
+    "The rest are under Other questions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resten står under Övriga frågor."
+          }
+        }
+      }
+    },
     "The screenshot preview could not be prepared. Remove it and try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18915,6 +18948,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Väntar på en förfrågan"
+          }
+        }
+      }
+    },
+    "Waiting for an answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väntar på svar"
           }
         }
       }

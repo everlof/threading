@@ -44,24 +44,55 @@ enum MobileWorkroomFixture {
         )
     }
 
-    /// One chat's questions as its owner reads them from the chat's Workspace: everything it
+    /// One chat's questions as its owner reads them from the chat's Workspace: what waits first,
+    /// by the person it waits on, then the rest — or, as an older Mac answers, everything it
     /// asked, newest first, whoever it went to.
-    static var chatInbox: RemoteWorkroomInboxDTO {
-        RemoteWorkroomInboxDTO(
-            viewer: .owner, personName: nil, language: nil,
-            sections: [RemoteWorkroomSectionDTO(kind: .latest, items: [
-                summary(replyID, "Gäller gränsen även asfalt med tjära?", state: .answered, preview: nil, age: 300),
-                summary(questionID, "Ska asfalt med bara PAH-summa granskas?", state: .open, preview: nil, age: 1_800),
-                summary(openID, "Stämmer sammanfattningen av SONDA-753?", state: .open, preview: nil, age: 3_600,
-                        person: "Anna"),
-                summary(doneID, "Vilket labb används för slamprover?", state: .answered, preview: nil, age: 86_400),
-            ], next: 0, more: false)],
-            state: RemoteWorkroomStateDTO(version: "fixture", waiting: 2)
-        )
+    static func chatInbox(waiting: Bool) -> RemoteWorkroomInboxDTO {
+        let viktors = summary(questionID, "Ska asfalt med bara PAH-summa granskas?", state: .open, preview: nil, age: 1_800,
+                              colour: viktorColour)
+        let annas = summary(openID, "Stämmer sammanfattningen av SONDA-753?", state: .open, preview: nil, age: 3_600,
+                            person: "Anna", colour: annaColour)
+        let answered = [
+            summary(replyID, "Gäller gränsen även asfalt med tjära?", state: .answered, preview: nil, age: 300,
+                    colour: viktorColour),
+            summary(doneID, "Vilket labb används för slamprover?", state: .answered, preview: nil, age: 86_400,
+                    person: "Anna", colour: annaColour),
+        ]
+        let sections = waiting
+            ? [RemoteWorkroomSectionDTO(kind: .open, items: [viktors, annas], next: 0, more: false, groups: [
+                RemoteWorkroomWaitingGroupDTO(name: "Viktor", shown: 1, waiting: 1, colour: viktorColour),
+                RemoteWorkroomWaitingGroupDTO(name: "Anna", shown: 1, waiting: 1, colour: annaColour),
+               ]),
+               RemoteWorkroomSectionDTO(kind: .latest, items: answered, next: 0, more: false)]
+            : [RemoteWorkroomSectionDTO(kind: .latest, items: [answered[0], viktors, annas, answered[1]], next: 0,
+                                        more: false)]
+        return RemoteWorkroomInboxDTO(viewer: .owner, personName: nil, language: nil, sections: sections,
+                                      state: RemoteWorkroomStateDTO(version: "fixture", waiting: 2))
     }
 
     static func question(id: String) -> RemoteWorkroomQuestionDTO {
-        id == answeredID ? answered : open(id: id)
+        switch id {
+        case answeredID: return answered
+        case ownerQuestionID: return asTheOwnerReadsIt
+        default: return open(id: id)
+        }
+    }
+
+    /// The open question as the Mac's owner opens it from their own list: whom it went to heads it.
+    static let ownerQuestionID = "b3d5f7a9-1c2e-4b6d-8f0a-2c4e6a8b0d50"
+    private static let viktorColour = WorkroomPersonColour.paletteIndex(rank: 0)
+    private static let annaColour = WorkroomPersonColour.paletteIndex(rank: 1)
+
+    private static var asTheOwnerReadsIt: RemoteWorkroomQuestionDTO {
+        let base = open(id: ownerQuestionID)
+        return RemoteWorkroomQuestionDTO(
+            id: ownerQuestionID, viewer: .owner, roomTitle: base.roomTitle, askerName: base.askerName,
+            personName: base.personName, language: base.language, title: base.title, prompt: base.prompt,
+            background: base.background, evidence: base.evidence, fields: base.fields, state: base.state,
+            entries: base.entries, latestAnswer: [], latestComment: "", canAnswer: false, canMessage: true,
+            canDecline: false, nextQuestionID: nil, version: "fixture", chat: base.chat, roomPurpose: base.roomPurpose,
+            personColour: viktorColour
+        )
     }
 
     /// The open question with the conversation that came before its answer.
@@ -190,12 +221,12 @@ enum MobileWorkroomFixture {
     private static let sondaMark = RemoteWorkroomChatMarkDTO(key: "fixturesonda", colour: 1, shape: 2, texture: 2)
 
     private static func summary(_ id: String, _ title: String, state: RemoteWorkroomQuestionState,
-                                preview: String?, age: TimeInterval,
-                                person: String = "Viktor") -> RemoteWorkroomQuestionSummaryDTO {
+                                preview: String?, age: TimeInterval, person: String = "Viktor",
+                                colour: Int? = nil) -> RemoteWorkroomQuestionSummaryDTO {
         RemoteWorkroomQuestionSummaryDTO(
             id: id, title: title, roomTitle: "Ärendegenomgång november", askerName: "Sonda-agenten",
             personName: person, state: state, unreadPreview: preview, askedAt: now - age, updatedAt: now - age,
-            chat: sondaMark
+            chat: sondaMark, personColour: colour
         )
     }
 }

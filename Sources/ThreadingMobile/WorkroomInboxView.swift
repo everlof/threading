@@ -13,6 +13,29 @@ struct WorkroomInboxPages: Equatable {
         var items: [RemoteWorkroomQuestionSummaryDTO]
         var next: Int64
         var more: Bool
+        /// The owner's waiting section: whose its items are, in order. It is never paged; what
+        /// a person's group does not show is in the section below it.
+        var groups: [RemoteWorkroomWaitingGroupDTO]? = nil
+
+        /// The items person by person, cut by the counts the Mac sent rather than by names, which
+        /// two people may share. Nil without groups, or when the counts do not add up to the
+        /// items; the section is then one list.
+        var waitingGroups: [WaitingGroup]? {
+            guard let groups, groups.allSatisfy({ $0.shown >= 0 }),
+                  groups.reduce(0, { $0 + $1.shown }) == items.count else { return nil }
+            var start = 0
+            return groups.enumerated().map { index, person in
+                defer { start += person.shown }
+                return WaitingGroup(id: index, person: person, items: Array(items[start ..< start + person.shown]))
+            }
+        }
+    }
+
+    /// One person in the owner's waiting section, with the questions of theirs it shows.
+    struct WaitingGroup: Equatable, Identifiable {
+        let id: Int
+        let person: RemoteWorkroomWaitingGroupDTO
+        let items: [RemoteWorkroomQuestionSummaryDTO]
     }
 
     private(set) var sections: [Section] = []
@@ -22,6 +45,12 @@ struct WorkroomInboxPages: Equatable {
     static let maximumRepagedPages = 5
 
     var isEmpty: Bool { sections.allSatisfy(\.items.isEmpty) }
+
+    /// What waits is shown person by person above the rest, so the list below it is everything
+    /// else rather than the latest questions.
+    var showsWaitingByPerson: Bool {
+        sections.contains { !$0.items.isEmpty && $0.waitingGroups != nil }
+    }
 
     func count(of kind: RemoteWorkroomSectionKind) -> Int {
         sections.first { $0.kind == kind }?.items.count ?? 0
@@ -33,7 +62,7 @@ struct WorkroomInboxPages: Equatable {
 
     mutating func replace(with inbox: RemoteWorkroomInboxDTO) {
         sections = inbox.sections.map {
-            Section(kind: $0.kind, items: $0.items, next: $0.next, more: $0.more)
+            Section(kind: $0.kind, items: $0.items, next: $0.next, more: $0.more, groups: $0.groups)
         }
     }
 
@@ -123,6 +152,11 @@ struct WorkroomInboxView: View {
         guard let id = model.activeHostID else { return false }
         return model.forgettingHostIDs.contains(id)
     }
+
+    /// The owner's list asks for what waits first, by person. Questions to two people were mixed
+    /// with the recipient said only on the first row of a run (2026-11-27). A Mac that cannot
+    /// answers with its one list, whose rows now say whom each went to.
+    private var asksWaitingFirst: Bool { viewer == .owner }
 
     /// The participant's root lists the chats that asked them, when their Mac can.
     private var listsChats: Bool {
@@ -335,33 +369,25 @@ struct WorkroomInboxView: View {
 
     private func sectionView(_ section: WorkroomInboxPages.Section) -> some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-            Text(sessionID != nil && section.kind == .latest ? MobileL10n.string("Asked in this chat")
-                 : Self.title(of: section.kind))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.secondaryLabel)
-                .padding(.top, MobileDesign.Spacing.small)
-                .padding(.horizontal, MobileDesign.Spacing.tight)
-            ForEach(Array(section.items.enumerated()), id: \.element.id) { index, item in
-                let previous = index > 0 ? section.items[index - 1] : nil
-                // Not a `Button`: a button fires on touch-up anywhere in its bounds, so swiping a
-                // question to decline it opened it (`mobileRowSwipeAction`). The tap is the
-                // swipe's `activate`, and VoiceOver gets the same open as the row's action.
-                WorkroomQuestionRow(
-                    item: item,
-                    viewer: viewer,
-                    isNew: section.kind == .replies,
-                    // Inside one chat the header says who asked, and its open section says that
-                    // every question in it waits.
-                    showsOrigin: chat == nil && (previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true),
-                    showsWaiting: chat == nil || section.kind != .open
-                )
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { open(item) }
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: theme.panelRadius, style: .continuous))
-                .contextMenu { rowActions(item) }
-                .mobileRowSwipeAction(declineSwipe(item), allowsFullSwipe: false, activate: { open(item) })
+            sectionHeading(section)
+            if let groups = section.waitingGroups {
+                ForEach(groups) { group in waitingGroup(group) }
+            } else {
+                ForEach(Array(section.items.enumerated()), id: \.element.id) { index, item in
+                    let previous = index > 0 ? section.items[index - 1] : nil
+                    questionRow(
+                        item,
+                        isNew: section.kind == .replies,
+                        // Inside one chat the header says who asked, and its open section says
+                        // that every question in it waits.
+                        showsOrigin: chat == nil && (previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true),
+                        showsWaiting: chat == nil || section.kind != .open
+                    )
+                }
             }
-            if section.more {
+            // The owner's waiting section is never paged: what a person's group leaves out is in
+            // the section below.
+            if section.more, section.waitingGroups == nil {
                 Button {
                     Task { await loadMore(section.kind) }
                 } label: {
@@ -384,6 +410,88 @@ struct WorkroomInboxView: View {
                     .padding(.horizontal, MobileDesign.Spacing.tight)
             }
         }
+    }
+
+    /// A section's title; the owner's waiting section says beside it how many wait in all.
+    private func sectionHeading(_ section: WorkroomInboxPages.Section) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: MobileDesign.Spacing.small) {
+            Text(title(of: section))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.secondaryLabel)
+            if let groups = section.waitingGroups {
+                Spacer(minLength: MobileDesign.Spacing.small)
+                Text(verbatim: Self.count(groups.reduce(0) { $0 + $1.person.waiting },
+                                          atLeast: groups.contains { $0.person.atLeast }))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.secondaryLabel)
+            }
+        }
+        .padding(.top, MobileDesign.Spacing.small)
+        .padding(.horizontal, MobileDesign.Spacing.tight)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func title(of section: WorkroomInboxPages.Section) -> String {
+        if section.waitingGroups != nil { return MobileL10n.string("Waiting for an answer") }
+        if section.kind == .latest, pages.showsWaitingByPerson { return MobileL10n.string("Other questions") }
+        if section.kind == .latest, sessionID != nil { return MobileL10n.string("Asked in this chat") }
+        return Self.title(of: section.kind)
+    }
+
+    /// A count the Mac may have stopped short of, said as at least that many.
+    static func count(_ count: Int, atLeast: Bool) -> String {
+        atLeast ? "\(count)+" : String(count)
+    }
+
+    /// One person in the owner's waiting section: who, how many wait on them, and the newest of
+    /// those. Their name heads the group, so its rows do not repeat it.
+    private func waitingGroup(_ group: WorkroomInboxPages.WaitingGroup) -> some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
+            HStack(alignment: .center, spacing: MobileDesign.Spacing.small) {
+                WorkroomPersonBadge(name: group.person.name, colour: group.person.colour,
+                                    side: WorkroomPersonBadgeDefaults.group)
+                Text(group.person.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.label)
+                    .lineLimit(1)
+                Spacer(minLength: MobileDesign.Spacing.small)
+                Text(MobileL10n.string("%@ waiting", Self.count(group.person.waiting, atLeast: group.person.atLeast)))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(theme.warning)
+            }
+            .padding(.top, MobileDesign.Spacing.tight)
+            .padding(.horizontal, MobileDesign.Spacing.tight)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
+                let previous = index > 0 ? group.items[index - 1] : nil
+                questionRow(item, isNew: false,
+                            showsOrigin: previous.map { !WorkroomQuestionRow.sameOrigin($0, item) } ?? true,
+                            showsWaiting: false, namesRecipient: false)
+            }
+            if group.person.atLeast || group.person.waiting > group.items.count {
+                Text(MobileL10n.string("The rest are under Other questions."))
+                    .font(.footnote)
+                    .foregroundStyle(theme.tertiaryLabel)
+                    .padding(.horizontal, MobileDesign.Spacing.tight)
+            }
+        }
+    }
+
+    /// A question's row with what every row offers: open, the long press and the swipe.
+    private func questionRow(_ item: RemoteWorkroomQuestionSummaryDTO, isNew: Bool, showsOrigin: Bool,
+                             showsWaiting: Bool, namesRecipient: Bool = true) -> some View {
+        // Not a `Button`: a button fires on touch-up anywhere in its bounds, so swiping a question
+        // to decline it opened it (`mobileRowSwipeAction`). The tap is the swipe's `activate`, and
+        // VoiceOver gets the same open as the row's action.
+        WorkroomQuestionRow(item: item, viewer: viewer, isNew: isNew, showsOrigin: showsOrigin,
+                            showsWaiting: showsWaiting, namesRecipient: namesRecipient)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open(item) }
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: theme.panelRadius, style: .continuous))
+            .contextMenu { rowActions(item) }
+            .mobileRowSwipeAction(declineSwipe(item), allowsFullSwipe: false, activate: { open(item) })
     }
 
     private func open(_ item: RemoteWorkroomQuestionSummaryDTO) {
@@ -511,7 +619,8 @@ struct WorkroomInboxView: View {
     private func reload() async {
         if listsChats { return await reloadChats() }
         do {
-            let fresh = try await model.fetchWorkroomInbox(sessionID: sessionID, chat: chat?.mark.key)
+            let fresh = try await model.fetchWorkroomInbox(sessionID: sessionID, chat: chat?.mark.key,
+                                                           waiting: asksWaitingFirst)
             var refreshed = WorkroomInboxPages()
             refreshed.replace(with: fresh)
             for section in pages.sections where section.items.count > refreshed.count(of: section.kind) {
@@ -519,7 +628,8 @@ struct WorkroomInboxView: View {
                 while refreshed.hasMore(section.kind), refreshed.count(of: section.kind) < section.items.count,
                       rounds < WorkroomInboxPages.maximumRepagedPages {
                     let page = try await model.fetchWorkroomInbox(cursors: refreshed.cursors(advancing: section.kind),
-                                                                  sessionID: sessionID, chat: chat?.mark.key)
+                                                                  sessionID: sessionID, chat: chat?.mark.key,
+                                                                  waiting: asksWaitingFirst)
                     guard let next = page.sections.first(where: { $0.kind == section.kind }) else { break }
                     refreshed.append(next)
                     rounds += 1
@@ -596,7 +706,7 @@ struct WorkroomInboxView: View {
         defer { loadingMore = nil }
         do {
             let page = try await model.fetchWorkroomInbox(cursors: pages.cursors(advancing: kind), sessionID: sessionID,
-                                                          chat: chat?.mark.key)
+                                                          chat: chat?.mark.key, waiting: asksWaitingFirst)
             if let section = page.sections.first(where: { $0.kind == kind }) { pages.append(section) }
         } catch {
             loadMoreFailure = (kind, error.localizedDescription)
@@ -654,25 +764,36 @@ struct WorkroomQuestionRow: View {
     var showsOrigin = true
     /// Whether a waiting question says so; a section that is all waiting already does.
     var showsWaiting = true
+    /// Whether the owner's row says whom the question went to. Every row does, since one list
+    /// holds questions to several people, except under a person's own heading.
+    var namesRecipient = true
 
+    /// Rows that need no origin line of their own. Whom a question went to is not part of it:
+    /// the owner's rows each say that, and a participant's are all theirs.
     static func sameOrigin(_ first: RemoteWorkroomQuestionSummaryDTO, _ second: RemoteWorkroomQuestionSummaryDTO) -> Bool {
         first.askerName == second.askerName && first.roomTitle == second.roomTitle
-            && first.personName == second.personName
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.tight) {
-            HStack(alignment: .top, spacing: MobileDesign.Spacing.small) {
-                Text(item.title)
-                    .font(.headline)
-                    .foregroundStyle(theme.label)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-                Spacer(minLength: MobileDesign.Spacing.small)
-                if isNew {
-                    WorkroomBadge(text: MobileL10n.string("New message"), emphasis: .new)
-                } else if showsWaiting || item.state != .open {
-                    WorkroomStateBadge(state: item.state)
+            if viewer == .owner, namesRecipient {
+                // Whom it went to leads the row, in their colour, with its state beside it.
+                HStack(alignment: .center, spacing: MobileDesign.Spacing.small) {
+                    WorkroomPersonBadge(name: item.personName, colour: item.personColour,
+                                        side: WorkroomPersonBadgeDefaults.row)
+                    Text(MobileL10n.string("To %@", item.personName))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(theme.label)
+                        .lineLimit(1)
+                    Spacer(minLength: MobileDesign.Spacing.small)
+                    badge
+                }
+                title
+            } else {
+                HStack(alignment: .top, spacing: MobileDesign.Spacing.small) {
+                    title
+                    Spacer(minLength: MobileDesign.Spacing.small)
+                    badge
                 }
             }
             if showsOrigin {
@@ -690,9 +811,7 @@ struct WorkroomQuestionRow: View {
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(2)
                 } else {
-                    Text(viewer == .owner
-                         ? MobileL10n.string("To %@ · %@", item.personName, item.roomTitle)
-                         : MobileL10n.string("From %@ · %@", item.askerName, item.roomTitle))
+                    Text(viewer == .owner ? item.roomTitle : MobileL10n.string("From %@ · %@", item.askerName, item.roomTitle))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(2)
@@ -715,6 +834,23 @@ struct WorkroomQuestionRow: View {
         .workroomCard(theme, emphasized: isNew)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private var title: some View {
+        Text(item.title)
+            .font(.headline)
+            .foregroundStyle(theme.label)
+            .multilineTextAlignment(.leading)
+            .lineLimit(3)
+    }
+
+    @ViewBuilder
+    private var badge: some View {
+        if isNew {
+            WorkroomBadge(text: MobileL10n.string("New message"), emphasis: .new)
+        } else if showsWaiting || item.state != .open {
+            WorkroomStateBadge(state: item.state)
+        }
     }
 }
 

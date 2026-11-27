@@ -59,6 +59,13 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         let garbled: (String) -> String? = { $0 == RemoteWorkroomPath.sessionQuery ? "everything" : nil }
         XCTAssertNil(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: garbled))
         XCTAssertNil(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.state, query: garbled))
+        // The owner's list asks for what waits first in one spelling only.
+        let waiting: (String) -> String? = { $0 == RemoteWorkroomPath.waitingQuery ? RemoteWorkroomPath.waitingValue : nil }
+        XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: waiting),
+                       .inbox(replies: 0, open: 0, recent: 0, waiting: true))
+        XCTAssertNil(WorkroomRemoteRoute(method: "GET", subpath: RemoteWorkroomPath.inbox, query: {
+            $0 == RemoteWorkroomPath.waitingQuery ? "yes" : nil
+        }))
         XCTAssertEqual(WorkroomRemoteRoute(method: "GET", subpath: "\(RemoteWorkroomPath.question)/\(question)", query: none),
                        .question(question))
         func post(_ action: RemoteWorkroomPath.Action, _ body: some Encodable) -> WorkroomRemoteRoute? {
@@ -212,6 +219,89 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
             let refused = await WorkroomRemoteBridge.respond(to: route, viewer: participant, store: fixture.store)
             XCTAssertEqual(refused.status, 404, "\(route)")
         }
+    }
+
+    // MARK: - What waits, by person
+
+    /// The owner's list could mix questions to two people with the recipient said only on the
+    /// first row of a run. Asked for it, the Mac puts what waits first, person by person, and
+    /// every other question once below — and the poll's fingerprint is the list's either way.
+    func testTheOwnerSeesWhatWaitsFirstByPersonWithTheSameFingerprintEitherWay() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let store = fixture.store
+        let room = fixture.question.roomID
+        let owner = WorkroomRemoteViewer.owner(canComment: true)
+        let tester = try await store.addWorkroomPerson(id: WorkroomPersonID(), handle: "david-test", name: "David (test)",
+                                                       language: "sv")
+        _ = try await store.openWorkroom(room, people: [tester.id], expiresAt: nil)
+        func ask(_ title: String, to handle: String) async throws -> WorkroomQuestion {
+            try await store.askWorkroom(
+                id: QuestionID(), roomID: room, scope: "p", asker: fixture.session, personHandle: handle,
+                draft: WorkroomQuestionDraft(title: title, prompt: "Gäller det?", language: "sv",
+                                             form: WorkroomForm(fields: [WorkroomField(id: "ok", kind: .yesNo, label: "Ja?")])),
+                gitContext: nil)
+        }
+        let answered = try await ask("Besvarad", to: "viktor")
+        _ = try await store.participantAnswer(person: fixture.person.id, id: answered.id,
+                                              answers: [WorkroomFieldAnswer(field: "ok", values: [WorkroomYesNo.yes.rawValue])],
+                                              comment: "")
+        let mine = try await ask("Till mig", to: "david-test")
+
+        func inbox(waiting: Bool) async throws -> RemoteWorkroomInboxDTO {
+            let response = await WorkroomRemoteBridge.respond(
+                to: .inbox(replies: 0, open: 0, recent: 0, waiting: waiting), viewer: owner, store: store)
+            XCTAssertEqual(response.status, 200)
+            return try JSONDecoder().decode(RemoteWorkroomInboxDTO.self, from: response.body)
+        }
+        func polled() async throws -> String {
+            let response = await WorkroomRemoteBridge.respond(to: .state(), viewer: owner, store: store)
+            return try JSONDecoder().decode(RemoteWorkroomStateDTO.self, from: response.body).version
+        }
+        let split = try await inbox(waiting: true)
+        XCTAssertEqual(split.sections.map(\.kind), [.open, .latest])
+        let waiting = try XCTUnwrap(split.sections.first)
+        XCTAssertEqual(waiting.groups?.map(\.name), ["David (test)", "Viktor"], "whoever has the newest comes first")
+        XCTAssertEqual(waiting.groups?.map(\.shown), [1, 1])
+        XCTAssertEqual(waiting.groups?.map(\.waiting), [1, 1])
+        XCTAssertEqual(waiting.items.map(\.id), [mine.id.description, fixture.question.id.description])
+        XCTAssertEqual(split.sections.last?.items.map(\.id), [answered.id.description], "each question once")
+
+        // Each person has one colour, from the order they were added, on their group, their rows
+        // and the question itself; a participant is never sent one.
+        let viktors = WorkroomPersonColour.paletteIndex(rank: 0)
+        let testers = WorkroomPersonColour.paletteIndex(rank: 1)
+        XCTAssertNotEqual(viktors, testers)
+        XCTAssertEqual(waiting.groups?.map(\.colour), [testers, viktors])
+        XCTAssertEqual(waiting.items.map(\.personColour), [testers, viktors])
+        XCTAssertEqual(split.sections.last?.items.map(\.personColour), [viktors])
+        let opened = await WorkroomRemoteBridge.respond(to: .question(mine.id), viewer: owner, store: store)
+        XCTAssertEqual(try JSONDecoder().decode(RemoteWorkroomQuestionDTO.self, from: opened.body).personColour, testers)
+        let detail = try await store.workroomQuestionDetail(mine.id)
+        XCTAssertNil(WorkroomRemoteBridge.project(detail, viewer: .participant(tester.id), next: nil,
+                                                  personColour: testers).personColour)
+
+        let flat = try await inbox(waiting: false)
+        XCTAssertEqual(flat.sections.map(\.kind), [.latest], "an older phone's list is unchanged")
+        XCTAssertNil(flat.sections.first?.groups)
+        XCTAssertEqual(flat.sections.first?.items.count, 3)
+        let version = try await polled()
+        XCTAssertEqual(split.state.version, version, "a poll that never matched would reload forever")
+        XCTAssertEqual(flat.state.version, version)
+
+        // A question that stops waiting moves the fingerprint, wherever it is in the list.
+        _ = try await store.participantDecline(person: tester.id, id: mine.id, reason: "Inte min fråga")
+        let moved = try await polled()
+        XCTAssertNotEqual(moved, version)
+        let declined = try await inbox(waiting: true)
+        XCTAssertEqual(declined.sections.first?.groups?.map(\.name), ["Viktor"])
+
+        // A participant's inbox has its own sections and no groups, asked or not.
+        let response = await WorkroomRemoteBridge.respond(to: .inbox(replies: 0, open: 0, recent: 0, waiting: true),
+                                                          viewer: .participant(fixture.person.id), store: store)
+        let theirs = try JSONDecoder().decode(RemoteWorkroomInboxDTO.self, from: response.body)
+        XCTAssertEqual(theirs.viewer, .participant)
+        XCTAssertTrue(theirs.sections.allSatisfy { $0.groups == nil })
     }
 
     // MARK: - Checkouts

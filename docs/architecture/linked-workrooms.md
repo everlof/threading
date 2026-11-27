@@ -359,7 +359,8 @@ from their own phone.
   acts only as their person, through `WorkroomPortalBackend`, so mail delivery is identical.
 - **The owner reads every question and comments; they never answer or decline for a person.** A
   paired owner device sees one `latest` section, newest question first (`ownerWorkroomQuestions`,
-  the record page index, 20 a page). A comment is a note with author `owner`, kind `comment` and
+  the record page index, 20 a page) — see *What waits, by person* below for how the phone asks for
+  it. A comment is a note with author `owner`, kind `comment` and
   the owner's name (the person chosen for the owner's own questions, else the macOS full name). The
   person sees it as a new message; the asking session hears it as a reply on the question's mail,
   sent from the person's mailbox because that is the reply the question's chain admits, with words
@@ -374,6 +375,42 @@ from their own phone.
   only for its chat, while `waiting` stays the whole Mac's count the dashboard shows. The phone sends
   the filter only to a Mac advertising `RemoteRESTFeature.workroomSessions`: an older one ignores
   the query and would answer with every question as if this chat had asked them.
+- **What waits, by person.** The owner's list held questions to several people newest first, and
+  said whom each went to in a grey line on the first row of a run only. With one chat asking the
+  owner's own test person and Viktor in turn, most rows named nobody, and two questions moved from
+  one to the other read as duplicates (2026-11-27). The owner's phone now asks `inbox` with
+  `waiting=1` (`RemoteWorkroomPath.waitingQuery`), from the whole list and from a chat's. The Mac
+  answers with an `open` section first: what waits for an answer — open questions in rooms open
+  now, as the dashboard's count counts them — grouped by person, people in the order of their
+  newest. `RemoteWorkroomSectionDTO.groups` says whose the items are by count (`shown`, `waiting`,
+  `atLeast`), never by name, since two people may share one. `latest` then leaves out exactly
+  what the groups show (`ownerWorkroomQuestions(skipping:)`), so each question is in one section
+  and a person's waiting questions beyond their group are still reachable below. The groups are
+  never paged; each shows its person's newest `WorkroomLimits.ownerWaitingPerPerson` (20), at most
+  `ownerWaitingCap` (99) in all. `ownerWaitingWorkroomQuestions` reads the rooms as the count does,
+  then each open room's open questions through the room-and-state index, index columns only and at
+  most `inboxScan` rows in all; past that a count is a lower bound and the phone says "500+".
+  Every row of the owner's lists names its recipient on a line of its own ("To Viktor"), with the
+  room said once per run; rows under a person's heading do not repeat it.
+- **Each person has a colour on the owner's devices.** A name alone still read slowly in a list
+  that mixes people, and above an opened question it was a grey footnote under the asking chat.
+  So the owner's rows, a person's waiting heading and an opened question's "To …" line carry
+  `personColour` (`RemoteWorkroomQuestionSummaryDTO`, `RemoteWorkroomWaitingGroupDTO.colour`,
+  `RemoteWorkroomQuestionDTO`; owner only, nil from an older Mac): an index into the chat marks'
+  palette. The Mac derives it, stores nothing: `workroomPersonRanks` counts the person records
+  added before this one through the parent index — removed people included, since their records
+  stay, so a rank never moves — and `WorkroomPersonColour.paletteIndex(rank:)` takes the palette
+  in an order that gives the first people hues far apart and leaves amber, orange, green and red,
+  which a question's state already speaks in, for last. The phone draws it quietly
+  (`WorkroomPersonBadge`): the initial in the theme's ink on a 30% tint of the colour with a
+  ring, never a chat mark's full colour, so it reads on every theme and does not compete with the
+  asking chat's mark in the same header. An opened question names its person in `headline` beside
+  a larger badge, as plainly as the chat that asked. An older Mac ignores
+  the query and answers with `latest` alone, which the phone shows as that one list with the
+  recipient on every row; an older phone never asks and is unchanged. The fingerprint the poll
+  compares covers the newest page, as before, and each person's count and shown ids, and is
+  computed alike for `inbox` with or without `waiting` and for `state`: if they differed, every
+  poll would reload. So a question that stops waiting reloads the list however far down it is.
 - **Notifications.** `WorkroomAppNotifier` tells a person's memberships five kinds of news
   (`RemoteWorkroomNotificationEvent`): a **question** asked in a room open to them, or a room opened
   to them — with what waits in it, or, empty, its title and purpose; a **message** from the agent or
@@ -696,7 +733,9 @@ form sizes and the portal's device/join/global rate limits still apply.
 | Answer revisions / messages per question | 1–3 / 1–10 | 20 / 60, plus one closing note |
 | Reply marks per person | a few | one per question; the New messages scan examines at most 500 |
 | App badge count | a few | open questions and marked replies, at most 500 rows of each examined per count |
-| Owner's question list | tens to hundreds | 20 a page through `record_page`; the poll fingerprints the first page only |
+| Owner's question list | tens to hundreds | 20 a page through `record_page`, at most 500 index rows examined when skipping what waits; the poll fingerprints the first page and who has what waiting |
+| A person's colour | a handful of people | one count per person a response shows, through the parent index, at most 500 rows each; nothing stored |
+| What waits, by person | a handful of people, a few each | rooms as the dashboard's count reads them; their open questions through the room-and-state index, index columns only, 500 rows in all; 20 shown per person, 99 in all, payloads decoded for those only |
 | Page polls | one per visible tab every 4 s | each a bounded count; the device limit is 120 a minute |
 | Inbox page | 20 shown per section | at most 500 index rows examined per section per request; `more` says it stopped there |
 | A chat's Workroom pane | a room or two, tens of questions | rooms: the chat's ties (100) and 2 pages of 50 of its repository's, 6 shown; questions: 4 pages of 50 examined, the newest 20 shown per room; their openings looked up by id, 100 a statement; people: those of the shown rooms and questions, a few store reads each; one conversation within the per-question bounds above |

@@ -142,6 +142,22 @@ extension ControllerStore {
         return try decode(row.text(0))
     }
 
+    /// When each person was added, as how many were added before them: removed people included,
+    /// since their records stay, so a person's rank never moves. The owner's devices colour a
+    /// person by it. Each count reads the parent index and stops at `WorkroomLimits.inboxScan`.
+    public func workroomPersonRanks(_ ids: Set<WorkroomPersonID>) throws -> [WorkroomPersonID: Int] {
+        var ranks: [WorkroomPersonID: Int] = [:]
+        for id in ids {
+            let rows = try db.rows("""
+                SELECT COUNT(*) FROM (SELECT 1 FROM record INDEXED BY record_parent
+                    WHERE kind='workroomPerson' AND parent IS NULL
+                      AND sequence<(SELECT sequence FROM record WHERE kind='workroomPerson' AND id=?) LIMIT ?)
+                """, [.text(id.description), .integer(Int64(WorkroomLimits.inboxScan))])
+            ranks[id] = Int(rows.first?.integers[0] ?? 0)
+        }
+        return ranks
+    }
+
     public func workroomPeople(after: Int64 = 0, limit: Int = 50) throws -> ControllerPage<WorkroomPerson> {
         try Limits.page(after, limit)
         let rows = try db.rows("""

@@ -106,6 +106,28 @@ public struct WorkroomOwnerItem: Codable, Equatable, Sendable {
     public let personName: String
 }
 
+/// What waits for an answer, by the person it waits on: the head of the owner's list, so the
+/// owner sees who has to act before the history of every question.
+public struct WorkroomOwnerWaiting: Equatable, Sendable {
+    public struct Person: Equatable, Sendable {
+        public let id: WorkroomPersonID
+        public let name: String
+        /// Every question the scan found waiting on them; a lower bound unless `complete`.
+        public let waiting: Int
+        /// The newest of them, newest first; the rest stay in the history below.
+        public let shown: [QuestionID]
+    }
+
+    /// In the order of each person's newest waiting question.
+    public let people: [Person]
+    /// The scan read every open question of every open room; false when it stopped at its bound,
+    /// which makes each count a lower bound.
+    public let complete: Bool
+
+    /// Every shown question, person by person.
+    public var shown: [QuestionID] { people.flatMap(\.shown) }
+}
+
 public struct WorkroomQuestionDetail: Codable, Equatable, Sendable {
     public let question: WorkroomQuestion
     public let room: LinkedWorkroom
@@ -328,37 +350,132 @@ extension ControllerStore {
     /// Every question, newest first, for the owner's phone — or, with `asker`, the questions one
     /// chat asked, to whoever. Reads the record table's page index, or the asker index, so a page
     /// costs `limit` rows whatever the history holds. The two lists page in their own sequences.
-    public func ownerWorkroomQuestions(before cursor: Int64 = 0, limit: Int = 20,
-                                       asker: MailAddress? = nil) throws -> WorkroomOwnerPage {
+    /// `skipping` leaves out what the list already shows above it — what waits, by person — and
+    /// the scan then examines at most `WorkroomLimits.inboxScan` index rows, whatever it returns.
+    public func ownerWorkroomQuestions(before cursor: Int64 = 0, limit: Int = 20, asker: MailAddress? = nil,
+                                       skipping: Set<QuestionID> = []) throws -> WorkroomOwnerPage {
         try Limits.page(max(cursor, 0), limit)
-        let rows: [ControllerDatabase.Row]
-        if let asker {
-            rows = try db.rows("""
-                SELECT a.sequence,q.payload FROM workroom_ask AS a INDEXED BY workroom_ask_asker
-                JOIN record AS q ON q.kind='workroomAsk' AND q.id=a.question
-                WHERE a.asker=? AND (?=0 OR a.sequence<?) ORDER BY a.sequence DESC LIMIT ?
-                """, [.text(asker.description), .integer(cursor), .integer(cursor), .integer(Int64(limit + 1))],
-                pageByteLimit: 1_048_576)
-        } else {
-            rows = try db.rows("""
-                SELECT sequence,payload FROM record INDEXED BY record_page
-                WHERE kind='workroomAsk' AND (?=0 OR sequence<?) ORDER BY sequence DESC LIMIT ?
-                """, [.integer(cursor), .integer(cursor), .integer(Int64(limit + 1))], pageByteLimit: 1_048_576)
+        let skipped = Set(skipping.map(\.description))
+        // Index columns only; a payload is decoded for a row that is shown.
+        var shown: [(sequence: Int64, id: String)] = []
+        var position = cursor
+        var examined = 0
+        var exhausted = false
+        let pageSize = 100
+        while !exhausted, shown.count <= limit, examined < WorkroomLimits.inboxScan {
+            let batch = min(limit + 1 + skipped.count, pageSize, WorkroomLimits.inboxScan - examined)
+            let rows: [ControllerDatabase.Row]
+            if let asker {
+                rows = try db.rows("""
+                    SELECT sequence,question FROM workroom_ask INDEXED BY workroom_ask_asker
+                    WHERE asker=? AND (?=0 OR sequence<?) ORDER BY sequence DESC LIMIT ?
+                    """, [.text(asker.description), .integer(position), .integer(position), .integer(Int64(batch))])
+            } else {
+                rows = try db.rows("""
+                    SELECT sequence,id FROM record INDEXED BY record_page
+                    WHERE kind='workroomAsk' AND (?=0 OR sequence<?) ORDER BY sequence DESC LIMIT ?
+                    """, [.integer(position), .integer(position), .integer(Int64(batch))])
+            }
+            exhausted = rows.count < batch
+            for row in rows {
+                examined += 1
+                position = row.integers[0]
+                let id = try row.text(1)
+                if skipped.contains(id) { continue }
+                shown.append((position, id))
+                if shown.count > limit { break }
+            }
         }
+        // More when a row past the page was found, or when the scan stopped at its bound first;
+        // then the next page resumes after the last row examined, skipped rows included.
+        let page = shown.prefix(limit)
+        let stoppedAtBound = shown.count <= limit && !exhausted && examined >= WorkroomLimits.inboxScan
+        let next = stoppedAtBound ? position : page.last?.sequence ?? cursor
+        return WorkroomOwnerPage(items: try ownerWorkroomItems(page.map { try QuestionID($0.id) }), next: next,
+                                 more: shown.count > limit || stoppedAtBound)
+    }
+
+    /// Questions as the owner's list shows them, with their room's title and their person's
+    /// name, each room and person read once. The caller bounds `ids`.
+    public func ownerWorkroomItems(_ ids: [QuestionID]) throws -> [WorkroomOwnerItem] {
         var rooms: [WorkroomID: String] = [:]
         var people: [WorkroomPersonID: String] = [:]
-        var items: [WorkroomOwnerItem] = []
-        for row in rows.prefix(limit) {
-            let question: WorkroomQuestion = try decode(row.text(1))
+        return try ids.map { id in
+            let question: WorkroomQuestion = try required("workroomAsk", id.description)
             if rooms[question.roomID] == nil {
                 rooms[question.roomID] = (try optional("workroom", question.roomID.description) as LinkedWorkroom?)?.title ?? ""
             }
             if people[question.person] == nil { people[question.person] = try workroomPerson(question.person).name }
-            items.append(WorkroomOwnerItem(question: question, roomTitle: rooms[question.roomID] ?? "",
-                                           personName: people[question.person] ?? ""))
+            return WorkroomOwnerItem(question: question, roomTitle: rooms[question.roomID] ?? "",
+                                     personName: people[question.person] ?? "")
         }
-        let next = rows.prefix(limit).last?.integers[0] ?? cursor
-        return WorkroomOwnerPage(items: items, next: next, more: rows.count > limit)
+    }
+
+    /// What waits for an answer — open questions in rooms open now, as `ownerOpenQuestionCount`
+    /// counts them; with `asker`, the ones that chat asked — by the person it waits on. Reads
+    /// index columns only: the rooms as the count reads them, then each open room's open
+    /// questions through the room-and-state index, at most `WorkroomLimits.inboxScan` rows in
+    /// all. Shows each person's newest `WorkroomLimits.ownerWaitingPerPerson`, and at most
+    /// `ownerWaitingCap` in all: never more rows than the count the list is opened from.
+    public func ownerWaitingWorkroomQuestions(asker: MailAddress? = nil, now: Date = Date()) throws
+        -> WorkroomOwnerWaiting {
+        var rooms: [WorkroomID] = []
+        var after: Int64 = 0
+        for _ in 0 ..< WorkroomLimits.ownerRoomPages {
+            let page = try allWorkrooms(after: after, limit: WorkroomLimits.ownerRoomPageSize)
+            for room in page.items where try workroomPublication(room.id).isOpen(at: now) { rooms.append(room.id) }
+            guard page.items.count == WorkroomLimits.ownerRoomPageSize else { break }
+            after = page.next
+        }
+        var waiting: [(sequence: Int64, id: String, person: String)] = []
+        var examined = 0
+        var complete = true
+        let pageSize = 100
+        scan: for room in rooms {
+            var position: Int64 = 0
+            while true {
+                // One row past the page says whether the room holds more than was read; once the
+                // budget is spent, that row is all that is asked. The asker is matched outside the
+                // index range, so what is bounded is the range itself.
+                let batch = min(pageSize, WorkroomLimits.inboxScan - examined)
+                let rows = try db.rows("""
+                    SELECT sequence,question,person,asker FROM workroom_ask INDEXED BY workroom_ask_room_state
+                    WHERE room=? AND state='open' AND (?=0 OR sequence<?) ORDER BY sequence DESC LIMIT ?
+                    """, [.text(room.description), .integer(position), .integer(position), .integer(Int64(batch + 1))])
+                for row in rows.prefix(batch) {
+                    examined += 1
+                    position = row.integers[0]
+                    if let asker, try row.text(3) != asker.description { continue }
+                    waiting.append((row.integers[0], try row.text(1), try row.text(2)))
+                }
+                guard rows.count > batch else { break }
+                guard examined < WorkroomLimits.inboxScan else {
+                    complete = false
+                    break scan
+                }
+            }
+        }
+        // Newest first across rooms; a person's place is their newest question's.
+        waiting.sort { $0.sequence > $1.sequence }
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        var shown: [String: [String]] = [:]
+        var shownInAll = 0
+        for row in waiting {
+            if counts[row.person] == nil { order.append(row.person) }
+            counts[row.person, default: 0] += 1
+            let theirs = shown[row.person, default: []]
+            if theirs.count < WorkroomLimits.ownerWaitingPerPerson, shownInAll < WorkroomLimits.ownerWaitingCap {
+                shown[row.person] = theirs + [row.id]
+                shownInAll += 1
+            }
+        }
+        let people = try order.map { key in
+            let id = try WorkroomPersonID(key)
+            return WorkroomOwnerWaiting.Person(id: id, name: try workroomPerson(id).name, waiting: counts[key] ?? 0,
+                                               shown: try (shown[key] ?? []).map { try QuestionID($0) })
+        }
+        return WorkroomOwnerWaiting(people: people, complete: complete)
     }
 
     /// What waits for a person in rooms open to them: open questions and unread messages,

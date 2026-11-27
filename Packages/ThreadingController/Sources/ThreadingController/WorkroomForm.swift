@@ -284,6 +284,9 @@ public enum WorkroomLimits {
     public static let inboxScan = 500
     /// The owner's waiting count stops here; the phone shows it as "99+".
     public static let ownerWaitingCap = 99
+    /// Questions the owner's list shows under each person who has questions waiting, newest
+    /// first: one page, the unit every list here shows. The rest are in the history below it.
+    public static let ownerWaitingPerPerson = 20
     /// Rooms the owner's count reads, a page at a time.
     public static let ownerRoomPageSize = 50
     public static let ownerRoomPages = 4

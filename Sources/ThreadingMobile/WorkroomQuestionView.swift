@@ -282,9 +282,16 @@ struct WorkroomQuestionView: View {
                 .foregroundStyle(theme.secondaryLabel)
             }
             if question.viewer == .owner {
-                Text(MobileL10n.string("To %@", question.personName))
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
+                // Whom it went to, as plainly as who asked and in the person's colour: the owner
+                // reads questions to several people, and a grey footnote under the chat was missed.
+                HStack(spacing: MobileDesign.Spacing.small) {
+                    WorkroomPersonBadge(name: question.personName, colour: question.personColour,
+                                        side: WorkroomPersonBadgeDefaults.header)
+                    Text(MobileL10n.string("To %@", question.personName))
+                        .font(.headline)
+                        .foregroundStyle(theme.label)
+                }
+                .accessibilityElement(children: .combine)
             }
             HStack(alignment: .top) {
                 Text(question.title)

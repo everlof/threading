@@ -30,6 +30,12 @@ public enum RemoteWorkroomPath {
     /// Query key of the inbox that narrows a participant's list to one chat's questions: the
     /// chat's opaque key (`RemoteWorkroomChatMarkDTO.key`).
     public static let chatQuery = "chat"
+    /// Query key, with the value `waitingValue`, by which the owner's list asks for what waits for
+    /// an answer as its own `open` section, grouped by person, ahead of `latest`. An older Mac
+    /// ignores it and answers with `latest` alone, which a phone shows as it is; a participant's
+    /// inbox has its own `open` section and ignores it too.
+    public static let waitingQuery = "waiting"
+    public static let waitingValue = "1"
 
     public enum Action: String, CaseIterable, Sendable {
         /// Body `RemoteWorkroomAnswerRequestDTO`. Participant only.
@@ -102,7 +108,9 @@ public enum RemoteWorkroomQuestionState: RemoteLosslessStringToken {
 
 /// Which inbox section a page belongs to. Each question is in exactly one for a participant: an
 /// unseen message puts it in `replies` whatever its state, otherwise open is `open` and the rest
-/// `recent`. The owner sees one `latest` section, newest question first.
+/// `recent`. The owner sees one `latest` section, newest question first — or, asking with
+/// `RemoteWorkroomPath.waitingQuery`, an `open` section of what waits for an answer, grouped by
+/// person, and `latest` with the rest.
 public enum RemoteWorkroomSectionKind: RemoteLosslessStringToken {
     case replies
     case open
@@ -259,10 +267,13 @@ public struct RemoteWorkroomQuestionSummaryDTO: Codable, Equatable, Identifiable
     public let updatedAt: Double
     /// The asking chat's mark; nil from a Mac older than chat marks.
     public let chat: RemoteWorkroomChatMarkDTO?
+    /// The colour the owner's devices give the person it went to (`WorkroomPersonColour`). Owner
+    /// only, and nil from an older Mac.
+    public let personColour: Int?
 
     public init(id: String, title: String, roomTitle: String, askerName: String, personName: String,
                 state: RemoteWorkroomQuestionState, unreadPreview: String?, askedAt: Double, updatedAt: Double,
-                chat: RemoteWorkroomChatMarkDTO? = nil) {
+                chat: RemoteWorkroomChatMarkDTO? = nil, personColour: Int? = nil) {
         self.id = id
         self.title = title
         self.roomTitle = roomTitle
@@ -273,6 +284,23 @@ public struct RemoteWorkroomQuestionSummaryDTO: Codable, Equatable, Identifiable
         self.askedAt = askedAt
         self.updatedAt = updatedAt
         self.chat = chat
+        self.personColour = personColour
+    }
+}
+
+/// A workroom person's colour on the owner's devices, so questions to different people tell apart
+/// at a glance. An index into the chat marks' palette (`WorkroomChatMarkDrawing.palette`), drawn
+/// as a quiet tint behind the person's initial rather than a chat mark's full colour. The Mac
+/// chooses it from when the person was added, so the first people each have a colour of their
+/// own, and it never changes.
+public enum WorkroomPersonColour {
+    /// The palette in the order people get it: hues far apart first, and the colours a question's
+    /// state already speaks in — amber and orange waiting, green answered, red declined — last.
+    public static let order = [3, 10, 9, 1, 2, 0, 5, 11, 7, 6, 4, 8]
+
+    /// The palette index of the person added `rank`th, counting from zero.
+    public static func paletteIndex(rank: Int) -> Int {
+        order[((rank % order.count) + order.count) % order.count]
     }
 }
 
@@ -358,12 +386,38 @@ public struct RemoteWorkroomSectionDTO: Codable, Equatable, Sendable {
     public let next: Int64
     /// The section stopped at its bound rather than at its end.
     public let more: Bool
+    /// The owner's waiting section only: whose questions its items are, in order. Not paged:
+    /// what a group does not show is in `latest`.
+    public let groups: [RemoteWorkroomWaitingGroupDTO]?
 
-    public init(kind: RemoteWorkroomSectionKind, items: [RemoteWorkroomQuestionSummaryDTO], next: Int64, more: Bool) {
+    public init(kind: RemoteWorkroomSectionKind, items: [RemoteWorkroomQuestionSummaryDTO], next: Int64, more: Bool,
+                groups: [RemoteWorkroomWaitingGroupDTO]? = nil) {
         self.kind = kind
         self.items = items
         self.next = next
         self.more = more
+        self.groups = groups
+    }
+}
+
+/// One person in the owner's waiting section: the section's next `shown` items are the newest
+/// questions waiting on them, and `waiting` is how many there are in all. A phone slices the
+/// items by these counts rather than matching names, which two people may share.
+public struct RemoteWorkroomWaitingGroupDTO: Codable, Equatable, Sendable {
+    public let name: String
+    public let shown: Int
+    public let waiting: Int
+    /// The Mac stopped counting at its bound, so `waiting` is a lower bound.
+    public let atLeast: Bool
+    /// The person's colour (`WorkroomPersonColour`), as their rows carry it.
+    public let colour: Int?
+
+    public init(name: String, shown: Int, waiting: Int, atLeast: Bool = false, colour: Int? = nil) {
+        self.name = name
+        self.shown = shown
+        self.waiting = waiting
+        self.atLeast = atLeast
+        self.colour = colour
     }
 }
 
@@ -544,6 +598,9 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
     /// 6". Participant only, and nil from an older Mac.
     public let position: Int?
     public let positionCount: Int?
+    /// The colour the owner's devices give the person it went to (`WorkroomPersonColour`). Owner
+    /// only, and nil from an older Mac.
+    public let personColour: Int?
 
     public init(id: String, viewer: RemoteWorkroomViewer, roomTitle: String, askerName: String, personName: String,
                 language: String, title: String, prompt: String, background: String,
@@ -552,7 +609,7 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
                 latestAnswer: [RemoteWorkroomFieldAnswerDTO], latestComment: String,
                 canAnswer: Bool, canMessage: Bool, canDecline: Bool, nextQuestionID: String?, version: String,
                 ownerName: String? = nil, chat: RemoteWorkroomChatMarkDTO? = nil, roomPurpose: String? = nil,
-                position: Int? = nil, positionCount: Int? = nil) {
+                position: Int? = nil, positionCount: Int? = nil, personColour: Int? = nil) {
         self.id = id
         self.viewer = viewer
         self.roomTitle = roomTitle
@@ -578,6 +635,7 @@ public struct RemoteWorkroomQuestionDTO: Codable, Equatable, Identifiable, Senda
         self.roomPurpose = roomPurpose
         self.position = position
         self.positionCount = positionCount
+        self.personColour = personColour
     }
 }
 

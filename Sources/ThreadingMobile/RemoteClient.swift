@@ -1801,14 +1801,16 @@ struct RemoteClient {
     // MARK: Linked Workrooms
 
     /// `sessionID` narrows the owner's list to what that chat asked; only for a Mac that
-    /// advertises `RemoteRESTFeature.workroomSessions`.
+    /// advertises `RemoteRESTFeature.workroomSessions`. `waiting` asks the owner's list for what
+    /// waits first, by person; a Mac that cannot answers with its one list.
     func workroomInbox(cursors: MobileWorkroomInboxCursors = MobileWorkroomInboxCursors(),
-                       sessionID: String? = nil, chat: String? = nil) async throws -> RemoteWorkroomInboxDTO {
+                       sessionID: String? = nil, chat: String? = nil,
+                       waiting: Bool = false) async throws -> RemoteWorkroomInboxDTO {
         try await get(
             RemoteWorkroomInboxDTO.self,
             from: link.workroomInboxURL(replies: cursors.replies, open: cursors.open, recent: cursors.recent,
                                         sessionID: try sessionID.map(Self.workroomQuestionID),
-                                        chat: try chat.map(Self.workroomChatKey))
+                                        chat: try chat.map(Self.workroomChatKey), waiting: waiting)
         )
     }
 
