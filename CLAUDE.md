@@ -745,6 +745,14 @@ is *noticed* rather than where it is remembered.
 
 ## Documentation
 
+### Private development material
+
+Follow [the private workspace workflow](docs/development/private-workspace.md) for private
+research, local credentials and recovery archives. `scripts/private_workspace.sh sync` updates
+the separately configured private companion repository. Keep secrets encrypted there; never
+merge its private branch or copy plaintext credentials into this public repository. This is the
+ongoing preservation workflow, not just a one-time migration backup.
+
 ### `docs/architecture/`
 
 One file per subsystem — see [Subsystems](#subsystems). **When a decision in one of those areas

@@ -144,9 +144,9 @@ default.profraw
 # swallow it as a bare gitlink.
 /web/
 
-# Private marketing research and content drafts. This is intentionally local for now and can
-# become its own repository later.
-/.marketing/
+# Private marketing research lives in the companion workspace. Ignore both a directory and
+# the local symlink to that workspace; the trailing slash would fail to ignore the symlink.
+/.marketing
 
 # Python tooling and one-off repository probes are generated artifacts.
 __pycache__/
