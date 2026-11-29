@@ -276,6 +276,12 @@ discovered.
   case with a strip. Extending policy-driven recovery there is one change for all of them, not a
   capability the newest two should quietly acquire on their own.
 
+  An automation run is not an exception to this. Its *start* follows the project's Default
+  Accounts the way a send from the composer does, so a run whose login is already spent begins on
+  a listed login with room ([triggers.md](triggers.md#the-login-a-run-starts-on)); that is the
+  send rule, not recovery, and a refusal that lands inside a running turn still settles the run
+  rather than moving it.
+
 Never, under any policy or parse result: the chooser's "Upgrade your plan" option. No automated
 path may spend money.
 

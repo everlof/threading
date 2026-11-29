@@ -18,12 +18,15 @@ enum TriggerRunDiagnostic {
     static func unreported(
         state: TriggerRunState,
         failure: AgentTurnFailure?,
-        login: Login?
+        login: Login?,
+        now: Date = Date()
     ) -> String {
         if let failure, let login {
             switch failure {
             case .authenticationFailed:
                 return signedOut(login)
+            case .usageLimit(let resetsAt, _):
+                return outOfUsage(login, resetsAt: resetsAt, now: now)
             }
         }
         switch state {
@@ -49,6 +52,25 @@ enum TriggerRunDiagnostic {
             "The %@ login “%@” is no longer signed in. Sign in again in Settings ▸ Agents & Accounts.",
             login.provider.displayName,
             login.name
+        )
+    }
+
+    /// A run starts on another login only when the project’s Default Accounts name one with room
+    /// (`TriggerLaunchLogin`), so a refusal that still arrives means the list offered none — or
+    /// there is no list. Adding a login with room is the answer either way.
+    private static func outOfUsage(_ login: Login, resetsAt: Date?, now: Date) -> String {
+        guard let resetsAt, resetsAt > now else {
+            return L10n.format(
+                "The %@ login “%@” is out of usage. Add a login with room to the project’s Default Accounts so its automation runs can start there.",
+                login.provider.displayName,
+                login.name
+            )
+        }
+        return L10n.format(
+            "The %@ login “%@” is out of usage until %@. Add a login with room to the project’s Default Accounts so its automation runs can start there.",
+            login.provider.displayName,
+            login.name,
+            UsageFormat.absolute(resetsAt, from: now)
         )
     }
 

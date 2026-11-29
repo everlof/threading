@@ -108,6 +108,17 @@ extension SessionCoordinator {
                     return
                 }
             }
+            // Chosen before the deadline is set, so the readings it awaits do not eat the run's
+            // own time.
+            let login = await TriggerLaunchLogin.choose(for: dispatch.revision, in: environment.projectStore)
+            if let moved = login.substitution {
+                environment.eventLog.record(.triggers, "Automation run starts on another login", [
+                    "run": run.id.description,
+                    "from": moved.from.description,
+                    "to": moved.to.description,
+                    "resetsAt": moved.fromResetsAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""
+                ])
+            }
             let runtimeDeadline = Date().addingTimeInterval(
                 TimeInterval(dispatch.revision.limits.maximumRuntimeMinutes * 60)
             )
@@ -115,9 +126,9 @@ extension SessionCoordinator {
                 reservedSessionID: run.sessionID,
                 projectID: dispatch.revision.projectID,
                 kind: dispatch.revision.agentKind,
-                accountHandle: AccountHandle(storedName: dispatch.revision.accountHandleName),
-                model: dispatch.revision.model,
-                reasoningEffort: dispatch.revision.reasoningEffort,
+                accountHandle: login.accountHandle,
+                model: login.model,
+                reasoningEffort: login.reasoningEffort,
                 branch: nil,
                 usesNativeUI: surface == .chat,
                 permissionMode: dispatch.revision.executionMode == .taskLocalEdits ? .acceptEdits : .plan,
@@ -284,9 +295,10 @@ extension SessionCoordinator {
         // The provider's typed refusal names the real cause where it gave one — on 2026-10-03 a
         // scheduled run settled as "ended without reporting a result" when its login had
         // simply stopped signing in.
+        let failure = environment.agentRuntime.lastTurnFailure(sessionID: sessionID)
         let diagnostic = TriggerRunDiagnostic.unreported(
             state: run.state,
-            failure: environment.agentRuntime.lastTurnFailure(sessionID: sessionID),
+            failure: failure,
             login: environment.projectStore.session(withID: sessionID)
                 .map(TriggerRunDiagnostic.login(for:))
         )
@@ -294,6 +306,16 @@ extension SessionCoordinator {
         run.settledAt = Date()
         run.boundedDiagnostic = diagnostic
         try? await TriggerStore.shared.updateRun(run)
+        // A run its login refused before it asked for any tool did nothing: its chat holds the
+        // prompt and the refusal, and the run's receipt keeps the diagnostic. An automation that
+        // files its routine chats away files this one too, rather than leaving one empty chat per
+        // poll in the sidebar until the login resets. The archive is marked as the host's own,
+        // like a successful run's, so an untouched managed checkout goes with it.
+        if case .usageLimit(_, ranTools: false) = failure, promptReady,
+           let revision = try? await TriggerStore.shared.revision(id: run.triggerRevisionID),
+           revision.automation?.archiveOnSuccess == true {
+            _ = SessionArchiveScheduler.shared.request(sessionID: sessionID, reason: diagnostic, successfulAutomation: true)
+        }
         presentTriggerReceipt(for: run)
         try? await TriggerRuntime.shared.releaseQueue()
     }

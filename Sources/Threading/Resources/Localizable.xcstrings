@@ -64099,6 +64099,28 @@
         }
       }
     },
+    "The %@ login “%@” is out of usage until %@. Add a login with room to the project’s Default Accounts so its automation runs can start there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@-kontot ”%2$@” har slut på användning till %3$@. Lägg till ett konto med utrymme i projektets Standardkonton så att dess automatiseringskörningar kan starta där."
+          }
+        }
+      }
+    },
+    "The %@ login “%@” is out of usage. Add a login with room to the project’s Default Accounts so its automation runs can start there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@-kontot ”%2$@” har slut på användning. Lägg till ett konto med utrymme i projektets Standardkonton så att dess automatiseringskörningar kan starta där."
+          }
+        }
+      }
+    },
     "The %@ window was at %lld%%. Its scheduled reset has arrived." : {
       "extractionState" : "manual",
       "localizations" : {

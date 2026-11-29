@@ -60,6 +60,36 @@ The grant ends at local edits and tests. Trigger runs cannot push, deploy, open 
 write back to the source or acquire a source resource. Those remain separate future authorities.
 The configured maximum runtime is armed as the session's curfew across both stages.
 
+### The login a run starts on
+
+A run starts on its revision's login unless that login is proven out of usage and the project's
+Default Accounts list another login of the same runtime with room (`TriggerLaunchLogin`). It is
+the composer's rule for a send (`ProjectDefaultAccounts.substitution`) at the moment a run
+starts, with one difference: the readings of the configured login and the listed ones are forced
+and awaited before the choice, where the composer only warms them, because nobody is watching a
+run to press the escape strip afterwards. Only positive evidence moves a run — a login with no
+reading starts as configured — and a project with no list keeps every run on the login its
+approval named, which is exactly the behaviour before this existed. The model and effort follow
+`ProjectDefaultAccounts.carriedRunChoice`, so a substitute that cannot offer the revision's model
+runs its own default. The move is journaled under `triggers` ("Automation run starts on another
+login", with both logins and the spent one's reset).
+
+It widens nothing the approval sheet granted. Unattended permissions are registered against the
+reserved session in `claimDispatch`, not against a login, and the substitute is one the project
+already lists for its own chats.
+
+**Why it exists.** Between 2026-11-15 and 2026-11-29 one hourly triage automation had 72 runs
+refused for a usage limit within a second of starting — its login was at its five-hour or weekly
+limit — while the escape strip drawn over each refused chat named a listed login with three
+quarters of its week left. Each refusal settled as "ended without reporting a result" and left an
+empty chat in the sidebar.
+
+A refusal that still arrives — every listed login spent, or a reading that went stale between the
+choice and the turn — is read from Claude's typed field (`AgentTurnFailure.usageLimit`, measured
+against CLI 2.1.312) and settles with a diagnostic that names the login and its reset. Whether the
+refused turn had asked for any tool is part of that fact; see the archive rule under
+[Recurring automations](#recurring-automations-and-controller-ownership).
+
 ### Unattended permissions
 
 A permission card in a chat nobody watches protects nothing: it stops the run until its curfew.
@@ -588,7 +618,13 @@ and dropped the dispatches a sweep had just reserved.
 `archiveOnSuccess` requests the ordinary archive scheduler only after a successful final report
 and an authoritative transition back to a ready prompt. A process exit or blocker keeps the run
 visible. The automation request rechecks prompt readiness during the grace period and at firing;
-new work or a question cancels it. Failed and needs-human results never request archive.
+new work or a question cancels it. Failed and needs-human results never request archive, with
+one exception: a run its login refused for a usage limit before it asked for any tool
+(`AgentTurnFailure.usageLimit(ranTools: false)`) did nothing, so its chat holds only the prompt
+and the refusal. With `archiveOnSuccess` on, that chat is filed away the same way while the run
+stays `needsAttention` with its diagnostic in Activity — otherwise an hourly automation left one
+empty chat per poll until its login reset. A refusal after a tool was asked for keeps its chat,
+because whatever that tool did is in it.
 The request is marked as a successful automation's, which lets local delivery remove a
 managed-worktree run's kept checkout when it holds nothing to review
 ([managed-workspaces.md](managed-workspaces.md#an-automation-run-keeps-only-what-it-can-show)).

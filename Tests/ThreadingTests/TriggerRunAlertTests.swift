@@ -156,6 +156,43 @@ final class TriggerRunAlertTests: XCTestCase {
         ))
     }
 
+    func testASpentLoginIsNamedWithItsResetAndTheWayOut() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let reset = now.addingTimeInterval(3 * 86_400)
+        let login = TriggerRunDiagnostic.Login(provider: .claude, name: "claude-everlof-gmail-com")
+
+        XCTAssertEqual(
+            TriggerRunDiagnostic.unreported(
+                state: .running,
+                failure: .usageLimit(resetsAt: reset, ranTools: false),
+                login: login,
+                now: now
+            ),
+            L10n.format(
+                "The %@ login “%@” is out of usage until %@. Add a login with room to the project’s Default Accounts so its automation runs can start there.",
+                AgentKind.claude.displayName,
+                "claude-everlof-gmail-com",
+                UsageFormat.absolute(reset, from: now)
+            )
+        )
+        // No reset, or one already past, is not a time worth printing.
+        for resetsAt in [nil, now.addingTimeInterval(-60)] {
+            XCTAssertEqual(
+                TriggerRunDiagnostic.unreported(
+                    state: .running,
+                    failure: .usageLimit(resetsAt: resetsAt, ranTools: true),
+                    login: login,
+                    now: now
+                ),
+                L10n.format(
+                    "The %@ login “%@” is out of usage. Add a login with room to the project’s Default Accounts so its automation runs can start there.",
+                    AgentKind.claude.displayName,
+                    "claude-everlof-gmail-com"
+                )
+            )
+        }
+    }
+
     func testAnUnexplainedExitKeepsItsWords() {
         XCTAssertEqual(
             TriggerRunDiagnostic.unreported(state: .running, failure: nil, login: nil),
@@ -180,6 +217,37 @@ final class TriggerRunAlertTests: XCTestCase {
         XCTAssertEqual(AgentTurnFailure.claudeStreamLine(Self.measuredAuthenticationLine), .authenticationFailed)
     }
 
+    /// The line CLI 2.1.312 writes for a login at its weekly limit, measured 2026-11-29.
+    static let measuredUsageLimitLine = """
+    {"type":"assistant","message":{"id":"87332ba6","model":"<synthetic>","role":"assistant",\
+    "type":"message","content":[{"type":"text",\
+    "text":"You've hit your weekly limit · resets Dec 3 at 2pm (Europe/Stockholm)"}]},\
+    "parent_tool_use_id":null,"error":"rate_limit","is_api_error_message":true,"api_error_status":429,\
+    "api_error":"usage_limit_reached","api_error_params":{"rate_limit_info":{"status":"rejected",\
+    "resetsAt":1796302800,"rateLimitType":"seven_day","overageStatus":"rejected",\
+    "overageDisabledReason":"out_of_credits","isUsingOverage":false}},"api_error_origin":"first_party"}
+    """
+
+    func testASpentAllowanceIsReadWithItsReset() {
+        XCTAssertEqual(
+            AgentTurnFailure.claudeStreamLine(Self.measuredUsageLimitLine),
+            .usageLimit(resetsAt: Date(timeIntervalSince1970: 1_796_302_800), ranTools: false)
+        )
+        // The class is the fact; a CLI that stops naming the window still refused the turn.
+        XCTAssertEqual(
+            AgentTurnFailure.claudeStreamLine(
+                Self.measuredUsageLimitLine.replacingOccurrences(of: "\"resetsAt\":1796302800,", with: "")
+            ),
+            .usageLimit(resetsAt: nil, ranTools: false)
+        )
+    }
+
+    func testOnlyAUsageLimitLearnsWhatItsTurnDid() {
+        let refused = AgentTurnFailure.usageLimit(resetsAt: nil, ranTools: false)
+        XCTAssertEqual(refused.inTurn(ranTools: true), .usageLimit(resetsAt: nil, ranTools: true))
+        XCTAssertEqual(AgentTurnFailure.authenticationFailed.inTurn(ranTools: true), .authenticationFailed)
+    }
+
     func testTheWordsAloneDecideNothing() {
         // The same sentence without the typed flag is ordinary assistant text.
         let prose = """
@@ -187,9 +255,9 @@ final class TriggerRunAlertTests: XCTestCase {
         "text":"Failed to authenticate. API Error: 401 OAuth access token is invalid."}]}}
         """
         XCTAssertNil(AgentTurnFailure.claudeStreamLine(prose))
-        // A different typed class is not a login failure.
+        // A class nothing here acts on is not a failure this reports.
         XCTAssertNil(AgentTurnFailure.claudeStreamLine(
-            Self.measuredAuthenticationLine.replacingOccurrences(of: "authentication_failed", with: "rate_limit")
+            Self.measuredAuthenticationLine.replacingOccurrences(of: "authentication_failed", with: "connection_error")
         ))
         // The result line carries no class at all.
         XCTAssertNil(AgentTurnFailure.claudeStreamLine("""

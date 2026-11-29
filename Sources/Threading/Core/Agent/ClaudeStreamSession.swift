@@ -114,6 +114,10 @@ final class ClaudeStreamSession:
     /// Cleared when the next turn is sent; see `AgentTurnFailure.claudeStreamLine`.
     private(set) var lastTurnFailure: AgentTurnFailure?
 
+    /// Whether the turn in flight has asked for a tool yet, so a refusal can say whether anything
+    /// ran before it (`AgentTurnFailure.inTurn(ranTools:)`). Cleared with the failure.
+    private var turnRanTools = false
+
     /// Diagnostic fallback for a child that exits before stream-json can explain why.
     private var turnStartedAt: TimeInterval?
     private var isTurnInFlight = false
@@ -279,6 +283,7 @@ final class ClaudeStreamSession:
         pendingMessageID = id
         turnStartedAt = ProcessInfo.processInfo.systemUptime
         lastTurnFailure = nil
+        turnRanTools = false
         isTurnInFlight = true
         onInteractionAvailabilityChange?()
         sendPendingTurnIfReady()
@@ -716,17 +721,28 @@ final class ClaudeStreamSession:
         // Read after subagent routing: a child refused by the provider is reported to its parent
         // as a failed task, and the parent's turn goes on.
         if let failure = AgentTurnFailure.claudeStreamLine(parsed.line) {
-            lastTurnFailure = failure
+            lastTurnFailure = failure.inTurn(ranTools: turnRanTools)
         }
 
         switch parsed.streamResult {
         case .events(let events):
             for event in events {
                 noteBackgroundWork(in: event)
+                noteToolUse(in: event)
                 onEvent?(completingTurnMetrics(in: event))
             }
         case .malformed:
             parseDiagnostics.recordMalformedLine(provider: "Claude")
+        }
+    }
+
+    /// Asking is enough: a tool may have run before its result line arrives, and a refusal that
+    /// lands in between must not read as one that came before any work.
+    private func noteToolUse(in event: StreamEvent) {
+        guard !turnRanTools, case .assistantMessage(let blocks) = event else { return }
+        turnRanTools = blocks.contains { block in
+            if case .toolUse = block { return true }
+            return false
         }
     }
 
