@@ -74,25 +74,94 @@ final class AccountUsageFleetTests: XCTestCase {
         XCTAssertEqual(summary.readyCount, 1)
         XCTAssertEqual(summary.constrainedCount, 1)
         XCTAssertEqual(summary.unknownCount, 2)
-        XCTAssertEqual(summary.nextReset, now.addingTimeInterval(1_800))
+        XCTAssertNil(summary.nextReturn, "no login is out, so there is no return to wait for")
     }
 
-    func testOrderingKeepsCurrentAccountFirstThenUsesStableProviderAndNameOrder() {
-        let current = item("z-current", provider: .codex, isCurrent: true)
-        let claudeB = item("b", provider: .claude)
-        let claudeA = item("a", provider: .claude)
-        let codexA = item("a-codex", provider: .codex)
+    /// The summary names the out login that is back soonest. It named the fleet's next reset of
+    /// any window before, which was nearly always a short window with most of it left.
+    func testSummaryNamesTheOutLoginThatIsBackSoonestRatherThanTheNextResetOfAnyWindow() {
+        let later = item("later", fraction: 0.10, resetsIn: 600, weekly: 1.0)
+        let sooner = item("sooner", fraction: 1.0, resetsIn: 3_600)
+        let items = [
+            item("ready", fraction: 0.05, resetsIn: 60),
+            later,
+            sooner
+        ]
 
+        let summary = AccountUsageFleetSummary(items: items, now: now)
+
+        XCTAssertEqual(
+            summary.nextReturn,
+            AccountUsageFleetSummary.Return(
+                accountID: sooner.account.id,
+                date: now.addingTimeInterval(3_600)
+            )
+        )
+        let fleet = AccountUsageFleetView(maximumHeight: 260)
+        fleet.show(items, at: now)
+        XCTAssertEqual(fleet.summaryForTesting, summary)
+    }
+
+    /// The order a person would put these names in: one alphabet across both providers, case set
+    /// aside, each numbered family in sequence and in one piece, with the chat's own login left
+    /// where its name puts it.
+    func testOrderingFollowsPrintedNamesAcrossProvidersAndLeavesTheCurrentLoginInItsFamily() {
+        let shuffled = [
+            item("Orbit03", isCurrent: true),
+            item("Idris Kell"),
+            item("nova@example.com"),
+            item("mesa01"),
+            item("mesa02"),
+            item("Orbit01"),
+            item("Orbit02"),
+            item("Ivan", provider: .codex),
+            item("Nova", provider: .codex),
+            item("OrbitCodex", provider: .codex)
+        ]
+
+        let ordered = AccountUsageFleetView.stablyOrdered(shuffled)
+
+        XCTAssertEqual(ordered.map(\.visibleName), [
+            "Idris Kell", "Ivan", "mesa01", "mesa02", "Nova", "nova@example.com",
+            "Orbit01", "Orbit02", "Orbit03", "OrbitCodex"
+        ])
+    }
+
+    func testOrderingCountsDigitsAsNumbers() {
         let ordered = AccountUsageFleetView.stablyOrdered([
-            codexA, claudeB, current, claudeA
+            item("work10"), item("work9"), item("work2"), item("work01")
         ])
 
-        XCTAssertEqual(ordered.map(\.account.id), [
-            current.account.id,
-            claudeA.account.id,
-            claudeB.account.id,
-            codexA.account.id
-        ])
+        XCTAssertEqual(ordered.map(\.visibleName), ["work01", "work2", "work9", "work10"])
+    }
+
+    /// A card may print a short name in place of the login's alias, and the list is ordered by
+    /// what it prints: a hidden key is what made an alphabetical list read as shuffled.
+    func testOrderingUsesTheNameACardPrintsRatherThanTheLoginsAlias() {
+        let printed = ["alias-a": "Zed", "alias-b": "Amy", "alias-c": ""]
+        let ordered = AccountUsageFleetView.stablyOrdered(
+            [item("alias-a"), item("alias-b"), item("alias-c")]
+        ) { printed[$0.account.displayName] ?? "" }
+
+        // The login whose appearance hides its name keeps the place its alias gives it.
+        XCTAssertEqual(ordered.map(\.account.displayName), ["alias-c", "alias-b", "alias-a"])
+    }
+
+    func testOrderingSettlesOnePrintedNameByProviderThenIdentity() {
+        let codex = item("Work", provider: .codex)
+        let claude = item("Work", provider: .claude)
+        let expected = [claude, codex].sorted {
+            $0.account.provider.displayName < $1.account.provider.displayName
+        }
+
+        XCTAssertEqual(
+            AccountUsageFleetView.stablyOrdered([codex, claude]).map(\.account.id),
+            expected.map(\.account.id)
+        )
+        XCTAssertEqual(
+            AccountUsageFleetView.stablyOrdered([claude, codex]).map(\.account.id),
+            expected.map(\.account.id)
+        )
     }
 
     func testFleetViewportStaysBoundedAsAccountCountGrows() {
@@ -133,9 +202,9 @@ final class AccountUsageFleetTests: XCTestCase {
 
     func testSettingsFleetContributesItsCompleteLogicalHeightInsteadOfClippingCards() {
         let fleet = AccountUsageFleetView(scrollHost: .nestedPage)
-        // Enough compact cards to run past the height a standalone fleet would stop at.
-        fleet.show((0..<12).map { index in
-            item("settings-\(index)", fraction: Double(index + 1) / 20)
+        // Enough logins to run past the height a standalone fleet would stop at.
+        fleet.show((0..<24).map { index in
+            item("settings-\(index)", fraction: Double(index + 1) / 40)
         }, at: now)
 
         XCTAssertGreaterThan(
@@ -225,7 +294,7 @@ final class AccountUsageFleetTests: XCTestCase {
             windows: [AccountUsage.Window(
                 id: "5h",
                 label: "5-hour",
-                fraction: 0.94,
+                fraction: 1.0,
                 resetsAt: now.addingTimeInterval(300),
                 windowDuration: 5 * 3_600
             )],
@@ -239,7 +308,18 @@ final class AccountUsageFleetTests: XCTestCase {
         XCTAssertEqual(fleet.orderedAccountIDsForTesting, order)
         XCTAssertEqual(fleet.summaryForTesting.readyCount, 119)
         XCTAssertEqual(fleet.summaryForTesting.constrainedCount, 1)
-        XCTAssertEqual(fleet.summaryForTesting.nextReset, now.addingTimeInterval(300))
+        XCTAssertEqual(
+            fleet.summaryForTesting.nextReturn,
+            AccountUsageFleetSummary.Return(
+                accountID: target.account.id,
+                date: now.addingTimeInterval(300)
+            )
+        )
+
+        // Back with room: the login is no longer one anybody is waiting for.
+        XCTAssertTrue(fleet.update(reading: initial[73].reading, for: target.account.id))
+        XCTAssertNil(fleet.summaryForTesting.nextReturn)
+        XCTAssertEqual(fleet.summaryForTesting.readyCount, 120)
     }
 
     func testAllAccountRefreshUsesABoundedProviderWorkPool() async {
@@ -378,16 +458,21 @@ final class AccountUsageFleetTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let previousTheme = AppThemePalette.current
         defer { AppThemePalette.set(previousTheme) }
+        // One of every state a row has: the chat's own login with a line of the user's on its
+        // short window, logins with room, one spent for a single model, one out altogether, one
+        // whose reading is days old, another provider's with no model window, and one not read.
         let items = [
-            item("Default", fraction: 0.75, weekly: 0.62, isCurrent: true),
-            item("nhartley", fraction: 0.02, resetsIn: 14_100, weekly: 0.05),
-            item("ikeller", fraction: 0.26, resetsIn: 6 * 86_400, weekly: 0.81),
+            item("Default", fraction: 0.75, weekly: 0.62, scoped: 0.30, isCurrent: true),
+            item("nhartley", fraction: 0.02, resetsIn: 14_100, weekly: 0.05, scoped: 0),
+            item("ikeller", fraction: 0.26, weekly: 0.81, scoped: 1.0),
+            item("orbit01", fraction: nil, weekly: 1.0, scoped: 0.70),
+            item("orbit02", fraction: 0.41, weekly: 0.33, scoped: 0.12, observedAgo: 2 * 86_400),
             item("Work", provider: .codex, fraction: 0.41, weekly: 0.33),
             item("Personal", provider: .codex, fraction: 0.94, weekly: 0.97),
             item("Unread", reading: .notFetched)
         ]
         let currentID = items[0].account.id
-        let handoffIDs = Set(items.dropFirst().prefix(2).map(\.account.id))
+        let handoffIDs = Set(items[1...4].map(\.account.id))
         let fixtures = [
             RenderFixture(name: "system-dark", theme: .system, appearance: .darkAqua),
             RenderFixture(
@@ -469,6 +554,8 @@ final class AccountUsageFleetTests: XCTestCase {
         fraction: Double? = 0.20,
         resetsIn: TimeInterval = 3_600,
         weekly: Double? = nil,
+        scoped: Double? = nil,
+        observedAgo: TimeInterval = 0,
         reading: AccountUsageReading? = nil,
         isCurrent: Bool = false
     ) -> AccountUsageFleetItem {
@@ -496,12 +583,24 @@ final class AccountUsageFleetTests: XCTestCase {
                 windowDuration: 7 * 86_400
             )
         }
-        let resolvedReading = reading ?? .current(AccountUsage(
+        var usage = AccountUsage(
             windows: [fiveHour] + [sevenDay].compactMap { $0 },
             planLabel: "Pro",
-            observedAt: now,
+            observedAt: now.addingTimeInterval(-observedAgo),
             source: .api
-        ))
+        )
+        // A model's own weekly window, resetting with the account's.
+        usage.modelWindows = scoped.map {
+            [AccountUsage.Window(
+                id: "Fable",
+                label: "Weekly · Fable",
+                fraction: $0,
+                resetsAt: now.addingTimeInterval(3 * 86_400 + 7_200),
+                windowDuration: 7 * 86_400,
+                scopeName: "Fable"
+            )]
+        } ?? []
+        let resolvedReading = reading ?? .current(usage)
         return AccountUsageFleetItem(
             account: account,
             reading: resolvedReading,

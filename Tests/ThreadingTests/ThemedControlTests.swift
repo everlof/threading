@@ -8307,8 +8307,10 @@ final class ThemedControlTests: HostedStoreTestCase {
             // shipping main-window header and its hover popover.
             "account-usage-window-popover": ["UsageResetCountView", "UsageResetListRow",
                                              "UsageResetSummaryRow", "UsageResetGrantRow"],
-            // Each login's card and its one line per window, captured in the Option-click fleet.
-            "account-usage-fleet-popover": ["AccountUsageFleetCardView", "UsageWindowGlanceRow"]
+            // Each login's row, its one cell per window column and the line of headings over
+            // them, captured in the Option-click fleet.
+            "account-usage-fleet-popover": ["AccountUsageFleetRowView", "AccountUsageFleetHeaderView",
+                                            "UsageWindowGlanceCell"]
         ]
         let coverageURL = root.appendingPathComponent("Tests/UIEvidence/coverage.json")
         let coverage = try XCTUnwrap(

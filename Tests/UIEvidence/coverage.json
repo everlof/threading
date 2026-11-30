@@ -2285,12 +2285,12 @@
       "status": "implemented",
       "priority": "important",
       "title": "All-account usage fleet popover",
-      "description": "The shipping controller opened by Option-clicking the toolbar usage pill, with current account, mixed provider pressure and eligible move actions inside its bounded virtual viewport.",
-      "states": ["Current account first", "Ready and constrained accounts", "Move to Account actions"],
+      "description": "The shipping controller opened by Option-clicking the toolbar usage pill: one row per login in name order under one heading per window, with the current login marked in place, mixed provider pressure, spent windows stating their return and eligible move actions inside its bounded virtual viewport.",
+      "states": ["Current login marked in place", "Ready, constrained and out logins", "Spent window stating its return", "Aged reading", "Move to Account actions"],
       "matrix": {
         "themes": ["System", "Cyberpunk"],
         "appearances": ["Dark"],
-        "sizes": ["380-point pinned popover"]
+        "sizes": ["Pinned popover as wide as its columns"]
       },
       "source": {
         "path": "Tests/ThreadingTests/AccountUsageFleetTests.swift",

@@ -248,7 +248,7 @@ final class ClaudeKeychainAccessTests: XCTestCase {
             )
         }
         fleet.show(items, at: now)
-        fleet.frame = NSRect(x: 0, y: 0, width: Design.AccountUsageFleet.popoverWidth, height: 600)
+        fleet.frame = NSRect(x: 0, y: 0, width: fleet.preferredWidth, height: 600)
         fleet.layoutSubtreeIfNeeded()
 
         XCTAssertEqual(fleet.keychainGrantAccountIDsForTesting, [waiting.id])
@@ -341,7 +341,7 @@ final class ClaudeKeychainAccessTests: XCTestCase {
                         allowsHandoff: false
                     )
                 }, at: later)
-                fleetPNG = render(fleet, width: Design.AccountUsageFleet.popoverWidth, appearance: appearance)
+                fleetPNG = render(fleet, width: fleet.preferredWidth, appearance: appearance)
             }
             try XCTUnwrap(popoverPNG).write(
                 to: directory.appendingPathComponent("keychain-grant-popover-\(name).png")

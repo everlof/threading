@@ -20,6 +20,7 @@ final class AccountUsageFleetPopoverViewController: NSViewController {
     private let fleet: AccountUsageFleetView
     private let appEvents = AppEventObservations()
     private var accountsByID: [AccountID: AgentAccount] = [:]
+    private var widthConstraint: NSLayoutConstraint?
 
     var onHandoff: ((AgentAccount) -> Void)?
     var fleetVerticalScrollHandoffForTesting: ThemedScrollView.VerticalScrollHandoff {
@@ -52,6 +53,7 @@ final class AccountUsageFleetPopoverViewController: NSViewController {
         self.nowProvider = nowProvider
         fleet = AccountUsageFleetView(
             maximumHeight: Design.AccountUsageFleet.popoverMaximumHeight,
+            maximumWidth: Design.AccountUsageFleet.popoverMaximumWidth - Design.Spacing.inset * 2,
             scrollHost: .standalone,
             limitsProvider: limitsProvider
         )
@@ -65,15 +67,20 @@ final class AccountUsageFleetPopoverViewController: NSViewController {
         let container = NSView()
         fleet.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(fleet)
+        let width = container.widthAnchor.constraint(
+            equalToConstant: Design.AccountUsageFleet.popoverMinimumWidth
+        )
+        widthConstraint = width
         NSLayoutConstraint.activate([
             fleet.topAnchor.constraint(equalTo: container.topAnchor, constant: Design.Spacing.inset),
             fleet.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Design.Spacing.inset),
             fleet.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Design.Spacing.inset),
             fleet.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Design.Spacing.inset),
-            container.widthAnchor.constraint(equalToConstant: Design.AccountUsageFleet.popoverWidth)
+            width
         ])
         fleet.onHandoff = { [weak self] account in self?.onHandoff?(account) }
         view = container
+        fleet.onPreferredWidthChange = { [weak self] in self?.applyContentSize() }
         view.setAccessibilityIdentifier("toolbar.all-account-usage-popover")
 
         appEvents.observe(AccountUsageDidChange.self) { [weak self] event in
@@ -93,8 +100,7 @@ final class AccountUsageFleetPopoverViewController: NSViewController {
     private func usageChanged(_ event: AccountUsageDidChange) {
         guard let account = accountsByID[event.accountID] else { return }
         fleet.update(reading: readingProvider(account), for: event.accountID)
-        view.layoutSubtreeIfNeeded()
-        preferredContentSize = view.fittingSize
+        applyContentSize()
     }
 
     private func render(_ accounts: [AgentAccount]? = nil) {
@@ -107,6 +113,17 @@ final class AccountUsageFleetPopoverViewController: NSViewController {
                 allowsHandoff: handoffAccountIDs.contains($0.id)
             )
         }, at: nowProvider())
+        applyContentSize()
+    }
+
+    /// The popover is as wide as the fleet's columns, within its bounds, and as tall as the
+    /// fleet then is. A reading can add a column or a notice, so this follows every one.
+    private func applyContentSize() {
+        let fleetMetrics = Design.AccountUsageFleet.self
+        widthConstraint?.constant = min(
+            max(fleet.preferredWidth + Design.Spacing.inset * 2, fleetMetrics.popoverMinimumWidth),
+            fleetMetrics.popoverMaximumWidth
+        )
         view.layoutSubtreeIfNeeded()
         preferredContentSize = view.fittingSize
     }

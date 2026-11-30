@@ -641,9 +641,9 @@ red past 92%, each value tinted by its own window's severity. Hovering opens the
 account reading. The hover popup grants a short grace to cross from the pill and stays open while
 the pointer is inside, so native keychain grants and scrollable windows remain reachable even
 without extension content. A plain click pins it, and Option-click opens the pinned all-account
-fleet also used at the top of Usage settings: a glance, one compact card per login with each
-window on one line, so every login's room and reset can be read without scrolling (the card's
-anatomy is in [`usage-dashboard.md`](usage-dashboard.md#three-layers-one-page)). Option is
+fleet also used at the top of Usage settings: a glance, one line per login under one heading per
+window, so every login's room can be read down a column without scrolling (the table's anatomy
+is in [`usage-dashboard.md`](usage-dashboard.md#three-layers-one-page)). Option is
 deliberate: Control-click remains the platform's secondary-click convention. The fleet shows
 active windows only and, when the current conversation passes `SessionMigration`'s
 provider/transcript safety checks, offers the existing Move to Account operation on eligible
@@ -790,7 +790,7 @@ status line's "toggle off and on". Now:
 - `ClaudeKeychainAccess` is the one host operation and the one predicate. `offersGrant` is true
   when the opt-in is on and the item last refused; no provider check is needed because only the
   Claude fetcher reads these items. The usage popover shows **Allow…** beside the reading; the
-  fleet shows one notice and one **Allow…** under its cards for every waiting login, asking for
+  fleet shows one notice and one **Allow…** under its rows for every waiting login, asking for
   each in fleet order — on a glance surface the same sentence inside each card was most of what
   there was to read; the Privacy row names the waiting logins and carries the same button; the palette
   command `app.allowClaudeKeychainAccess` covers every login; and a verified Claude Add Login
@@ -1341,12 +1341,12 @@ resolutions:
   popover, where the pane's height is not at stake.
 
 `UsageWindowRow` and `UsageBarView` belong to the toolbar's popover and the usage settings page
-now. `AccountUsageFleetView` lays the same readings out as glance lines — `UsageWindowGlanceRow`
-puts a window's name, bar, value, countdown and reset moment on one line — inside one
-`AccountUsageFleetCardView` per login: a current-first, virtualized multi-account surface shared
+now. `AccountUsageFleetView` lays the same readings out as a table — `UsageWindowGlanceCell`
+puts a window's bar and value, or a spent window's return, under that window's heading — in one
+`AccountUsageFleetRowView` per login: a name-ordered, virtualized multi-account surface shared
 by Settings and the toolbar's Option-click popover. Its aggregate reports account
-states and the next reset, never an average across incompatible windows. A custom-limit mark is
-keyed once in each host's footer rather than repeated under every window or account card.
+states and the out login that is back soonest, never an average across incompatible windows. A custom-limit mark is
+keyed once in each host's footer rather than repeated under every window or login.
 `AccountUsage.readings` is the structured reading every tinting surface consumes — the
 pill's attributed build and both menus' toned segments — and `AccountUsage.compactSummary` is
 the same list joined plain, for the surfaces that cannot tint: the tooltips and the composer's

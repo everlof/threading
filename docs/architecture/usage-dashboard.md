@@ -42,54 +42,106 @@ Consumption graph out of the first viewport:
   routable authoritative sources today; Grok and OpenCode stay visible in coverage rather than
   acquiring invented limit data.
 
-`AccountUsageFleetView` is shared with the toolbar's Option-click popover. It orders the current
-account first, then provider/name, and summarizes ready, constrained and unknown accounts plus the
-next real active-window reset. It deliberately never averages unlike provider windows: a five-hour
+`AccountUsageFleetView` is shared with the toolbar's Option-click popover. It orders the logins
+by the name each row prints and summarizes ready, constrained and unknown accounts plus the out
+login that is back soonest. It deliberately never averages unlike provider windows: a five-hour
 percentage and a weekly or model-scoped percentage do not form a capacity providers enforce.
-Expired windows are absent. Each account renders at most six active windows and each account card
-is an `NSTableView` row, so opening five or five hundred discovered accounts constructs only the
+Expired windows are absent. Each login is one `NSTableView` row of one height under at most six
+window columns, so opening five or five hundred discovered accounts constructs only the
 viewport. One fixed footer legend keys any user-authored limit markers visible across those rows;
-it is not repeated per recycled card. Settings has one scroll owner: the fleet table contributes
+it is not repeated per recycled row. Settings has one scroll owner: the fleet table contributes
 its complete logical height while the enclosing page's clip remains the cell-materialization
-viewport. It therefore neither clips a card nor puts a scroller inside the page's scroller. The
+viewport. It therefore neither clips a row nor puts a scroller inside the page's scroller. The
 pinned toolbar popover instead gives the same table its own bounded viewport because there is no
 parent scroller.
 
-**Each account is a glance, not a page.** The first fleet drew every account the way the
-one-account popover does — a title and subtitle, three lines per window, a freshness line, a
-keychain notice and a full-width Move to Account button — so the 380-point popover held about
-two accounts, and with eight logins the question it exists for (which login has room, and when
-does each come back) took a scroll per account. `AccountUsageFleetCardView` now keeps who the
-account is in a left column — mark and name over `Current · plan · age` — and gives each active
-window one `UsageWindowGlanceRow`: compact name, the bar with its time and limit marks, the
-percentage, the countdown and the reset moment. `UsageFormat.glanceMoment` prints the time alone
-within a day and the weekday within the week; "tomorrow" is left to the countdown beside it, so
-the column keeps one width. Every line is `lineHeight` tall, so a row's height is its line count
-and the table is told it exactly rather than estimating. Eight logins with a five-hour and a
-weekly window each fit the popover's viewport without scrolling.
+**The fleet is a table: one line per login, one column per window.** It has been drawn three
+ways. The first drew every account the way the one-account popover does (a title and subtitle,
+three lines per window, a freshness line, a keychain notice and a full-width Move to Account
+button), so the 380-point popover held about two accounts. The second kept a compact card per
+login with one line per window, which fitted eight logins with two windows each. Ten logins with
+a five-hour, a weekly and a model's weekly window were twenty-four lines of it: the popover
+scrolled again, three logins sat under its edge, and nearly everything printed was a repeat. The
+window's name stood on each of the twenty-four lines, `Max · just now` under each of the ten
+names, and every line stated its reset twice, as a wait and as a moment.
 
-The cards line up because their columns are not theirs. `AccountUsageFleetColumns` measures the
-widest name and status, window name, value, countdown and moment once per `show` and every card
-takes those widths, which leaves every bar the same length in the same place; a fill and its
-time mark then compare across accounts by eye, which is the point of the surface. The bar stops
-growing at `maximumBarWidth`: on the Settings page an unbounded fill put each percentage most of
-a page away from the window it names. The numeric
-columns use tabular figures, so they are measured once per string *shape*; opening the fleet costs
-two text measurements per account plus a handful, not one per printed value. A reading that needs
-more room widens the columns in O(that account) and reloads only the cards on screen; a theme or
-font switch measures again through `ThemeDerivedContent`. The identity column is bounded
-(96–160 points) so one long name truncates rather than taking every bar's width, and a realistic
-fleet — a long address, a move button and a model-scoped window — still leaves the bar more than
-60 points (`AccountUsageGlanceTests`). What the card no longer writes out is one hover away: the
-identity column's tooltip names the provider, email, plan, reading age and source, and each
-line's tooltip is `UsageWindowRow`'s full reset sentence. Move to Account is an inline icon
-button in the identity column, and the keychain notice is a single row under the cards for every
-waiting login.
+`AccountUsageFleetRowView` now gives a login one `Design.AccountUsageFleet.rowHeight` line: the
+mark and the name, then one `UsageWindowGlanceCell` under each heading the login has a window
+for. The headings (`AccountUsageFleetHeaderView`) name each window once. A fleet's height is its
+login count, told to the table exactly, and eighteen logins fit the popover before it scrolls.
+The question the surface exists for, which login has room for this window, is one run of the eye
+down a column instead of a search through ten cards for the line with the right name.
+
+**A row prints only what departs from the ordinary.** The plan, the email and where the reading
+came from are the identity's tooltip. The reading's age is printed after the cells
+(`freshnessNote`) only once it is old enough that the refresh evidently did not land
+(`AccountUsageFleetDefaults.agedReadingInterval`, twice the refresh interval, since every login is
+read again as the fleet opens), and a reading kept after a failed fetch says `stale`. A login
+waiting on its keychain item therefore still shows that its snapshot is days old; the nine
+beside it no longer each say `just now`. "Current" stands at the end of the identity column,
+where another login offers the move to it, and the current login's row takes a quiet plate.
+
+**A spent window says when it is back instead of how full it is** (`AccountUsageFleetRow`). A full
+bar beside `100%` states one fact twice, and loudest on the logins that matter least right now;
+the one thing still worth a glance is the reset, so the cell prints the wait and the moment
+(`1d 23h  Tue 20:00`) where the bar was. Spent is the *printed* figure reaching 100%, so a row
+never draws a full bar beside a reset it could have stated. A login spent on an *account-wide*
+window is out altogether until that window resets, and every other window that resets by then is
+settled by it: how full they are cannot matter before they are empty again. Such a row says one
+thing, in the column of the window that holds it out, and its name takes the quietest ink so the
+logins that can take work read first. A window spent for one model leaves the login usable and
+settles nothing; one that outlasts the holding window is still read, because the login comes back
+with whatever it has left; a spent window that states no reset keeps its gauge, because a return
+nobody stated is not invented. What a cell stops drawing is still its tooltip and what it is read
+out as.
+
+Resets of windows with room are one hover away rather than printed. That is the deliberate cost
+of the table: the wait and moment of every window were the two widest columns of the card and
+were read for the spent ones.
+
+The rows line up because their columns are not theirs. `AccountUsageFleetColumns` holds which
+windows head a column (by the name each is glanced by, account-wide before model-scoped, shorter
+before longer, so two providers' weekly windows share one) and every width, measured from what
+the fleet will actually print. Every position is an offset from the row's leading edge, never a
+share of its width, so the headings stand over their columns by construction and a scroller that
+owns layout space cannot move them. **A cell is one width whatever the host's**: the wider of a
+bar beside its percentage and a wait beside its moment. The popover is therefore made as wide as
+its columns (`preferredWidth`, between `popoverMinimumWidth` and `popoverMaximumWidth`, with a
+legacy scroller's track added once the rows scroll), and a Settings page wider than the table
+leaves the readings near their names instead of stretching every bar across it. Only *how many*
+columns a host has room for depends on its width (`fit`): a login's windows past that count are
+counted at the end of its row (`+2`, named in the tooltip), and a page resize is a comparison
+except at the handful of widths where the count changes. The numeric columns use tabular figures,
+so they are measured once per string *shape*; opening the fleet costs one text measurement per
+account plus a handful, not one per printed value. A reading that needs more room, or reports a
+window no login had, widens the columns in O(that account) and reloads only the rows on screen; a
+theme or font switch measures again through `ThemeDerivedContent` and tells a host sized to the
+fleet (`onPreferredWidthChange`). Within one presentation the columns only grow, so a window that
+ends leaves its column standing empty until the fleet is next shown. The identity column is
+bounded (96–184 points) so one long name truncates rather than pushing every column along. Move
+to Account is an inline icon button in the identity column, and the keychain notice is a single
+row under the table for every waiting login.
+
+**The fleet is ordered by the name each row prints, and by nothing else.**
+`AccountUsageFleetView.stablyOrdered` compares printed names the way Finder compares file names,
+case aside and digits as numbers, so a numbered family runs `work01`, `work02`, `work10` and
+stays in one piece. It first ordered by current login, then provider, then name. Each rule was
+defensible and the sum read as shuffled: with ten logins the chat's own was lifted out of the
+family it belongs to, and a second alphabet began halfway down where the other provider's logins
+started, under no heading. The current login is now marked where its name puts it and the
+provider is the mark beside the name; provider and identity only settle logins that print one
+name. The key is the *printed* name (the short name where the usage surface shows one), read once
+per login per `show`: a list ordered by a name it does not show is the same defect again.
+
+**The summary names the out login that is back soonest** (`AccountUsageFleetSummary.nextReturn`,
+`Sonda01 back in 1d 23h`), and nothing when no login is out. It named the fleet's next reset of
+any window before, which was nearly always the short window of a login with most of it left: a
+moment nobody was waiting for.
 
 That scaling discipline continues after open. `AccountUsageDidChange` already carries an
 `AccountID`, so both hosts replace only that identity's cached item and reload only its table row.
 Status counts update
-in O(1), and the next reset is maintained by an identity-indexed min-heap in O(log n); no event
+in O(1), and the next return is maintained by an identity-indexed min-heap in O(log n); no event
 rediscovers or re-sorts the fleet. Limit history has its own `UsageLimitHistoryDidChange` signal,
 so a live-reading event does not restart the 90-day journal projection as collateral work.
 Opening the fleet may enqueue every account, but `AccountUsageService` admits at most four
@@ -948,9 +1000,12 @@ still alive when the next file opened.
 - `UsageDashboardRenderTests`: the combined capacity, history and consumption page under System
   dark/light, Cyberpunk, Neo Brutalism and Classic Player, with all five coverage rows, top-three
   plus Other chart bounds and virtualized breakdown assertions.
-- `AccountUsageFleetTests`: status truth without unlike-window averages, stable current-first
-  ordering, the bounded virtual viewport and provider work pool, identity-scoped live updates in
-  both shipping hosts, and the Option-click modifier contract.
+- `AccountUsageFleetTests`: status truth without unlike-window averages, the soonest return,
+  printed-name ordering across providers, the bounded virtual viewport and provider work pool,
+  identity-scoped live updates in both shipping hosts, and the Option-click modifier contract.
+- `AccountUsageGlanceTests`: what a row says about spent, model-spent and settled windows, column
+  order and alignment under the headings, columns added live and fitted to a host's width, one
+  line per login, the aged-reading note and a live theme switch.
 - `UsageDashboardPerformanceTests`: default regression sizes and the opt-in stress contracts above.
 - `RemoteAgentUsageClientTests`: newest-first segment paging, the page budget and `completeFrom`,
   a repeated cursor, the command allow-list, budget wire shape, stale-not-empty across a failed

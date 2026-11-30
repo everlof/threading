@@ -1296,36 +1296,36 @@ public enum Design {
     public enum AccountUsageFleet {
         public static let settingsMaximumHeight: CGFloat = 430
         public static let popoverMaximumHeight: CGFloat = 520
-        /// Wide enough that a window line keeps a bar worth comparing beside the account's name,
-        /// its percentage, countdown and reset moment.
-        public static let popoverWidth: CGFloat = 540
-        public static let maximumWindowsPerAccount = 6
+        /// The popover is as wide as its columns, between these bounds. The floor keeps the
+        /// summary's two ends apart over a fleet with a single short column; past the ceiling
+        /// the columns that do not fit are counted at the end of each row instead.
+        public static let popoverMinimumWidth: CGFloat = 420
+        public static let popoverMaximumWidth: CGFloat = 760
+        /// A fleet heads at most this many window columns, however wide its host.
+        public static let maximumWindowColumns = 6
         /// A detached embedded table may bind this many cheap rows before an enclosing page clip
         /// exists. Larger fleets wait for the real Settings viewport, or AppKit would correctly
         /// consider their complete logical height visible and eagerly ask for every cell.
         public static let embeddedEagerRowCap = 12
-        public static let minimumViewportHeight: CGFloat = 112
         public static let accountIconSize: CGFloat = 14
-        public static let accountGap = Spacing.small
-        /// Every line of a card — the name, the plan and freshness under it, each window — is
-        /// this tall, so a card's height follows from its line count and is never measured.
-        public static let lineHeight: CGFloat = 18
-        public static let lineGap = Spacing.hairline
-        /// The name over its plan and freshness. Also the common two-window card's height, so
-        /// neither column waits on the other.
-        public static let identityLines = 2
+        /// One login is one line, this tall. A fleet's height is its login count and is never
+        /// measured, and eighteen logins fit the popover before it scrolls.
+        public static let rowHeight: CGFloat = 28
+        /// The line of window names over the columns.
+        public static let headerHeight: CGFloat = 22
+        /// Between a row's edge and its content, so the current login's plate has a margin to
+        /// stand in.
+        public static let rowInset = Spacing.small
         /// The identity column fits the fleet's longest name between these bounds; a longer
-        /// one truncates rather than taking the bars' width.
+        /// one truncates rather than pushing every column along.
         public static let minimumIdentityWidth: CGFloat = 96
-        public static let maximumIdentityWidth: CGFloat = 160
-        public static let columnGap = Spacing.medium
-        /// Where a window line's bar stops growing on a wide page, so its reading stays near
-        /// its name rather than a page-width away.
-        public static let maximumBarWidth: CGFloat = 280
-        public static let cardHorizontalInset = Spacing.medium
-        public static let cardVerticalInset = Spacing.small
-        /// The cell's own inset around each card.
-        public static let cellInset = Spacing.hairline
+        public static let maximumIdentityWidth: CGFloat = 184
+        /// Between one column and the next. A value ends where the next column's bar begins, so
+        /// the gap has to read as a column boundary rather than as part of either.
+        public static let columnGap = Spacing.large
+        /// The shortest bar a cell may draw. Below this the time mark has too little track
+        /// either side of it to read the fill against.
+        public static let minimumBarWidth: CGFloat = 60
     }
 
     /// The two lines drawn across a provider usage gauge. Time is neutral chronology; a custom

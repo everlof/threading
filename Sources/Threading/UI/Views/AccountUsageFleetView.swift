@@ -10,11 +10,19 @@ struct AccountUsageFleetItem: Equatable {
     let isCurrent: Bool
     let allowsHandoff: Bool
 
-    /// The name a card leads with. The provider is the mark beside it, so it is not repeated.
+    /// The name a row leads with. The provider is the mark beside it, so it is not repeated.
     @MainActor var visibleName: String { account.presentation(in: .usage).visibleName }
 
-    /// The line under the name: whether this is the chat's own login, its plan and how old the
-    /// reading is — `Current · Max · 11m ago`. Where the reading came from is the tooltip's.
+    /// The name a login is listed and spoken of by: the one its row prints, or its alias when
+    /// its appearance hides the name.
+    @MainActor var listedName: String {
+        let printed = visibleName
+        return printed.isEmpty ? account.displayName : printed
+    }
+
+    /// Whose login this is and how far to trust the reading, `Current · Max · 11m ago`, for what
+    /// the row is read out as. The row itself prints only what departs from the ordinary: see
+    /// `freshnessNote`.
     func status(at now: Date) -> String {
         let usage = reading.usage
         var parts: [String] = []
@@ -25,12 +33,105 @@ struct AccountUsageFleetItem: Equatable {
         return parts.joined(separator: UsageDefaults.segmentSeparator)
     }
 
-    /// The active windows a card draws, at most `maximumWindowsPerAccount` of them.
-    @MainActor func visibleWindows(at now: Date) -> [AccountUsage.Window] {
-        guard let usage = reading.usage else { return [] }
-        return Array(usage.allWindows.lazy
-            .filter { !$0.isExpired(at: now) }
-            .prefix(Design.AccountUsageFleet.maximumWindowsPerAccount))
+    /// How old the reading is, when that is worth a place in the row.
+    ///
+    /// Every login is read again as the fleet opens, so a fresh reading is the ordinary case, and
+    /// saying so on every row was most of what the rows said. An age is printed once it is old
+    /// enough that the refresh evidently did not land (a login waiting on its keychain item shows
+    /// a snapshot days old), and a reading kept after a failed fetch says that as well.
+    func freshnessNote(at now: Date) -> String? {
+        guard let usage = reading.usage else { return nil }
+        var isStale = false
+        if case .stale = reading { isStale = true }
+        let isAged = now.timeIntervalSince(usage.observedAt)
+            >= AccountUsageFleetDefaults.agedReadingInterval
+        guard isStale || isAged else { return nil }
+        return ([UsageFormat.age(of: usage.observedAt, at: now)]
+            + (isStale ? [L10n.string("stale")] : []))
+            .joined(separator: UsageDefaults.segmentSeparator)
+    }
+
+    /// The windows still running, account-wide before model-scoped.
+    func activeWindows(at now: Date) -> [AccountUsage.Window] {
+        reading.usage?.allWindows.filter { !$0.isExpired(at: now) } ?? []
+    }
+
+    /// What the login's row says about those windows. Nil while there is no reading.
+    func row(at now: Date) -> AccountUsageFleetRow? {
+        reading.usage.map { AccountUsageFleetRow(usage: $0, now: now) }
+    }
+}
+
+/// What one login's row says about its active windows.
+///
+/// A window with room is a gauge. A spent one has nothing left to gauge: a full bar beside
+/// `100%` says only that it is full, and the one fact a reader still wants is when it ends, so
+/// the row prints that instead.
+///
+/// A login spent on an *account-wide* window is out altogether until that window resets, and
+/// every other window that resets by then is settled by it: how full they are cannot matter
+/// before they are empty again. Such a login's row therefore says one thing, in the column of
+/// the window that holds it out. A window spent for one model leaves the login usable, so it
+/// never settles the others.
+struct AccountUsageFleetRow: Equatable {
+    enum Cell: Equatable {
+        /// Room to read: the bar and the percentage.
+        case gauge
+        /// Spent: the moment it resets.
+        case returns(Date)
+        /// Settled by the window holding the login out, so not drawn.
+        case settled
+    }
+
+    struct Entry: Equatable {
+        let window: AccountUsage.Window
+        let cell: Cell
+    }
+
+    /// One entry per active window, account-wide before model-scoped.
+    let entries: [Entry]
+    /// Whether an account-wide window is spent, so the login cannot take work at all.
+    let isOut: Bool
+    /// When an out login can be used again. Nil for a usable login, and for one whose spent
+    /// window states no reset.
+    let returnsAt: Date?
+
+    init(usage: AccountUsage, now: Date) {
+        let accountWide = usage.windows.filter { !$0.isExpired(at: now) }
+        let scoped = usage.modelWindows.filter { !$0.isExpired(at: now) }
+        let spent = accountWide.filter(Self.isSpent)
+        isOut = !spent.isEmpty
+        // The login is back when its last spent window resets. One that states no reset leaves
+        // that moment unknown, and then nothing can be called settled by it.
+        let holding = spent.contains { $0.resetsAt == nil } ? nil : spent.max(by: Self.resetsEarlier)
+        let returnsAt = holding?.resetsAt
+        self.returnsAt = returnsAt
+        entries = accountWide.map { window in
+            Entry(
+                window: window,
+                cell: Self.cell(for: window, settledBy: window.id == holding?.id ? nil : returnsAt)
+            )
+        } + scoped.map { Entry(window: $0, cell: Self.cell(for: $0, settledBy: returnsAt)) }
+    }
+
+    private static func cell(for window: AccountUsage.Window, settledBy returnsAt: Date?) -> Cell {
+        if let returnsAt, let resetsAt = window.resetsAt, resetsAt <= returnsAt { return .settled }
+        if isSpent(window), let resetsAt = window.resetsAt { return .returns(resetsAt) }
+        return .gauge
+    }
+
+    /// Spent is the *printed* figure reaching 100%, so a row never draws a full bar beside a
+    /// reset it could have stated instead.
+    private static func isSpent(_ window: AccountUsage.Window) -> Bool {
+        (window.percent ?? 0) >= AccountUsageFleetDefaults.spentPercent
+    }
+
+    /// By reset, and by length where two reset together, so the longer window is the one named
+    /// as holding the login out.
+    private static func resetsEarlier(_ lhs: AccountUsage.Window, _ rhs: AccountUsage.Window) -> Bool {
+        let (left, right) = (lhs.resetsAt ?? .distantPast, rhs.resetsAt ?? .distantPast)
+        if left != right { return left < right }
+        return (lhs.windowDuration ?? 0) < (rhs.windowDuration ?? 0)
     }
 }
 
@@ -38,20 +139,28 @@ struct AccountUsageFleetItem: Equatable {
 ///
 /// There is deliberately no average percentage: averaging a five-hour window with a weekly or
 /// model-scoped window manufactures a number no provider enforces. The aggregate says how many
-/// accounts are usable, under pressure, or not yet known, and names the next real reset.
+/// accounts are usable, under pressure, or not yet known, and names the login that is out and
+/// back soonest. It named the fleet's next reset of any window before, which was nearly always
+/// the short window of a login with most of it left: a moment nobody was waiting for.
 struct AccountUsageFleetSummary: Equatable {
+    /// An out login and the moment it can take work again.
+    struct Return: Equatable {
+        let accountID: AccountID
+        let date: Date
+    }
+
     let accountCount: Int
     let readyCount: Int
     let constrainedCount: Int
     let unknownCount: Int
-    let nextReset: Date?
+    let nextReturn: Return?
 
     init(items: [AccountUsageFleetItem], now: Date = Date()) {
         accountCount = items.count
         var ready = 0
         var constrained = 0
         var unknown = 0
-        var resets: [Date] = []
+        var returns: [Return] = []
 
         for item in items {
             guard let usage = item.reading.usage else {
@@ -59,7 +168,9 @@ struct AccountUsageFleetSummary: Equatable {
                 continue
             }
             let active = usage.allWindows.filter { !$0.isExpired(at: now) }
-            resets.append(contentsOf: active.compactMap(\.resetsAt))
+            if let date = AccountUsageFleetRow(usage: usage, now: now).returnsAt {
+                returns.append(Return(accountID: item.account.id, date: date))
+            }
             let known = active.compactMap(\.fraction)
             guard !known.isEmpty else {
                 unknown += 1
@@ -75,7 +186,14 @@ struct AccountUsageFleetSummary: Equatable {
         readyCount = ready
         constrainedCount = constrained
         unknownCount = unknown
-        nextReset = resets.min()
+        nextReturn = returns.min(by: Self.returnsSooner)
+    }
+
+    /// By moment, and by identity where two are back together, so the answer does not depend
+    /// on the order the logins were read in.
+    fileprivate static func returnsSooner(_ lhs: Return, _ rhs: Return) -> Bool {
+        if lhs.date != rhs.date { return lhs.date < rhs.date }
+        return lhs.accountID.rawValue < rhs.accountID.rawValue
     }
 
     fileprivate init(
@@ -83,13 +201,13 @@ struct AccountUsageFleetSummary: Equatable {
         readyCount: Int,
         constrainedCount: Int,
         unknownCount: Int,
-        nextReset: Date?
+        nextReturn: Return?
     ) {
         self.accountCount = accountCount
         self.readyCount = readyCount
         self.constrainedCount = constrainedCount
         self.unknownCount = unknownCount
-        self.nextReset = nextReset
+        self.nextReturn = nextReturn
     }
 
     var statusText: String {
@@ -105,24 +223,21 @@ struct AccountUsageFleetSummary: Equatable {
 
 /// Identity-indexed aggregate state for live fleet updates.
 ///
-/// Counts change in O(1), while the next reset lives in an indexed min-heap and changes in
+/// Counts change in O(1), while the next return lives in an indexed min-heap and changes in
 /// O(log n). A single account notification therefore cannot turn into another fleet-wide scan.
 private struct AccountUsageFleetSummaryIndex {
     private enum Status { case ready, constrained, unknown }
 
     private struct Contribution {
         let status: Status
-        let nextReset: Date?
+        let returnsAt: Date?
     }
 
-    private struct ResetNode {
-        let accountID: AccountID
-        var date: Date
-    }
+    private typealias ReturnNode = AccountUsageFleetSummary.Return
 
     private var contributions: [AccountID: Contribution] = [:]
-    private var resetHeap: [ResetNode] = []
-    private var resetPositions: [AccountID: Int] = [:]
+    private var returnHeap: [ReturnNode] = []
+    private var returnPositions: [AccountID: Int] = [:]
     private(set) var readyCount = 0
     private(set) var constrainedCount = 0
     private(set) var unknownCount = 0
@@ -133,7 +248,7 @@ private struct AccountUsageFleetSummaryIndex {
             readyCount: readyCount,
             constrainedCount: constrainedCount,
             unknownCount: unknownCount,
-            nextReset: resetHeap.first?.date
+            nextReturn: returnHeap.first
         )
     }
 
@@ -149,7 +264,7 @@ private struct AccountUsageFleetSummaryIndex {
         let contribution = Self.contribution(for: item, now: now)
         contributions[id] = contribution
         add(contribution.status)
-        setReset(contribution.nextReset, for: id)
+        setReturn(contribution.returnsAt, for: id)
     }
 
     private static func contribution(
@@ -157,7 +272,7 @@ private struct AccountUsageFleetSummaryIndex {
         now: Date
     ) -> Contribution {
         guard let usage = item.reading.usage else {
-            return Contribution(status: .unknown, nextReset: nil)
+            return Contribution(status: .unknown, returnsAt: nil)
         }
         let active = usage.allWindows.filter { !$0.isExpired(at: now) }
         let known = active.compactMap(\.fraction)
@@ -171,7 +286,7 @@ private struct AccountUsageFleetSummaryIndex {
         }
         return Contribution(
             status: status,
-            nextReset: active.compactMap(\.resetsAt).min()
+            returnsAt: AccountUsageFleetRow(usage: usage, now: now).returnsAt
         )
     }
 
@@ -191,32 +306,32 @@ private struct AccountUsageFleetSummaryIndex {
         }
     }
 
-    private mutating func setReset(_ date: Date?, for accountID: AccountID) {
-        if let index = resetPositions[accountID] {
+    private mutating func setReturn(_ date: Date?, for accountID: AccountID) {
+        if let index = returnPositions[accountID] {
             guard let date else {
-                removeReset(at: index)
+                removeReturn(at: index)
                 return
             }
-            let previous = resetHeap[index].date
-            resetHeap[index].date = date
+            let previous = returnHeap[index].date
+            returnHeap[index] = ReturnNode(accountID: accountID, date: date)
             if date < previous { siftUp(from: index) } else { siftDown(from: index) }
         } else if let date {
-            resetHeap.append(ResetNode(accountID: accountID, date: date))
-            let index = resetHeap.index(before: resetHeap.endIndex)
-            resetPositions[accountID] = index
+            returnHeap.append(ReturnNode(accountID: accountID, date: date))
+            let index = returnHeap.index(before: returnHeap.endIndex)
+            returnPositions[accountID] = index
             siftUp(from: index)
         }
     }
 
-    private mutating func removeReset(at index: Int) {
-        let removedID = resetHeap[index].accountID
-        let last = resetHeap.index(before: resetHeap.endIndex)
+    private mutating func removeReturn(at index: Int) {
+        let removedID = returnHeap[index].accountID
+        let last = returnHeap.index(before: returnHeap.endIndex)
         if index != last { swapNodes(index, last) }
-        resetHeap.removeLast()
-        resetPositions.removeValue(forKey: removedID)
-        guard index < resetHeap.count else { return }
+        returnHeap.removeLast()
+        returnPositions.removeValue(forKey: removedID)
+        guard index < returnHeap.count else { return }
         let parent = (index - 1) / 2
-        if index > 0, isEarlier(resetHeap[index], than: resetHeap[parent]) {
+        if index > 0, isSooner(returnHeap[index], than: returnHeap[parent]) {
             siftUp(from: index)
         } else {
             siftDown(from: index)
@@ -227,7 +342,7 @@ private struct AccountUsageFleetSummaryIndex {
         var child = start
         while child > 0 {
             let parent = (child - 1) / 2
-            guard isEarlier(resetHeap[child], than: resetHeap[parent]) else { break }
+            guard isSooner(returnHeap[child], than: returnHeap[parent]) else { break }
             swapNodes(child, parent)
             child = parent
         }
@@ -237,52 +352,55 @@ private struct AccountUsageFleetSummaryIndex {
         var parent = start
         while true {
             let left = parent * 2 + 1
-            guard left < resetHeap.count else { return }
+            guard left < returnHeap.count else { return }
             let right = left + 1
-            let child = right < resetHeap.count
-                && isEarlier(resetHeap[right], than: resetHeap[left]) ? right : left
-            guard isEarlier(resetHeap[child], than: resetHeap[parent]) else { return }
+            let child = right < returnHeap.count
+                && isSooner(returnHeap[right], than: returnHeap[left]) ? right : left
+            guard isSooner(returnHeap[child], than: returnHeap[parent]) else { return }
             swapNodes(parent, child)
             parent = child
         }
     }
 
-    private func isEarlier(_ lhs: ResetNode, than rhs: ResetNode) -> Bool {
-        if lhs.date != rhs.date { return lhs.date < rhs.date }
-        return lhs.accountID.rawValue < rhs.accountID.rawValue
+    private func isSooner(_ lhs: ReturnNode, than rhs: ReturnNode) -> Bool {
+        AccountUsageFleetSummary.returnsSooner(lhs, rhs)
     }
 
     private mutating func swapNodes(_ lhs: Int, _ rhs: Int) {
-        resetHeap.swapAt(lhs, rhs)
-        resetPositions[resetHeap[lhs].accountID] = lhs
-        resetPositions[resetHeap[rhs].accountID] = rhs
+        returnHeap.swapAt(lhs, rhs)
+        returnPositions[returnHeap[lhs].accountID] = lhs
+        returnPositions[returnHeap[rhs].accountID] = rhs
     }
 }
 
-/// A virtualized run of every enabled account's live usage windows.
+/// A virtualized table of every enabled account's live usage windows.
 ///
-/// Usage settings and the Option-click toolbar popover share this exact hierarchy. The header is
-/// retained because it is constant-size; account cards are table rows, so provider/account
-/// cardinality affects cheap values and scroll extent rather than view construction at open. The
-/// popover supplies a bounded viewport, while Settings exposes the table's full logical height to
-/// the page's existing scroll view.
+/// Usage settings and the Option-click toolbar popover share this exact hierarchy. The summary
+/// and the line of column headings are retained because they are constant-size; logins are table
+/// rows of one height, so provider/account cardinality affects cheap values and scroll extent
+/// rather than view construction at open. The popover supplies a bounded viewport, while Settings
+/// exposes the table's full logical height to the page's existing scroll view.
 final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     typealias LimitsProvider = @MainActor (AccountID) -> [CustomLimit]
 
     enum ScrollHost: Equatable {
-        /// The fleet is the only vertical viewport, as in the pinned toolbar popover.
+        /// The fleet is the only vertical viewport, as in the pinned toolbar popover. Its host
+        /// is sized to it, so the columns it shows are bounded by `maximumWidth`.
         case standalone
         /// The enclosing Settings page owns the only vertical viewport. The table contributes
-        /// its complete logical height while that outer clip remains its cell viewport.
+        /// its complete logical height while that outer clip remains its cell viewport, and
+        /// shows the columns the page's width has room for.
         case nestedPage
     }
 
     private let maximumHeight: CGFloat
+    private let maximumWidth: CGFloat
     private let scrollHost: ScrollHost
     private let limitsProvider: LimitsProvider
     private let summaryTitle = NSTextField(labelWithString: "")
     private let summaryStatus = NSTextField(labelWithString: "")
-    private let summaryReset = NSTextField(labelWithString: "")
+    private let summaryReturn = NSTextField(labelWithString: "")
+    private let columnHeader = AccountUsageFleetHeaderView()
     private let keychainNotice = NSTextField(labelWithString: "")
     private lazy var keychainButton = ThemedButton(
         title: UsageFormat.keychainGrantAction,
@@ -298,24 +416,27 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     private var indexByAccountID: [AccountID: Int] = [:]
     private var limitsByAccountID: [AccountID: [CustomLimit]] = [:]
     /// The logins whose keychain item still refuses Threading. The fleet asks for all of them
-    /// with one **Allow…** under the cards rather than a notice inside each one: on a glance
-    /// surface the same sentence repeated per card was most of what there was to read.
+    /// with one **Allow…** under the rows rather than a notice inside each one: on a glance
+    /// surface the same sentence repeated per login was most of what there was to read.
     private var waitingGrantAccountIDs: Set<AccountID> = []
-    private var columns = AccountUsageFleetColumns(
-        identity: 0,
-        windowName: 0,
-        value: 0,
-        countdown: 0,
-        moment: 0
-    )
+    private var columns = AccountUsageFleetColumns.empty
     private var summaryIndex = AccountUsageFleetSummaryIndex()
-    private var estimatedContentHeight: CGFloat = 0
+    private var contentHeight: CGFloat = 0
     private var now = Date()
     private var tableIsBound = false
     private let keychainAccess: ClaudeKeychainAccess
     private let appEvents = AppEventObservations()
 
     var onHandoff: ((AgentAccount) -> Void)?
+
+    /// Called when a theme or font switch changes the width the rows need. A host sized to the
+    /// fleet follows it; `show` and `update` are the host's own calls, so it sizes after those
+    /// itself.
+    var onPreferredWidthChange: (() -> Void)?
+
+    /// The width the fleet needs for every column it shows, with a scroller's track once the
+    /// rows scroll under one that owns layout space.
+    var preferredWidth: CGFloat { columns.rowWidth + reservedScrollerWidth }
 
     var itemCountForTesting: Int { items.count }
     var visibleCellCountForTesting: Int {
@@ -337,24 +458,27 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     }
     var hasInternalScrollViewForTesting: Bool { scroll?.superview != nil }
     var showsLimitLegendForTesting: Bool { !limitLegend.isHidden }
-    /// The logins the fleet's one **Allow…** asks for, in fleet order — empty while it is hidden.
+    /// The logins the fleet's one **Allow…** asks for, in fleet order. Empty while it is hidden.
     var keychainGrantAccountIDsForTesting: [AccountID] {
         keychainRow.isHidden ? [] : waitingGrantAccounts().map(\.id)
     }
     var keychainNoticeForTesting: String { keychainNotice.stringValue }
-    var summaryResetForTesting: String { summaryReset.stringValue }
+    var summaryReturnForTesting: String { summaryReturn.stringValue }
     var columnsForTesting: AccountUsageFleetColumns { columns }
-    /// The window lines of the card in `row`, materializing it if it is not on screen.
-    func glanceRowsForTesting(row: Int) -> [UsageWindowGlanceRow] {
-        guard let host = table.view(atColumn: 0, row: row, makeIfNecessary: true) else { return [] }
-        func lines(in view: NSView) -> [UsageWindowGlanceRow] {
-            view.subviews.flatMap { ($0 as? UsageWindowGlanceRow).map { [$0] } ?? lines(in: $0) }
-        }
-        return lines(in: host)
+    var columnHeaderForTesting: AccountUsageFleetHeaderView { columnHeader }
+    /// The login's row in `row`, materializing it if it is not on screen.
+    func rowViewForTesting(row: Int) -> AccountUsageFleetRowView? {
+        table.view(atColumn: 0, row: row, makeIfNecessary: true)?.subviews
+            .compactMap { $0 as? AccountUsageFleetRowView }.first
+    }
+    /// The window cells of the login in `row`, in the order its windows are reported.
+    func glanceCellsForTesting(row: Int) -> [UsageWindowGlanceCell] {
+        rowViewForTesting(row: row)?.subviews.compactMap { $0 as? UsageWindowGlanceCell } ?? []
     }
 
     init(
         maximumHeight: CGFloat = Design.AccountUsageFleet.settingsMaximumHeight,
+        maximumWidth: CGFloat = .greatestFiniteMagnitude,
         scrollHost: ScrollHost = .standalone,
         limitsProvider: @escaping LimitsProvider = {
             CustomLimitSettings.shared.rules(for: $0)
@@ -362,6 +486,7 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         keychainAccess: ClaudeKeychainAccess = .shared
     ) {
         self.maximumHeight = maximumHeight
+        self.maximumWidth = maximumWidth
         self.scrollHost = scrollHost
         self.limitsProvider = limitsProvider
         self.keychainAccess = keychainAccess
@@ -390,12 +515,13 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         waitingGrantAccountIDs = Set(items.lazy
             .filter { self.keychainAccess.offersGrant(for: $0.account) }
             .map(\.account.id))
+        // One login is one row of one height, so the fleet's height is its count.
+        contentHeight = CGFloat(items.count) * Design.AccountUsageFleet.rowHeight
         columns = AccountUsageFleetColumns.measured(for: items, now: now)
+        columns.fit(rowWidth: availableRowWidth)
         summaryIndex.rebuild(items: items, now: now)
-        estimatedContentHeight = items.reduce(CGFloat.zero) { partial, item in
-            partial + estimatedHeight(for: item)
-        } + CGFloat(max(items.count - 1, 0)) * Design.AccountUsageFleet.accountGap
         applySummary()
+        columnHeader.show(columns)
         applyKeychainGrant()
         applyLimitLegend()
         updateTableBindingForCurrentHost()
@@ -418,7 +544,6 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             isCurrent: previous.isCurrent,
             allowsHandoff: previous.allowsHandoff
         )
-        let previousHeight = estimatedHeight(for: previous)
         items[index] = updated
         if keychainAccess.offersGrant(for: updated.account) {
             waitingGrantAccountIDs.insert(accountID)
@@ -426,24 +551,23 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             waitingGrantAccountIDs.remove(accountID)
         }
         let widened = columns.widen(toFit: updated, now: now)
+        if widened { columns.fit(rowWidth: availableRowWidth) }
         summaryIndex.update(item: updated, now: now)
-        estimatedContentHeight += estimatedHeight(for: updated) - previousHeight
         applySummary()
         applyKeychainGrant()
         applyLimitLegend()
-        applyContentHeight()
 
+        if widened { columnHeader.show(columns) }
         if tableIsBound {
+            // A wider or a new column moves every bar, so the rows already on screen take the
+            // new positions too; the rest pick them up when they are materialized.
             let rows = IndexSet(integer: index)
-            table.noteHeightOfRows(withIndexesChanged: rows)
-            // A wider column moves every bar, so the cards already on screen take the new
-            // widths too; the rest pick them up when they are materialized.
-            reloadCards(widened ? rows.union(visibleRows()) : rows)
+            reloadRows(widened ? rows.union(visibleRows()) : rows)
         }
         return true
     }
 
-    /// Re-draws the one card whose login's keychain answer changed, and the fleet's **Allow…**
+    /// Re-draws the one row whose login's keychain answer changed, and the fleet's **Allow…**
     /// with it, without rebuilding the fleet.
     private func keychainAccessChanged(configPath: String) {
         guard let index = items.firstIndex(where: { $0.account.configPath == configPath })
@@ -456,12 +580,17 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         let summary = summaryIndex.summary
         summaryTitle.stringValue = L10n.format("All Accounts · %d", summary.accountCount)
         summaryStatus.stringValue = summary.statusText
-        summaryReset.stringValue = summary.nextReset.map {
-            [
-                L10n.format("Next reset in %@", UsageFormat.remaining(until: $0, from: now)),
-                UsageFormat.glanceMoment($0, from: now)
-            ].joined(separator: UsageDefaults.segmentSeparator)
-        } ?? ""
+        guard let next = summary.nextReturn, let index = indexByAccountID[next.accountID] else {
+            summaryReturn.stringValue = ""
+            summaryReturn.toolTip = nil
+            return
+        }
+        summaryReturn.stringValue = L10n.format(
+            "%@ back in %@",
+            items[index].listedName,
+            UsageFormat.remaining(until: next.date, from: now)
+        )
+        summaryReturn.toolTip = UsageFormat.absolute(next.date, from: now)
     }
 
     /// One notice and one **Allow…** for every login still waiting on its keychain item. The
@@ -495,7 +624,7 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         return IndexSet(integersIn: range.location..<(range.location + range.length))
     }
 
-    private func reloadCards(_ rows: IndexSet) {
+    private func reloadRows(_ rows: IndexSet) {
         let rows = rows.filteredIndexSet { items.indices.contains($0) }
         guard !rows.isEmpty else { return }
         table.reloadData(
@@ -504,42 +633,83 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         )
     }
 
+    /// The legend keys a line some row actually draws: on a gauge, under a heading that is shown.
     private func applyLimitLegend() {
+        let shown = columns.visibleWindowNames
         limitLegend.isHidden = !items.contains { item in
-            guard let usage = item.reading.usage else { return false }
-            let visible = Array(usage.allWindows.lazy
-                .filter { !$0.isExpired(at: self.now) }
-                .prefix(Design.AccountUsageFleet.maximumWindowsPerAccount))
-            return CustomLimitBounds.hasDrawableLine(
-                in: visible,
-                rules: limitsByAccountID[item.account.id] ?? [],
-                at: now
-            )
+            guard let rules = limitsByAccountID[item.account.id], !rules.isEmpty,
+                  let row = item.row(at: now) else { return false }
+            let gauged = row.entries
+                .filter { $0.cell == .gauge && shown.contains($0.window.compactName) }
+                .map(\.window)
+            return CustomLimitBounds.hasDrawableLine(in: gauged, rules: rules, at: now)
         }
     }
 
-    static func stablyOrdered(_ items: [AccountUsageFleetItem]) -> [AccountUsageFleetItem] {
-        items.sorted {
-            if $0.isCurrent != $1.isCurrent { return $0.isCurrent }
-            let providerOrder = $0.account.provider.displayName.localizedStandardCompare(
-                $1.account.provider.displayName
-            )
-            if providerOrder != .orderedSame { return providerOrder == .orderedAscending }
-            let nameOrder = $0.account.displayName.localizedStandardCompare($1.account.displayName)
-            if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
-            return $0.account.id.rawValue < $1.account.id.rawValue
+    /// The width a row may take: what a host sized to the fleet may grow to, or what the page
+    /// that holds the fleet gives it.
+    private var availableRowWidth: CGFloat {
+        switch scrollHost {
+        case .standalone:
+            return maximumWidth - reservedScrollerWidth
+        case .nestedPage:
+            return bounds.width > 0 ? bounds.width : .greatestFiniteMagnitude
         }
+    }
+
+    /// A scroller that owns layout space takes its track out of the rows once they scroll.
+    private var reservedScrollerWidth: CGFloat {
+        guard let scroll, contentHeight > maximumHeight else { return 0 }
+        return scroll.verticalScrollerReservation
+    }
+
+    /// The order the fleet is read in: by the name each row prints, the way Finder orders files,
+    /// so case is set aside and digits count as numbers.
+    ///
+    /// A numbered family then runs in sequence (`work01`, `work02`, `work10`) and stays in one
+    /// piece. Nothing else is allowed to break it: the chat's own login is marked where it stands
+    /// rather than lifted to the top, and providers are not separated, because the mark beside
+    /// each name already says which one it is and no heading explained the second alphabet that
+    /// started halfway down. Provider and identity only settle logins that print the same name.
+    static func stablyOrdered(_ items: [AccountUsageFleetItem]) -> [AccountUsageFleetItem] {
+        stablyOrdered(items) { $0.visibleName }
+    }
+
+    /// `printedName` is asked once per login rather than once per comparison: the name a row
+    /// prints resolves through the login's appearance.
+    static func stablyOrdered(
+        _ items: [AccountUsageFleetItem],
+        printedName: (AccountUsageFleetItem) -> String
+    ) -> [AccountUsageFleetItem] {
+        items
+            .map { item -> (item: AccountUsageFleetItem, name: String) in
+                let name = printedName(item)
+                // A login whose appearance hides its name still has a place among the rest.
+                return (item, name.isEmpty ? item.account.displayName : name)
+            }
+            .sorted { lhs, rhs in
+                let nameOrder = lhs.name.localizedStandardCompare(rhs.name)
+                if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
+                let providerOrder = lhs.item.account.provider.displayName
+                    .localizedStandardCompare(rhs.item.account.provider.displayName)
+                if providerOrder != .orderedSame { return providerOrder == .orderedAscending }
+                return lhs.item.account.id.rawValue < rhs.item.account.id.rawValue
+            }
+            .map(\.item)
     }
 
     private func setupViews() {
         translatesAutoresizingMaskIntoConstraints = false
+        let fleet = Design.AccountUsageFleet.self
 
         summaryTitle.applyFont(.body)
         summaryTitle.textColor = Design.Text.label
         summaryStatus.applyFont(.subheading)
         summaryStatus.textColor = Design.Text.secondary
-        summaryReset.applyFont(.caption)
-        summaryReset.textColor = Design.Text.tertiary
+        summaryReturn.applyFont(.caption)
+        summaryReturn.textColor = Design.Text.tertiary
+        summaryReturn.lineBreakMode = .byTruncatingTail
+        summaryReturn.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let summaryLabels = NSStackView(views: [summaryTitle, summaryStatus])
         summaryLabels.orientation = .vertical
@@ -549,41 +719,41 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let summaryRow = NSStackView(views: [summaryLabels, spacer, summaryReset])
+        let summaryRow = NSStackView(views: [summaryLabels, spacer, summaryReturn])
         summaryRow.orientation = .horizontal
         summaryRow.alignment = .centerY
         summaryRow.spacing = Design.Spacing.medium
 
         // This view is asked for a fitting size before the popover has appeared in a window.
-        // Seed the document at that known viewport width so AppKit's first automatic-height pass
-        // measures the same lines it will actually paint. The autoresizing mask below takes over
-        // as soon as a settings page or resized popover supplies a different clip width.
+        // Seed the document at a real viewport width so AppKit's first pass has a column to lay
+        // rows out in. The autoresizing mask below takes over as soon as a settings page or the
+        // popover's own width supplies a different clip width.
         table.frame = NSRect(
             x: 0,
             y: 0,
-            width: Design.AccountUsageFleet.popoverWidth - Design.Spacing.inset * 2,
-            height: Design.AccountUsageFleet.minimumViewportHeight
+            width: fleet.popoverMinimumWidth - Design.Spacing.inset * 2,
+            height: fleet.rowHeight
         )
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("UsageFleetAccount"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
-        // Account cards own their own insets and rounded surface. A plain/inset table adds a
-        // second platform gutter around each recycled row, making this compact popover read like
-        // a narrow list inside a list.
-        table.style = .fullWidth
+        // Rows own their insets and the current login's plate, and their columns are offsets
+        // from the row's own edge. Any style that pads its content, `.fullWidth` included,
+        // moves every row along by that padding and out from under the headings; say that the
+        // row is the whole surface so the shared fitting rule does not subtract one either.
+        table.style = .plain
+        table.soleColumnFillsBoundsExactly = true
         table.selectionHighlightStyle = .none
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.intercellSpacing = NSSize(width: 0, height: Design.AccountUsageFleet.accountGap)
-        table.rowHeight = AccountUsageFleetCardView.minimumHeight + Design.AccountUsageFleet.cellInset * 2
-        // Every child has a bounded, fixed line shape. Returning that height from the cheap item
-        // value avoids AppKit retaining an automatic-height measured at the table's pre-popover
-        // fitting width, which otherwise leaves phantom space between recycled cards.
+        table.intercellSpacing = .zero
+        // Every login is one line of one height, so the table is told it and never measures a
+        // row to learn it.
+        table.rowHeight = fleet.rowHeight
         table.usesAutomaticRowHeights = false
         // An NSTableView installed as a scroll view's document view does not inherit the clip
         // width through Auto Layout. Keep the document and its sole column tracking the viewport;
-        // otherwise its launch-time fitting width becomes permanent, cards render too narrow,
-        // and AppKit's automatic-height cache spaces later rows using those wrapped measurements.
+        // otherwise its launch-time fitting width becomes permanent.
         let accountRows: NSView
         switch scrollHost {
         case .standalone:
@@ -591,6 +761,9 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             let scroll = ThemedScrollView()
             scroll.documentView = table
             scroll.hasVerticalScroller = true
+            // A fleet that fits shows no track: under a scroller that owns layout space an
+            // idle one would take its width out of every row for nothing.
+            scroll.autohidesScrollers = true
             scroll.drawsBackground = false
             scroll.automaticallyAdjustsContentInsets = false
             scroll.verticalScrollHandoff = .never
@@ -619,30 +792,28 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
         keychainRow.spacing = Design.Spacing.small
         keychainRow.isHidden = true
 
-        let content = NSStackView(views: [summaryRow, accountRows, keychainRow, limitLegend])
+        let sections = [summaryRow, columnHeader, accountRows, keychainRow, limitLegend]
+        let content = NSStackView(views: sections)
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = Design.Spacing.small
+        // The headings' rule is the table's top edge, so the first row starts directly under it.
+        content.setCustomSpacing(0, after: columnHeader)
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(content)
 
-        let initialHeight = scrollHost == .standalone
-            ? Design.AccountUsageFleet.minimumViewportHeight
-            : 0
-        let contentHeight = accountRows.heightAnchor.constraint(equalToConstant: initialHeight)
-        contentHeightConstraint = contentHeight
+        let rowsHeight = accountRows.heightAnchor.constraint(equalToConstant: 0)
+        contentHeightConstraint = rowsHeight
 
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: topAnchor),
             content.leadingAnchor.constraint(equalTo: leadingAnchor),
             content.trailingAnchor.constraint(equalTo: trailingAnchor),
             content.bottomAnchor.constraint(equalTo: bottomAnchor),
-            summaryRow.widthAnchor.constraint(equalTo: content.widthAnchor),
-            accountRows.widthAnchor.constraint(equalTo: content.widthAnchor),
-            keychainRow.widthAnchor.constraint(equalTo: content.widthAnchor),
-            limitLegend.widthAnchor.constraint(equalTo: content.widthAnchor),
-            contentHeight
-        ])
+            rowsHeight
+            // A leading-aligned stack gives each section its fitting width; every one of these
+            // spans the fleet.
+        ] + sections.map { $0.widthAnchor.constraint(equalTo: content.widthAnchor) })
 
         show([])
         setAccessibilityIdentifier("usage.current-capacity")
@@ -651,12 +822,9 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     private func applyContentHeight() {
         switch scrollHost {
         case .standalone:
-            contentHeightConstraint?.constant = min(
-                max(estimatedContentHeight, Design.AccountUsageFleet.minimumViewportHeight),
-                maximumHeight
-            )
+            contentHeightConstraint?.constant = min(contentHeight, maximumHeight)
         case .nestedPage:
-            contentHeightConstraint?.constant = estimatedContentHeight
+            contentHeightConstraint?.constant = contentHeight
         }
     }
 
@@ -696,6 +864,15 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     override func layout() {
         super.layout()
         table.fitSoleColumnToWidth()
+        // The headings stand over the rows, which start where the scroll view puts its
+        // document: at its own edge, or past a scroller a theme draws on the leading side.
+        columnHeader.contentOffset = scroll?.contentView.frame.minX ?? 0
+        // A page's width decides how many columns its rows have room for. The count changes
+        // at a handful of widths, so a resize is a comparison except at those.
+        guard scrollHost == .nestedPage, columns.fit(rowWidth: availableRowWidth) else { return }
+        columnHeader.show(columns)
+        applyLimitLegend()
+        if tableIsBound { reloadRows(visibleRows()) }
     }
 
     override func viewDidMoveToWindow() {
@@ -716,17 +893,6 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
 
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard items.indices.contains(row) else { return table.rowHeight }
-        return estimatedHeight(for: items[row])
-    }
-
-    /// Exact rather than estimated: every line of a card is `lineHeight`, so its height is its
-    /// line count, and the table never measures a card to learn it.
-    private func estimatedHeight(for item: AccountUsageFleetItem) -> CGFloat {
-        AccountUsageFleetCardView.height(for: item, at: now) + Design.AccountUsageFleet.cellInset * 2
-    }
-
     func tableView(
         _ tableView: NSTableView,
         viewFor tableColumn: NSTableColumn?,
@@ -738,23 +904,25 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             as? ThemedVirtualTableCell ?? ThemedVirtualTableCell()
         host.identifier = identifier
         let item = items[row]
-        let card = AccountUsageFleetCardView(
+        let line = AccountUsageFleetRowView(
             item: item,
             now: now,
             limits: limitsByAccountID[item.account.id] ?? [],
-            columns: columns
+            columns: columns,
+            showsRule: showsRule(above: row)
         )
-        card.onHandoff = { [weak self] account in self?.onHandoff?(account) }
+        line.onHandoff = { [weak self] account in self?.onHandoff?(account) }
         host.install(
-            card,
-            columnWidth: tableView.tableColumns.first?.width ?? tableView.bounds.width,
-            // These cards deliberately use a non-glowing panel surface, so the 48-point halo
-            // clearance used by glowing settings panels would only become empty row padding.
-            horizontalInset: Design.AccountUsageFleet.cellInset,
-            topInset: Design.AccountUsageFleet.cellInset,
-            bottomInset: Design.AccountUsageFleet.cellInset
+            line,
+            columnWidth: tableView.tableColumns.first?.width ?? tableView.bounds.width
         )
         return host
+    }
+
+    /// A hairline between two logins, except against the current login's plate, whose edge
+    /// already divides them.
+    private func showsRule(above row: Int) -> Bool {
+        row > 0 && !items[row].isCurrent && !items[row - 1].isCurrent
     }
 }
 
@@ -762,11 +930,15 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
 
 extension AccountUsageFleetView: ThemeDerivedContent {
     /// A theme or a font override changes what every column measures. The fleet measures again
-    /// and redraws the cards on screen; the rest take the new widths when they are materialized.
+    /// and redraws the rows on screen; the rest take the new positions when they are
+    /// materialized.
     func rederiveThemedContent() {
-        let remeasured = AccountUsageFleetColumns.measured(for: items, now: now)
+        var remeasured = AccountUsageFleetColumns.measured(for: items, now: now)
+        remeasured.fit(rowWidth: availableRowWidth)
         guard remeasured != columns else { return }
         columns = remeasured
-        if tableIsBound { reloadCards(visibleRows()) }
+        columnHeader.show(columns)
+        if tableIsBound { reloadRows(visibleRows()) }
+        onPreferredWidthChange?()
     }
 }

@@ -2654,13 +2654,20 @@ Hover it for the full picture: every rate-limit window (the 5-hour session windo
 weekly one), each with its own bar, percentage and reset countdown, plus how fresh the
 reading is. The detail opens immediately and stays open while you move into it and use its
 button or scroll its windows. It closes shortly after you leave both the pill and the popup.
-Click the pill to pin it; Escape closes it. Option-click shows all accounts at a glance: one
-compact card per login, its name over its plan and how old the reading is, beside one line per
-window — the bar with a tick for how much of the window's time has passed, the percentage used,
-how long until it resets and when (`2h 30m  14:20`, `2d 22h  Wed 10:00`). Every card lines its
-columns up with the others, so the logins compare by eye; the header names the next reset across
-all of them. Hover a login's name for its email and where the reading came from, and use the
-circled arrow beside it to move the chat you are in to that login.
+Click the pill to pin it; Escape closes it. Option-click shows all accounts at a glance, as a
+table: one line per login under one heading per window (`5h`, `7d`, `7d Fable`). Each cell is
+that window's bar, with a tick for how much of its time has passed, beside the percentage used,
+so reading down a column shows which login has room. A window that is spent shows how long until
+it is back and when (`1d 23h  Tue 20:00`) instead of a full bar. A login that is out altogether,
+spent on a window that covers the whole account, shows only that, and its name dims so the logins
+that can take work stand out. The other windows' resets are in each bar's tooltip. The popover is
+as wide as its columns; windows it has no column for are counted at the end of the row (`+2`).
+
+Logins are listed by name whichever provider they belong to, with numbered names in sequence
+(`work01`, `work02`, `work10`); the chat's own login is marked **Current** where its name puts
+it. The header names the login that is back soonest. A reading more than ten minutes old says
+its age at the end of its row. Hover a login's name for its email, its plan and where the reading
+came from, and use the circled arrow beside it to move the chat you are in to that login.
 
 For Claude accounts the freshest numbers come from **Settings ▸ Privacy ▸ Live usage from
 your Claude login**. Without it, any Claude terminal session Threading runs still reports the

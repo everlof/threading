@@ -391,9 +391,10 @@ provider refresh pacing, which login is current, the bounded virtual viewport, a
 `SessionMigration` eligibility and move action for the conversation under the toolbar. Publishing
 its presentation requires a typed, bounded multi-account usage contract; the existing
 `toolbar.account-usage-popover@1` remains the customization point for one account's reading.
-Its glance layout strengthens that boundary rather than loosening it: column widths are measured
-across the whole fleet so every account's bar lines up, which no per-account contribution
-could take part in, and the keychain grant is one fleet-level action for every waiting login.
+Its table layout strengthens that boundary rather than loosening it: which windows head a column
+and how wide each is are decided across the whole fleet so every login's bar stands under one
+heading, which no per-account contribution could take part in, and the keychain grant is one
+fleet-level action for every waiting login.
 
 The Usage analytics section switch remains host-only navigation over Threading's prepared
 Consumption and Limit-history truth. Threading owns which retained native column is visible, its

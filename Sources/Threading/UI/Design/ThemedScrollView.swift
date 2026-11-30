@@ -2845,6 +2845,25 @@ public class ThemedScrollView: NSScrollView, ThemedComponent, SystemChromeBounda
         #endif
     }
 
+    /// The width a vertical scroller takes from the document while it is shown: its track under
+    /// a scroller that owns layout space, nothing under one that floats over the content.
+    ///
+    /// A host that sizes itself to a document of known width adds this before layout, or the
+    /// track arrives out of the document's last column.
+    public var verticalScrollerReservation: CGFloat {
+        #if os(Linux)
+        return 0
+        #else
+        guard hasVerticalScroller, scrollerStyle == .legacy else { return 0 }
+        return Self.frameSize(
+            forContentSize: .zero,
+            horizontalScrollerClass: nil,
+            verticalScrollerClass: ThemedScroller.self,
+            borderType: borderType, controlSize: .regular, scrollerStyle: scrollerStyle
+        ).width
+        #endif
+    }
+
     /// Whether the document is wider than the strip — the only time a horizontal scroller has
     /// anything to do. A strip not yet laid out is assumed to overflow: guessing wrong costs a
     /// track's height for one pass, where the other guess could hide a block's last line.

@@ -584,6 +584,17 @@
         }
       }
     },
+    "%@ back in %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tillbaka om %@"
+          }
+        }
+      }
+    },
     "%@ background · %@ text" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39368,17 +39379,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nästa objekt"
-          }
-        }
-      }
-    },
-    "Next reset in %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nästa återställning om %@"
           }
         }
       }
