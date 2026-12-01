@@ -76,6 +76,7 @@ a security boundary, misrepresent an explicit user-owned choice or break an esse
 | Mobile collaboration presence | — | host-only | authenticated participant identity, self exclusion, per-person viewing/typing truth, socket lifetime, settings and accessibility | Host-only |
 | Mobile terminal key bar | — | host-only | Direct/Compose resolution, collaboration override, PTY encoding, input permission, the Mac-chosen input clear, modifier/press lifecycle, haptics, accessibility, user-authored layout fallback | Host-only |
 | Mobile terminal return-to-end control | — | host-only | emulator scroll-end truth, TUI/local ownership, follow-mode transition, motion and accessibility | Host-only |
+| Mobile agent action tray (`show_actions`) | — | host-only | exact command/URL identity, bounds and expiry, foreground tap, input permission, insertion without submission, URL handoff and scoped dismissal; themes style shared mobile material | Host-only |
 | Mobile terminal selection quote tray | — | host-only | selected-text snapshot, bracketed-paste decision, insertion/submission path, removal, accessibility | Host-only |
 | Mobile session usage/action disc | — | host-only | provider/account identity, usage truth, session action, menu and accessibility; device-local account-badge preference changes only the overlay | Host-only |
 | iOS usage widgets | — | host-only | pinned pairing/account identity, owner authorization, snapshot freshness, reset meaning and validated deep links; account selection is user-configurable and WidgetKit owns system chrome | Host-only |
@@ -896,6 +897,15 @@ shared detection/admission, file custody and deduplication. Existing themes styl
 control and row typography; `attachments.preview@1` remains the only presentation replacement.
 No extension can relabel a reference owner or widen file access through these controls.
 
+
+**Install app on iPhone** is host-only. Threading owns install-command validation, bounded offer
+extraction, visible destination, explicit foreground tap, duplicate-handoff suppression and truthful
+opening/retry state. Themes style the existing conversation result cards. iOS owns signed-package
+verification and installation consent; neither an agent reply nor an extension can bypass the tap
+or claim successful installation from the URL-open callback. No public extension slot, artifact
+upload service or new remote-host authority is introduced. The TUI's validated link-tap route
+shares this host-owned boundary. `ios_install_guide` is a read-only discovery tool; the explicit
+shell hosting command owns one signed artifact's validation, exact public routes and expiry.
 
 **Browse on iPhone** is host-only. Threading owns the selected tab and origin, owner-only preview
 capability, certificate verification, network destination, revocation, browser lifecycle and

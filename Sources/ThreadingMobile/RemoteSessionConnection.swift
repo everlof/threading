@@ -451,6 +451,13 @@ final class RemoteSessionConnection: ObservableObject {
     @Published private(set) var supportsTerminalInputClearing = false
     @Published private(set) var supportsRunPlanProgress = false
     @Published private(set) var runPlan: RemoteRunPlanSummaryDTO?
+    @Published private(set) var sessionActions: RemoteSessionActions?
+    @Published private(set) var sessionActionOpeningID: String?
+    @Published private(set) var sessionActionNotice: String?
+    private var sessionActionExpiry: Task<Void, Never>?
+    private var sessionActionPublicationID: String?
+    private var consumedSessionActions: Set<String> = []
+    private var originalSessionActions: RemoteSessionActions?
     @Published private(set) var runPlanSteps: [RemoteRunPlanStepDTO] = []
     @Published private(set) var inputControl: RemoteInputControlStateDTO?
     @Published private(set) var inputControlEvents: [RemoteInputControlEventDTO] = []
@@ -874,6 +881,7 @@ final class RemoteSessionConnection: ObservableObject {
     }
 
     func disconnect(markEnded: Bool = true) {
+        clearSessionActions()
         finishConfiguration(error: MobileL10n.string("The setting change wasn’t confirmed. Check the current settings before trying again."))
         reportTyping(false)
         finishSessionResume(result: "cancelled")
@@ -1122,6 +1130,7 @@ final class RemoteSessionConnection: ObservableObject {
     /// almost certainly dropped a socket the phone's side still thinks alive; a short one asks
     /// with a ping, briefly, so a quick app switch does not replay for nothing.
     func resumeAfterActivation(now: Date = Date()) {
+        expireSessionActions(now: now.timeIntervalSince1970)
         let backgroundDuration = backgroundedAt.map { now.timeIntervalSince($0) }
         backgroundedAt = nil
         if reconnectTask != nil {
@@ -2097,7 +2106,133 @@ final class RemoteSessionConnection: ObservableObject {
     private enum TerminalControl: Sendable {
         case ended(RemoteEndedDTO?)
         case error(RemoteErrorDTO?)
+        case actions(RemoteSessionActions?)
         case other
+    }
+
+    var canUseSessionActions: Bool {
+        phase == .connected && warmTransportState == .active && !isAwaitingResume
+            && surface == .terminal && capability == .interact && !isTerminalHydrating
+    }
+
+    var canInsertSessionAction: Bool {
+        canUseSessionActions && inputControl?.canWrite != false && !isPromptSubmissionPending
+    }
+
+    private func receiveSessionActions(_ publication: RemoteSessionActions?) {
+        guard let publication, publication.isValid() else { clearSessionActions(); return }
+        if sessionActionPublicationID != publication.publicationID {
+            clearSessionActions()
+            sessionActionPublicationID = publication.publicationID
+            originalSessionActions = publication
+        } else {
+            guard let originalSessionActions,
+                  originalSessionActions.expiresAt == publication.expiresAt,
+                  publication.actions.allSatisfy({ originalSessionActions.actions.contains($0) }) else { return }
+        }
+        let remaining = publication.actions.filter { !consumedSessionActions.contains($0.id) }
+        sessionActions = remaining.isEmpty ? nil : RemoteSessionActions(
+            publicationID: publication.publicationID, expiresAt: publication.expiresAt, actions: remaining
+        )
+        sessionActionExpiry?.cancel()
+        guard !remaining.isEmpty else { return }
+        let delay = max(0, publication.expiresAt - Date().timeIntervalSince1970)
+        sessionActionExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard self?.sessionActionPublicationID == publication.publicationID else { return }
+            self?.expireSessionActions()
+        }
+    }
+
+    func expireSessionActions(now: TimeInterval = Date().timeIntervalSince1970) {
+        guard let publication = sessionActions, publication.expiresAt <= now else { return }
+        clearSessionActions()
+    }
+
+    private func clearSessionActions() {
+        sessionActionExpiry?.cancel()
+        sessionActionExpiry = nil
+        sessionActions = nil
+        sessionActionPublicationID = nil
+        sessionActionOpeningID = nil
+        sessionActionNotice = nil
+        consumedSessionActions = []
+        originalSessionActions = nil
+    }
+
+    func dismissSessionActions() {
+        guard let publication = sessionActions else { return }
+        consumedSessionActions.formUnion(publication.actions.map(\.id))
+        sessionActions = nil
+        sessionActionExpiry?.cancel()
+        try? send(RemoteClientMessage(type: RemoteSessionActionPolicy.dismissType, requestID: publication.publicationID))
+    }
+
+    func dismissSessionAction(_ action: RemoteSessionAction, publicationID: String) {
+        guard let current = sessionActions, current.publicationID == publicationID,
+              current.actions.contains(action) else { return }
+        sessionActionNotice = nil
+        consumeSessionAction(action.id, publication: current)
+    }
+
+    /// Called only from the tray's user gesture. Publication, repaint and reconnect never enter
+    /// this path. Identity is rechecked at touch-up and before a late URL-open completion.
+    @discardableResult
+    func performSessionAction(
+        _ action: RemoteSessionAction, publicationID: String, isActive: Bool,
+        insert: (String) -> Bool,
+        open: (URL, @escaping @MainActor (Bool) -> Void) -> Void
+    ) -> Bool {
+        guard isActive, canUseSessionActions, sessionActionOpeningID == nil,
+              let current = sessionActions, current.publicationID == publicationID,
+              current.isValid(), current.actions.contains(action) else { return false }
+        sessionActionNotice = nil
+        if action.kind == .command {
+            guard canInsertSessionAction, insert(action.value) else { return false }
+            consumeSessionAction(action.id, publication: current)
+            return true
+        }
+        guard let url = action.destinationURL else { return false }
+        sessionActionOpeningID = action.id
+        let generation = connectionGeneration
+        open(url) { [weak self] opened in
+            guard let self, self.connectionGeneration == generation,
+                  self.sessionActionPublicationID == publicationID else { return }
+            self.sessionActionOpeningID = nil
+            // A person can dismiss this pill while iOS is opening it. Its completion must
+            // neither restore a retry notice nor consume an offer that is no longer present.
+            guard self.sessionActions?.actions.contains(action) == true else { return }
+            if opened {
+                self.consumeSessionAction(action.id, publication: current)
+            } else {
+                self.sessionActionNotice = MobileL10n.string("Couldn’t open this action. Try again.")
+            }
+        }
+        return true
+    }
+
+    private func consumeSessionAction(_ id: String, publication: RemoteSessionActions) {
+        guard sessionActionPublicationID == publication.publicationID else { return }
+        consumedSessionActions.insert(id)
+        let remaining = sessionActions?.actions.filter { !consumedSessionActions.contains($0.id) } ?? []
+        sessionActions = remaining.isEmpty ? nil : RemoteSessionActions(
+            publicationID: publication.publicationID, expiresAt: publication.expiresAt, actions: remaining
+        )
+        if remaining.isEmpty { sessionActionExpiry?.cancel() }
+        try? send(RemoteClientMessage(
+            type: RemoteSessionActionPolicy.dismissType, id: id, requestID: publication.publicationID
+        ))
+    }
+
+    /// A semantic paste, never a submission. No newline, implicit ! prefix, input clear or shell.
+    func insertSuggestedTerminalCommand(_ text: String, bracketedPaste: Bool) -> Bool {
+        guard canInsertSessionAction,
+              RemoteSessionAction(id: "input", kind: .command, label: "Input", value: text).validationError == nil else { return false }
+        do {
+            try send(RemoteClientMessage(type: "input", data: RemoteTerminalPaste.delimited(text, bracketedPaste: bracketedPaste)))
+            reportTyping(true)
+            return true
+        } catch { return false }
     }
 
     /// Socket frames await this worker before applying state; demo frames decode on the serial
@@ -2107,6 +2242,9 @@ final class RemoteSessionConnection: ObservableObject {
         let decoder = JSONDecoder()
         guard let envelope = try? decoder.decode(RemoteSessionServerEnvelope.self, from: data) else { return .other }
         switch envelope.type {
+        case RemoteSessionActionPolicy.updateType:
+            guard data.count <= RemoteSessionActionPolicy.maximumFrameBytes else { return .actions(nil) }
+            return .actions(try? decoder.decode(RemoteSessionActions.self, from: data))
         case "ended": return .ended(try? decoder.decode(RemoteEndedDTO.self, from: data))
         case "error": return .error(try? decoder.decode(RemoteErrorDTO.self, from: data))
         default: return .other
@@ -2120,6 +2258,10 @@ final class RemoteSessionConnection: ObservableObject {
             from: data
         ) else { return }
         switch envelope.type {
+        case RemoteSessionActionPolicy.updateType:
+            guard phase == .connected, surface == .terminal, capability == .interact,
+                  case .actions(let publication) = terminalControl else { return }
+            receiveSessionActions(publication)
         case RemoteClipboardPolicy.writeType:
             let generation = connectionGeneration
             Task { [weak self] in
@@ -2187,6 +2329,10 @@ final class RemoteSessionConnection: ObservableObject {
             warmTransportState = .active
             phase = .connected
             try? send(RemoteClientMessage(type: RemoteClipboardPolicy.readyType))
+            clearSessionActions()
+            if surface == .terminal, capability == .interact {
+                try? send(RemoteClientMessage(type: RemoteSessionActionPolicy.readyType))
+            }
             recoveryFailure = nil
             hasEverConnected = true
             openSpan?.reached(.hello)
@@ -3090,6 +3236,20 @@ final class RemoteSessionConnection: ObservableObject {
         connection.supportsComposerAttachmentUploads = true
         connection.supportsTerminalAttachmentInsertion = true
         connection.inputControl = ownerOnlyInputControlState()
+        if ProcessInfo.processInfo.environment["THREADING_MOBILE_UI_EVIDENCE_ID"]?.hasPrefix("terminal-actions-") == true {
+            connection.demoScript = DemoSessionScript.forDemo(link: DemoExperience.link, session: session)
+            connection.demoScript?.attachTerminalEvidence(to: connection)
+            connection.stopped = false
+            connection.receiveSessionActions(RemoteSessionActions(
+                publicationID: "11111111-2222-3333-4444-555555555555",
+                expiresAt: Date().timeIntervalSince1970 + 900,
+                actions: [
+                    .init(id: "tests", kind: .command, label: "Run project tests", value: "! bash scripts/test.sh"),
+                    .init(id: "preview", kind: .link, label: "Preview on your phone", value: "https://example.com/preview"),
+                    .init(id: "install", kind: .install, label: "Install Probe (Build 2)", value: "itms-services://?action=download-manifest&url=https%3A%2F%2Fdownloads.example.com%2Fmanifest.plist")
+                ]
+            ))
+        }
         if demoMode.hasSuffix("-solo-presence") {
             // A private chat with two more sockets belonging to this same person. Both must
             // stay invisible, including a socket currently typing on the owner's iPhone.
@@ -3132,7 +3292,31 @@ final class RemoteSessionConnection: ObservableObject {
             return connection
         }
         let lines: [String]
-        switch demoMode {
+        let showsInstall = ProcessInfo.processInfo.environment["THREADING_MOBILE_UI_EVIDENCE_ID"]?.hasPrefix("terminal-app-install") == true
+        switch showsInstall ? "terminal-app-install" : demoMode {
+        case "terminal-app-install":
+            lines = [
+                "\u{1b}[2J\u{1b}[H\u{1b}[1;36mCodex\u{1b}[0m  Install Probe",
+                "",
+                "The signed test build is ready.",
+                "Tap the install URL, then confirm with iOS:",
+                "",
+                "itms-services://?action=download-manifest&url=https%3A%2F%2Fdownloads.example.com%2Fprobe%2Fmanifest.plist",
+                "",
+                "In a visible shell, the same command can",
+                "print a short terminal hyperlink:",
+                "",
+                "\u{1b}]8;;itms-services://?action=download-manifest&url=https%3A%2F%2Fdownloads.example.com%2Fprobe%2Fmanifest.plist\u{1b}\\Install app\u{1b}]8;;\u{1b}\\",
+                "",
+                "Web links open on this iPhone too:",
+                "https://example.com/",
+                "\u{1b}]8;;https://example.com/\u{1b}\\Open update page\u{1b}]8;;\u{1b}\\",
+                "",
+                "Open Install Probe to check Build 2.",
+                "Keep the hosting Mac awake until it finishes.",
+                "",
+                "❯ ",
+            ]
         case "terminal-selection":
             lines = [
                 "\u{1b}[2J\u{1b}[H\u{1b}[1;35mClaude Code\u{1b}[0m",
@@ -3628,6 +3812,7 @@ final class RemoteSessionConnection: ObservableObject {
             ]
         } else if demoMode.hasPrefix("conversation-tool-groups") || demoMode == "conversation-chat-polish" {
             let isChatPolish = demoMode == "conversation-chat-polish"
+            let isAppInstall = (ProcessInfo.processInfo.environment["THREADING_MOBILE_UI_EVIDENCE_ID"] ?? "").contains("app-install")
             let commands = [
                 "git status --short", "cat build/release.json", "python3 tools/check_release.py",
                 "rg request_id logs/", "cat build/issues/ANDROID-2.json", "git show --stat HEAD",
@@ -3648,7 +3833,7 @@ final class RemoteSessionConnection: ObservableObject {
             }
             if !needsAttention {
                 groupedRows.append(.init(id: "group-answer", kind: .assistant,
-                    text: isChatPolish ? "Updated the chat layout and saved screenshots/chat.png. You can review the changes below." : "Build 7 matches the release record. The nearby errors came from builds 5 and 6 on another device, with no matching request IDs or traces."))
+                    text: isAppInstall ? "The test build is ready. Tap Install app below, then confirm with iOS.\n\n[Install Probe (Build 2)](itms-services://?action=download-manifest&url=https%3A%2F%2Fdownloads.example.com%2Fprobe%2Fmanifest.plist)" : isChatPolish ? "Updated the chat layout and saved screenshots/chat.png. You can review the changes below." : "Build 7 matches the release record. The nearby errors came from builds 5 and 6 on another device, with no matching request IDs or traces."))
             }
             rows = groupedRows
         } else if isWorkingToolsFixture {

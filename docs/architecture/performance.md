@@ -7640,3 +7640,75 @@ I/O isolation contract, not a claim about provider resume time.
 The 64-history Debug fixture completed copying and commit in 7.43 ms on 2026-10-29, with the
 main-actor heartbeat observed before commit and all histories present. This is one warm local
 filesystem run, not a cold-disk or provider-launch latency bound.
+
+## Signed installer links in the iPhone terminal
+
+Installer discovery runs on an explicit tap, never on terminal output or frame drawing. The
+ordinary case is one short URL; the installer validator accepts at most 4,096 UTF-8 bytes. The
+shared implicit-link lookup now bounds both wrapped-row traversal and heuristic row joining at
+256 rows / 16,384 cells. It refuses a group beyond that bound rather than opening a truncated
+URL. The phone admits HTTP(S) links up to 4,096 UTF-8 bytes and validated installer links through
+its touch path, including explicit OSC 8 labels that have not been hovered.
+
+On 2026-11-30, the real terminal/coordinator fixtures passed for one handoff from repeated taps,
+no handoff from received output, refusal of detached callbacks, and refusal of a 20,000-character
+wrapped link. All 20 viewport/terminal tests and 24 SwiftTerm link tests passed. These establish
+bounded work and routing correctness; they do not measure physical-device tap latency.
+
+The required `scripts/profile_threading.sh full 5` attempt did not reach a stress fixture. The
+initial prebuilt attempt lacked a hosted `.xctestrun`; the build-for-testing retry emitted repeated
+Xcode compiler-task errors saying “failed with exit code 0 but produced no further output” across
+multiple targets. That retry was stopped after 49 error reports. The focused app-hosted tests and
+signed iPhone Release archive/export had already passed. Logs and the build-process sample are
+under `.build/ota-install-probe/`; no full-sweep performance result is claimed.
+
+On 2026-12-01, a mounted terminal gesture test reproduced a missed touch case: both a wrapped
+HTTPS URL and an OSC 8 web label produced zero URL handoffs because the host's no-hover admission
+covered only installer commands. The iOS admission now includes HTTP(S), retaining the same URL
+and lookup bounds. The previously failing test and all 49 terminal tap, selection and viewport
+tests passed, and real simulator touches on both the plain URL and the OSC 8 label opened Safari.
+This change adds no per-frame scan and does not change the Mac's pointer policy.
+
+## Explicit iPhone terminal action offers
+
+The normal working set is one chat with one offer, published when an agent finishes preparing a
+command, preview or installer. Admission caps each chat at three actions, each value at 4 KiB and
+each label at 160 UTF-8 bytes, before constructing views. The host retains at most 64 chats and
+64 compatible sockets. Expiry pruning and broadcast therefore walk at most 64 entries. No
+terminal output, transcript or file scan is added. Wire coding uses the existing serial workers;
+the phone retains one publication, at most three consumed ids and one expiry task.
+
+On 2026-12-01, the 1,000-publication Debug fixture retained exactly 64 chats, refused the other
+936, and admitted a new chat after expiry. Its XCTest case took 0.048 seconds including fixture
+construction and assertions; this establishes the aggregate bound, not a Release latency claim.
+All four host action tests, 32 MCP wire tests, the install-guide test, three shared value tests
+and 61 iPhone action/viewport/native-card tests passed. The real authenticated WebSocket test
+also passed after correcting a fixture assertion that assumed changing an already-terminal chat
+must report `applied` rather than `unchanged`. Publication and dismissal emitted no PTY input.
+
+Rendered evidence initially showed that a 240-point tray could displace the terminal entirely
+with Compose and the keyboard open. The body was first capped at 144 points with a separate
+heading. The compact revision removes that heading and uses a 140-point scrollable body plus
+eight points of outer padding. Three standard-size rows fit with 44-point tap targets, and
+fewer rows shrink the tray. Each pill owns its dismissal, with Dynamic Type capped at XXXL;
+action content still honors the full accessibility size.
+Inspected light, dark, custom-theme, keyboard-open and accessibility captures show the bounded
+tray; scrolling reaches the large-text Insert button. Real simulator taps then verified exact
+insertion without Return in both Direct and Compose, dismissal, and Safari handoff. Evidence is
+under `.build/ota-install-probe/session-actions-ui-final/`, `session-actions-ui-accessibility/`
+and `session-actions-ui-taps/`. Compact light, dark, keyboard-open and largest-accessibility
+captures are under `.build/ota-install-probe/session-actions-compact/`; scrolling and tapping
+the large-text Insert button again inserted the exact command without Return. These are
+simulator behavior/layout checks; physical cellular installation and physical-device interaction
+latency remain unmeasured.
+
+The floating-pill revision keeps the three-row bound. A typography/spacing refinement gives
+each standard-size row a 52-point height: 44-point targets plus four points of vertical padding
+on each side. The body caps at 164 points; the footnote label and 12-point leading inset keep
+text clear of the pill edges. Each row has its own dismiss target, and the terminal supplies the surrounding ground (including the
+older-host fallback) while the pill uses the existing opaque floating material. No new scan,
+timer or retained publication is introduced. All 28 focused action/viewport tests passed,
+including individual dismissal, stale publication rejection, a late URL failure after dismissal,
+and terminal/floating-area background agreement. Light, dark, keyboard-open and accessibility
+renders are under `.build/ota-install-probe/session-actions-pills-spaced/`; a real simulator tap
+on the middle pill's close button removed only that pill.

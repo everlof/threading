@@ -384,6 +384,7 @@ protocol MCPBuiltInToolExecuting: AnyObject {
     _ arguments: CopyToClipboardArguments, for sessionID: SessionID,
     completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
   )
+  func showActions(_ arguments: ShowActionsArguments, for sessionID: SessionID) -> MCPToolResult
   func notifyUser(_ arguments: NotifyUserArguments, for sessionID: SessionID) -> MCPToolResult
   func listThemes(for sessionID: SessionID) -> MCPToolResult
   func setTheme(_ arguments: SetThemeArguments, for sessionID: SessionID) -> MCPToolResult

@@ -1362,6 +1362,71 @@ The existing device development profile signs this local build; DEBUG fixtures a
 `ThreadingAPNSEnvironment` carries the override to push registration. Distribution archives
 keep the default production setting and use the export workflow below.
 
+### Temporary signed iPhone downloads
+
+`ios_install_guide` is the agent discovery entry under the Simulators tools group. It returns
+the absolute path to the helper bundled with Threading, so agents in other projects do not need
+this checkout. This read-only tool starts nothing. The repository command invokes that exact
+helper source:
+
+```bash
+python3 scripts/ios-app-install.py start \
+  --ipa /path/to/export/App.ipa \
+  --device-udid YOUR-REGISTERED-IPHONE-UDID \
+  --state-dir .build/ios-installs/unique-build
+python3 scripts/ios-app-install.py status --state-dir .build/ios-installs/unique-build
+python3 scripts/ios-app-install.py link --state-dir .build/ios-installs/unique-build --format markdown
+python3 scripts/ios-app-install.py stop --state-dir .build/ios-installs/unique-build
+```
+
+Use this after the user requests sharing/installing the app. It requires macOS, Python 3.9+
+and `cloudflared` (`brew install cloudflared`). Export a development or ad-hoc IPA with the exact
+device UDID in every app and extension profile. Keep the app's bundle ID when upgrading; never
+uninstall to work around an install failure. This helper does not register devices, change
+signing, renew profiles, purchase a domain or use App Store Connect. For Threading's local
+development-signed Release archive, retain `APS_ENVIRONMENT=development`; the existing TestFlight
+lane and its release gates are separate.
+
+Start requires a fresh state directory and freezes one IPA before verifying `codesign --deep
+--strict`, profile expiry and membership of the requested device. A worker hosts only the
+manifest, package and single-button fallback page behind a random 256-bit capability path.
+It listens on loopback and gives Cloudflare only that port, never MCP, Remote Access or a
+workroom portal. TLS verification remains enabled. The public manifest and first IPA range must
+match before `ready` is issued. Cloudflare rejects Python's generic user agent with error 1010;
+the verifier identifies itself as `Threading-Install/1.0`.
+
+The returned JSON includes `markdown`, `install_url`, `page_url`, build identity, SHA-256,
+`profile_expires`, `developer_mode_required` and `expires`. Print `markdown` as an ordinary link
+in native chat to get the Install app card. In a TUI, prefer `show_actions` with `kind=install`,
+a descriptive app/build label, and `value=install_url`. Set its expiry no later than the hosting
+link's expiry. The phone renders a button outside the terminal text and uses the same installer
+validator. If that tool is unavailable, print the complete `install_url` on its own line outside
+a code block; the iPhone terminal also recognizes its wrapped text. A visible shell can use `link --format osc8` to print a
+short **Install app** hyperlink; do not assume agent tool-output renderers preserve OSC 8.
+An older Threading app can use `page_url` in Safari to bootstrap the updated app.
+
+Cloudflare Quick Tunnels are free, temporary development hosting with no uptime guarantee.
+Anyone possessing the complete URL can download the IPA; it is not account authentication.
+The Mac must remain awake and online. The default lifetime is one hour; `--minutes` accepts
+1–60. Stop/expiry shuts down the listener and tunnel and removes the staged IPA, retaining only
+a private receipt. Status checks expiry and a bounded heartbeat instead of assuming a cached
+PID is still the right process. Stop uses the private directory's stop marker, never a public
+HTTP administration route or an unverified PID. Use a new directory/link after expiry, shutdown
+or failure. Keep receipts and URLs out of version control.
+
+Scaling bounds are one IPA up to 512 MiB, 20,000 ZIP entries / 2 GiB expanded during signing
+inspection, four concurrent clients, 64 KiB streaming chunks and 15-second socket timeouts.
+Only the small manifest/page live in memory. Request logs contain no bearer URLs or device IDs.
+`scripts/tests/test_ios_app_install.py` covers route confinement, full/HEAD/range responses,
+expiry, stale receipts, unsafe archives and mismatched/expired extension profiles.
+
+Verification has three distinct results: signing/hosting checks, native/TUI handoff checks,
+and an actual install/update on the phone. The first two cannot prove the third. For the latter,
+turn Wi-Fi off in Settings, disconnect USB, tap once, confirm with iOS, then open the app and
+check its build. Use the separate Install Probe first when Threading must remain available;
+install the next probe build and confirm its saved marker survives. Development signing may
+require Developer Mode. Repeated manifest or IPA requests are not proof of duplicate installs.
+
 ### Credentials live in `fastlane/.env`, which is not tracked
 
 The repository is public, so the lanes read everything that names an account from the

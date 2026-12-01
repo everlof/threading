@@ -110,6 +110,86 @@ final class RemoteTerminalSubmissionTests: HostedStoreTestCase {
         XCTAssertEqual(fixture.capability.writes, ["\r"])
     }
 
+    func testActionOffersTravelOnlyAfterReadinessAndDismissWithoutTyping() async throws {
+        let fixture = try makeFixture()
+        _ = ProjectStore.shared.setUsesNativeUI(false, for: fixture.sessionID)
+        XCTAssertFalse(try XCTUnwrap(ProjectStore.shared.session(withID: fixture.sessionID)).usesNativeUI)
+        let action = RemoteSessionAction(id: "tests", kind: .command, label: "Project tests", value: "! bash test.sh")
+        let receipt = fixture.registry.showActions(.init(actions: [action], expiresInSeconds: 300), for: fixture.sessionID)
+        XCTAssertFalse(receipt.isError, receipt.text)
+        XCTAssertTrue(receipt.text.contains("0 compatible connection(s)"))
+        XCTAssertTrue(fixture.capability.writes.isEmpty)
+
+        let suite = "RemoteActionTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let live = RemoteAccessCoordinator.makeServerServices(appSettings: AppSettings(defaults: defaults))
+        let identity = RemoteIdentityTestStore.make()
+        defer { RemoteIdentityTestStore.erase(identity.directory) }
+        let server = RemoteAccessServer(services: RemoteAccessServerServices(
+            sessionQueries: live.sessionQueries, sessionMutations: live.sessionMutations,
+            runtimeStatus: live.runtimeStatus, settings: live.settings, eventLog: live.eventLog,
+            mirrors: fixture.registry, notifications: live.notifications, archiveSync: live.archiveSync,
+            snoozeCenter: live.snoozeCenter, attachments: live.attachments, extensions: live.extensions,
+            mobileDiagnosticsCaptures: live.mobileDiagnosticsCaptures, phoneMirror: live.phoneMirror,
+            screenSharing: live.screenSharing, usageDashboard: live.usageDashboard, usageLimit: live.usageLimit
+        ), identityProvider: identity.store)
+        let authority = RemoteAuthorityStore()
+        authority.set(Self.ownerInteract, forToken: "action-offer-token")
+        server.authorizer = authority
+        defer { server.stop() }
+        let listening = expectation(description: "action listener ready")
+        var port: UInt16?
+        server.start(configuration: RemoteListenerConfiguration(preferredPort: try XCTUnwrap(FreeLocalPort.quiet()))) {
+            port = $0.port; listening.fulfill()
+        }
+        await fulfillment(of: [listening], timeout: 5)
+        let link = try XCTUnwrap(RemoteConnectionLink(
+            baseURL: URL(string: "http://127.0.0.1:\(try XCTUnwrap(port))")!, token: "action-offer-token"
+        ))
+        let socket = URLSession.shared.webSocketTask(with: try XCTUnwrap(link.webSocketURL(sessionID: fixture.sessionID.uuidString)))
+        socket.resume()
+        defer { socket.cancel(with: .goingAway, reason: nil) }
+        let hello = expectation(description: "terminal hello")
+        let offered = expectation(description: "action offered")
+        let dismissed = expectation(description: "action dismissed")
+        var updates: [RemoteSessionActions] = []
+        let reader = Task { @MainActor in
+            do {
+                for _ in 0..<64 {
+                    guard case .string(let text) = try await socket.receive() else { continue }
+                    let data = Data(text.utf8)
+                    if let frame = try? JSONDecoder().decode(RemoteHelloDTO.self, from: data), frame.type == "hello" {
+                        hello.fulfill()
+                    }
+                    if let update = try? JSONDecoder().decode(RemoteSessionActions.self, from: data),
+                       update.type == RemoteSessionActionPolicy.updateType {
+                        updates.append(update)
+                        if updates.count == 1 { offered.fulfill() }
+                        if updates.count == 2 { dismissed.fulfill(); break }
+                    }
+                }
+            } catch { XCTFail("Action socket failed: \(error)") }
+        }
+        defer { reader.cancel() }
+        func send(_ message: RemoteClientMessage) async throws {
+            try await socket.send(.string(String(decoding: JSONEncoder().encode(message), as: UTF8.self)))
+        }
+        try await send(.init(type: "auth", token: "action-offer-token", device: "phone",
+            protocolVersion: RemoteProtocol.current, protocolMinimum: RemoteProtocol.minimumSupported))
+        await fulfillment(of: [hello], timeout: 5)
+        XCTAssertTrue(updates.isEmpty, "An older client must not receive offers before declaring support")
+        try await send(.init(type: RemoteSessionActionPolicy.readyType))
+        await fulfillment(of: [offered], timeout: 5)
+        let publication = try XCTUnwrap(updates.first)
+        XCTAssertEqual(publication.actions, [action])
+        XCTAssertTrue(fixture.capability.writes.isEmpty, "Publishing must not type or execute anything")
+        try await send(.init(type: RemoteSessionActionPolicy.dismissType, id: action.id, requestID: publication.publicationID))
+        await fulfillment(of: [dismissed], timeout: 5)
+        XCTAssertEqual(updates.last?.actions, [])
+        XCTAssertTrue(fixture.capability.writes.isEmpty, "Dismissal must not type anything either")
+    }
+
     // MARK: - The Two Writes
 
     func testAnEmptySubmissionPressesReturnOnceAcrossRetries() async throws {

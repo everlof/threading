@@ -270,6 +270,15 @@ struct TerminalViewRepresentable: UIViewRepresentable {
         }
     }
 
+    /// The terminal and adjoining floating controls share one ground, including older-host fallback.
+    static func backgroundColor(for theme: RemoteTerminalThemeDTO?) -> UIColor {
+        guard let theme, UIColor(remoteHex: theme.foreground) != nil,
+              let background = UIColor(remoteHex: theme.background) else {
+            return UIColor(red: 0.035, green: 0.039, blue: 0.047, alpha: 1)
+        }
+        return background
+    }
+
     /// Installs the palette only when it changed. `updateUIView` runs for every published
     /// change on the connection — presence, typing, the grid, canSend — and reinstalling an
     /// identical palette is not free: `installColors` clears the attribute caches and marks the
@@ -281,7 +290,7 @@ struct TerminalViewRepresentable: UIViewRepresentable {
         guard let theme,
               let foreground = UIColor(remoteHex: theme.foreground),
               let background = UIColor(remoteHex: theme.background) else {
-            let fallback = UIColor(red: 0.035, green: 0.039, blue: 0.047, alpha: 1)
+            let fallback = backgroundColor(for: nil)
             view.nativeForegroundColor = .white
             view.nativeBoldForegroundColor = nil
             view.nativeBackgroundColor = fallback
@@ -341,6 +350,10 @@ struct TerminalViewRepresentable: UIViewRepresentable {
         private weak var layoutView: RemoteTerminalLayoutView?
         private var contentOffsetObservation: NSKeyValueObservation?
         private var hasRestoredViewport = false
+        let appInstallHandoff = MobileAppInstallHandoff()
+        var openURL: (URL, @escaping @MainActor (Bool) -> Void) -> Void = { url, completion in
+            UIApplication.shared.open(url, options: [:], completionHandler: completion)
+        }
 
         init(
             connection: RemoteSessionConnection,
@@ -412,6 +425,14 @@ struct TerminalViewRepresentable: UIViewRepresentable {
         @MainActor
         func attach(to view: RemoteTerminalView, in layoutView: RemoteTerminalLayoutView) {
             terminalView = view
+            // A finger has no hover phase, including over an OSC 8 label. Admit web links
+            // and validated installer commands; other cells retain their TUI/selection route.
+            view.acceptsUnhoveredLinkTap = { link in
+                if MobileAppInstallLink(title: "Install app", destination: link) != nil { return true }
+                guard link.utf8.count <= MobileAppInstallLink.maximumURLBytes,
+                      let url = URL(string: link), let host = url.host, !host.isEmpty else { return false }
+                return url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http"
+            }
             self.layoutView = layoutView
             layoutView.onInitialViewportLayout = { [weak self] in
                 guard let self, let layoutView = self.layoutView else { return }
@@ -544,8 +565,24 @@ struct TerminalViewRepresentable: UIViewRepresentable {
             link: String,
             params: [String: String]
         ) {
-            guard let url = URL(string: link) else { return }
-            Task { @MainActor in UIApplication.shared.open(url) }
+            let sourceID = ObjectIdentifier(source)
+            Task { @MainActor [weak self] in
+                self?.openTerminalLink(link, sourceID: sourceID)
+            }
+        }
+
+        func openTerminalLink(_ link: String, sourceID: ObjectIdentifier) {
+            guard let view = terminalView, ObjectIdentifier(view) == sourceID,
+                  view.window != nil, connection.isTerminalRendererOwner(view),
+                  UIApplication.shared.applicationState == .active,
+                  let url = URL(string: link) else { return }
+            if url.scheme?.lowercased() == "itms-services" {
+                guard let offer = MobileAppInstallLink(title: MobileL10n.string("Install app"), destination: link) else { return }
+                view.endEditing(true)
+                appInstallHandoff.request(offer, open: openURL, changed: { _ in })
+            } else {
+                openURL(url, { _ in })
+            }
         }
         nonisolated func bell(source: TerminalView) {
             Task { @MainActor in

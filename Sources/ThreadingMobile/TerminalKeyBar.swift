@@ -13,6 +13,9 @@ final class TerminalKeyBridge: ObservableObject {
     private(set) var touchHeldModifiers: RemoteTerminalKeyModifiers = []
     private var touchModifiersUsedByAKey: RemoteTerminalKeyModifiers = []
     private(set) weak var terminalView: RemoteTerminalView?
+    /// Present only while this terminal's independent Compose draft is mounted.
+    var insertIntoDraft: ((String) -> Bool)?
+    weak var composerTextView: UITextView?
     private var terminalAttachmentGeneration: UInt64 = 0
 
     /// Whether the person wants the keyboard up in this terminal: raised whenever the terminal

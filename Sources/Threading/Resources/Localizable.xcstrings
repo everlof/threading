@@ -13310,6 +13310,23 @@
         }
       }
     },
+    "Build and inspect simulator apps; ios_install_guide explains signed iPhone installs over cellular, in chat or TUI." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build and inspect simulator apps; ios_install_guide explains signed iPhone installs over cellular, in chat or TUI."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bygg och granska simulatorappar; ios_install_guide beskriver signerade iPhone-installationer via mobildata, i chatt eller TUI."
+          }
+        }
+      }
+    },
     "Build output dominates" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27766,6 +27783,23 @@
         }
       }
     },
+    "Find the signed IPA download workflow for cellular, native chat and TUI installs." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find the signed IPA download workflow for cellular, native chat and TUI installs."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitta arbetsflödet för signerade IPA-hämtningar via mobildata, chatt och TUI."
+          }
+        }
+      }
+    },
     "Finder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32180,6 +32214,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installera iPhone-verktyg…"
+          }
+        }
+      }
+    },
+    "Install iPhone apps over the internet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install iPhone apps over the internet"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installera iPhone-appar via internet"
           }
         }
       }
@@ -42327,6 +42378,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Av. keyvault använder bara den här Macens Touch ID och lösenfras."
+          }
+        }
+      }
+    },
+    "Offer commands, web links and app installs in the iPhone terminal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offer commands, web links and app installs in the iPhone terminal."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erbjud kommandon, webblänkar och appinstallationer i iPhone-terminalen."
+          }
+        }
+      }
+    },
+    "Offer tappable TUI commands, links and installs with show_actions; name or archive this chat, and copy requested text." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offer tappable TUI commands, links and installs with show_actions; name or archive this chat, and copy requested text."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erbjud tryckbara TUI-kommandon, länkar och installationer med show_actions; namnge eller arkivera chatten och kopiera begärd text."
           }
         }
       }
@@ -58375,6 +58460,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visa kontonamn"
+          }
+        }
+      }
+    },
+    "Show action buttons" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show action buttons"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa åtgärdsknappar"
           }
         }
       }

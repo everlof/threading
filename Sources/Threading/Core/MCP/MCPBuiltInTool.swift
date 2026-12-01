@@ -53,6 +53,7 @@ enum MCPBuiltInTool: CaseIterable, Sendable {
   case deviceLogs
   case simulatorPrepare
   case simulatorInstallLaunch
+  case iosInstallGuide
   case simulatorScreenshot
   case simulatorSnapshot
   case simulatorAnnotations
@@ -105,6 +106,7 @@ enum MCPBuiltInTool: CaseIterable, Sendable {
   case listSettings
   case notifyUser
   case copyToClipboard
+  case showActions
   case reportProblem
   case listThemes
   case setTheme

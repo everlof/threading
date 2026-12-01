@@ -1133,6 +1133,17 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                     }
                 )
             }
+        case RemoteSessionActionPolicy.readyType, RemoteSessionActionPolicy.dismissType:
+            guard let authorization = connection.authorization else { return }
+            DispatchQueue.main.async { [self] in
+                guard self.authorizer?.isCurrent(authorization) == true else { return }
+                self.services.mirrors.sessionActionMessage(
+                    parsed, from: connection,
+                    authorizationIsCurrent: { [weak self] in
+                        self?.authorizer?.isCurrent(authorization) == true
+                    }
+                )
+            }
         case "presence":
             handlePresence(connection, state: parsed.state)
         case "sessionPark":

@@ -8486,7 +8486,7 @@ open class Terminal {
     // Oniguruma uses a variable-length lookbehind in one branch; we keep
     // compatibility by applying an equivalent post-match suppression rule.
     private static let ghosttyImplicitLinkRegex: NSRegularExpression? = {
-        let urlSchemes = #"https?://|mailto:|ftp://|file:|ssh:|git://|ssh://|tel:|magnet:|ipfs://|ipns://|gemini://|gopher://|news:"#
+        let urlSchemes = #"https?://|itms-services://|mailto:|ftp://|file:|ssh:|git://|ssh://|tel:|magnet:|ipfs://|ipns://|gemini://|gopher://|news:"#
         // NOTE: this used to be `\[[:0-9a-fA-F]+(?:[:0-9a-fA-F]*)+\]`. That inner `(?:X*)+` is a
         // classic catastrophic-backtracking construct: on input that opens a bracket but never
         // closes it (e.g. `https://[aaaaaaaa...`), ICU explores exponentially many ways to split
@@ -8582,20 +8582,25 @@ open class Terminal {
             targetCol -= 1
         }
 
+        // A click may inspect one wrapped link, never arbitrary transcript-sized logical lines.
+        guard cols > 0, cols <= Self.maximumImplicitLinkCells else { return nil }
+        let maximumRows = min(Self.maximumImplicitLinkRows, Self.maximumImplicitLinkCells / cols)
         var startRow = targetRow
         while startRow > 0 && buffer.lines[startRow].isWrapped {
+            guard targetRow - startRow + 1 < maximumRows else { return nil }
             startRow -= 1
         }
         var endRow = targetRow
         while endRow + 1 < buffer.lines.count && buffer.lines[endRow + 1].isWrapped {
+            guard endRow - startRow + 1 < maximumRows else { return nil }
             endRow += 1
         }
-        if startRow == targetRow && endRow == targetRow,
-           let (heuristicStart, heuristicEnd) = heuristicImplicitGroup(around: targetRow, in: buffer)
-        {
+        if startRow == targetRow && endRow == targetRow {
+            guard let (heuristicStart, heuristicEnd) = heuristicImplicitGroup(around: targetRow, in: buffer) else { return nil }
             startRow = heuristicStart
             endRow = heuristicEnd
         }
+        guard endRow - startRow + 1 <= maximumRows else { return nil }
 
         var text = ""
         var cells: [GhosttyImplicitCellRef] = []
@@ -8665,19 +8670,25 @@ open class Terminal {
         return canJoinImplicitRows(upper: row - 1, lower: row, in: buffer)
     }
 
+    private static let maximumImplicitLinkRows = 256
+    private static let maximumImplicitLinkCells = 16_384
+
     private func heuristicImplicitGroup(around row: Int, in buffer: Buffer) -> (start: Int, end: Int)?
     {
         var start = row
         var end = row
+        let maximumRows = min(Self.maximumImplicitLinkRows, Self.maximumImplicitLinkCells / max(1, cols))
 
         while start > 0 && canJoinImplicitRows(upper: start - 1, lower: start, in: buffer) {
+            guard end - start + 1 < maximumRows else { return nil }
             start -= 1
         }
         while end + 1 < buffer.lines.count && canJoinImplicitRows(upper: end, lower: end + 1, in: buffer) {
+            guard end - start + 1 < maximumRows else { return nil }
             end += 1
         }
 
-        return (start == row && end == row) ? nil : (start, end)
+        return (start, end)
     }
 
     private func canJoinImplicitRows(upper: Int, lower: Int, in buffer: Buffer) -> Bool

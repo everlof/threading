@@ -1084,17 +1084,46 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         }
     }
 
+    /// Hosts may admit explicit hyperlinks and detected URLs for touch without a hover phase.
+    /// Link reporting and modifier requirements still apply; highlighting remains unchanged.
+    /// Called only for an explicit tap, never while parsing output or drawing a frame.
+    public var acceptsUnhoveredLinkTap: ((String) -> Bool)?
+
+    /// The same link activation used by a finger tap. Position is in display-buffer coordinates.
+    @discardableResult
+    public func activateLink(at position: Position) -> Bool {
+        guard linkReporting != .none else { return false }
+        switch linkHighlightMode {
+        case .hoverWithModifier, .alwaysWithModifier:
+            guard commandActive else { return false }
+        case .hover, .always: break
+        }
+        if let result = linkForClick(at: position, hasCommandModifier: commandActive) {
+            terminalDelegate?.requestOpenLink(source: self, link: result.link, params: result.params)
+            return true
+        }
+        guard let acceptsUnhoveredLinkTap else { return false }
+        let result: (link: String, params: [String: String])? = withTerminal { terminal in
+            let mode: Terminal.LinkLookupMode = linkReporting == .explicit ? .explicitOnly : .explicitAndImplicit
+            guard let match = terminal.linkMatch(at: .buffer(position), mode: mode) else { return nil }
+            if match.isExplicit, let payload = payloadStringLocked(at: position),
+               let (url, params) = urlAndParamsFrom(payload: payload) {
+                return (url, params)
+            }
+            return (match.text, [:])
+        }
+        guard let result, acceptsUnhoveredLinkTap(result.link) else { return false }
+        terminalDelegate?.requestOpenLink(source: self, link: result.link, params: result.params)
+        return true
+    }
+
     @objc func singleTap (_ gestureRecognizer: UITapGestureRecognizer)
     {
         guard gestureRecognizer.view != nil,
               gestureRecognizer.state == .ended else { return }
 
         let tapHit = calculateTapHit(gesture: gestureRecognizer).grid
-        if let result = linkForClick(at: tapHit, hasCommandModifier: commandActive) {
-            terminalDelegate?.requestOpenLink(source: self, link: result.link,
-                                              params: result.params)
-            return
-        }
+        if activateLink(at: tapHit) { return }
 
         // A tracking application owns the click even while the software keyboard is dismissed.
         // Spending the first tap only on focus makes TUI controls unreachable from a phone.

@@ -1510,12 +1510,7 @@ struct TerminalRemoteView: View {
     }
 
     private var terminalBackground: Color {
-        guard let hex = connection.terminalTheme?.background,
-              let color = UIColor(remoteHex: hex)
-        else {
-            return theme.ground
-        }
-        return Color(color)
+        Color(TerminalViewRepresentable.backgroundColor(for: connection.terminalTheme))
     }
 
     private var inputPreference: MobileTerminalInputPreference {
@@ -1563,6 +1558,17 @@ struct TerminalRemoteView: View {
             )
             InputControlBar(connection: connection)
             AttentionActivityBanner(connection: connection)
+            MobileSessionActionTray(connection: connection) { command in
+                if usesIndependentComposer {
+                    return keyBridge.insertIntoDraft?(command) ?? false
+                }
+                let inserted = connection.insertSuggestedTerminalCommand(
+                    command, bracketedPaste: keyBridge.bracketedPasteActive
+                )
+                if inserted { keyBridge.showKeyboard() }
+                return inserted
+            }
+            .background(terminalBackground)
             if usesIndependentComposer {
                 TerminalLineComposer(
                     connection: connection,
@@ -2335,7 +2341,8 @@ struct TerminalLineComposer: View {
                     isFocused: $draftIsFocused,
                     theme: theme,
                     offersFiles: { canAddAttachments && clipboard.hasFiles },
-                    pasteFiles: stageClipboardFiles
+                    pasteFiles: stageClipboardFiles,
+                    keyBridge: bridge
                 )
                 .mobileUIEvidenceKeyboardFocus($draftIsFocused)
 
@@ -2375,6 +2382,15 @@ struct TerminalLineComposer: View {
         }
         .onAppear(perform: restoreDraft)
         .onAppear(perform: configureAttachments)
+        .onAppear {
+            bridge.insertIntoDraft = { text in
+                guard canSubmit, let editor = bridge.composerTextView, editor.window != nil else { return false }
+                editor.insertText(text)
+                draftIsFocused = true
+                return true
+            }
+        }
+        .onDisappear { bridge.insertIntoDraft = nil }
         .onAppear { if focusesOnAppear { draftIsFocused = true } }
         .onChange(of: draftIsFocused) { _, focused in
             if focused { bridge.noteKeyboardWanted() }
@@ -2686,6 +2702,7 @@ struct TerminalLinePromptEditor: UIViewRepresentable {
     let theme: RemoteThemePalette
     let offersFiles: () -> Bool
     let pasteFiles: () -> Bool
+    var keyBridge: TerminalKeyBridge? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text, isFocused: $isFocused)
@@ -2694,6 +2711,7 @@ struct TerminalLinePromptEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> IntrinsicTextView {
         let view = TerminalLineTextView()
         view.delegate = context.coordinator
+        keyBridge?.composerTextView = view
         view.backgroundColor = .clear
         view.isOpaque = false
         view.font = TerminalLinePromptMetrics.font

@@ -3520,6 +3520,30 @@ first new item, latest reply or pending decision. Your reading position stays wh
 Result cards beneath the latest completed reply open the current working-tree review, images
 and other attachments, or the active browser tab.
 
+When an agent provides a signed app's install link, **Install app** appears beneath the latest
+completed reply with the app label and download host. Tap it to open the iOS installer directly
+from Threading, then confirm with iOS. The signed app must permit your device, and its manifest
+and download must be reachable over HTTPS; this can work over cellular as well as Wi-Fi.
+**Sent to iOS** means the installer opened, not that installation finished. Open the installed app
+to check its build. Use **Open installer again** if you cancelled. A temporary download link stops
+working when its hosting session ends, so ask for a fresh link if it has expired.
+
+In a **TUI/terminal conversation**, ask the agent to offer an **Install** button through
+`show_actions`; it appears above the iPhone terminal keyboard. You can also tap the complete
+install URL the agent prints, or a short **Install app** hyperlink in a visible shell. These paths
+wait for your tap and guard against repeated taps before handing the request to iOS. Open the
+conversation in Threading on your phone and tap there; clicking in the Mac's terminal does not
+forward the install request to the phone. This requires the updated iPhone app.
+Ordinary HTTP(S) links and short terminal hyperlinks also open with a single tap on the iPhone;
+no mouse hover or Command key is needed.
+
+Ask an agent to use **ios_install_guide** to prepare a download. The built-in guide explains
+signing, the reusable hosting command, checking status and stopping the download. Temporary
+Cloudflare hosting is free and lasts at most an hour; your Mac must stay awake and online.
+Anyone with the complete download link can fetch the app. If an older Threading version cannot
+open terminal links, copy the supplied HTTPS page address into Safari on the iPhone for the first
+update. The Workspace Browser preview is read-only; use **Browse on iPhone** to interact with it.
+
 The iPhone chat keeps its pinned status, delivery choices and composer on a separate themed
 background with a border above it, so this area stays distinct from the scrolling messages.
 On your own paired device, a line of small chips beneath the prompt shows the current
@@ -3869,6 +3893,20 @@ short optional note. This is a human-only attention request: it sends no prompt 
 Codex and no bytes to the terminal. A successful request appears as a quiet collaboration event
 in open views and can notify the selected person's phone. **Requests for my input** is its own
 notification setting. Repeated pokes to the same person are briefly collapsed.
+
+### Buttons offered by an agent in the iPhone terminal
+
+An agent can offer up to three compact action rows above the terminal keyboard. You can scroll
+long commands sideways to read every character. **Insert** pastes the exact command at the
+terminal cursor; in Compose mode it adds it to your device's draft. Your existing input is kept,
+and you press Enter (or Send in Compose mode) when ready. **Open** opens a website on the iPhone.
+**Install** asks iOS to open the signed app installer; iOS still handles confirmation.
+
+Actions disappear after use, dismissal, or expiry (15 minutes by default, at most an hour).
+The × inside each pill dismisses that action; the other actions stay available. The pills sit
+against the terminal background. Receiving an action never runs a command or opens anything. This
+feature requires updated Threading apps on the Mac and iPhone and currently appears in iPhone
+terminal chats. Agents find it through the `show_actions` MCP tool; no extra MCP server is needed.
 
 ### Who is watching
 

@@ -449,7 +449,7 @@ enum MCPToolCatalog {
     id: "simulator",
     family: .simulator,
     title: "Simulators",
-    summary: "Let agents build into and inspect iOS Simulators and Android devices, side by side, in the right panel.",
+    summary: "Build and inspect simulator apps; ios_install_guide explains signed iPhone installs over cellular, in chat or TUI.",
     symbol: "iphone",
     tools: [],
     instruction: """
@@ -540,13 +540,19 @@ enum MCPToolCatalog {
     id: "session-lifecycle",
     family: .session,
     title: "This session",
-    summary: "Let an agent name or archive this chat, and copy requested text to a clipboard.",
+    summary: "Offer tappable TUI commands, links and installs with show_actions; name or archive this chat, and copy requested text.",
     symbol: "archivebox",
     // Listed in `MCPBuiltInTool` declaration order, which `MCPWireTests` holds this to: the
     // group's rows and `MCPTools.sessionTools` are the same list, and a page that ordered them
     // by hand would drift from the registry the moment either changed.
     tools: [],
     instruction: """
+      show_actions offers up to three tappable commands, links or app installs above the iPhone \
+      terminal keyboard. Use it when the person would otherwise copy and paste a command such as \
+      ! bash script.sh, or cannot tap a URL inside an agent TUI. Publishing only displays an offer; \
+      commands insert without Enter, links open on the phone, and iOS confirms app installs. \
+      Discover its schema for examples, replacement, expiry and supported clients.
+
       copy_to_clipboard copies requested text to an explicit mac or ios destination.
 
       set_session_name names this session's row in the sidebar. Sessions are named after \

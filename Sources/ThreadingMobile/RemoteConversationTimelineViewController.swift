@@ -139,7 +139,11 @@ private actor RemoteMarkdownDocumentCache {
         }
 
         while index < characters.count {
-            if characters[index] == "`" {
+            if characters[index] == "[", !style.contains(.code),
+               let link = MobileAppInstallLink.inlineLabel(in: characters, at: index) {
+                buffer.append(link.text)
+                index = link.end
+            } else if characters[index] == "`" {
                 flush()
                 style.formSymmetricDifference(.code)
                 index += 1
@@ -605,11 +609,12 @@ final class RemoteConversationTimelineViewController: UIViewController {
     var onCatchUpChange: ((RemoteConversationCatchUp?) -> Void)?
     var onReadThrough: ((String) -> Void)?
     var onSettledReply: ((RemoteConversationRowDTO) -> Void)?
-    var onOpenResult: ((SessionWorkspaceRoute) -> Void)?
+    var onOpenResult: ((RemoteConversationResultLink.Action) -> Void)?
     private var latestReplyID: String?
     private var reportedReplyID: String?
     private var resultsAfterRowID: String?
     private var resultLinks: [RemoteConversationResultLink] = []
+    private var installHandoff: MobileAppInstallHandoff.State?
     private var hasAppliedInitialSnapshot = false
     /// UIKit aborts when a snapshot is applied while another apply is running, and an apply
     /// reports its own offset changes through `scrollViewDidScroll` — which pages history and
@@ -702,6 +707,11 @@ final class RemoteConversationTimelineViewController: UIViewController {
         resultLinks = Array(links.prefix(3))
         resultsAfterRowID = rowID
         applySnapshot(reconfiguringSynthetic: true, anchor: anchor)
+    }
+
+    func updateInstallHandoff(_ state: MobileAppInstallHandoff.State) {
+        installHandoff = state
+        applySnapshot(reconfiguringSynthetic: true, anchor: visibleTranscriptAnchor())
     }
 
     private func reportSettledReply() {
@@ -943,7 +953,7 @@ final class RemoteConversationTimelineViewController: UIViewController {
                 let cell = collectionView.dequeueReusableCell(
                     withReuseIdentifier: RemoteConversationRowCell.reuseIdentifier(for: .assistant), for: indexPath
                 ) as! RemoteConversationRowCell
-                cell.configureResults(resultLinks, theme: theme) { [weak self] route in self?.onOpenResult?(route) }
+                cell.configureResults(resultLinks, installHandoff: installHandoff, theme: theme) { [weak self] action in self?.onOpenResult?(action) }
                 return cell
             case .unread:
                 let cell = collectionView.dequeueReusableCell(
@@ -1453,7 +1463,7 @@ final class RemoteConversationTimelineViewController: UIViewController {
             switch item {
             case .results:
                 guard let cell = cell as? RemoteConversationRowCell else { continue }
-                cell.configureResults(resultLinks, theme: theme) { [weak self] route in self?.onOpenResult?(route) }
+                cell.configureResults(resultLinks, installHandoff: installHandoff, theme: theme) { [weak self] action in self?.onOpenResult?(action) }
                 changedVisibleItems.append(indexPath)
             case .unread:
                 guard let cell = cell as? RemoteConversationRowCell else { continue }
@@ -2261,8 +2271,8 @@ private final class RemoteConversationRowCell: UICollectionViewCell {
     }
 
     func configureResults(
-        _ links: [RemoteConversationResultLink], theme: RemoteThemePalette,
-        open: @escaping (SessionWorkspaceRoute) -> Void
+        _ links: [RemoteConversationResultLink], installHandoff: MobileAppInstallHandoff.State?, theme: RemoteThemePalette,
+        open: @escaping (RemoteConversationResultLink.Action) -> Void
     ) {
         let stack = UIStackView()
         stack.axis = .vertical
@@ -2271,12 +2281,32 @@ private final class RemoteConversationRowCell: UICollectionViewCell {
             var configuration = UIButton.Configuration.plain()
             configuration.title = link.title
             configuration.subtitle = link.detail
+            var isOpening = false
+            if case .install(let offer) = link.action, installHandoff?.url == offer.url {
+                switch installHandoff?.phase {
+                case .opening:
+                    configuration.title = MobileL10n.string("Opening installer…")
+                    isOpening = true
+                case .handedOff:
+                    configuration.title = MobileL10n.string("Open installer again")
+                    configuration.subtitle = link.detail + "\n" + MobileL10n.string("Sent to iOS. Confirm installation there.")
+                case .failed:
+                    configuration.title = MobileL10n.string("Try installation again")
+                    configuration.subtitle = link.detail + "\n" + MobileL10n.string("iOS couldn’t open the installer.")
+                case nil: break
+                }
+            }
             configuration.image = UIImage(systemName: link.symbol)
             configuration.imagePadding = MobileDesign.Spacing.medium
             configuration.titleAlignment = .leading
             configuration.baseForegroundColor = theme.uiLabel
             configuration.contentInsets = .init(top: 10, leading: 12, bottom: 10, trailing: 12)
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in open(link.route) })
+            let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in open(link.action) })
+            button.isEnabled = !isOpening
+            if case .install = link.action {
+                button.accessibilityIdentifier = "conversation.install-app"
+                button.accessibilityHint = MobileL10n.string("Opens the iOS installation confirmation")
+            }
             button.contentHorizontalAlignment = .leading
             button.titleLabel?.adjustsFontForContentSizeCategory = true
             button.applyRemoteSurface(fill: theme.uiConversationPanel, radius: theme.panelRadius)

@@ -1682,6 +1682,37 @@ direct image card requires an answer reference matching an attachment admitted b
 otherwise the card opens the chat's attachment inventory. Browser opens its current active,
 non-private tab. No screenshot bytes or diff hunks load merely to draw these cards.
 
+An explicit Markdown `itms-services://?action=download-manifest&url=…` link in the latest
+settled answer can also offer **Install app**. `MobileAppInstallLink` is a separate, host-owned
+action policy; ordinary Markdown links still allow only HTTP(S). It accepts exactly those two
+parameters and an HTTPS manifest without embedded credentials or a fragment, then reconstructs
+the command. The card shows the answer's label and the manifest host; the label is not proof of
+signing or app identity. iOS owns package verification and installation confirmation.
+
+The worker scans only the first 64 KiB of that answer, ignores code and quoted examples,
+deduplicates manifest URLs and offers at most two installs within the same three-card limit.
+Install cards arrive before optional Workspace network reads. No manifest or IPA is fetched by
+rendering a card, and no install command is sent without its explicit foreground tap. The native
+prose renderer keeps a valid install link's label as plain text instead of showing its capability
+URL. `MobileAppInstallHandoff` admits one pending request across cell reuse and suppresses a second
+tap within two monotonic seconds even when UIKit completes immediately. An accepted handoff says
+**Sent to iOS**, never **Installed**; failure and deliberate retry remain visible on the card.
+
+Hosting is independent of the paired-host transport: the OS must be able to fetch the signed IPA
+and manifest over HTTPS without Threading's cookies or pairing headers. Temporary tunnels require
+the publishing Mac to stay awake; durable object hosting can use expiring capability URLs. This
+action does not upload artifacts, change provisioning, or relax the hosted control plane's ban
+on application file uploads. Registered-device signing and a real cellular install/update remain
+separate checks; Simulator evidence proves the card, not iOS installation success.
+
+The iPhone TUI reaches the same validator and `MobileAppInstallHandoff` from
+`TerminalViewRepresentable.Coordinator`. The shipping terminal recognizes a printed installer
+URL (including bounded wraps) or an OSC 8 hyperlink, but output itself never opens it. A callback
+from a replaced, detached or background terminal is refused. The narrow touch-link seam does
+not turn every plain path or ordinary TUI cell into an action. The discoverable
+`ios_install_guide` explains how agents create and return these links; its helper lifetime and
+signed-device checks are documented in [releasing.md](releasing.md#temporary-signed-iphone-downloads).
+
 `RemoteConversationDeliveryDTO` is optional snapshot/delta metadata and the capability signal
 for owner-device follow-ups. It carries a maximum of 20 host outbox entries, with bounded
 summaries and queued, sending, delivered or working states taken from message lifecycle receipts.

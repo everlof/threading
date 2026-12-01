@@ -92,6 +92,15 @@ Part of the [CLAUDE.md](../../CLAUDE.md) index.
     `main` at `58224a7`. The vendored source tree matches that revision; Git metadata, build
     output and ignored generated cache artifacts are not copied into the application repository.
   - **This is our fork** - feel free to modify SwiftTerm source code directly to implement features or fix bugs. The iOS folder is excluded on macOS builds.
+  - **An iPhone finger has no hover phase.** `acceptsUnhoveredLinkTap` is an opt-in iOS seam for
+    host-validated detected URLs and OSC 8 hyperlinks, used only by the single-tap path. Threading
+    admits HTTP(S) links and its validated `itms-services` install command; unrelated text keeps
+    the normal TUI and selection routes. The touch route respects disabled/explicit-only link
+    reporting and modifier requirements, and preserves OSC 8 parameters. Output/replay never
+    opens a link. Implicit URL lookup includes the install scheme
+    and caps both soft-wrap and heuristic-wrap traversal at 256 rows / 16,384 cells before
+    constructing its text map. A line exceeding the bound is refused rather than partially
+    decoded into a truncated install URL. Work happens once per tap, not once per output frame.
   - **Recent-text readers release the terminal lock before decoding.** The view's attachment
     reader copies an owned `RecentBufferTextSnapshot`, then trims cells, converts Unicode and
     joins logical lines on its caller's worker. A worker holding `TerminalLock` throughout those

@@ -446,12 +446,84 @@ final class RemoteSessionMirrorRegistry {
         }
     }
 
-    private struct ClipboardConnection {
+    private struct InteractiveClientConnection {
         let connection: RemoteConnection
         let authorizationIsCurrent: @MainActor () -> Bool
     }
-    private var clipboardConnections: [ObjectIdentifier: ClipboardConnection] = [:]
-    private static let maximumClipboardConnections = 64
+    private var clipboardConnections: [ObjectIdentifier: InteractiveClientConnection] = [:]
+    private static let maximumInteractiveClientConnections = 64
+
+    private let sessionActionStore = SessionActionStore()
+    private var sessionActionConnections: [ObjectIdentifier: InteractiveClientConnection] = [:]
+
+    func showActions(_ arguments: ShowActionsArguments, for sessionID: SessionID) -> MCPToolResult {
+        guard let session = ProjectStore.shared.session(withID: sessionID),
+              RemoteSessionAccess.isVisible(session) else { return .failure("This chat is no longer available.") }
+        guard !session.usesNativeUI else {
+            return .failure("show_actions currently supports iPhone terminal/TUI chats. In native chat, provide ordinary web or signed installer links in the answer.")
+        }
+        guard let actions = arguments.actions else { return .failure("actions is required; use [] to clear the tray.") }
+        do {
+            let publication = try sessionActionStore.publish(
+                actions, for: sessionID,
+                lifetime: arguments.expiresInSeconds ?? RemoteSessionActionPolicy.defaultLifetime
+            )
+            let clients = broadcastSessionActions(publication, sessionID: sessionID)
+            return .success("""
+                \(actions.isEmpty ? "Cleared" : "Published") the iPhone terminal action tray. \
+                \(actions.count) action(s); \(clients) compatible connection(s) sent the update. \
+                Publication: \(publication.publicationID). Expires at Unix time \(publication.expiresAt).
+                Nothing was executed, opened or installed. The user taps above the iPhone terminal \
+                keyboard; command actions insert without Enter. If no compatible connection is \
+                attached, open this chat on an updated iPhone before expiry. Both Mac and iPhone \
+                need this feature; Mac/native-chat/web action trays are not available in this version.
+                """)
+        } catch let refusal as SessionActionStore.Refusal { return .failure(refusal.message) }
+        catch { return .failure("The action tray could not be published.") }
+    }
+
+    func sessionActionMessage(
+        _ message: RemoteClientMessage, from connection: RemoteConnection,
+        authorizationIsCurrent: @escaping @MainActor () -> Bool
+    ) {
+        let key = ObjectIdentifier(connection)
+        guard authorizationIsCurrent(), let sessionID = sessionByConnection[key],
+              mirrors[sessionID]?.surface == .terminal,
+              let authorization = connection.authorization,
+              authorization.scope.covers(sessionID), authorization.capability == .interact,
+              !authorization.isExpired else { return }
+        switch message.type {
+        case RemoteSessionActionPolicy.readyType:
+            guard sessionActionConnections[key] != nil || sessionActionConnections.count < Self.maximumInteractiveClientConnections else { return }
+            sessionActionConnections[key] = InteractiveClientConnection(
+                connection: connection, authorizationIsCurrent: authorizationIsCurrent
+            )
+            if let publication = sessionActionStore.current(for: sessionID) {
+                connection.sendSessionActions(publication)
+            }
+        case RemoteSessionActionPolicy.dismissType:
+            guard sessionActionConnections[key] != nil, let publicationID = message.requestID,
+                  let update = sessionActionStore.dismiss(
+                    publicationID: publicationID, actionID: message.id, for: sessionID
+                  ) else { return }
+            _ = broadcastSessionActions(update, sessionID: sessionID)
+        default: break
+        }
+    }
+
+    @discardableResult
+    private func broadcastSessionActions(_ publication: RemoteSessionActions, sessionID: SessionID) -> Int {
+        var count = 0
+        for (key, entry) in sessionActionConnections {
+            guard sessionByConnection[key] == sessionID, entry.authorizationIsCurrent(),
+                  let authorization = entry.connection.authorization,
+                  authorization.scope.covers(sessionID), authorization.capability == .interact,
+                  !authorization.isExpired else { continue }
+            entry.connection.sendSessionActions(publication)
+            count += 1
+        }
+        return count
+    }
 
     func clipboardMessage(
         _ message: RemoteClientMessage, from connection: RemoteConnection,
@@ -466,8 +538,8 @@ final class RemoteSessionMirrorRegistry {
         switch message.type {
         case RemoteClipboardPolicy.readyType:
             guard clipboardConnections[key] != nil
-                || clipboardConnections.count < Self.maximumClipboardConnections else { return }
-            clipboardConnections[key] = ClipboardConnection(
+                || clipboardConnections.count < Self.maximumInteractiveClientConnections else { return }
+            clipboardConnections[key] = InteractiveClientConnection(
                 connection: connection, authorizationIsCurrent: authorizationIsCurrent
             )
         case RemoteClipboardPolicy.resultType:
@@ -1837,6 +1909,7 @@ final class RemoteSessionMirrorRegistry {
     ) {
         let key = ObjectIdentifier(connection)
         clipboardConnections[key] = nil
+        sessionActionConnections[key] = nil
         SessionClipboardService.shared.disconnect(key)
         if let startupSessionID = startupSessionByConnection.removeValue(forKey: key),
            var starting = startingSessions[startupSessionID]
@@ -2028,6 +2101,7 @@ final class RemoteSessionMirrorRegistry {
     func remoteAccessStopped() {
         for key in clipboardConnections.keys { SessionClipboardService.shared.disconnect(key) }
         clipboardConnections.removeAll()
+        sessionActionConnections.removeAll()
         invalidateMeCatalogue()
         for transaction in terminalHydrations.values {
             transaction.cancel()

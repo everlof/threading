@@ -44,7 +44,7 @@ enum MCPRemoteSessionToolScope {
 
         // A simulator and a device log are this Mac's; an app a Linux host built cannot be
         // installed on either, and there is nothing to inspect without one.
-        case .deviceLogPrepare, .deviceLogs, .simulatorPrepare, .simulatorInstallLaunch, .simulatorScreenshot,
+        case .deviceLogPrepare, .deviceLogs, .simulatorPrepare, .simulatorInstallLaunch, .iosInstallGuide, .simulatorScreenshot,
              .simulatorSnapshot, .simulatorAnnotations, .simulatorWait, .simulatorTap, .simulatorSwipe,
              .simulatorTypeText, .simulatorPressButton, .simulatorScenario, .listIOSDiagnosticDevices,
              .inspectIOSDiagnostics:
@@ -91,7 +91,7 @@ enum MCPRemoteSessionToolScope {
             return false
 
         // Report text travels in the call. The handler refuses image_paths on remote sessions.
-        case .listSettings, .notifyUser, .copyToClipboard, .reportProblem:
+        case .listSettings, .notifyUser, .copyToClipboard, .showActions, .reportProblem:
             return true
 
         case .listThemes, .setTheme, .createTheme, .listAppThemes, .getAppTheme, .setAppTheme,

@@ -55,6 +55,21 @@ scripts/injection_next.sh xcode
 supervised Xcode is ready so they can quit Threading and press Run. If Xcode or InjectionNext is
 already open, report that prerequisite instead of quitting either app without permission.
 
+**Installing an iPhone app over cellular/internet:** discover `ios_install_guide` for the bundled
+workflow, or run `python3 scripts/ios-app-install.py --help` in this repository. It serves an
+already signed, registered-device IPA through a free, expiring Cloudflare Quick Tunnel. Return
+its `markdown` for the native Install app card; in a TUI prefer `show_actions` with
+`kind=install` and `value=install_url` for a button above the iPhone keyboard. Read [the signed download workflow](docs/architecture/releasing.md#temporary-signed-iphone-downloads)
+for signing, lifecycle and physical-device verification. A download is not proof of installation.
+
+**Offering commands or links to an iPhone TUI user:** discover `show_actions`. It publishes up to
+three buttons above the terminal keyboard: `command` inserts the exact single line without Enter,
+`link` opens HTTP(S) on the phone, and `install` hands a signed installer URL to iOS. Use it when
+the person would otherwise copy and paste `! bash ...` or struggle to tap terminal text. Publish
+once when ready, keep labels descriptive, preserve the current TUI's syntax, and set a useful
+expiry. Each call replaces the tray; `actions: []` clears it. Publication is not execution or
+installation. The first version requires updated Mac/iPhone apps and an iPhone terminal chat.
+
 `scripts/injection_next.sh` is the only InjectionNext path. It downloads one pinned, signed and
 notarized release to the user's cache, prepares cache-local macOS and iOS Simulator clients,
 applies `scripts/config/injection-next.xcconfig` to that supervised Xcode's Debug app builds

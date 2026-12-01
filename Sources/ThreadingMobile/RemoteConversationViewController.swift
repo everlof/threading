@@ -254,6 +254,7 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
     private var isFinishingDictation = false
     private var dictationTask: Task<Void, Never>?
     private var resultTask: Task<Void, Never>?
+    private let appInstallHandoff = MobileAppInstallHandoff()
     private var pendingResultRow: RemoteConversationRowDTO?
     private let navigationTitleView = RemoteConversationNavigationTitleView()
 
@@ -1082,15 +1083,31 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
             Task { [weak self] in
                 await Task.yield()
                 self?.timelineController.showResults(links, after: row.id)
+                let capture = ProcessInfo.processInfo.environment["THREADING_MOBILE_UI_EVIDENCE_ID"] ?? ""
+                if let offer = MobileAppInstallLink.links(in: row.text ?? "").first {
+                    if capture.contains("app-install-handoff") {
+                        self?.timelineController.updateInstallHandoff(.init(url: offer.url, phase: .handedOff))
+                    } else if capture.contains("app-install-failed") {
+                        self?.timelineController.updateInstallHandoff(.init(url: offer.url, phase: .failed))
+                    }
+                }
             }
             return
         }
 #endif
-        guard let client = model.client else { pendingResultRow = row; return }
-        pendingResultRow = nil
+        let client = model.client
+        pendingResultRow = client == nil ? row : nil
         resultTask?.cancel()
         let sessionID = connection.session.id
         resultTask = Task { [weak self] in
+            // Installation uses the answer's HTTPS offer and does not wait for Workspace or
+            // attachment network requests. The installer fetches its own manifest from iOS.
+            let localLinks = await Task.detached(priority: .userInitiated) {
+                RemoteConversationResultLink.links(answer: row.text ?? "", attachments: [], workspace: nil)
+            }.value
+            guard !Task.isCancelled else { return }
+            self?.timelineController.showResults(localLinks, after: row.id)
+            guard let client else { return }
             async let attachments = try? client.attachments(sessionID: sessionID)
             async let workspace = try? client.workspace(sessionID: sessionID)
             let values = await (attachments, workspace)
@@ -1103,7 +1120,23 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
         }
     }
 
-    private func openResult(_ route: SessionWorkspaceRoute) {
+    private func openResult(_ action: RemoteConversationResultLink.Action) {
+        switch action {
+        case .install(let offer):
+            guard presentedViewController == nil, view.window != nil,
+                  UIApplication.shared.applicationState == .active else { return }
+            stopDictation()
+            view.endEditing(true)
+            appInstallHandoff.request(offer, open: { url, completion in
+                UIApplication.shared.open(url, options: [:], completionHandler: completion)
+            }, changed: { [weak self] state in
+                self?.timelineController.updateInstallHandoff(state)
+            })
+        case .workspace(let route): openWorkspaceResult(route)
+        }
+    }
+
+    private func openWorkspaceResult(_ route: SessionWorkspaceRoute) {
         guard let client = model.client, presentedViewController == nil else { return }
         stopDictation()
         let root = SessionWorkspaceView(

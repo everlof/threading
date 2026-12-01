@@ -16,6 +16,114 @@ import XCTest
 /// so the applied grid is observable as `terminalColumns`/`terminalRows` without a socket.
 final class RemoteTerminalViewportLeaseTests: XCTestCase {
 
+    @MainActor
+    func testWebLinksOpenFromFingerTapsWithoutHoverInTheMountedTerminal() async {
+        let connection = RemoteSessionConnection.demoTerminal()
+        let terminal = RemoteTerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 500),
+            font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular))
+        let layout = RemoteTerminalLayoutView(frame: terminal.frame, terminalView: terminal,
+            contentInset: 0, theme: RemoteThemePalette(nil))
+        let window = UIWindow(frame: layout.frame)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(layout)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; _ = terminal.updateUiClosed() }
+        let coordinator = TerminalViewRepresentable.Coordinator(connection: connection,
+            allowsInput: true, keyBridge: TerminalKeyBridge(), initialScrollProgress: nil,
+            onScrollProgress: { _ in })
+        coordinator.attach(to: terminal, in: layout)
+        coordinator.bindRenderer(to: connection)
+        terminal.terminalDelegate = coordinator
+        terminal.setAuthoritativeGrid(cols: 40, rows: 30)
+        var opened: [URL] = []
+        let handoffs = expectation(description: "Both web links reach the phone URL opener")
+        handoffs.expectedFulfillmentCount = 2
+        coordinator.openURL = { url, completion in
+            opened.append(url)
+            completion(true)
+            handoffs.fulfill()
+        }
+        let url = "https://downloads.example.com/" + String(repeating: "a", count: 60) + "/"
+        terminal.feed(text: "\u{1b}[?1003h\u{1b}[?1006h\u{1b}[2J\u{1b}[H" + url)
+        XCTAssertTrue(opened.isEmpty, "Output alone never opens the browser")
+        XCTAssertFalse(terminal.isFirstResponder)
+        let wrappedTap = EndedTerminalLinkTap(column: 5, row: 1, on: terminal)
+        terminal.perform(Selector(("singleTap:")), with: wrappedTap)
+
+        terminal.feed(text: "\u{1b}[2J\u{1b}[H\u{1b}]8;id=update;" + url + "\u{1b}\\Open update page\u{1b}]8;;\u{1b}\\")
+        let labelTap = EndedTerminalLinkTap(column: 5, row: 0, on: terminal)
+        terminal.perform(Selector(("singleTap:")), with: labelTap)
+        await fulfillment(of: [handoffs], timeout: 2)
+        XCTAssertEqual(opened.map(\.absoluteString), [url, url])
+        XCTAssertFalse(terminal.isFirstResponder, "Opening a link must not raise the keyboard")
+
+        terminal.linkReporting = .none
+        XCTAssertFalse(terminal.activateLink(at: Position(col: 5, row: 0)))
+        terminal.linkReporting = .explicit
+        terminal.feed(text: "\u{1b}[2J\u{1b}[H" + url)
+        XCTAssertFalse(terminal.activateLink(at: Position(col: 5, row: 0)))
+        terminal.linkReporting = .implicit
+        terminal.linkHighlightMode = .hoverWithModifier
+        XCTAssertFalse(terminal.activateLink(at: Position(col: 5, row: 0)))
+        terminal.linkHighlightMode = .hover
+        terminal.feed(text: "\u{1b}[2J\u{1b}[Hfile:///private/tmp/not-a-web-link")
+        XCTAssertFalse(terminal.activateLink(at: Position(col: 5, row: 0)))
+        TerminalViewRepresentable.dismantleUIView(layout, coordinator: coordinator)
+        coordinator.openTerminalLink(url, sourceID: ObjectIdentifier(terminal))
+        XCTAssertEqual(opened.count, 2, "A detached terminal cannot open the browser")
+    }
+
+    @MainActor
+    func testInstallLinkFromTerminalRequiresTapAndHandsOffOnlyOnce() async throws {
+        let connection = RemoteSessionConnection.demoTerminal()
+        let terminal = RemoteTerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 500),
+            font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular))
+        let layout = RemoteTerminalLayoutView(frame: terminal.frame, terminalView: terminal,
+            contentInset: 0, theme: RemoteThemePalette(nil))
+        let window = UIWindow(frame: layout.frame)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(layout)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; _ = terminal.updateUiClosed() }
+        let coordinator = TerminalViewRepresentable.Coordinator(connection: connection,
+            allowsInput: true, keyBridge: TerminalKeyBridge(), initialScrollProgress: nil,
+            onScrollProgress: { _ in })
+        coordinator.attach(to: terminal, in: layout)
+        coordinator.bindRenderer(to: connection)
+        terminal.terminalDelegate = coordinator
+        var opened: [URL] = []
+        coordinator.openURL = { url, completion in opened.append(url); completion(true) }
+        let link = "itms-services://?action=download-manifest&url=https%3A%2F%2Fdownloads.example.com%2Fprobe%2Fmanifest.plist"
+        terminal.feed(text: "\u{1b}[2J\u{1b}[H" + link + "\r\n")
+        XCTAssertTrue(opened.isEmpty, "Receiving terminal output never starts installation")
+        XCTAssertTrue(terminal.activateLink(at: Position(col: 5, row: 0)))
+        XCTAssertTrue(terminal.activateLink(at: Position(col: 5, row: 0)))
+        for _ in 0..<10 { await Task.yield() }
+        let offer = try XCTUnwrap(MobileAppInstallLink(title: "Install app", destination: link))
+        XCTAssertEqual(opened, [offer.url], "A double tap must hand off exactly once")
+        XCTAssertEqual(coordinator.appInstallHandoff.state?.phase, .handedOff)
+
+        terminal.feed(text: "\u{1b}[2J\u{1b}[Hitms-services://?action=download-manifest&url=http%3A%2F%2Finsecure.example%2Fmanifest.plist\r\n")
+        XCTAssertFalse(terminal.activateLink(at: Position(col: 5, row: 0)))
+        coordinator.openTerminalLink("itms-services://?action=delete", sourceID: ObjectIdentifier(terminal))
+        XCTAssertEqual(opened.count, 1)
+        TerminalViewRepresentable.dismantleUIView(layout, coordinator: coordinator)
+        coordinator.openTerminalLink(link, sourceID: ObjectIdentifier(terminal))
+        XCTAssertEqual(opened.count, 1, "A detached terminal has no authority to open an installer")
+    }
+
+    @MainActor
+    func testTerminalInstallLookupRejectsOversizedWrappedContent() {
+        let terminal = RemoteTerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 500),
+            font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular))
+        defer { _ = terminal.updateUiClosed() }
+        terminal.acceptsUnhoveredLinkTap = { MobileAppInstallLink(title: "Install app", destination: $0) != nil }
+        terminal.feed(text: "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.com%2F" + String(repeating: "a", count: 20_000))
+        XCTAssertFalse(terminal.activateLink(at: Position(col: 5, row: 0)))
+    }
+
     // MARK: - Constants
 
     private enum Fixture {
@@ -431,6 +539,8 @@ final class RemoteTerminalViewportLeaseTests: XCTestCase {
         )
         TerminalViewRepresentable.apply(Self.theme(background: "#101010"), to: view)
         XCTAssertEqual(view.themeApplicationCount, 1)
+        XCTAssertEqual(view.nativeBackgroundColor,
+            TerminalViewRepresentable.backgroundColor(for: Self.theme(background: "#101010")))
 
         TerminalViewRepresentable.apply(Self.theme(background: "#101010"), to: view)
 
@@ -457,6 +567,8 @@ final class RemoteTerminalViewportLeaseTests: XCTestCase {
         )
         TerminalViewRepresentable.apply(nil, to: view)
         XCTAssertEqual(view.themeApplicationCount, 1)
+        XCTAssertEqual(view.nativeBackgroundColor, TerminalViewRepresentable.backgroundColor(for: nil),
+            "The action pills and terminal must share the same fallback ground")
 
         TerminalViewRepresentable.apply(nil, to: view)
 
@@ -633,4 +745,23 @@ final class RemoteTerminalViewportLeaseTests: XCTestCase {
     private static func encoded<T: Encodable>(_ value: T) -> String {
         String(decoding: try! JSONEncoder().encode(value), as: UTF8.self)
     }
+}
+
+/// Reaches the actual single-tap gesture action, including its link/TUI/focus decision.
+private final class EndedTerminalLinkTap: UITapGestureRecognizer {
+    private let point: CGPoint
+
+    init(column: Int, row: Int, on view: RemoteTerminalView) {
+        point = CGPoint(x: (CGFloat(column) + 0.5) * view.cellSize.width,
+                        y: (CGFloat(row) + 0.5) * view.cellSize.height)
+        super.init(target: nil, action: nil)
+        view.addGestureRecognizer(self)
+    }
+
+    override var state: UIGestureRecognizer.State {
+        get { .ended }
+        set { super.state = newValue }
+    }
+
+    override func location(in view: UIView?) -> CGPoint { point }
 }

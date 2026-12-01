@@ -119,6 +119,63 @@ remain untrusted data when read by another agent.
 This is a host-owned capability, not a public extension component. Threading owns identity,
 admission, content/image bounds, original custody, backend selection and receipt truth.
 
+## Agent action offers in the iPhone terminal
+
+`show_actions` belongs to **This session**. Its description and the group's discovery summary
+name TUI, commands, copy/paste, links, iPhone and installs. The tool description includes a complete example,
+exact command syntax, replacement/clearing, expiry, supported clients and the distinction between
+publication and execution. `ios_install_guide` prefers it for the TUI handoff.
+
+The first presentation is the iPhone terminal's `MobileSessionActionTray`, above its keyboard and
+outside SwiftTerm. A native chat, Mac terminal and browser client do not get an action tray from
+this version; the tool refuses native chats explicitly. A command is a single visible line,
+inserted at the live terminal cursor through bracketed paste or inserted at the cursor in the phone's Compose
+draft. No Enter, input clear, shell invocation or inferred `!` prefix is added. HTTP(S) links open
+on the tapping phone (so localhost means that phone). Installer offers share `RemoteAppInstallURL`
+with native result cards and hand off only the validated HTTPS manifest command to iOS.
+
+The compact tray has no heading band: each row shows a label, its exact target and an action
+verb and its own dismissal button inside an opaque floating surface. The host supplies the exact
+terminal background behind the pills; there is no separate panel or divider. Dismissal removes
+only that action, rechecks publication identity and suppresses late URL failure notices for a
+dismissed action. Standard-size rows use footnote labels with a 12-point leading inset and
+four points of vertical padding around 44-point tap targets; three
+rows fit in a 164-point scrollable body plus eight points of outer padding. Fewer rows shrink
+the tray. Accessibility text stacks the button below the target and scrolls inside the same
+height bound; the command's no-submit reminder remains in its VoiceOver hint.
+
+`SessionActionStore` retains at most 64 chats with three offers each, in memory. Publication
+replaces a chat's entire set with a fresh identity; `[]` clears it. Each value is at most 4 KiB;
+labels are bounded before constructing views. Default expiry is 15 minutes, maximum one hour.
+Expired entries are pruned on publication/read; the phone schedules one expiry wake-up and checks
+again on activation and tap. There is no transcript scan, output parser, polling or persisted
+command queue. The normal case is one chat and one action; the stress fixture makes 1,000
+publications and verifies 64 admissions, rejection of the rest and recovery after expiry.
+
+Updated iPhones announce `sessionActionsReady` only in interactive terminal sessions. The host
+retains at most 64 ready sockets and forwards the current offer after attach/resume. Older peers
+ignore the additive message; protocol versions do not change. Every delivery rechecks current
+authorization and chat scope. Socket encoding and frame decoding use their existing worker lanes.
+The receipt counts compatible connections sent an update; it does not claim that anyone saw or
+pressed a button. An offer can wait for an offline phone until it expires.
+
+At touch-up, the phone checks UIKit's foreground state, connected and hydrated terminal identity,
+publication identity, expiry and input control. A consumed id cannot reappear from an already
+queued update. URL handoff has one in-flight owner; failed opening stays available with a retry
+message, and a late callback cannot consume a replacement. A scoped dismissal names the exact
+publication and optionally the action id; stale dismissals cannot clear a newer tray. Publishing,
+reconnecting and rendering never enter the activation path. UIKit owns the application's scenes;
+the tray observes `UIApplication.didBecomeActiveNotification` for expiry and checks
+`UIApplication.applicationState` at the gesture. A standalone `UIHostingController` does not
+receive SwiftUI App's `scenePhase`; requiring that environment value made real taps inert even
+though injected model tests passed. Actual simulator taps cover the host boundary.
+
+This is deliberately host-only presentation. Threading owns the exact visible target, client
+identity, expiry, input permission, no-submit rule, dismissal and local URL-opening gesture.
+Themes style the existing mobile material; extensions cannot relabel a target or change what a
+tap executes. The store is ephemeral across host restarts; agents should publish again only when
+a fresh offer is useful, not repeatedly restore something the person dismissed.
+
 ## Requested clipboard writes
 
 `copy_to_clipboard` belongs to **This session** and writes plain text, code or links only
@@ -482,6 +539,17 @@ catalogue, annotation, or UI-routing inventories to edit in parallel.
 MCP behavior annotations are emitted from the typed identity as conservative promises to
 clients. Unknown or state-changing behavior is not marked read-only or idempotent. Tools that
 can affect resources beyond Threading's local process are marked open-world.
+
+### Signed iPhone install discovery
+
+`ios_install_guide` is a read-only built-in in the existing Simulators group. Its description
+names cellular, mobile data, signed IPA, native chat and TUI so deferred tool search can find
+the workflow. The short group summary names the guide too; the decision-prefix budget is
+unchanged. The complete declaration lives in `MCPiOSInstallGuide.swift`. It returns a bundled
+helper path and shell instructions, without publishing or installing anything on discovery.
+The helper is bundled with the Mac app and works from any checkout. Remote execution sessions
+do not receive it because its path and signing tools belong to this Mac. See
+[releasing.md](releasing.md#temporary-signed-iphone-downloads) for lifecycle and verification.
 
 ### The mail notice endpoint
 

@@ -177,6 +177,14 @@ final class RemoteConnection: @unchecked Sendable {
     }
 
     func sendText(_ text: String) { enqueue(RemoteWebSocket.textFrame(text)) }
+
+    /// Ordered with other socket writes; action publication never runs JSON encoding on UI.
+    func sendSessionActions(_ publication: RemoteSessionActions) {
+        queue.async { [weak self] in
+            guard let self, let data = try? JSONEncoder().encode(publication) else { return }
+            self.sendText(String(decoding: data, as: UTF8.self))
+        }
+    }
     func sendBinary(_ data: Data) { enqueue(RemoteWebSocket.binaryFrame(data)) }
 
     func sendClose(code: UInt16, reason: String = "") {

@@ -198,6 +198,7 @@
 		61A0CE010000000000000004 /* ThreadingRemoteKit in Frameworks */ = {isa = PBXBuildFile; productRef = A20000010000000000000011; };
 		61A0CE010000000000000005 /* ThreadingGlance.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 61A0CE010000000000000006; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C11B04010000000000000001 /* MobileClipboardWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B04010000000000000002 /* MobileClipboardWriterTests.swift */; };
+		C12A01010000000000000001 /* MobileSessionActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12A01010000000000000002 /* MobileSessionActionTests.swift */; };
 		4D4400010000000000000003 /* ThreadingMarkdownKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4400010000000000000002; };
 		4D4400010000000000000004 /* ThreadingMarkdownKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4400010000000000000002; };
 		4D44000100000000000000A1 /* ThreadingMarkdownModel in Frameworks */ = {isa = PBXBuildFile; productRef = 4D44000100000000000000A2 /* ThreadingMarkdownModel */; };
@@ -541,6 +542,7 @@
 		F446C4C52994905237C3BE9B /* threading-extension-helper-network.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = "threading-extension-helper-network.entitlements"; sourceTree = "<group>"; };
 		61A0CE010000000000000006 /* ThreadingGlance.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ThreadingGlance.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C11B04010000000000000002 /* MobileClipboardWriterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileClipboardWriterTests.swift; sourceTree = "<group>"; };
+		C12A01010000000000000002 /* MobileSessionActionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileSessionActionTests.swift; sourceTree = "<group>"; };
 		4D4400010000000000000005 /* ThreadingMarkdownPreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = ThreadingMarkdownPreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -560,6 +562,8 @@
 				ThreadingMobile/Localizable.xcstrings,
 				ThreadingMobile/MobileAccount.swift,
 				ThreadingMobile/MobileAccountImages.swift,
+				ThreadingMobile/MobileAppInstall.swift,
+				ThreadingMobile/MobileSessionActionTray.swift,
 				ThreadingMobile/MobileAccountView.swift,
 				ThreadingMobile/MobileAgentIdentity.swift,
 				ThreadingMobile/MobileBrowserPermissionPrompt.swift,
@@ -1011,6 +1015,7 @@
 				A70200010000000000000002 /* MobileHostRefreshSingleFlightTests.swift */,
 				A70300010000000000000002 /* RemoteExtensionSceneScalingTests.swift */,
 				C11B04010000000000000002 /* MobileClipboardWriterTests.swift */,
+				C12A01010000000000000002 /* MobileSessionActionTests.swift */,
 				A70400010000000000000002 /* ComposerClipboardTests.swift */,
 				D9CA00100000000000000002 /* MobileCameraCaptureTests.swift */,
 				A46200010000000000000002 /* ThemedDialogActionTests.swift */,
@@ -2037,6 +2042,7 @@
 				A70200010000000000000001 /* MobileHostRefreshSingleFlightTests.swift in Sources */,
 				A70300010000000000000001 /* RemoteExtensionSceneScalingTests.swift in Sources */,
 				C11B04010000000000000001 /* MobileClipboardWriterTests.swift in Sources */,
+				C12A01010000000000000001 /* MobileSessionActionTests.swift in Sources */,
 				A70400010000000000000001 /* ComposerClipboardTests.swift in Sources */,
 				D9CA00100000000000000001 /* MobileCameraCaptureTests.swift in Sources */,
 				A46200010000000000000001 /* ThemedDialogActionTests.swift in Sources */,

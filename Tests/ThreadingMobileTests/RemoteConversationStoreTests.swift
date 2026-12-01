@@ -141,9 +141,103 @@ final class RemoteConversationStoreTests: XCTestCase {
         let links = RemoteConversationResultLink.links(answer: "See screens/result.png", attachments: [shot], workspace: .init(browserTabs: [
             .init(id: "private", title: "Secret", displayURL: nil, isActive: true, isPrivate: true, canPreview: false)
         ]))
-        XCTAssertEqual(links.map(\.route), [.review, .attachment(id: "opaque-id")])
+        XCTAssertEqual(links.map(\.action), [.workspace(.review), .workspace(.attachment(id: "opaque-id"))])
         let missing = RemoteConversationResultLink.links(answer: "A different answer", attachments: [shot], workspace: nil)
-        XCTAssertEqual(missing.map(\.route), [.review, .attachments])
+        XCTAssertEqual(missing.map(\.action), [.workspace(.review), .workspace(.attachments)])
+    }
+
+    private func installDestination(_ manifest: String = "https://downloads.example.com/probe/manifest.plist?token=a%2Bb&build=2") -> String {
+        var command = URLComponents()
+        command.scheme = "itms-services"
+        command.host = ""
+        command.queryItems = [.init(name: "action", value: "download-manifest"), .init(name: "url", value: manifest)]
+        return command.url!.absoluteString
+    }
+
+    func testInstallerPreservesSignedManifestQueryAndRejectsOtherCommands() throws {
+        let destination = installDestination()
+        let offer = try XCTUnwrap(MobileAppInstallLink(title: "Probe · Build 2", destination: destination))
+        XCTAssertEqual(offer.manifestURL.absoluteString, "https://downloads.example.com/probe/manifest.plist?token=a%2Bb&build=2")
+        XCTAssertEqual(URLComponents(url: offer.url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value, offer.manifestURL.absoluteString)
+        for invalid in [
+            "https://downloads.example.com/manifest.plist", "file:///tmp/manifest.plist",
+            installDestination("http://downloads.example.com/manifest.plist"),
+            installDestination("https://user:password@downloads.example.com/manifest.plist"),
+            installDestination("https://downloads.example.com/manifest.plist#hidden"),
+            installDestination("file:///tmp/manifest.plist"),
+            destination + "&action=download-manifest", destination + "&url=https://evil.example/manifest.plist",
+            destination + "&extra=value", destination + "#fragment",
+            destination.replacingOccurrences(of: "download-manifest", with: "purchase"),
+            destination.replacingOccurrences(of: "itms-services://?", with: "itms-services://host/?"),
+        ] {
+            XCTAssertNil(MobileAppInstallLink(title: "Probe", destination: invalid), invalid)
+        }
+    }
+
+    func testInstallerCardsAreBoundedDeduplicatedAndIgnoreCodeAndQuotes() {
+        let link = "[Probe](\(installDestination()))"
+        XCTAssertTrue(MobileAppInstallLink.links(in: "```\n\(link)\n```\n\n`\(link)`\n\n> \(link)").isEmpty)
+        let offers = MobileAppInstallLink.links(in: "\(link)\n\n\(link)\n\n[Second](\(installDestination("https://downloads.example.com/second")))\n\n[Third](\(installDestination("https://downloads.example.com/third")))")
+        XCTAssertEqual(offers.map(\.title), ["Probe", "Second"])
+        let outsideBound = String(repeating: "a", count: MobileAppInstallLink.maximumSourceBytes) + link
+        XCTAssertTrue(MobileAppInstallLink.links(in: outsideBound).isEmpty)
+        let cards = RemoteConversationResultLink.links(answer: link, attachments: [], workspace: nil)
+        XCTAssertEqual(cards.count, 2)
+        XCTAssertEqual(cards.first?.title, "Install app")
+        XCTAssertTrue(cards.first?.detail.contains("downloads.example.com") == true)
+        XCTAssertEqual(cards.last?.action, .workspace(.review))
+    }
+
+    @MainActor
+    func testInstallerOpensOnlyOncePerAttemptAndReportsHandoffNotInstallation() throws {
+        let offer = try XCTUnwrap(MobileAppInstallLink(title: "Probe", destination: installDestination()))
+        let handoff = MobileAppInstallHandoff()
+        var opened: [URL] = []
+        var completion: (@MainActor (Bool) -> Void)?
+        var phases: [MobileAppInstallHandoff.State.Phase] = []
+        let open: (URL, @escaping @MainActor (Bool) -> Void) -> Void = { url, done in
+            opened.append(url)
+            completion = done
+        }
+        let changed: @MainActor (MobileAppInstallHandoff.State) -> Void = { phases.append($0.phase) }
+        handoff.request(offer, now: 10, open: open, changed: changed)
+        handoff.request(offer, now: 11, open: open, changed: changed)
+        handoff.request(offer, now: 15, open: open, changed: changed)
+        XCTAssertEqual(opened, [offer.url], "A pending OS completion must block duplicate presses even after the tap guard")
+        completion?(true)
+        handoff.request(offer, now: 10.2, open: open, changed: changed)
+        XCTAssertEqual(opened.count, 1, "An immediate successful callback must not admit the second half of a double tap")
+        XCTAssertEqual(phases, [.opening, .handedOff])
+        handoff.request(offer, now: 20, open: open, changed: changed)
+        completion?(false)
+        XCTAssertEqual(opened.count, 2)
+        XCTAssertEqual(phases, [.opening, .handedOff, .opening, .failed])
+    }
+
+    @MainActor
+    func testShippingInstallCardRequiresATapAndKeepsItsExactDestination() async throws {
+        let answer = "[Probe](\(installDestination()))"
+        let connection = RemoteSessionConnection.demoConversation()
+        connection.conversationStore.replace(with: .init(rows: [.init(id: "answer", kind: .assistant, text: answer)], canSend: true))
+        let controller = RemoteConversationTimelineViewController(connection: connection, theme: .init(nil), initialViewport: nil, onViewportChange: { _, _ in })
+        var actions: [RemoteConversationResultLink.Action] = []
+        controller.onOpenResult = { actions.append($0) }
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        controller.view.layoutIfNeeded()
+        controller.showResults(RemoteConversationResultLink.links(answer: answer, attachments: [], workspace: nil), after: "answer")
+        await Task.yield()
+        controller.view.layoutIfNeeded()
+        let button = try XCTUnwrap(descendants(of: UIButton.self, in: controller.view).first(where: { $0.accessibilityIdentifier == "conversation.install-app" }))
+        XCTAssertTrue(actions.isEmpty, "Rendering and replay must not launch the installer")
+        button.sendActions(for: .primaryActionTriggered)
+        let offer = try XCTUnwrap(MobileAppInstallLink.links(in: answer).first)
+        XCTAssertEqual(actions, [.install(offer)])
+        controller.updateInstallHandoff(.init(url: offer.url, phase: .opening))
+        await Task.yield()
+        controller.view.layoutIfNeeded()
+        let pending = try XCTUnwrap(descendants(of: UIButton.self, in: controller.view).first(where: { $0.accessibilityIdentifier == "conversation.install-app" }))
+        XCTAssertFalse(pending.isEnabled)
     }
 
     @MainActor

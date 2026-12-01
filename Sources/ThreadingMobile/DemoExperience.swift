@@ -100,6 +100,14 @@ final class DemoSessionScript {
         connection = nil
     }
 
+#if DEBUG
+    /// The static terminal evidence owns its seed and theme; interactive action evidence reuses
+    /// this same demo's input/viewport replies without replacing that seed with another hello.
+    func attachTerminalEvidence(to connection: RemoteSessionConnection) {
+        self.connection = connection
+    }
+#endif
+
     // MARK: - The Mac's opening
 
     func begin(on connection: RemoteSessionConnection) {

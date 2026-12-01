@@ -2115,6 +2115,23 @@
         }
       }
     },
+    "Agent actions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent actions"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agentåtgärder"
+          }
+        }
+      }
+    },
     "Agent and account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5161,6 +5178,23 @@
         }
       }
     },
+    "Couldn’t open this action. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open this action. Try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunde inte öppna åtgärden. Försök igen."
+          }
+        }
+      }
+    },
     "Couldn’t prepare report" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5734,6 +5768,23 @@
         }
       }
     },
+    "Destination" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Destination"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Destination"
+          }
+        }
+      }
+    },
     "Destinations" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5934,6 +5985,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frånkopplad"
+          }
+        }
+      }
+    },
+    "Dismiss action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss action"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stäng åtgärd"
           }
         }
       }
@@ -7724,6 +7792,40 @@
         }
       }
     },
+    "Insert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Infoga"
+          }
+        }
+      }
+    },
+    "Insert command" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert command"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Infoga kommando"
+          }
+        }
+      }
+    },
     "Insert into prompt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7753,6 +7855,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Granska ändrade filer och jämför arbetskatalogens lägen."
+          }
+        }
+      }
+    },
+    "Install" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installera"
+          }
+        }
+      }
+    },
+    "Install app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installera app"
           }
         }
       }
@@ -10441,6 +10571,17 @@
         }
       }
     },
+    "Open installer again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppna installationen igen"
+          }
+        }
+      }
+    },
     "Open its invitation on this iPhone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10448,6 +10589,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öppna dess inbjudan på den här iPhonen"
+          }
+        }
+      }
+    },
+    "Open on iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open on iPhone"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppna på iPhone"
           }
         }
       }
@@ -10546,6 +10704,17 @@
         }
       }
     },
+    "Opening installer…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppnar installationen…"
+          }
+        }
+      }
+    },
     "Opening terminal…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10553,6 +10722,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öppnar terminalen…"
+          }
+        }
+      }
+    },
+    "Opening…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppnar…"
+          }
+        }
+      }
+    },
+    "Opens the iOS installation confirmation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öppnar installationsbekräftelsen i iOS"
           }
         }
       }
@@ -13504,6 +13695,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skickas till Sentry. Av som standard."
+          }
+        }
+      }
+    },
+    "Sent to iOS. Confirm installation there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skickat till iOS. Bekräfta installationen där."
           }
         }
       }
@@ -18168,6 +18370,17 @@
         }
       }
     },
+    "Try installation again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Försök installera igen"
+          }
+        }
+      }
+    },
     "Try the demo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19711,6 +19924,23 @@
         }
       }
     },
+    "You press Enter to run" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You press Enter to run"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tryck på Retur för att köra"
+          }
+        }
+      }
+    },
     "Your Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20052,6 +20282,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iOS ber om bekräftelse när du ändrar appikonen. Threading ändrar den aldrig automatiskt."
+          }
+        }
+      }
+    },
+    "iOS couldn’t open the installer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS kunde inte öppna installationen."
           }
         }
       }

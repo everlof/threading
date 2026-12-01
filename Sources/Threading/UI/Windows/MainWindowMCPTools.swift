@@ -400,6 +400,10 @@ final class AgentToolCoordinator: AgentCommandHandling, MCPBuiltInToolExecuting 
     )
   }
 
+  func showActions(_ arguments: ShowActionsArguments, for sessionID: SessionID) -> MCPToolResult {
+    dependencies.remoteMirror.showActions(arguments, for: sessionID)
+  }
+
   func copyToClipboard(
     _ arguments: CopyToClipboardArguments, for sessionID: SessionID,
     completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
