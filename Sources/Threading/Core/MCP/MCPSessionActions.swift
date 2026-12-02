@@ -10,8 +10,57 @@ struct ShowActionsArguments: Codable, Sendable {
     }
 }
 
+struct OpenIOSInstallArguments: Codable, Sendable {
+    let label: String
+    let installURL: String
+    let expiresInSeconds: Double?
+    enum CodingKeys: String, CodingKey {
+        case label
+        case installURL = "install_url"
+        case expiresInSeconds = "expires_in_seconds"
+    }
+}
+
 extension MCPTools {
     static let sessionActionDeclarations: [MCPToolDefinition] = [
+        MCPToolDefinition(
+            tool: .openIOSInstall, name: "open_ios_install", groupID: "session-lifecycle", family: .session,
+            annotations: MCPToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true),
+            title: "Open iPhone installer",
+            detail: "Open a requested signed app installer on the active iPhone.", symbol: "arrow.down.app",
+            decodeArguments: { try $0.decode(OpenIOSInstallArguments.self, forKey: .arguments) },
+            observesPanel: false,
+            executeArguments: { handler, arguments, sessionID, completion in
+                handler.openIOSInstall(arguments, for: sessionID, completion: completion)
+            },
+            description: """
+                Open a signed app installer directly in this chat's active iPhone terminal, ONLY when \
+                the user explicitly asks to install it on their iPhone. Intent matters: a request to \
+                build means build only; a request for an install link means provide the link and/or \
+                show_actions install button; an explicit request to install means use this tool after \
+                preparing the signed download with ios_install_guide. Do not infer installation consent \
+                from a build request, a link request, or an earlier install of a different build.
+
+                Pass the helper's exact install_url, a short app/build label, and remaining hosting \
+                lifetime (1–3600 seconds). Requires updated Mac/iPhone apps and exactly one compatible \
+                phone attached to this terminal chat for the requesting participant. The phone must \
+                show this chat in the foreground. Publishes a replacement install action and makes one \
+                immediate handoff attempt, never a deferred/reconnect attempt. No arbitrary web URL \
+                opening or shell execution. iOS still shows its own Install confirmation; the user \
+                must press it. The receipt confirms URL handoff only, NEVER completed installation.
+
+                Used or dismissed actions remain behind the keyboard toolbar's Saved actions button \
+                until expiry. On unavailable/inactive failure, offer show_actions or the install link. \
+                On timeout/disconnection opening is unconfirmed: do not automatically retry, since \
+                the system prompt might already be present. Never call this tool as a background \
+                follow-up to merely generating a link.
+                """,
+            inputSchema: MCPInputSchema(properties: [
+                "label": MCPPropertySchema(type: .string, description: "App and build title, at most 160 UTF-8 bytes."),
+                "install_url": MCPPropertySchema(type: .string, description: "Exact itms-services download-manifest URL from ios_install_guide's helper; HTTPS manifest required."),
+                "expires_in_seconds": MCPPropertySchema(type: .number, description: "Remaining link lifetime, 1–3600 seconds; default 900. Never outlive the download.")
+            ], required: ["label", "install_url"])
+        ),
         MCPToolDefinition(
             tool: .showActions, name: "show_actions", groupID: "session-lifecycle", family: .session,
             annotations: MCPToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false),
@@ -39,10 +88,10 @@ extension MCPTools {
                 the person's existing input. kind=link opens an absolute HTTP(S) URL on the tapping \
                 iPhone; localhost refers to that iPhone, not this Mac. kind=install hands a validated \
                 itms-services download-manifest URL to iOS after a tap; use ios_install_guide to \
-                prepare it. iOS still owns confirmation and installation.
+                prepare it. iOS still owns confirmation and installation. For an explicit request to install now, use open_ios_install instead.
 
                 Each call replaces this chat's whole tray. actions=[] clears it. Offers expire after \
-                expires_in_seconds (1–3600, default 900), disappear after use or dismissal, and are \
+                expires_in_seconds (1–3600, default 900), move into the keyboard toolbar after use or dismissal, and are \
                 not saved across a Mac restart. Match installer expiry to the hosting link. Publish \
                 once when ready; do not keep republishing dismissed actions. The reply reports \
                 publication and connected compatible clients ONLY, never a click, execution or \

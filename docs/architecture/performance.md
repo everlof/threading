@@ -7616,6 +7616,22 @@ so the pixels above it were never shown. `ThemeArtSeparationTests` holds the bou
 The probe that took these numbers was temporary; to repeat them, time `ThemeArtSeparation.legible`
 on a fresh `NSImage` per sample at each `maximumPixels`. Release numbers were not taken.
 
+## Named signed-download hosting (2026-12-01)
+
+Named hosting adds one fixed-size configuration (8 KiB maximum) and one connector credential
+file (4 KiB maximum) to the existing off-process installer. Normal and stress cardinalities
+remain one IPA, three capability routes and four concurrent clients; 64 KiB streaming, the
+512 MiB IPA cap, signature-validation bounds and one-hour expiry are unchanged. A named origin
+admits one active helper per Mac through its exclusive loopback listening port, so competing
+starts fail before launching another connector. No timer, file work or network work is added
+to the app's main actor or terminal view.
+
+The focused Python suite covers branded manifest/package/page URLs, private connector files,
+invalid hostname/port rejection and a competing real socket, alongside the existing range,
+HEAD, confinement, signing and expiry cases. Nine tests passed with local socket access,
+including a real manifest/package fetch and worker shutdown using a simulated connector.
+Public DNS/TLS and the physical iOS confirmation require separate deployment evidence.
+
 ## Account conversation-history copying
 
 Account migration retains one admitted operation and uses `TranscriptMigrationWorker`'s serial
@@ -7712,3 +7728,14 @@ including individual dismissal, stale publication rejection, a late URL failure 
 and terminal/floating-area background agreement. Light, dark, keyboard-open and accessibility
 renders are under `.build/ota-install-probe/session-actions-pills-spaced/`; a real simulator tap
 on the middle pill's close button removed only that pill.
+
+### Terminal action archives and explicit install requests
+
+The shelf reuses the existing maximum of three bounded actions per publication and 64 host
+sessions; archiving does not grow the collection or build hidden views. Closed shelves construct
+only one toolbar button. One phone expiry task covers both visible and archived actions.
+Direct install requests scan at most 64 compatible connections, retain at most 16 pending
+receipts globally and one per endpoint, and end within ten seconds. The phone deduplicates at
+most 16 request ids for that same interval. Encoding/decoding stays on existing socket worker
+lanes; foreground work is bounded validation and UIKit URL handoff. No polling, disk work,
+transcript scan, background queue or reconnect execution is introduced.

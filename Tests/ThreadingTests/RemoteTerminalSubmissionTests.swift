@@ -187,7 +187,45 @@ final class RemoteTerminalSubmissionTests: HostedStoreTestCase {
         try await send(.init(type: RemoteSessionActionPolicy.dismissType, id: action.id, requestID: publication.publicationID))
         await fulfillment(of: [dismissed], timeout: 5)
         XCTAssertEqual(updates.last?.actions, [])
+        XCTAssertEqual(updates.last?.archivedActions, [action])
         XCTAssertTrue(fixture.capability.writes.isEmpty, "Dismissal must not type anything either")
+
+        // Re-announcing offers acts as an ordered wire barrier after install readiness.
+        try await send(.init(type: RemoteIOSInstallRequest.readyType))
+        try await send(.init(type: RemoteSessionActionPolicy.readyType))
+        var restored: RemoteSessionActions?
+        for _ in 0..<32 {
+            guard case .string(let text) = try await socket.receive(),
+                  let value = try? JSONDecoder().decode(RemoteSessionActions.self, from: Data(text.utf8)) else { continue }
+            restored = value
+            break
+        }
+        XCTAssertEqual(restored?.archivedActions, [action], "Readiness restores the shelf, not a floating offer")
+        let handedOff = expectation(description: "iOS handoff receipt")
+        var installReceipt: MCPToolResult?
+        fixture.registry.openIOSInstall(.init(label: "Test app",
+            installURL: "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.com%2Fmanifest.plist",
+            expiresInSeconds: 300), for: fixture.sessionID, participantID: RemoteCollaborationParticipantDTO.ownerID) {
+                installReceipt = $0
+                handedOff.fulfill()
+            }
+        var installRequest: RemoteIOSInstallRequest?
+        for _ in 0..<32 {
+            guard case .string(let text) = try await socket.receive() else { continue }
+            if let value = try? JSONDecoder().decode(RemoteIOSInstallRequest.self, from: Data(text.utf8)) {
+                installRequest = value
+                break
+            }
+        }
+        let request = try XCTUnwrap(installRequest)
+        XCTAssertTrue(request.isValid())
+        XCTAssertNil(installReceipt, "Sending is not a handoff receipt")
+        try await send(.init(type: RemoteIOSInstallRequest.resultType, state: RemoteIOSInstallResult.opened.rawValue,
+            requestID: request.requestID))
+        await fulfillment(of: [handedOff], timeout: 5)
+        XCTAssertEqual(installReceipt?.isError, false)
+        XCTAssertTrue(installReceipt?.text.contains("NOT confirmed") == true)
+        XCTAssertTrue(fixture.capability.writes.isEmpty)
     }
 
     // MARK: - The Two Writes

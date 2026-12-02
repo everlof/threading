@@ -91,7 +91,7 @@ enum MCPRemoteSessionToolScope {
             return false
 
         // Report text travels in the call. The handler refuses image_paths on remote sessions.
-        case .listSettings, .notifyUser, .copyToClipboard, .showActions, .reportProblem:
+        case .listSettings, .notifyUser, .copyToClipboard, .showActions, .openIOSInstall, .reportProblem:
             return true
 
         case .listThemes, .setTheme, .createTheme, .listAppThemes, .getAppTheme, .setAppTheme,

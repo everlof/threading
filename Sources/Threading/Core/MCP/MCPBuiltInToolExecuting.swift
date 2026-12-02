@@ -384,6 +384,10 @@ protocol MCPBuiltInToolExecuting: AnyObject {
     _ arguments: CopyToClipboardArguments, for sessionID: SessionID,
     completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
   )
+  func openIOSInstall(
+    _ arguments: OpenIOSInstallArguments, for sessionID: SessionID,
+    completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
+  )
   func showActions(_ arguments: ShowActionsArguments, for sessionID: SessionID) -> MCPToolResult
   func notifyUser(_ arguments: NotifyUserArguments, for sessionID: SessionID) -> MCPToolResult
   func listThemes(for sessionID: SessionID) -> MCPToolResult

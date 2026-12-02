@@ -136,15 +136,15 @@ with native result cards and hand off only the validated HTTPS manifest command 
 
 The compact tray has no heading band: each row shows a label, its exact target and an action
 verb and its own dismissal button inside an opaque floating surface. The host supplies the exact
-terminal background behind the pills; there is no separate panel or divider. Dismissal removes
-only that action, rechecks publication identity and suppresses late URL failure notices for a
+terminal background behind the pills; there is no separate panel or divider. Dismissal moves
+only that action into the keyboard toolbar's Saved actions shelf, rechecks publication identity and suppresses late URL failure notices for a
 dismissed action. Standard-size rows use footnote labels with a 12-point leading inset and
 four points of vertical padding around 44-point tap targets; three
 rows fit in a 164-point scrollable body plus eight points of outer padding. Fewer rows shrink
 the tray. Accessibility text stacks the button below the target and scrolls inside the same
 height bound; the command's no-submit reminder remains in its VoiceOver hint.
 
-`SessionActionStore` retains at most 64 chats with three offers each, in memory. Publication
+`SessionActionStore` retains at most 64 chats with three offers each across floating and archived actions, in memory. Publication
 replaces a chat's entire set with a fresh identity; `[]` clears it. Each value is at most 4 KiB;
 labels are bounded before constructing views. Default expiry is 15 minutes, maximum one hour.
 Expired entries are pruned on publication/read; the phone schedules one expiry wake-up and checks
@@ -164,17 +164,46 @@ publication identity, expiry and input control. A consumed id cannot reappear fr
 queued update. URL handoff has one in-flight owner; failed opening stays available with a retry
 message, and a late callback cannot consume a replacement. A scoped dismissal names the exact
 publication and optionally the action id; stale dismissals cannot clear a newer tray. Publishing,
-reconnecting and rendering never enter the activation path. UIKit owns the application's scenes;
+reconnecting and rendering never enter the activation path. A separate `open_ios_install` request
+can enter after an explicit install instruction; its bounded one-shot protocol is described below. UIKit owns the application's scenes;
 the tray observes `UIApplication.didBecomeActiveNotification` for expiry and checks
 `UIApplication.applicationState` at the gesture. A standalone `UIHostingController` does not
 receive SwiftUI App's `scenePhase`; requiring that environment value made real taps inert even
 though injected model tests passed. Actual simulator taps cover the host boundary.
 
 This is deliberately host-only presentation. Threading owns the exact visible target, client
-identity, expiry, input permission, no-submit rule, dismissal and local URL-opening gesture.
+identity, expiry, input permission, no-submit rule, dismissal and URL-opening authority.
 Themes style the existing mobile material; extensions cannot relabel a target or change what a
 tap executes. The store is ephemeral across host restarts; agents should publish again only when
 a fresh offer is useful, not repeatedly restore something the person dismissed.
+
+### Explicit install handoff and the saved action shelf
+
+`open_ios_install` is a distinct, discoverable tool in **This session**. Its instructions separate
+build-only, link-offer and explicit-install intent. It accepts only the existing validated
+`itms-services` HTTPS-manifest command. It selects exactly one current authorized device connection
+for the requesting participant and terminal chat; it refuses ambiguity, missing support, revoked
+access and native chats. No Mac fallback and no deferred operation exist.
+
+The phone advertises `iosInstallReady` after `sessionActionsReady`. The host publishes the install
+action, then sends a separate `iosInstallOpen` frame tied to that publication and action. The
+request expires in ten seconds (or sooner with the offer), is never replayed on attach, and has
+one pending owner per endpoint, capped at 16 globally. A receipt must match endpoint, session and
+request identity. Timeout or disconnect means **unconfirmed**, never permission to retry.
+The phone checks foreground UIKit state, the tray's actual visible-view lifecycle, active and
+hydrated transport, exact publication, unexpired action and install kind before URL opening. It
+retains at most 16 recent request ids for ten seconds to reject duplicate frames. iOS still owns
+the system confirmation. An `opened` receipt proves only URL handoff, not a prompt tap or install.
+
+Dismissal and successful use archive an action instead of deleting it. The shared publication
+carries optional `archivedActions` (absent on older hosts); visible plus archived remain at most
+three distinct bounded values. The host retains archives for reconnect. The phone's local
+consumed-id set prevents an already-queued publication from restoring a floating pill. A tray
+icon in the existing keyboard toolbar toggles the same themed pill component, without a new
+sheet or row style. Explicitly reopening that shelf permits manual reuse. Original expiry
+continues running even with no visible pills; replacement, clearing and host restart remove it.
+The shelf and one-shot handoff remain host-owned: extensions cannot alter target identity,
+foreground checks, expiry, authorization or iOS confirmation.
 
 ## Requested clipboard writes
 

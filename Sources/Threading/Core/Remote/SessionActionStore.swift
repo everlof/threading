@@ -45,8 +45,10 @@ final class SessionActionStore {
         guard let old = current(for: sessionID, now: now), old.publicationID == publicationID else { return nil }
         let actions = actionID.map { id in old.actions.filter { $0.id != id } } ?? []
         guard actions != old.actions else { return nil }
-        let updated = RemoteSessionActions(publicationID: old.publicationID, expiresAt: old.expiresAt, actions: actions)
-        publications[sessionID] = actions.isEmpty ? nil : updated
+        let archived = old.archivedActions + old.actions.filter { !actions.contains($0) }
+        let updated = RemoteSessionActions(publicationID: old.publicationID, expiresAt: old.expiresAt,
+            actions: actions, archivedActions: archived)
+        publications[sessionID] = updated
         return updated
     }
 

@@ -42382,6 +42382,23 @@
         }
       }
     },
+    "Offer TUI buttons with show_actions; open explicitly requested iPhone installs with open_ios_install; name or archive this chat and copy text." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offer TUI buttons with show_actions; open explicitly requested iPhone installs with open_ios_install; name or archive this chat and copy text."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erbjud TUI-knappar med show_actions; öppna uttryckligen begärda iPhone-installationer med open_ios_install; namnge eller arkivera chatten och kopiera text."
+          }
+        }
+      }
+    },
     "Offer commands, web links and app installs in the iPhone terminal." : {
       "extractionState" : "manual",
       "localizations" : {

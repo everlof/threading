@@ -93,22 +93,68 @@ public struct RemoteSessionActions: Codable, Equatable, Sendable {
     public let publicationID: String
     public let expiresAt: TimeInterval
     public let actions: [RemoteSessionAction]
+    public let archivedActions: [RemoteSessionAction]
 
-    public init(publicationID: String, expiresAt: TimeInterval, actions: [RemoteSessionAction]) {
+    public var allActions: [RemoteSessionAction] { actions + archivedActions }
+
+    public init(publicationID: String, expiresAt: TimeInterval, actions: [RemoteSessionAction], archivedActions: [RemoteSessionAction] = []) {
         type = RemoteSessionActionPolicy.updateType
         self.publicationID = publicationID
         self.expiresAt = expiresAt
         self.actions = actions
+        self.archivedActions = archivedActions
+    }
+
+    private enum CodingKeys: String, CodingKey { case type, publicationID, expiresAt, actions, archivedActions }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        type = try fields.decode(String.self, forKey: .type)
+        publicationID = try fields.decode(String.self, forKey: .publicationID)
+        expiresAt = try fields.decode(TimeInterval.self, forKey: .expiresAt)
+        actions = try fields.decode([RemoteSessionAction].self, forKey: .actions)
+        archivedActions = try fields.decodeIfPresent([RemoteSessionAction].self, forKey: .archivedActions) ?? []
     }
 
     public func isValid(now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
         type == RemoteSessionActionPolicy.updateType && UUID(uuidString: publicationID) != nil
             && expiresAt.isFinite && expiresAt > now
             && expiresAt <= now + RemoteSessionActionPolicy.maximumLifetime + 60
-            && actions.count <= RemoteSessionActionPolicy.maximumActions
-            && Set(actions.map(\.id)).count == actions.count
-            && actions.allSatisfy { $0.validationError == nil }
+            && allActions.count <= RemoteSessionActionPolicy.maximumActions
+            && Set(allActions.map(\.id)).count == allActions.count
+            && allActions.allSatisfy { $0.validationError == nil }
     }
+}
+
+/// A separate, one-shot request. Ordinary publications and reconnects never open a URL.
+public struct RemoteIOSInstallRequest: Codable, Equatable, Sendable {
+    public static let readyType = "iosInstallReady"
+    public static let requestType = "iosInstallOpen"
+    public static let resultType = "iosInstallResult"
+    public static let lifetime: TimeInterval = 10
+    public let type: String
+    public let requestID: String
+    public let publicationID: String
+    public let actionID: String
+    public let expiresAt: TimeInterval
+
+    public init(requestID: String, publicationID: String, actionID: String, expiresAt: TimeInterval) {
+        type = Self.requestType
+        self.requestID = requestID
+        self.publicationID = publicationID
+        self.actionID = actionID
+        self.expiresAt = expiresAt
+    }
+
+    public func isValid(now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        type == Self.requestType && UUID(uuidString: requestID) != nil
+            && UUID(uuidString: publicationID) != nil && expiresAt.isFinite
+            && expiresAt > now && expiresAt <= now + Self.lifetime + 2
+    }
+}
+
+public enum RemoteIOSInstallResult: String, Codable, Sendable {
+    case opened, inactive, expired, invalid, busy, failed
 }
 
 /// Shared by the native result card and explicit MCP offers. Never fetches a manifest.

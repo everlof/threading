@@ -713,6 +713,12 @@ value; notification chrome remains owned by the operating system.
 
 ## Gate for every new surface
 
+**Saved terminal actions and direct install handoff** extend the host-only iPhone action tray.
+The keyboard toolbar toggles the existing themed pills; no extension component is introduced.
+Threading owns the exact target, session/device/participant authorization, explicit-install tool
+contract, foreground visibility, one-shot receipt, expiry and archive lifecycle. iOS owns the
+system Install confirmation. Themes style the toolbar and pills without changing activation.
+
 **Usage reset notifications** are deliberately host-only. Threading owns provider observations,
 arrival baselines, persisted deduplication, account selection, thresholds and native notification
 scheduling. Themes style the existing Notifications Settings components; extensions cannot report

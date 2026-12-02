@@ -1133,7 +1133,8 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                     }
                 )
             }
-        case RemoteSessionActionPolicy.readyType, RemoteSessionActionPolicy.dismissType:
+        case RemoteSessionActionPolicy.readyType, RemoteSessionActionPolicy.dismissType,
+             RemoteIOSInstallRequest.readyType, RemoteIOSInstallRequest.resultType:
             guard let authorization = connection.authorization else { return }
             DispatchQueue.main.async { [self] in
                 guard self.authorizer?.isCurrent(authorization) == true else { return }

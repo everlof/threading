@@ -1395,6 +1395,13 @@ workroom portal. TLS verification remains enabled. The public manifest and first
 match before `ready` is issued. Cloudflare rejects Python's generic user agent with error 1010;
 the verifier identifies itself as `Threading-Install/1.0`.
 
+Choose delivery from the user's intent: build-only stops after export; a link request publishes
+an offer; an explicit install request in an iPhone terminal uses `open_ios_install`. Pass the
+exact `install_url`, app/build label and remaining hosting lifetime. The tool attempts one
+foreground handoff, waits for an iOS receipt, and leaves system confirmation to the user. Never
+automatically retry an unconfirmed receipt. Used/dismissed offers remain in the keyboard
+toolbar's Saved actions shelf until expiry (or replacement/clearing).
+
 The returned JSON includes `markdown`, `install_url`, `page_url`, build identity, SHA-256,
 `profile_expires`, `developer_mode_required` and `expires`. Print `markdown` as an ordinary link
 in native chat to get the Install app card. In a TUI, prefer `show_actions` with `kind=install`,
@@ -1406,6 +1413,24 @@ short **Install app** hyperlink; do not assume agent tool-output renderers prese
 An older Threading app can use `page_url` in Safari to bootstrap the updated app.
 
 Cloudflare Quick Tunnels are free, temporary development hosting with no uptime guarantee.
+An operator can configure a named download tunnel to show a recognizable hostname in iOS's
+system confirmation. `start` automatically reads
+`~/Library/Application Support/Threading/ios-install/tunnel.json` when it exists; `--tunnel-config`
+selects another private configuration and `--quick` explicitly uses a random Quick Tunnel.
+An invalid named setup fails rather than silently publishing another hostname. The four fields
+are `origin` (HTTPS hostname only), `tunnel_id`, `port`, and `token_file`. The connector token is
+user-owned and mode 0600; only its filename is passed to `cloudflared`, never the credential
+itself. The configuration is frozen into the private download directory before starting.
+
+Threading's operator hostname is `install.threading.codes`. Its dedicated tunnel, ingress and
+proxied CNAME are declared in `Service/ThreadingControlPlane/infra/ios-install/`, using a separate
+protected state key. The operator workflow is documented in that directory. The sole origin is
+the helper's loopback port 53187, with a catch-all 404. One active download owns that port; a
+competing start fails before launching a connector. Stop/expiry closes the server and connector,
+and the next download gets a fresh 256-bit capability path on the same hostname. No background
+service is installed. This is a signed-package download route, not a change to the owner's
+remote-access transport addressed by `docs/decisions/named-cloudflare-tunnel.md`.
+
 Anyone possessing the complete URL can download the IPA; it is not account authentication.
 The Mac must remain awake and online. The default lifetime is one hour; `--minutes` accepts
 1–60. Stop/expiry shuts down the listener and tunnel and removes the staged IPA, retaining only

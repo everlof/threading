@@ -559,6 +559,9 @@ struct TerminalKeyBar: View {
             keyRow
         }
         .background(theme.surface)
+        // These keys have fixed touch-target geometry; unbounded accessibility scaling makes
+        // glyphs paint across neighbouring controls. Action content above remains fully scalable.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .onAppear {
             isKeyboardVisible = bridge.isKeyboardShowing
             keyFeedback.prepare()
@@ -612,6 +615,9 @@ struct TerminalKeyBar: View {
                         weight: .medium,
                         edge: .leading
                     ) + MobileDesign.Spacing.tight)
+            }
+            if connection.savedSessionActions != nil {
+                savedActionsButton
             }
             if layout.keys(in: .top).isEmpty {
                 Spacer(minLength: 0)
@@ -694,6 +700,23 @@ struct TerminalKeyBar: View {
         isKeyboardVisible
             ? TerminalKeyBarSymbols.hideKeyboard
             : TerminalKeyBarSymbols.showKeyboard
+    }
+
+    private var savedActionsButton: some View {
+        Button {
+            connection.expireSessionActions()
+            if connection.savedSessionActions != nil { connection.showsSavedSessionActions.toggle() }
+        } label: {
+            Image(systemName: connection.showsSavedSessionActions ? "tray.full.fill" : "tray.full")
+                .font(TerminalKeyBarMetrics.glyphFont)
+                .foregroundStyle(connection.showsSavedSessionActions ? theme.accent : theme.secondaryLabel)
+                .frame(width: MobileDesign.Size.minimumTapTarget, height: TerminalKeyBarMetrics.actionHeight)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(MobileL10n.string("Saved actions"))
+        .accessibilityValue(String(connection.savedSessionActions?.actions.count ?? 0))
+        .accessibilityHint(MobileL10n.string("Show used or dismissed actions until they expire"))
+        .accessibilityIdentifier("session-actions-saved")
     }
 
     private var attachmentButton: some View {

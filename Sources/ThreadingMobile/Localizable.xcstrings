@@ -13203,6 +13203,23 @@
         }
       }
     },
+    "Saved actions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved actions"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparade åtgärder"
+          }
+        }
+      }
+    },
     "Saved error screenshots" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14341,6 +14358,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visa introduktionen till kontrollerna"
+          }
+        }
+      }
+    },
+    "Show used or dismissed actions until they expire" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show used or dismissed actions until they expire"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa använda eller stängda åtgärder tills de löper ut"
           }
         }
       }

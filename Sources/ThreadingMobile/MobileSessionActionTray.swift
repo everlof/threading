@@ -2,7 +2,7 @@ import SwiftUI
 import ThreadingRemoteKit
 import UIKit
 
-/// Host-owned offers: the target, insertion policy and foreground gesture are never supplied
+/// Host-owned offers: the target, insertion policy and activation authority are never supplied
 /// by a theme or inferred from terminal output. There are at most three rows before views exist.
 struct MobileSessionActionTray: View {
     @ObservedObject var connection: RemoteSessionConnection
@@ -12,36 +12,39 @@ struct MobileSessionActionTray: View {
     @State private var contentHeight: CGFloat = MobileSessionActionMetrics.maximumHeight
 
     var body: some View {
-        if let publication = connection.sessionActions {
-            ScrollView(.vertical) {
-                VStack(spacing: MobileDesign.Spacing.tight) {
-                    ForEach(publication.actions) { action in
-                        row(action, publicationID: publication.publicationID)
+        VStack(spacing: 0) {
+            if let publication = connection.displayedSessionActions {
+                ScrollView(.vertical) {
+                    VStack(spacing: MobileDesign.Spacing.tight) {
+                        ForEach(publication.actions) { action in
+                            row(action, publicationID: publication.publicationID)
+                        }
+                        if let notice = connection.sessionActionNotice {
+                            Text(notice)
+                                .font(.caption)
+                                .foregroundStyle(theme.label)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(MobileDesign.Spacing.small)
+                                .background(theme.floatingSurface, in: RoundedRectangle(cornerRadius: theme.controlRadius))
+                                .accessibilityIdentifier("session-actions-notice")
+                        }
                     }
-                    if let notice = connection.sessionActionNotice {
-                        Text(notice)
-                            .font(.caption)
-                            .foregroundStyle(theme.label)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(MobileDesign.Spacing.small)
-                            .background(theme.floatingSurface, in: RoundedRectangle(cornerRadius: theme.controlRadius))
-                            .accessibilityIdentifier("session-actions-notice")
-                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                .frame(height: min(contentHeight, MobileSessionActionMetrics.maximumHeight))
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(.horizontal, MobileDesign.Spacing.small)
+                .padding(.vertical, MobileDesign.Spacing.tight)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(MobileL10n.string("Agent actions"))
+                .accessibilityIdentifier("session-actions-tray")
             }
-            .frame(height: min(contentHeight, MobileSessionActionMetrics.maximumHeight))
-            .scrollBounceBehavior(.basedOnSize)
-            .padding(.horizontal, MobileDesign.Spacing.small)
-            .padding(.vertical, MobileDesign.Spacing.tight)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(MobileL10n.string("Agent actions"))
-            .accessibilityIdentifier("session-actions-tray")
-            // UIKit owns this app's scenes; a standalone UIHostingController does not
-            // receive SwiftUI App's scenePhase. Use the same lifecycle owner as URL handoff.
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                connection.expireSessionActions()
-            }
+        }
+        .onAppear { connection.sessionActionSurfaceIsVisible = true }
+        .onDisappear { connection.sessionActionSurfaceIsVisible = false }
+        // Observe activation even when only the toolbar shortcut remains.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            connection.expireSessionActions()
         }
     }
 
@@ -104,6 +107,7 @@ struct MobileSessionActionTray: View {
             connection.performSessionAction(
                 action, publicationID: publicationID,
                 isActive: UIApplication.shared.applicationState == .active,
+                fromArchive: connection.savedSessionActions?.actions.contains(action) == true,
                 insert: insert,
                 open: { url, completion in
                     UIApplication.shared.open(url, options: [:]) { opened in

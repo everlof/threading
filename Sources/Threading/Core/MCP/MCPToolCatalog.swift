@@ -540,7 +540,7 @@ enum MCPToolCatalog {
     id: "session-lifecycle",
     family: .session,
     title: "This session",
-    summary: "Offer tappable TUI commands, links and installs with show_actions; name or archive this chat, and copy requested text.",
+    summary: "Offer TUI buttons with show_actions; open explicitly requested iPhone installs with open_ios_install; name or archive this chat and copy text.",
     symbol: "archivebox",
     // Listed in `MCPBuiltInTool` declaration order, which `MCPWireTests` holds this to: the
     // group's rows and `MCPTools.sessionTools` are the same list, and a page that ordered them
@@ -552,6 +552,10 @@ enum MCPToolCatalog {
       ! bash script.sh, or cannot tap a URL inside an agent TUI. Publishing only displays an offer; \
       commands insert without Enter, links open on the phone, and iOS confirms app installs. \
       Discover its schema for examples, replacement, expiry and supported clients.
+
+      open_ios_install opens the iOS installer only when the user explicitly asks to install on \
+      their iPhone. A build request means build only; a link request means offer the link/button. \
+      iOS still requires its system confirmation. Discover the tool for its one-shot receipt contract.
 
       copy_to_clipboard copies requested text to an explicit mac or ios destination.
 

@@ -452,6 +452,10 @@ final class RemoteSessionConnection: ObservableObject {
     @Published private(set) var supportsRunPlanProgress = false
     @Published private(set) var runPlan: RemoteRunPlanSummaryDTO?
     @Published private(set) var sessionActions: RemoteSessionActions?
+    @Published private(set) var savedSessionActions: RemoteSessionActions?
+    @Published var showsSavedSessionActions = false
+    var sessionActionSurfaceIsVisible = false
+    private var recentIOSInstallRequests: [String: TimeInterval] = [:]
     @Published private(set) var sessionActionOpeningID: String?
     @Published private(set) var sessionActionNotice: String?
     private var sessionActionExpiry: Task<Void, Never>?
@@ -882,6 +886,7 @@ final class RemoteSessionConnection: ObservableObject {
 
     func disconnect(markEnded: Bool = true) {
         clearSessionActions()
+        sessionActionOpeningID = nil
         finishConfiguration(error: MobileL10n.string("The setting change wasn’t confirmed. Check the current settings before trying again."))
         reportTyping(false)
         finishSessionResume(result: "cancelled")
@@ -2107,6 +2112,7 @@ final class RemoteSessionConnection: ObservableObject {
         case ended(RemoteEndedDTO?)
         case error(RemoteErrorDTO?)
         case actions(RemoteSessionActions?)
+        case install(RemoteIOSInstallRequest?)
         case other
     }
 
@@ -2119,6 +2125,12 @@ final class RemoteSessionConnection: ObservableObject {
         canUseSessionActions && inputControl?.canWrite != false && !isPromptSubmissionPending
     }
 
+    var displayedSessionActions: RemoteSessionActions? {
+        guard showsSavedSessionActions, let saved = savedSessionActions else { return sessionActions }
+        return RemoteSessionActions(publicationID: saved.publicationID, expiresAt: saved.expiresAt,
+            actions: (sessionActions?.actions ?? []) + saved.actions)
+    }
+
     private func receiveSessionActions(_ publication: RemoteSessionActions?) {
         guard let publication, publication.isValid() else { clearSessionActions(); return }
         if sessionActionPublicationID != publication.publicationID {
@@ -2128,14 +2140,16 @@ final class RemoteSessionConnection: ObservableObject {
         } else {
             guard let originalSessionActions,
                   originalSessionActions.expiresAt == publication.expiresAt,
-                  publication.actions.allSatisfy({ originalSessionActions.actions.contains($0) }) else { return }
+                  publication.allActions.allSatisfy({ originalSessionActions.allActions.contains($0) }) else { return }
         }
-        let remaining = publication.actions.filter { !consumedSessionActions.contains($0.id) }
-        sessionActions = remaining.isEmpty ? nil : RemoteSessionActions(
-            publicationID: publication.publicationID, expiresAt: publication.expiresAt, actions: remaining
-        )
+        consumedSessionActions.formUnion(publication.archivedActions.map(\.id))
+        if let originalSessionActions {
+            // Older hosts omit archivedActions; removed rows still belong in the local shelf.
+            consumedSessionActions.formUnion(originalSessionActions.allActions
+                .filter { !publication.allActions.contains($0) }.map(\.id))
+        }
+        updateSessionActionPresentation()
         sessionActionExpiry?.cancel()
-        guard !remaining.isEmpty else { return }
         let delay = max(0, publication.expiresAt - Date().timeIntervalSince1970)
         sessionActionExpiry = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -2144,8 +2158,18 @@ final class RemoteSessionConnection: ObservableObject {
         }
     }
 
+    private func updateSessionActionPresentation() {
+        guard let publication = originalSessionActions else { return }
+        let visible = publication.allActions.filter { !consumedSessionActions.contains($0.id) }
+        let saved = publication.allActions.filter { consumedSessionActions.contains($0.id) }
+        sessionActions = visible.isEmpty ? nil : RemoteSessionActions(
+            publicationID: publication.publicationID, expiresAt: publication.expiresAt, actions: visible)
+        savedSessionActions = saved.isEmpty ? nil : RemoteSessionActions(
+            publicationID: publication.publicationID, expiresAt: publication.expiresAt, actions: saved)
+    }
+
     func expireSessionActions(now: TimeInterval = Date().timeIntervalSince1970) {
-        guard let publication = sessionActions, publication.expiresAt <= now else { return }
+        guard let publication = originalSessionActions, publication.expiresAt <= now else { return }
         clearSessionActions()
     }
 
@@ -2153,57 +2177,65 @@ final class RemoteSessionConnection: ObservableObject {
         sessionActionExpiry?.cancel()
         sessionActionExpiry = nil
         sessionActions = nil
+        savedSessionActions = nil
+        showsSavedSessionActions = false
         sessionActionPublicationID = nil
-        sessionActionOpeningID = nil
         sessionActionNotice = nil
         consumedSessionActions = []
         originalSessionActions = nil
     }
 
     func dismissSessionActions() {
-        guard let publication = sessionActions else { return }
-        consumedSessionActions.formUnion(publication.actions.map(\.id))
-        sessionActions = nil
-        sessionActionExpiry?.cancel()
+        guard let publication = originalSessionActions else { return }
+        consumedSessionActions.formUnion(publication.allActions.map(\.id))
+        showsSavedSessionActions = false
+        sessionActionNotice = nil
+        updateSessionActionPresentation()
         try? send(RemoteClientMessage(type: RemoteSessionActionPolicy.dismissType, requestID: publication.publicationID))
     }
 
     func dismissSessionAction(_ action: RemoteSessionAction, publicationID: String) {
-        guard let current = sessionActions, current.publicationID == publicationID,
+        guard let current = displayedSessionActions, current.publicationID == publicationID,
               current.actions.contains(action) else { return }
         sessionActionNotice = nil
+        if consumedSessionActions.contains(action.id) { showsSavedSessionActions = false }
         consumeSessionAction(action.id, publication: current)
     }
 
-    /// Called only from the tray's user gesture. Publication, repaint and reconnect never enter
-    /// this path. Identity is rechecked at touch-up and before a late URL-open completion.
+    /// Gesture-owned activation. Only the separately validated one-shot install request below
+    /// can enter without a local tap; publications, reconnects and rendering never do.
     @discardableResult
     func performSessionAction(
         _ action: RemoteSessionAction, publicationID: String, isActive: Bool,
+        fromArchive: Bool = false,
         insert: (String) -> Bool,
         open: (URL, @escaping @MainActor (Bool) -> Void) -> Void
     ) -> Bool {
+        let source = fromArchive && showsSavedSessionActions ? savedSessionActions : sessionActions
         guard isActive, canUseSessionActions, sessionActionOpeningID == nil,
-              let current = sessionActions, current.publicationID == publicationID,
+              let current = source, current.publicationID == publicationID,
               current.isValid(), current.actions.contains(action) else { return false }
         sessionActionNotice = nil
         if action.kind == .command {
             guard canInsertSessionAction, insert(action.value) else { return false }
             consumeSessionAction(action.id, publication: current)
+            if fromArchive { showsSavedSessionActions = false }
             return true
         }
         guard let url = action.destinationURL else { return false }
         sessionActionOpeningID = action.id
         let generation = connectionGeneration
         open(url) { [weak self] opened in
-            guard let self, self.connectionGeneration == generation,
-                  self.sessionActionPublicationID == publicationID else { return }
+            guard let self, self.connectionGeneration == generation else { return }
             self.sessionActionOpeningID = nil
-            // A person can dismiss this pill while iOS is opening it. Its completion must
-            // neither restore a retry notice nor consume an offer that is no longer present.
-            guard self.sessionActions?.actions.contains(action) == true else { return }
+            guard self.sessionActionPublicationID == publicationID else { return }
+            let stillPresented = fromArchive
+                ? self.showsSavedSessionActions && self.savedSessionActions?.actions.contains(action) == true
+                : self.sessionActions?.actions.contains(action) == true
+            guard stillPresented else { return }
             if opened {
                 self.consumeSessionAction(action.id, publication: current)
+                self.showsSavedSessionActions = false
             } else {
                 self.sessionActionNotice = MobileL10n.string("Couldn’t open this action. Try again.")
             }
@@ -2214,14 +2246,41 @@ final class RemoteSessionConnection: ObservableObject {
     private func consumeSessionAction(_ id: String, publication: RemoteSessionActions) {
         guard sessionActionPublicationID == publication.publicationID else { return }
         consumedSessionActions.insert(id)
-        let remaining = sessionActions?.actions.filter { !consumedSessionActions.contains($0.id) } ?? []
-        sessionActions = remaining.isEmpty ? nil : RemoteSessionActions(
-            publicationID: publication.publicationID, expiresAt: publication.expiresAt, actions: remaining
-        )
-        if remaining.isEmpty { sessionActionExpiry?.cancel() }
+        updateSessionActionPresentation()
         try? send(RemoteClientMessage(
             type: RemoteSessionActionPolicy.dismissType, id: id, requestID: publication.publicationID
         ))
+    }
+
+    /// No queue: requests received offscreen, parked, inactive or after their short deadline fail.
+    /// A bounded recent-id set also prevents a duplicate frame from reopening a cancelled prompt.
+    func receiveIOSInstallRequest(
+        _ request: RemoteIOSInstallRequest, isActive: Bool,
+        open: (URL, @escaping @MainActor (Bool) -> Void) -> Void,
+        completion: @escaping @MainActor (RemoteIOSInstallResult) -> Void
+    ) {
+        let now = Date().timeIntervalSince1970
+        guard request.expiresAt > now else { completion(.expired); return }
+        guard request.isValid(now: now) else { completion(.invalid); return }
+        recentIOSInstallRequests = recentIOSInstallRequests.filter { $0.value > now }
+        guard recentIOSInstallRequests[request.requestID] == nil else { return }
+        guard recentIOSInstallRequests.count < 16 else { completion(.busy); return }
+        recentIOSInstallRequests[request.requestID] = request.expiresAt
+        guard isActive, sessionActionSurfaceIsVisible, canUseSessionActions else { completion(.inactive); return }
+        guard sessionActionOpeningID == nil else { completion(.busy); return }
+        guard let publication = sessionActions, publication.publicationID == request.publicationID,
+              publication.isValid(), let action = publication.actions.first(where: { $0.id == request.actionID }),
+              action.kind == .install else { completion(.invalid); return }
+        let generation = connectionGeneration
+        let accepted = performSessionAction(action, publicationID: publication.publicationID, isActive: true,
+            insert: { _ in false }, open: { url, callback in
+                open(url) { [weak self] opened in
+                    callback(opened)
+                    guard let self, self.connectionGeneration == generation else { return }
+                    completion(opened ? .opened : .failed)
+                }
+            })
+        if !accepted { completion(.invalid) }
     }
 
     /// A semantic paste, never a submission. No newline, implicit ! prefix, input clear or shell.
@@ -2245,6 +2304,9 @@ final class RemoteSessionConnection: ObservableObject {
         case RemoteSessionActionPolicy.updateType:
             guard data.count <= RemoteSessionActionPolicy.maximumFrameBytes else { return .actions(nil) }
             return .actions(try? decoder.decode(RemoteSessionActions.self, from: data))
+        case RemoteIOSInstallRequest.requestType:
+            guard data.count <= RemoteSessionActionPolicy.maximumFrameBytes else { return .install(nil) }
+            return .install(try? decoder.decode(RemoteIOSInstallRequest.self, from: data))
         case "ended": return .ended(try? decoder.decode(RemoteEndedDTO.self, from: data))
         case "error": return .error(try? decoder.decode(RemoteErrorDTO.self, from: data))
         default: return .other
@@ -2262,6 +2324,18 @@ final class RemoteSessionConnection: ObservableObject {
             guard phase == .connected, surface == .terminal, capability == .interact,
                   case .actions(let publication) = terminalControl else { return }
             receiveSessionActions(publication)
+        case RemoteIOSInstallRequest.requestType:
+            guard case .install(let request) = terminalControl, let request else { return }
+            let generation = connectionGeneration
+            receiveIOSInstallRequest(request, isActive: UIApplication.shared.applicationState == .active,
+                open: { url, completion in
+                    UIApplication.shared.open(url, options: [:]) { opened in
+                        Task { @MainActor in completion(opened) }
+                    }
+                }, completion: { [weak self] result in
+                    try? self?.send(RemoteClientMessage(type: RemoteIOSInstallRequest.resultType,
+                        state: result.rawValue, requestID: request.requestID), generation: generation)
+                })
         case RemoteClipboardPolicy.writeType:
             let generation = connectionGeneration
             Task { [weak self] in
@@ -2332,6 +2406,7 @@ final class RemoteSessionConnection: ObservableObject {
             clearSessionActions()
             if surface == .terminal, capability == .interact {
                 try? send(RemoteClientMessage(type: RemoteSessionActionPolicy.readyType))
+                try? send(RemoteClientMessage(type: RemoteIOSInstallRequest.readyType))
             }
             recoveryFailure = nil
             hasEverConnected = true
@@ -3249,6 +3324,11 @@ final class RemoteSessionConnection: ObservableObject {
                     .init(id: "install", kind: .install, label: "Install Probe (Build 2)", value: "itms-services://?action=download-manifest&url=https%3A%2F%2Fdownloads.example.com%2Fmanifest.plist")
                 ]
             ))
+            if let evidenceID = ProcessInfo.processInfo.environment["THREADING_MOBILE_UI_EVIDENCE_ID"],
+               evidenceID.hasPrefix("terminal-actions-saved-") {
+                connection.dismissSessionActions()
+                connection.showsSavedSessionActions = evidenceID.contains("-open-")
+            }
         }
         if demoMode.hasSuffix("-solo-presence") {
             // A private chat with two more sockets belonging to this same person. Both must

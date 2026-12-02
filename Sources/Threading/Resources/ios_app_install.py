@@ -31,6 +31,33 @@ CHUNK = 64 * 1024
 MAX_CLIENTS = 4
 MAX_SECONDS = 3600
 STATE = "install.json"
+DEFAULT_TUNNEL_CONFIG = Path.home() / "Library/Application Support/Threading/ios-install/tunnel.json"
+
+
+def read_tunnel_config(path):
+    """One operator-owned hostname/connector; never borrow the app's remote-access tunnel."""
+    if path.stat().st_size > 8192:
+        raise ValueError("Named tunnel configuration exceeds 8 KiB.")
+    value = json.loads(path.read_text())
+    if not isinstance(value, dict) or set(value) != {"origin", "tunnel_id", "port", "token_file"}:
+        raise ValueError("Named tunnel configuration needs origin, tunnel_id, port and token_file.")
+    origin = value["origin"]
+    if not isinstance(origin, str) or not re.fullmatch(r"https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", origin):
+        raise ValueError("Named tunnel origin must be an HTTPS hostname without a path or port.")
+    if not isinstance(value["tunnel_id"], str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value["tunnel_id"]):
+        raise ValueError("Named tunnel id must be a UUID.")
+    if type(value["port"]) is not int or not 1024 <= value["port"] <= 65535:
+        raise ValueError("Named tunnel port must be between 1024 and 65535.")
+    if not isinstance(value["token_file"], str):
+        raise ValueError("Named tunnel token_file must be an absolute private file path.")
+    token_file = Path(value["token_file"]).expanduser()
+    if not token_file.is_absolute() or not token_file.is_file():
+        raise ValueError("Named tunnel token_file must be an absolute private file path.")
+    token_stat = token_file.stat()
+    if token_stat.st_uid != os.getuid() or token_stat.st_mode & 0o077 or not 1 <= token_stat.st_size <= 4096:
+        raise ValueError("Named tunnel token file must be owned by this user, mode 0600, and at most 4 KiB.")
+    value["token_file"] = str(token_file)
+    return value
 
 
 def timestamp():
@@ -164,10 +191,10 @@ def byte_range(value, size):
 class DownloadServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, routes, deadline):
+    def __init__(self, routes, deadline, port=0):
         self.routes, self.deadline = routes, deadline
         self.slots = threading.BoundedSemaphore(MAX_CLIENTS)
-        super().__init__(("127.0.0.1", 0), DownloadHandler)
+        super().__init__(("127.0.0.1", port), DownloadHandler)
 
     def process_request(self, request, address):
         if not self.slots.acquire(blocking=False):
@@ -265,18 +292,27 @@ def serve(directory, cloudflared, seconds):
     metadata = read_state(directory)
     deadline = time.monotonic() + seconds
     metadata["expires"] = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=seconds)).isoformat()
-    server = DownloadServer({}, deadline)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    server = None
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     child = None
     try:
-        child = subprocess.Popen([cloudflared, "tunnel", "--config", "/dev/null", "--no-autoupdate",
-                                  "--protocol", "http2", "--metrics", "127.0.0.1:0", "--url",
-                                  "http://127.0.0.1:" + str(server.server_port)],
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        origins = []
+        config_path = directory / "tunnel.json"
+        named = read_tunnel_config(config_path) if config_path.exists() else None
+        try:
+            server = DownloadServer({}, deadline, named["port"] if named else 0)
+        except OSError as error:
+            raise ValueError("Download port is unavailable. Stop the existing named-host download before starting another.") from error
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        command = [cloudflared, "tunnel", "--config", "/dev/null", "--no-autoupdate",
+                   "--protocol", "http2", "--metrics", "127.0.0.1:0"]
+        if named:
+            command += ["run", "--token-file", named["token_file"], named["tunnel_id"]]
+        else:
+            command += ["--url", "http://127.0.0.1:" + str(server.server_port)]
+        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        origins = [named["origin"]] if named else []
 
         def read_output():
             # Bound the reader even if a child emits a line without a newline.
@@ -335,8 +371,9 @@ def serve(directory, cloudflared, seconds):
     finally:
         if metadata["status"] in ("starting", "ready"):
             metadata["status"] = "stopped"
-        server.shutdown()
-        server.server_close()
+        if server:
+            server.shutdown()
+            server.server_close()
         if child and child.poll() is None:
             child.terminate()
             try:
@@ -369,12 +406,18 @@ def start(args):
         raise ValueError("cloudflared is required. Install it with brew install cloudflared, then retry.")
     if not 1 <= args.minutes <= 60:
         raise ValueError("--minutes must be between 1 and 60.")
+    config_path = (args.tunnel_config or DEFAULT_TUNNEL_CONFIG).expanduser()
+    named = None
+    if not args.quick and (args.tunnel_config is not None or config_path.exists()):
+        named = read_tunnel_config(config_path)
     ipa = Path(args.ipa).expanduser().resolve(strict=True)
     if not ipa.is_file() or not 0 < ipa.stat().st_size <= MAX_IPA:
         raise ValueError("Supply one signed IPA up to 512 MiB.")
     directory = args.state_dir.expanduser().absolute()
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     try:
+        if named:
+            (directory / "tunnel.json").write_text(json.dumps(named))
         staged = directory / "app.ipa"
         # Copy with a byte ceiling as well as a preflight stat, including a concurrently growing input.
         with ipa.open("rb") as source, staged.open("xb") as destination:
@@ -385,7 +428,8 @@ def start(args):
                     raise ValueError("IPA grew beyond the 512 MiB limit.")
                 destination.write(block)
         metadata = inspect_ipa(staged, args.device_udid)
-        metadata.update(status="starting", created=timestamp(), installed=False, state_dir=str(directory))
+        metadata.update(status="starting", created=timestamp(), installed=False, state_dir=str(directory),
+                        hosting="named" if named else "quick")
         write_state(directory, metadata)
         with (directory / "worker.log").open("xb") as log:
             child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "_serve",
@@ -412,7 +456,7 @@ def start(args):
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description="Serve one signed iPhone IPA over free, temporary Cloudflare HTTPS. Requires Python 3.9+, macOS, cloudflared and a registered-device IPA. The Mac must stay awake; anyone holding the complete link can download the app. iOS owns confirmation and installation.")
+    parser = argparse.ArgumentParser(description="Serve one signed iPhone IPA over expiring Cloudflare HTTPS. Uses this Mac's configured install hostname, otherwise a free Quick Tunnel. Requires Python 3.9+, macOS, cloudflared and a registered-device IPA. The Mac must stay awake; anyone holding the complete link can download the app. iOS owns confirmation and installation.")
     commands = parser.add_subparsers(dest="action", required=True)
     for action in ("start", "status", "stop", "link", "_serve"):
         sub = commands.add_parser(action)
@@ -421,6 +465,9 @@ def main():
             sub.add_argument("--ipa", required=True, help="Already signed development/ad-hoc IPA; never a simulator app.")
             sub.add_argument("--device-udid", required=True, help="The intended registered iPhone's exact UDID.")
             sub.add_argument("--minutes", type=int, default=60, help="Lifetime, 1–60 minutes (default 60).")
+            hosting = sub.add_mutually_exclusive_group()
+            hosting.add_argument("--tunnel-config", type=Path, help="Named download tunnel config; defaults to ~/Library/Application Support/Threading/ios-install/tunnel.json if present.")
+            hosting.add_argument("--quick", action="store_true", help="Explicitly use a random Quick Tunnel hostname even when this Mac has a named install tunnel.")
         elif action == "link":
             sub.add_argument("--format", choices=("plain", "markdown", "osc8"), default="plain")
         elif action == "_serve":

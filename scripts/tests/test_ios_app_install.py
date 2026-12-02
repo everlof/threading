@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import plistlib
+import signal
 import tempfile
 import threading
 import time
@@ -41,6 +42,102 @@ class IOSAppInstallTests(unittest.TestCase):
         self.assertNotIn("<script", page)
         self.assertIn("Test &lt;App&gt;", page)
         self.assertIn("itms-services://?action=download-manifest&url=https%3A", self.metadata["install_url"])
+
+    def named_config(self):
+        token = self.directory / "connector.token"
+        token.write_text("private-test-token")
+        token.chmod(0o600)
+        value = {"origin": "https://install.threading.codes", "port": 53187,
+                 "tunnel_id": "12345678-1234-1234-1234-123456789012", "token_file": str(token)}
+        config = self.directory / "tunnel.json"
+        config.write_text(json.dumps(value))
+        return config, value
+
+    def test_named_download_urls_keep_the_branded_origin_everywhere(self):
+        config, expected = self.named_config()
+        named = installer.read_tunnel_config(config)
+        self.assertEqual(named, expected)
+        routes = installer.make_routes(named["origin"], "secret", self.metadata, self.ipa)
+        manifest = plistlib.loads(routes["/secret/manifest.plist"][1])
+        self.assertEqual(manifest["items"][0]["assets"][0]["url"],
+                         "https://install.threading.codes/secret/app.ipa")
+        self.assertIn("install.threading.codes", self.metadata["install_url"])
+        self.assertNotIn("trycloudflare", routes["/secret/"][1].decode())
+
+    def test_named_configuration_rejects_unsafe_origin_port_and_public_credentials(self):
+        config, good = self.named_config()
+        for key, invalid in [("origin", "http://install.threading.codes"),
+                             ("origin", "https://install.threading.codes/path"),
+                             ("origin", "https://user@install.threading.codes"),
+                             ("port", 0), ("port", True), ("port", 65536),
+                             ("tunnel_id", "--bad-option")]:
+            config.write_text(json.dumps(dict(good, **{key: invalid})))
+            with self.subTest(key=key, invalid=invalid), self.assertRaises(ValueError):
+                installer.read_tunnel_config(config)
+        config.write_text(json.dumps(good))
+        Path(good["token_file"]).chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "0600"):
+            installer.read_tunnel_config(config)
+
+    def test_named_host_refuses_competing_download_before_starting_a_connector(self):
+        config, value = self.named_config()
+        first = installer.DownloadServer({}, time.monotonic() + 30)
+        value["port"] = first.server_port
+        config.write_text(json.dumps(value))
+        installer.write_state(self.directory, dict(self.metadata, status="starting"))
+        previous = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
+        try:
+            with patch.object(installer.subprocess, "Popen") as launch:
+                installer.serve(self.directory, "cloudflared", 60)
+                launch.assert_not_called()
+            result = installer.read_state(self.directory)
+            self.assertEqual(result["status"], "failed")
+            self.assertIn("port is unavailable", result["error"])
+        finally:
+            first.server_close()
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+
+    def test_named_worker_serves_real_routes_and_stops_without_leaking_credential(self):
+        config, value = self.named_config()
+        reservation = installer.DownloadServer({}, time.monotonic() + 30)
+        value["port"] = reservation.server_port
+        reservation.server_close()
+        config.write_text(json.dumps(value))
+        installer.write_state(self.directory, dict(self.metadata, status="starting"))
+        previous = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
+
+        def verify(metadata, ipa):
+            self.assertTrue(metadata["manifest_url"].startswith(value["origin"] + "/"))
+            path = urllib.parse.urlsplit(metadata["manifest_url"]).path
+            with urllib.request.urlopen(f'http://127.0.0.1:{value["port"]}{path}') as response:
+                manifest = plistlib.loads(response.read())
+            package_url = manifest["items"][0]["assets"][0]["url"]
+            self.assertTrue(package_url.startswith(value["origin"] + "/"))
+            package_path = urllib.parse.urlsplit(package_url).path
+            with urllib.request.urlopen(f'http://127.0.0.1:{value["port"]}{package_path}') as response:
+                self.assertEqual(response.read(), ipa.read_bytes())
+            (self.directory / "stop").touch()
+
+        try:
+            with patch.object(installer.subprocess, "Popen") as launch, patch.object(installer, "verify_public", side_effect=verify):
+                child = launch.return_value
+                child.stdout.read1.return_value = b""
+                child.poll.return_value = None
+                installer.serve(self.directory, "cloudflared", 60)
+                arguments = launch.call_args.args[0]
+                self.assertIn("--token-file", arguments)
+                self.assertIn(value["token_file"], arguments)
+                self.assertNotIn("--url", arguments)
+                self.assertNotIn("private-test-token", " ".join(arguments))
+                child.terminate.assert_called_once()
+            receipt = installer.read_state(self.directory)
+            self.assertEqual(receipt["status"], "stopped")
+            self.assertNotIn("private-test-token", json.dumps(receipt))
+            self.assertFalse(self.ipa.exists())
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
 
     def test_http_ranges_head_route_confinement_and_expiry(self):
         routes = installer.make_routes("https://example.trycloudflare.com", "secret", self.metadata, self.ipa)

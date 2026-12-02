@@ -400,6 +400,15 @@ final class AgentToolCoordinator: AgentCommandHandling, MCPBuiltInToolExecuting 
     )
   }
 
+  func openIOSInstall(
+    _ arguments: OpenIOSInstallArguments, for sessionID: SessionID,
+    completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
+  ) {
+    dependencies.remoteMirror.openIOSInstall(arguments, for: sessionID,
+      participantID: dependencies.notifications.clipboardParticipantID(for: sessionID),
+      completion: completion)
+  }
+
   func showActions(_ arguments: ShowActionsArguments, for sessionID: SessionID) -> MCPToolResult {
     dependencies.remoteMirror.showActions(arguments, for: sessionID)
   }

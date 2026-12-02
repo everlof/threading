@@ -36,4 +36,24 @@ final class RemoteSessionActionTests: XCTestCase {
         XCTAssertFalse(RemoteSessionActions(publicationID: UUID().uuidString, expiresAt: 130, actions: [action, action]).isValid(now: 100))
         XCTAssertFalse(RemoteSessionActions(publicationID: "bad", expiresAt: 130, actions: []).isValid(now: 100))
     }
+    func testArchivesAreAdditiveButShareTheSameCountAndIdentityBound() throws {
+        let action = RemoteSessionAction(id: "one", kind: .command, label: "Test", value: "echo OK")
+        let archived = RemoteSessionActions(publicationID: UUID().uuidString, expiresAt: 130,
+            actions: [], archivedActions: [action])
+        XCTAssertTrue(archived.isValid(now: 100))
+        XCTAssertEqual(try JSONDecoder().decode(RemoteSessionActions.self, from: JSONEncoder().encode(archived)), archived)
+        XCTAssertFalse(RemoteSessionActions(publicationID: UUID().uuidString, expiresAt: 130,
+            actions: [action], archivedActions: [action]).isValid(now: 100))
+        let legacy = Data(#"{"type":"sessionActions","publicationID":"11111111-2222-3333-4444-555555555555","expiresAt":130,"actions":[]}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(RemoteSessionActions.self, from: legacy).archivedActions, [])
+    }
+
+    func testDirectInstallRequestHasItsOwnShortDeadlineAndIdentity() {
+        let request = RemoteIOSInstallRequest(requestID: UUID().uuidString, publicationID: UUID().uuidString,
+            actionID: "install", expiresAt: 109)
+        XCTAssertTrue(request.isValid(now: 100))
+        XCTAssertFalse(request.isValid(now: 109))
+        XCTAssertFalse(request.isValid(now: 90))
+    }
+
 }

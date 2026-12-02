@@ -107,6 +107,7 @@ enum MCPBuiltInTool: CaseIterable, Sendable {
   case notifyUser
   case copyToClipboard
   case showActions
+  case openIOSInstall
   case reportProblem
   case listThemes
   case setTheme

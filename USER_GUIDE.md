@@ -3537,9 +3537,22 @@ forward the install request to the phone. This requires the updated iPhone app.
 Ordinary HTTP(S) links and short terminal hyperlinks also open with a single tap on the iPhone;
 no mouse hover or Command key is needed.
 
+Ask “install this build on my iPhone” to have the agent open the iOS install confirmation in your
+current chat. You still press the system **Install** button. Asking for a build only builds it;
+asking for an install link gives you the link or an install button to open yourself.
+
+After you press an action or its ×, it moves behind the tray icon (**Saved actions**) in the
+keyboard toolbar. Tap that icon to bring it back, including retrying an install you cancelled.
+The shortcut expires with the original offer. A new set of agent actions replaces the old set;
+a host restart also clears these temporary actions. Both apps need the updated action support.
+
 Ask an agent to use **ios_install_guide** to prepare a download. The built-in guide explains
 signing, the reusable hosting command, checking status and stopping the download. Temporary
 Cloudflare hosting is free and lasts at most an hour; your Mac must stay awake and online.
+An operator-configured Mac can use a recognizable address such as **install.threading.codes**,
+which iOS shows in its confirmation. Otherwise the helper uses a randomly named Quick Tunnel.
+Named-host downloads still expire; stop the previous download before offering a different build
+on that hostname.
 Anyone with the complete download link can fetch the app. If an older Threading version cannot
 open terminal links, copy the supplied HTTPS page address into Safari on the iPhone for the first
 update. The Workspace Browser preview is read-only; use **Browse on iPhone** to interact with it.

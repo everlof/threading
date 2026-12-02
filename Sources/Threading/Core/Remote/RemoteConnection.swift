@@ -185,6 +185,13 @@ final class RemoteConnection: @unchecked Sendable {
             self.sendText(String(decoding: data, as: UTF8.self))
         }
     }
+    func sendIOSInstall(_ request: RemoteIOSInstallRequest) {
+        queue.async { [weak self] in
+            guard let self, let data = try? JSONEncoder().encode(request) else { return }
+            self.sendText(String(decoding: data, as: UTF8.self))
+        }
+    }
+
     func sendBinary(_ data: Data) { enqueue(RemoteWebSocket.binaryFrame(data)) }
 
     func sendClose(code: UInt16, reason: String = "") {

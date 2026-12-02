@@ -112,6 +112,9 @@ final class MobileSessionActionTests: XCTestCase {
         XCTAssertTrue(connection.performSessionAction(link, publicationID: first.publicationID, isActive: true,
             insert: { _ in false }, open: open))
         let replacement = try publish([command], to: connection)
+        XCTAssertFalse(connection.performSessionAction(command, publicationID: replacement.publicationID, isActive: true,
+            insert: { _ in XCTFail("Replacement cannot bypass an in-flight handoff"); return true },
+            open: { _, _ in XCTFail() }))
         completion?(true)
         XCTAssertEqual(connection.sessionActions, replacement)
         XCTAssertEqual(urls.map(\.absoluteString), [link.value, link.value])
@@ -148,6 +151,79 @@ final class MobileSessionActionTests: XCTestCase {
         XCTAssertEqual(connection.sessionActions?.actions, [command])
         XCTAssertTrue(connection.performSessionAction(command, publicationID: offer.publicationID, isActive: true,
             insert: { _ in true }, open: { _, _ in XCTFail() }))
+    }
+
+    func testArchiveSurvivesUpdatesCanBeRetriedAndExpiresWithoutVisiblePills() async throws {
+        let connection = try await readyTerminal()
+        defer { connection.disconnect(markEnded: false) }
+        let publication = try publish([link], to: connection)
+        connection.dismissSessionAction(link, publicationID: publication.publicationID)
+        XCTAssertNil(connection.sessionActions)
+        XCTAssertEqual(connection.savedSessionActions?.actions, [link])
+        connection.showsSavedSessionActions = true
+        var opened = 0
+        XCTAssertTrue(connection.performSessionAction(link, publicationID: publication.publicationID, isActive: true,
+            fromArchive: true, insert: { _ in false }, open: { _, completion in opened += 1; completion(true) }))
+        XCTAssertEqual(opened, 1)
+        XCTAssertFalse(connection.showsSavedSessionActions)
+        XCTAssertEqual(connection.savedSessionActions?.actions, [link])
+        connection.expireSessionActions(now: publication.expiresAt)
+        XCTAssertNil(connection.savedSessionActions)
+        XCTAssertNil(connection.displayedSessionActions)
+    }
+
+    func testFreshConnectionRestoresHostArchiveWithoutOpeningIt() async throws {
+        let connection = try await readyTerminal()
+        defer { connection.disconnect(markEnded: false) }
+        let publication = RemoteSessionActions(publicationID: UUID().uuidString,
+            expiresAt: Date().timeIntervalSince1970 + 300, actions: [], archivedActions: [link])
+        connection.receiveServerTextForTesting(String(decoding: try JSONEncoder().encode(publication), as: UTF8.self))
+        XCTAssertNil(connection.sessionActions)
+        XCTAssertEqual(connection.savedSessionActions?.actions, [link])
+        XCTAssertFalse(connection.showsSavedSessionActions)
+        XCTAssertNil(connection.sessionActionOpeningID)
+    }
+
+    func testExplicitInstallRequiresVisibleActiveChatAndDoesNotReplay() async throws {
+        let connection = try await readyTerminal()
+        defer { connection.disconnect(markEnded: false) }
+        let install = RemoteSessionAction(id: "install", kind: .install, label: "Test app",
+            value: "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.com%2Fmanifest.plist")
+        let publication = try publish([install], to: connection)
+        func request(expiresAt: TimeInterval = Date().timeIntervalSince1970 + 9) -> RemoteIOSInstallRequest {
+            RemoteIOSInstallRequest(requestID: UUID().uuidString, publicationID: publication.publicationID,
+                actionID: install.id, expiresAt: expiresAt)
+        }
+        var results: [RemoteIOSInstallResult] = []
+        var opened = 0
+        let open: (URL, @escaping @MainActor (Bool) -> Void) -> Void = { _, completion in opened += 1; completion(true) }
+        connection.receiveIOSInstallRequest(request(), isActive: true, open: open, completion: { results.append($0) })
+        XCTAssertEqual(results, [.inactive], "A connected background chat cannot open an installer")
+        connection.sessionActionSurfaceIsVisible = true
+        connection.receiveIOSInstallRequest(request(), isActive: false, open: open, completion: { results.append($0) })
+        connection.receiveIOSInstallRequest(request(expiresAt: 1), isActive: true, open: open, completion: { results.append($0) })
+        XCTAssertEqual(results, [.inactive, .inactive, .expired])
+        XCTAssertEqual(opened, 0)
+        let valid = request()
+        connection.receiveIOSInstallRequest(valid, isActive: true, open: open, completion: { results.append($0) })
+        connection.receiveIOSInstallRequest(valid, isActive: true, open: open, completion: { results.append($0) })
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(results.last, .opened)
+        XCTAssertNil(connection.sessionActions)
+        XCTAssertEqual(connection.savedSessionActions?.actions, [install])
+        XCTAssertFalse(connection.showsSavedSessionActions)
+    }
+
+    func testExplicitInstallCannotOpenAnOrdinaryLinkOrReplacement() async throws {
+        let connection = try await readyTerminal()
+        defer { connection.disconnect(markEnded: false) }
+        connection.sessionActionSurfaceIsVisible = true
+        let publication = try publish([link], to: connection)
+        let request = RemoteIOSInstallRequest(requestID: UUID().uuidString, publicationID: publication.publicationID,
+            actionID: link.id, expiresAt: Date().timeIntervalSince1970 + 9)
+        var result: RemoteIOSInstallResult?
+        connection.receiveIOSInstallRequest(request, isActive: true, open: { _, _ in XCTFail() }, completion: { result = $0 })
+        XCTAssertEqual(result, .invalid)
     }
 
     func testUntrustedWireCannotCreateExecutableOrOversizedOffers() async throws {

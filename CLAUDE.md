@@ -57,10 +57,17 @@ already open, report that prerequisite instead of quitting either app without pe
 
 **Installing an iPhone app over cellular/internet:** discover `ios_install_guide` for the bundled
 workflow, or run `python3 scripts/ios-app-install.py --help` in this repository. It serves an
-already signed, registered-device IPA through a free, expiring Cloudflare Quick Tunnel. Return
+already signed, registered-device IPA through expiring Cloudflare HTTPS. A configured Mac uses
+its branded install hostname; other Macs use a free Quick Tunnel. Return
 its `markdown` for the native Install app card; in a TUI prefer `show_actions` with
 `kind=install` and `value=install_url` for a button above the iPhone keyboard. Read [the signed download workflow](docs/architecture/releasing.md#temporary-signed-iphone-downloads)
 for signing, lifecycle and physical-device verification. A download is not proof of installation.
+
+**Respect install intent:** “build it” means build only; “give me an install link” means publish
+an offer; “install it on my iPhone” means use `open_ios_install` after preparing the signed link.
+That tool makes one foreground-chat handoff attempt; the user still confirms with iOS. Its receipt
+never proves installation. Do not retry an unconfirmed handoff automatically. Used or dismissed
+TUI actions stay under **Saved actions** in the keyboard toolbar until their original expiry.
 
 **Offering commands or links to an iPhone TUI user:** discover `show_actions`. It publishes up to
 three buttons above the terminal keyboard: `command` inserts the exact single line without Enter,

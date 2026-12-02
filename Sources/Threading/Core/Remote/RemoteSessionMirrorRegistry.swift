@@ -456,6 +456,40 @@ final class RemoteSessionMirrorRegistry {
     private let sessionActionStore = SessionActionStore()
     private var sessionActionConnections: [ObjectIdentifier: InteractiveClientConnection] = [:]
 
+    private let iosInstallService = SessionIOSInstallService()
+    private var iosInstallConnections: [ObjectIdentifier: InteractiveClientConnection] = [:]
+
+    func openIOSInstall(
+        _ arguments: OpenIOSInstallArguments, for sessionID: SessionID, participantID: String,
+        completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void
+    ) {
+        guard let session = ProjectStore.shared.session(withID: sessionID),
+              RemoteSessionAccess.isVisible(session), !session.usesNativeUI else {
+            completion(.failure("Direct iPhone installs require an available terminal chat. In native chat, provide the signed install link."))
+            return
+        }
+        let endpoints = iosInstallConnections.compactMap { key, entry -> SessionIOSInstallService.Endpoint? in
+            let connection = entry.connection
+            guard sessionByConnection[key] == sessionID,
+                  let peer = connection.authenticatedPeer, peer.deviceID != nil else { return nil }
+            return SessionIOSInstallService.Endpoint(id: key,
+                participantID: peer.authorization.collaborationParticipantID,
+                isCurrent: { [weak self, weak connection] in
+                    guard let self, let connection else { return false }
+                    return entry.authorizationIsCurrent() && self.isAttached(connection, to: sessionID)
+                        && !peer.authorization.isExpired
+                        && self.canWrite(sessionID: sessionID, authorization: peer.authorization)
+                }, send: { connection.sendIOSInstall($0) })
+        }
+        iosInstallService.open(sessionID: sessionID, participantID: participantID, endpoints: endpoints, publish: {
+            let publication = try sessionActionStore.publish([
+                RemoteSessionAction(id: "install", kind: .install, label: arguments.label, value: arguments.installURL)
+            ], for: sessionID, lifetime: arguments.expiresInSeconds ?? RemoteSessionActionPolicy.defaultLifetime)
+            _ = broadcastSessionActions(publication, sessionID: sessionID)
+            return publication
+        }, completion: completion)
+    }
+
     func showActions(_ arguments: ShowActionsArguments, for sessionID: SessionID) -> MCPToolResult {
         guard let session = ProjectStore.shared.session(withID: sessionID),
               RemoteSessionAccess.isVisible(session) else { return .failure("This chat is no longer available.") }
@@ -501,6 +535,15 @@ final class RemoteSessionMirrorRegistry {
             if let publication = sessionActionStore.current(for: sessionID) {
                 connection.sendSessionActions(publication)
             }
+        case RemoteIOSInstallRequest.readyType:
+            guard sessionActionConnections[key] != nil,
+                  iosInstallConnections[key] != nil || iosInstallConnections.count < Self.maximumInteractiveClientConnections else { return }
+            iosInstallConnections[key] = InteractiveClientConnection(
+                connection: connection, authorizationIsCurrent: authorizationIsCurrent)
+        case RemoteIOSInstallRequest.resultType:
+            guard iosInstallConnections[key] != nil, let requestID = message.requestID,
+                  let state = message.state, let result = RemoteIOSInstallResult(rawValue: state) else { return }
+            iosInstallService.receive(requestID: requestID, result: result, endpointID: key, sessionID: sessionID)
         case RemoteSessionActionPolicy.dismissType:
             guard sessionActionConnections[key] != nil, let publicationID = message.requestID,
                   let update = sessionActionStore.dismiss(
@@ -1910,6 +1953,8 @@ final class RemoteSessionMirrorRegistry {
         let key = ObjectIdentifier(connection)
         clipboardConnections[key] = nil
         sessionActionConnections[key] = nil
+        iosInstallConnections[key] = nil
+        iosInstallService.disconnect(key)
         SessionClipboardService.shared.disconnect(key)
         if let startupSessionID = startupSessionByConnection.removeValue(forKey: key),
            var starting = startingSessions[startupSessionID]
@@ -2102,6 +2147,8 @@ final class RemoteSessionMirrorRegistry {
         for key in clipboardConnections.keys { SessionClipboardService.shared.disconnect(key) }
         clipboardConnections.removeAll()
         sessionActionConnections.removeAll()
+        for key in iosInstallConnections.keys { iosInstallService.disconnect(key) }
+        iosInstallConnections.removeAll()
         invalidateMeCatalogue()
         for transaction in terminalHydrations.values {
             transaction.cancel()
