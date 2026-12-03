@@ -35,6 +35,7 @@ saw the betas.
 
 - Workrooms group waiting questions by person and chat, show who each question went to and
   offer more control over reminders and notifications.
+- The agent that asked a Workroom question can record an answer given in a comment or message.
 - Set account permissions for individual chats and choose which logins their subagents may use.
 - Settings use more consistent rows, sections and help across Mac and iPhone.
 - Isolated worktrees are named after the project and chat. Successful automation runs remove
@@ -49,6 +50,8 @@ saw the betas.
 - Face ID approvals reach paired owner devices over Threading Direct, including after pairing again.
 - iPhone chats handle older messages arriving during redraw, and recover more reliably after
   connection failures.
+- Workroom chat lists update their waiting counts when questions close.
+- Text-only filtering in Device Logs uses less CPU with a full log buffer.
 
 ## [0.11.1]
 
