@@ -929,6 +929,11 @@ final class MCPWireTests: XCTestCase {
       case .trafficHeaders: arguments = ["id": "1", "side": "response", "index": 0]
       case .webExtensionDevelopment: arguments = ["action": "inspect"]
       case .deviceLogs: arguments = ["action": "state"]
+      case .openIOSInstall:
+        arguments = [
+          "label": "Fixture app",
+          "install_url": "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.com%2Fmanifest.plist"
+        ]
       default: arguments = [:]
       }
       let payload = try JSONSerialization.data(

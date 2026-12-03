@@ -156,6 +156,12 @@ final class MarketingWindowRenderTests: HostedStoreTestCase {
         AppThemeLibrary.apply(theme)
         AppThemePalette.set(theme)
         NSApp.appearance = appearance
+        defer {
+            AppThemeLibrary.apply(originalTheme)
+            AppThemePalette.set(originalTheme)
+            WindowBackdrop.set(originalBackdrop)
+            NSApp.appearance = originalAppearance
+        }
 
         let workspace = try makeWorkspace()
         defer {
@@ -165,10 +171,6 @@ final class MarketingWindowRenderTests: HostedStoreTestCase {
             }
             ProjectStore.shared.removeProject(id: workspace.project.id)
             try? FileManager.default.removeItem(at: workspace.containerURL)
-            AppThemeLibrary.apply(originalTheme)
-            AppThemePalette.set(originalTheme)
-            WindowBackdrop.set(originalBackdrop)
-            NSApp.appearance = originalAppearance
         }
 
         for scene in scenes {
@@ -469,10 +471,15 @@ final class MarketingWindowRenderTests: HostedStoreTestCase {
                 // The model and effort the recorded provider turns name, so the session's own
                 // chrome agrees with its terminal instead of reporting this machine's defaults.
                 model: entry.kind == .codex ? "gpt-5.6-sol" : "fable",
-                reasoningEffort: "xhigh",
                 usesNativeUI: false,
                 title: entry.title
             ))
+            // These are saved conversations from the recordings, not new launches against this
+            // machine's current model catalogue. Restore the recorded effort after creating the
+            // fixture record so an expired Codex model cannot make the capture depend on a login.
+            XCTAssertTrue(store.update(sessionID: session.id) {
+                XCTAssertTrue($0.setReasoningEffort("xhigh"))
+            }.succeeded)
             // Every story session is materialized by the test before it is selected. Should any
             // path try to start one anyway, it fails here instead of reaching a provider.
             XCTAssertTrue(AgentRuntime.shared.installFixtureLaunchPlan(for: session.id) { _, _, _ in

@@ -74,6 +74,7 @@ final class SimulatorAgentToolTests: HostedStoreTestCase {
         XCTAssertEqual(group.tools.compactMap(\.builtInTool), [
             .simulatorPrepare,
             .simulatorInstallLaunch,
+            .iosInstallGuide,
             .simulatorScreenshot,
             .simulatorSnapshot,
             .simulatorAnnotations,

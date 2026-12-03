@@ -11,6 +11,7 @@ final class SidebarRevealFocusTests: HostedStoreTestCase {
 
     @MainActor
     func testRevealShowsTheNativeSidebarAndSelectsTheActiveProject() throws {
+        try activateHost()
         let controller = makeMainWindowController(initialFramePlan: .useDefaultFrame)
         defer {
             if let window = controller.window {
@@ -30,6 +31,12 @@ final class SidebarRevealFocusTests: HostedStoreTestCase {
         controller.sidebarViewController.mountInitialTreeIfNeeded()
         controller.projectSidebar(controller.sidebarViewController, didSelectProject: project.id)
         XCTAssertEqual(controller.currentProjectID, project.id)
+
+        // This case asks the real outline to take keyboard focus too. Give that request the
+        // visible key window the sibling keyboard test already requires.
+        let window = try XCTUnwrap(controller.window)
+        window.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(waitUntil { window.isKeyWindow }, "the reveal fixture does not own the keyboard")
 
         let sidebarItem = try XCTUnwrap(controller.splitViewController.splitViewItems.first)
         controller.splitViewController.setCollapsed(false, on: sidebarItem, animated: false)
