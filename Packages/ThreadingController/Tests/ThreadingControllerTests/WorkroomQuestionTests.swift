@@ -603,6 +603,84 @@ struct WorkroomQuestionTests {
         }
     }
 
+    /// The owner answered in a comment, "A" in their own words, and the agent that asked had its
+    /// answer while the question went on waiting in the person's inbox, marked new, for days.
+    @Test func theAgentRecordsAnAnswerTheOwnerGaveInAComment() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let (participant, _) = try await participantToken(f)
+        let person = participant.person.id
+        let question = try await ask(f)
+        let note = try await f.store.ownerCommentOnWorkroomQuestion(question.id, ownerName: "David",
+                                                                    text: "Granska, det stämmer.")
+        let mail = try #require(try await f.store.inbox(f.session).items.first)
+        #expect(mail.message.envelope.text.contains("workroom_respond, action answered"))
+        let values = [WorkroomFieldAnswer(field: "rule", values: ["review"]),
+                      WorkroomFieldAnswer(field: "agree", values: ["agree"])]
+        let recorded = try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: values,
+                                                              message: "Tack, då granskar vi.")
+        #expect(recorded.changed && recorded.answer.revision == 1)
+        #expect(recorded.answer.recordedBy == .agent && recorded.answer.from == note.id)
+        #expect(recorded.answer.comment == "Granska, det stämmer." && recorded.answer.person == person)
+        // Answered as from the form: no longer waiting or new, the person's mail settled.
+        let detail = try await f.store.workroomQuestionDetail(question.id)
+        #expect(detail.question.state == .answered && detail.question.answerRevision == 1)
+        #expect(detail.answers == [recorded.answer])
+        #expect(try await f.store.participantInbox(person: person, filter: .replies).items.isEmpty)
+        #expect(try await f.store.participantWaitingCount(person: person) == 0)
+        // The agent's words join the conversation without marking it new again.
+        #expect(detail.notes.map(\.author) == [.owner, .agent])
+        let again = try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: values, message: "")
+        #expect(!again.changed && again.answer == recorded.answer)
+        // The person confirming it through the form gives an answer of their own.
+        let receipt = try await f.store.participantAnswer(person: person, id: question.id, answers: values, comment: "")
+        #expect(receipt.question.answerRevision == 2)
+        let own = try #require(try await f.store.workroomQuestionDetail(question.id).answers.last)
+        #expect(own.recordedBy == nil && own.from == nil)
+    }
+
+    @Test func anAgentRecordsOnlyWordsWrittenToItAndOnlyValuesTheFormTakes() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let (participant, _) = try await participantToken(f)
+        let person = participant.person.id
+        let question = try await ask(f)
+        let values = [WorkroomFieldAnswer(field: "rule", values: ["keep"]),
+                      WorkroomFieldAnswer(field: "agree", values: ["agree"])]
+        await #expect(throws: ControllerError.invalidInput("answer_message")) {
+            try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: values, message: "")
+        }
+        // A message to the owner is not an answer to the agent.
+        _ = try await f.store.participantWriteToOwner(person: person, id: question.id, text: "Det här är Davids beslut.")
+        await #expect(throws: ControllerError.invalidInput("answer_message")) {
+            try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: values, message: "")
+        }
+        _ = try await f.store.participantClarify(person: person, id: question.id, text: "Behåll, vi har redan granskat.")
+        await #expect(throws: ControllerError.invalidInput("answer_required")) {
+            try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: [values[0]], message: "")
+        }
+        await #expect(throws: ControllerError.invalidInput("answer_choice")) {
+            try await f.store.recordWorkroomAnswer(question.id, asker: f.session,
+                                                   answers: [WorkroomFieldAnswer(field: "rule", values: ["maybe"]), values[1]],
+                                                   message: "")
+        }
+        let stranger = MailAddress(host: f.host, kind: .session, id: UUID())
+        await #expect(throws: ControllerError.notFound) {
+            try await f.store.recordWorkroomAnswer(question.id, asker: stranger, answers: values, message: "")
+        }
+        let recorded = try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: values, message: "")
+        #expect(recorded.answer.comment == "Behåll, vi har redan granskat.")
+        // An answer the person gives through the form after their message leaves nothing to record.
+        _ = try await f.store.participantAnswer(person: person, id: question.id, answers: values, comment: "Ändrat")
+        await #expect(throws: ControllerError.invalidInput("answer_message")) {
+            try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: values, message: "")
+        }
+        _ = try await f.store.withdrawWorkroomQuestion(question.id, asker: f.session, reason: "")
+        await #expect(throws: ControllerError.conflict) {
+            try await f.store.recordWorkroomAnswer(question.id, asker: f.session, answers: values, message: "")
+        }
+    }
+
     @Test func theOwnerPagesEveryQuestionNewestFirst() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.directory) }

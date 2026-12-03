@@ -4294,8 +4294,10 @@ switch it on in **Settings ▸ Workrooms**.
     themselves — a question's badge says when it was answered, declined or withdrawn, and its
     second line when the person first opened it.
   - Click a question to read its conversation and write a comment; the person sees it and the
-    chat gets it as mail. **Close Room…** asks first and says what closing withdraws and who is
-    told; its questions and answers stay.
+    chat gets it as mail. When your comment, or the person's own message, answers the question in
+    free text, the chat saves it as the answer: the question counts as answered and stops waiting,
+    and its answer says whose words it is and that the agent saved it. **Close Room…** asks first
+    and says what closing withdraws and who is told; its questions and answers stay.
 - **Extending a link.** In **Settings ▸ Workrooms ▸ Answer in a browser**, choose **Extend Link…** beside a person,
   or use **Extend Workroom Link…** in the command palette. This adds seven days to the existing
   unused invitation, keeping the same URL. An expired unused link gets seven days from now.

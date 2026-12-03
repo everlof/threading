@@ -39,7 +39,7 @@ enum PortalKey: CaseIterable {
     case inboxTitle, inboxEmpty, repliesTitle, openTitle, recentTitle, more, from, newMessage
     case stateOpen, stateAnswered, stateDeclined, stateWithdrawn
     case backToInbox, nextQuestion, allDone, background, evidence, sourceToVerify
-    case yourAnswer, answerChanged, changeAnswer, comment, answerText, submit, update, optional
+    case yourAnswer, answerChanged, answerSaved, changeAnswer, comment, answerText, submit, update, optional
     case yes, no, agree, disagree, unsure
     case saved, freshNotice, freshShow
     case composeTo, composeHelp, composeSubmit, composeFirst
@@ -89,6 +89,7 @@ struct PortalText {
         .sourceToVerify: "Source to verify: %@",
         .yourAnswer: "Your answer",
         .answerChanged: "Changed answer",
+        .answerSaved: "Answered in free text, saved by the agent",
         .changeAnswer: "Change your answer",
         .comment: "Comment (optional)",
         .answerText: "Your answer",
@@ -182,6 +183,7 @@ struct PortalText {
         .sourceToVerify: "Källa att verifiera: %@",
         .yourAnswer: "Ditt svar",
         .answerChanged: "Ändrat svar",
+        .answerSaved: "Svarat i fritext, sparat av agenten",
         .changeAnswer: "Ändra ditt svar",
         .comment: "Kommentar (valfri)",
         .answerText: "Ditt svar",

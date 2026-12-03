@@ -88,8 +88,11 @@ struct PortalRenderer {
         body += "</article>"
         if writable {
             let latest = detail.answers.last
+            // A recorded answer's comment is the words it was read from, perhaps the owner's: not
+            // the person's own comment to start from.
+            let comment = latest?.recordedBy == nil ? latest?.comment : nil
             let form = answerForm(question, formToken: formToken, values: submitted ?? latest?.answers ?? [],
-                                  comment: submittedComment ?? latest?.comment ?? "", revising: latest != nil)
+                                  comment: submittedComment ?? comment ?? "", revising: latest != nil)
             if latest == nil {
                 body += form
             } else {
@@ -225,7 +228,8 @@ struct PortalRenderer {
     // MARK: Conversation
 
     private enum Entry {
-        case answer(WorkroomAnswer)
+        /// `writer` is the message an agent recorded the answer from; nil for the person's own.
+        case answer(WorkroomAnswer, writer: WorkroomNote?)
         case note(WorkroomNote)
     }
 
@@ -233,7 +237,10 @@ struct PortalRenderer {
     private static func entries(_ detail: WorkroomQuestionDetail) -> [Entry] {
         detail.timeline.compactMap { entry in
             switch entry {
-            case .answer(let index): return detail.answers.indices.contains(index) ? .answer(detail.answers[index]) : nil
+            case .answer(let index):
+                guard detail.answers.indices.contains(index) else { return nil }
+                let answer = detail.answers[index]
+                return .answer(answer, writer: answer.from.flatMap { id in detail.notes.first { $0.id == id } })
             case .note(let index): return detail.notes.indices.contains(index) ? .note(detail.notes[index]) : nil
             }
         }
@@ -242,9 +249,16 @@ struct PortalRenderer {
     private func entry(_ entry: Entry, question: WorkroomQuestion, latest: Bool) -> String {
         let anchor = latest ? " id=\"\(Self.latestAnchor)\"" : ""
         switch entry {
-        case .answer(let answer):
-            var html = "<li class=\"msg person\"\(anchor)><p class=\"who\">\(e(text[.noteYou])) · \(time(answer.at))</p>"
-            html += "<p class=\"kind\">\(e(text[answer.revision == 1 ? .yourAnswer : .answerChanged]))</p>"
+        case .answer(let answer, let writer):
+            // An answer the agent recorded from the owner's comment is the owner's words, and says so.
+            let byOwner = writer?.author == .owner
+            var html = "<li class=\"msg \(byOwner ? "agent owner" : "person")\"\(anchor)><p class=\"who\">"
+            html += byOwner
+                ? "\(e(writer?.name ?? text[.noteOwner])) <span class=\"tag\">\(e(text[.noteOwner]))</span>"
+                : e(text[.noteYou])
+            html += " · \(time(answer.at))</p>"
+            let kind: PortalKey = answer.recordedBy != nil ? .answerSaved : answer.revision == 1 ? .yourAnswer : .answerChanged
+            html += "<p class=\"kind\">\(e(text[kind]))</p>"
             let shown = question.draft.form.fields.compactMap { field -> (WorkroomField, [String])? in
                 guard let values = answer.answers.first(where: { $0.field == field.id })?.values, !values.isEmpty else { return nil }
                 return (field, values)
@@ -256,7 +270,11 @@ struct PortalRenderer {
                 }
                 html += "</dl>"
             }
-            if !answer.comment.isEmpty { html += "<p class=\"pre\">\(e(answer.comment))</p>" }
+            if !answer.comment.isEmpty {
+                html += byOwner
+                    ? "<div class=\"md\">\(MarkdownHTML.render(markdown: answer.comment))</div>"
+                    : "<p class=\"pre\">\(e(answer.comment))</p>"
+            }
             return html + "</li>"
         case .note(let note):
             let side: String

@@ -168,6 +168,20 @@ and a person's inbox is ordered like one.
   anew. The same draft again changes nothing and sends nothing, so a retry is safe. No earlier
   version is kept beyond the message, since nothing answered refers to it. A draft the phone kept
   across the edit sends no choice the question no longer offers.
+- **An answer in words is recorded by the agent that asked.** The owner answered from a phone
+  in comments ("A", "Ja") and the agent replied "Tack, då gäller a", yet each question stayed open:
+  on 2026-12-03 one chat had 22 waiting, 14 of them marked new for days, and the person could not
+  tell what still needed them. `workroom_respond` with `action: answered` and the form's values the
+  agent read (`recordWorkroomAnswer`) stores an ordinary `workroomAnswer` revision with
+  `recordedBy: agent`, `from` the message, and the message's words as its comment. The message is
+  the newest owner comment or person message to the agent; one written to the owner is not an
+  answer, and an answer the person gave through the form after it leaves nothing to record. The
+  values are validated as the person's would be, the question becomes answered, its mark is cleared
+  and its mail settled. The agent's optional text joins the conversation without a mark, and nobody
+  is notified: whoever wrote the words already knows. The mail of every owner comment and person
+  message says how (`answeredHint`). Every surface names the answer as its writer's and says the
+  agent saved it, and the words never prefill the person's own comment; the person can still give
+  their own revision through the form, which is never taken for a repeat of the recorded one.
 - **An agent's message must reach a person who is not looking.** Without that, a follow-up on an
   answered question sat in a section nobody reopens. A `workroomReply` record (key: the question,
   `parent`: the person, a 280-byte preview) marks it. It is written again on each agent message, so
@@ -364,7 +378,9 @@ from their own phone.
   the owner's name (the person chosen for the owner's own questions, else the macOS full name). The
   person sees it as a new message; the asking session hears it as a reply on the question's mail,
   sent from the person's mailbox because that is the reply the question's chain admits, with words
-  that say the owner wrote it. A view-only owner device reads but does not comment.
+  that say the owner wrote it. A view-only owner device reads but does not comment. A comment that
+  answers the question becomes its answer only when the asking agent records it (*An answer in
+  words is recorded by the agent that asked*, above); the owner's device still never answers.
 - **A chat's questions from its Workspace.** The owner's phone lists one chat's questions, to
   whoever they went to, under **Linked Workroom** in that chat's Workspace drawer, and opens each in
   the drawer's own stack. `inbox` and `state` take `session=<id>` (`RemoteWorkroomPath.sessionQuery`)
@@ -660,7 +676,7 @@ work stays on `ControllerStore`'s actor. Settings retains its existing bounded p
 | `workroomPerson` | person UUID; `key` = handle | owner-added, or added on an approved opening; `removed` revokes every device and invitation |
 | `workroomPublication` | room id | private (absent) → open (expiry) → closed; closing withdraws the room's open questions |
 | `workroomAsk` | question id; `parent` room; `scope` asker | immutable draft and git context; state, answer revision and note count |
-| `workroomAnswer` | `<question>/<revision>` | immutable; validated against the form |
+| `workroomAnswer` | `<question>/<revision>` | immutable; validated against the form; `recordedBy: agent` and `from` (a note) when the asking agent recorded an answer given in words |
 | `workroomNote` | UUID; `parent` question | clarification (person), response (agent), comment (owner, with `name`), decline, withdrawal |
 | `workroomInvitation` | SHA-256 of the token; `parent` person | single use, 7 days; a new one revokes the pending one |
 | `workroomDevice` | SHA-256 of the session token; `parent` person | 30 days; at most 20 live per person |

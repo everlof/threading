@@ -276,6 +276,19 @@ final class WorkroomAgentCommandService {
                     Sent. It is in the question's conversation, and the person's inbox shows it as a new \
                     message; an open page shows it within seconds. Their reply arrives as mail.
                     """)
+            case "answered":
+                let answers = (arguments.answers ?? []).map { WorkroomFieldAnswer(field: $0.field, values: $0.values) }
+                let recorded = try await store.recordWorkroomAnswer(id, asker: caller.address, answers: answers,
+                                                                    message: arguments.text ?? "")
+                guard recorded.changed else {
+                    return .success("Question \(id) already has this answer from that message; nothing changed.")
+                }
+                NotificationCenter.default.post(WorkroomStatusDidChange())
+                return .success("""
+                    Recorded revision \(recorded.answer.revision) of question \(id) from their message. It counts \
+                    as answered, no longer waits in their inbox, and shows where the answer came from. Nobody is \
+                    notified.
+                    """)
             case "withdraw":
                 let question = try await store.withdrawWorkroomQuestion(id, asker: caller.address,
                                                                          reason: arguments.text ?? "")
@@ -300,7 +313,7 @@ final class WorkroomAgentCommandService {
                     the person sees your text in its conversation. The user's comment arrives as mail.
                     """)
             default:
-                return .failure("action must be message, withdraw or owner.")
+                return .failure("action must be message, answered, withdraw or owner.")
             }
         }
     }
@@ -522,6 +535,15 @@ final class WorkroomAgentCommandService {
             case "field_options": return "single_choice and multi_choice need 2 to 8 options; other kinds take none."
             case "form_fields": return "At most \(WorkroomLimits.fields) fields."
             case "evidence": return "At most \(WorkroomLimits.evidence) evidence items."
+            case "answer_message":
+                return """
+                    There is nothing to record: neither the user nor the person has written about this question \
+                    since it was last answered. Ask them with action message instead.
+                    """
+            case "answer_required": return "answers needs a value for every required field of the question's form."
+            case "answer_field": return "answers may name each of the form's field ids once, and no other."
+            case "answer_choice": return "A choice's values must be option ids from that field, one for single_choice."
+            case "answer_revisions": return "This question has \(WorkroomLimits.answerRevisions) answers already; ask a new question."
             default: return "\(field) is not valid; check its length and shape."
             }
         default: return error.description

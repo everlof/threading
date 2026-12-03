@@ -319,6 +319,24 @@ struct WorkroomPortalTests {
         #expect(page.contains("Menar ni **alla** prover?"), "the person's own words were reformatted")
     }
 
+    /// An answer the agent recorded from the owner's comment is the owner's words: it is named as
+    /// theirs, and it does not start the person's own next answer.
+    @Test func anAnswerRecordedFromTheOwnersCommentIsTheirsNotThePersons() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let session = try await signIn(f)
+        _ = try await f.store.ownerCommentOnWorkroomQuestion(f.question.id, ownerName: "David", text: "Granska den.")
+        _ = try await f.store.recordWorkroomAnswer(f.question.id, asker: f.session,
+                                                   answers: [WorkroomFieldAnswer(field: "rule", values: ["review"])],
+                                                   message: "")
+        let page = body(await f.portal.handle(request("GET", "/q/\(f.question.id)", cookie: session)))
+        #expect(page.contains("<p class=\"kind\">Svarat i fritext, sparat av agenten</p>"))
+        // Named as the owner twice: on their comment, and on the answer read from it.
+        #expect(page.components(separatedBy: "<p class=\"who\">David <span class=\"tag\">ägare</span>").count == 3)
+        #expect(!page.contains("Ditt svar"), "it is not the person's own answer")
+        #expect(page.contains("maxlength=\"\(WorkroomLimits.commentBytes)\"></textarea>"), "the person's comment starts empty")
+    }
+
     /// Writes a signed-in inbox and conversation, with the stylesheet and script beside them, to
     /// `THREADING_RENDER_OUT` for review at phone width. Without it the pages are only checked.
     @Test func rendersTheInboxAndAConversationForReview() async throws {

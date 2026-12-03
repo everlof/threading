@@ -562,6 +562,17 @@
         }
       }
     },
+    "%@ answered in free text, saved by the agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ svarade i fritext, sparat av agenten"
+          }
+        }
+      }
+    },
     "%@ archived “%@”" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -128,13 +128,40 @@ struct WorkroomRespondArguments: Codable, Sendable {
   let questionID: String?
   let action: String?
   let text: String?
+  /// With action answered: the form's values the agent read from the words.
+  let answers: [WorkroomRespondAnswer]?
 
-  private enum CodingKeys: String, CodingKey { case questionID = "question_id", action, text }
+  private enum CodingKeys: String, CodingKey { case questionID = "question_id", action, text, answers }
 
-  init(questionID: String?, action: String?, text: String?) {
+  init(questionID: String?, action: String?, text: String?, answers: [WorkroomRespondAnswer]? = nil) {
     self.questionID = questionID
     self.action = action
     self.text = text
+    self.answers = answers
+  }
+}
+
+/// One field's value as an agent reads it from what was written. `values` also takes a single
+/// string, since a choice is one value and that is how an agent tends to write it.
+struct WorkroomRespondAnswer: Codable, Sendable, Equatable {
+  let field: String
+  let values: [String]
+
+  private enum CodingKeys: String, CodingKey { case field, values }
+
+  init(field: String, values: [String]) {
+    self.field = field
+    self.values = values
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    field = try container.decode(String.self, forKey: .field)
+    if let one = try? container.decode(String.self, forKey: .values) {
+      values = [one]
+    } else {
+      values = try container.decode([String].self, forKey: .values)
+    }
   }
 }
 
@@ -449,7 +476,7 @@ extension MCPTools {
         readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true
       ),
       title: "Respond in workroom",
-      detail: "Write in a question's conversation, or withdraw it.",
+      detail: "Write in a question's conversation, record an answer given in words, or withdraw it.",
       symbol: "arrowshape.turn.up.left",
       decodeArguments: { container in
         try container.decodeIfPresent(WorkroomRespondArguments.self, forKey: .arguments)
@@ -464,7 +491,12 @@ extension MCPTools {
         action "message" writes in it: answer what they asked, ask a follow-up about their \
         answer, or thank them — open or answered, it shows as a new message in their inbox and \
         an open page shows it within seconds; their reply arrives as mail. Keep one decision per \
-        question; ask a new question for a new decision. action "withdraw" closes a question \
+        question; ask a new question for a new decision. action "answered" records an answer \
+        given in words instead of the form: when the user's comment or the person's own message \
+        answers the question, pass the form's values you read from it as answers. The newest \
+        such message becomes the answer's text, the question counts as answered and stops \
+        waiting in their inbox; text is optional, kept in the conversation without notifying \
+        anyone, so do not also send a thank-you message. action "withdraw" closes a question \
         that is no longer needed, with text as the reason they see. action "owner" brings in the \
         user who owns this Mac: use it when the person asks for them — by name, role or any \
         wording — or the decision is the user's. The user is notified on this Mac and their \
@@ -473,8 +505,24 @@ extension MCPTools {
       inputSchema: MCPInputSchema(
         properties: [
           "question_id": MCPPropertySchema(type: .string, description: "A question this session asked."),
-          "action": MCPPropertySchema(type: .string, description: "message, withdraw or owner."),
-          "text": MCPPropertySchema(type: .string, description: "Your message (Markdown), the reason, or for owner what the user should look at; at most 4 KiB, in the reader's language.")
+          "action": MCPPropertySchema(type: .string, description: "message, answered, withdraw or owner."),
+          "text": MCPPropertySchema(type: .string, description: "Your message (Markdown), the reason, or for owner what the user should look at; at most 4 KiB, in the reader's language."),
+          "answers": MCPPropertySchema(
+            type: .array,
+            description: "With answered: a value for each required field of the form, read from what they wrote.",
+            items: MCPArrayItemSchema(
+              type: .object,
+              properties: [
+                "field": MCPPropertySchema(type: .string, description: "The field's id in the question's form."),
+                "values": MCPPropertySchema(
+                  type: .array,
+                  description: "Option ids for a choice; yes or no; agree, disagree or unsure; or one number or text.",
+                  items: MCPArrayItemSchema(type: .string, description: "One value.")
+                )
+              ],
+              required: ["field", "values"]
+            )
+          )
         ],
         required: ["question_id", "action"]
       )

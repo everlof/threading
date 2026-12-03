@@ -411,6 +411,9 @@ final class WorkroomPaneFeed {
         let entries = question.entries.map { entry in
             let heading: String
             switch entry.kind {
+            // Whose words the answer is, and that the agent put them on record.
+            case .answer where entry.recordedBy == .agent:
+                heading = L10n.format("%@ answered in free text, saved by the agent", entry.authorName)
             case .answer:
                 heading = (entry.revision ?? 1) > 1
                     ? L10n.format("%@ changed the answer", entry.authorName) : L10n.format("%@ answered", entry.authorName)

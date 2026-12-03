@@ -2514,6 +2514,17 @@
         }
       }
     },
+    "Answered in free text, saved by the agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svarat i fritext, sparat av agenten"
+          }
+        }
+      }
+    },
     "Anyone who accepts can start the shell and run commands as your Mac user. The project folder is only its starting directory, not a security boundary." : {
       "extractionState" : "manual",
       "localizations" : {

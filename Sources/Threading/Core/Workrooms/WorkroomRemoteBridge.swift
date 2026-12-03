@@ -436,7 +436,9 @@ enum WorkroomRemoteBridge {
             state: RemoteWorkroomQuestionState(rawValue: question.state.rawValue),
             entries: entries(detail, ownerName: ownerName),
             latestAnswer: (latest?.answers ?? []).map { RemoteWorkroomFieldAnswerDTO(field: $0.field, values: $0.values) },
-            latestComment: latest?.comment ?? "",
+            // A recorded answer's comment is words from a message, perhaps the owner's: they are
+            // not the person's own comment to start their next answer from.
+            latestComment: latest?.recordedBy == nil ? latest?.comment ?? "" : "",
             canAnswer: isParticipant && writable,
             canMessage: writable && (isParticipant || canComment),
             canDecline: isParticipant && question.state == .open,
@@ -475,10 +477,15 @@ enum WorkroomRemoteBridge {
                         value: WorkroomAnswerDisplay.value(field, values: values, language: question.draft.language)
                     )
                 }
+                // An answer the agent recorded is in the words of whoever wrote them, so it reads
+                // as theirs: the owner's comment is the owner's answer, not the person's.
+                let writer = answer.from.flatMap { id in detail.notes.first { $0.id == id } }
+                let (author, name) = writer.map { Self.speaker(of: $0, in: detail) } ?? (.person, detail.personName)
                 return RemoteWorkroomEntryDTO(
-                    id: "\(question.id)/\(answer.revision)", kind: .answer, author: .person,
-                    authorName: detail.personName, at: seconds(answer.at), text: answer.comment,
-                    shown: shown, revision: answer.revision
+                    id: "\(question.id)/\(answer.revision)", kind: .answer, author: author,
+                    authorName: name, at: seconds(answer.at), text: answer.comment,
+                    shown: shown, revision: answer.revision,
+                    recordedBy: answer.recordedBy.map { RemoteWorkroomAuthor(rawValue: $0.rawValue) }
                 )
             case let .note(index):
                 guard detail.notes.indices.contains(index) else { return nil }
@@ -489,13 +496,7 @@ enum WorkroomRemoteBridge {
                 case .decline: kind = .decline
                 case .withdrawal: kind = .withdrawal
                 }
-                let author: RemoteWorkroomAuthor
-                let name: String
-                switch note.author {
-                case .person: author = .person; name = detail.personName
-                case .agent: author = .agent; name = question.askerName
-                case .owner: author = .owner; name = note.name ?? WorkroomRemoteDefaults.ownerFallbackName
-                }
+                let (author, name) = Self.speaker(of: note, in: detail)
                 let toOwner = note.to == .owner
                 return RemoteWorkroomEntryDTO(
                     id: note.id.uuidString.lowercased(), kind: kind, author: author, authorName: name,
@@ -504,6 +505,15 @@ enum WorkroomRemoteBridge {
                     toName: toOwner ? ownerName ?? WorkroomRemoteDefaults.ownerFallbackName : nil
                 )
             }
+        }
+    }
+
+    /// Who wrote a note, as the conversation names them.
+    private static func speaker(of note: WorkroomNote, in detail: WorkroomQuestionDetail) -> (RemoteWorkroomAuthor, String) {
+        switch note.author {
+        case .person: return (.person, detail.personName)
+        case .agent: return (.agent, detail.question.askerName)
+        case .owner: return (.owner, note.name ?? WorkroomRemoteDefaults.ownerFallbackName)
         }
     }
 

@@ -168,6 +168,20 @@ final class WorkroomHostTests: XCTestCase {
         XCTAssertTrue(capacityMessage.contains("waiting does not free capacity"))
     }
 
+    /// An agent recording an answer given in words writes each field's values as a list, or a choice
+    /// as the one string it is, and is told in words what it got wrong.
+    func testAnsweredTakesAFieldsValuesAsAListOrOneString() throws {
+        let json = #"{"question_id":"q","action":"answered","answers":[{"field":"val","values":"tre"},{"field":"kommentar","values":["Ja"]}]}"#
+        let arguments = try JSONDecoder().decode(WorkroomRespondArguments.self, from: Data(json.utf8))
+        XCTAssertEqual(arguments.action, "answered")
+        XCTAssertEqual(arguments.answers, [WorkroomRespondAnswer(field: "val", values: ["tre"]),
+                                           WorkroomRespondAnswer(field: "kommentar", values: ["Ja"])])
+        let nothing = WorkroomAgentCommandService.words(for: ControllerError.invalidInput("answer_message"))
+        XCTAssertTrue(nothing.contains("nothing to record"))
+        XCTAssertTrue(WorkroomAgentCommandService.words(for: ControllerError.invalidInput("answer_required"))
+            .contains("every required field"))
+    }
+
     // MARK: - Helpers
 
     private func git(_ arguments: String...) throws {

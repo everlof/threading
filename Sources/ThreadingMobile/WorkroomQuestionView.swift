@@ -1140,6 +1140,12 @@ struct WorkroomEntryBubble: View {
                 if let kindTitle {
                     Text(kindTitle).font(.subheadline.weight(.semibold))
                 }
+                if entry.recordedBy == .agent {
+                    // An answer given in a message reads as its writer's; this says who put it on record.
+                    Text(MobileL10n.string("Answered in free text, saved by the agent"))
+                        .font(.caption)
+                        .foregroundStyle(theme.secondaryLabel)
+                }
                 ForEach(Array(entry.shown.enumerated()), id: \.offset) { _, shown in
                     VStack(alignment: .leading, spacing: 0) {
                         Text(shown.label).font(.caption).foregroundStyle(theme.secondaryLabel)

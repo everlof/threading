@@ -542,10 +542,15 @@ public struct RemoteWorkroomEntryDTO: Codable, Equatable, Identifiable, Sendable
     /// other entry, and from a Mac older than addressed messages.
     public let to: RemoteWorkroomAuthor?
     public let toName: String?
+    /// `agent` on an answer given in words, the owner's comment or the person's own message, that
+    /// the asking agent put on record; `author` is then whoever wrote the words and `text` the
+    /// words. Nil on an answer the person gave through the form, and from a Mac older than such
+    /// answers, which a phone reads as the person's own as it always did.
+    public let recordedBy: RemoteWorkroomAuthor?
 
     public init(id: String, kind: RemoteWorkroomEntryKind, author: RemoteWorkroomAuthor, authorName: String,
                 at: Double, text: String, shown: [RemoteWorkroomShownAnswerDTO], revision: Int?,
-                to: RemoteWorkroomAuthor? = nil, toName: String? = nil) {
+                to: RemoteWorkroomAuthor? = nil, toName: String? = nil, recordedBy: RemoteWorkroomAuthor? = nil) {
         self.id = id
         self.kind = kind
         self.author = author
@@ -556,6 +561,7 @@ public struct RemoteWorkroomEntryDTO: Codable, Equatable, Identifiable, Sendable
         self.revision = revision
         self.to = to
         self.toName = toName
+        self.recordedBy = recordedBy
     }
 }
 

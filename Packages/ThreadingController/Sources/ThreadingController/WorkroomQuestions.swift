@@ -70,6 +70,12 @@ public struct WorkroomAnswer: Codable, Equatable, Sendable {
     public let answers: [WorkroomFieldAnswer]
     public let comment: String
     public let at: String
+    /// `agent` when the asking agent put on record an answer given in words rather than the form;
+    /// the comment is then those words. Nil on every answer the person gave through the form, and
+    /// absent from every answer stored before agents could record one, which older readers ignore.
+    public var recordedBy: WorkroomNoteAuthor? = nil
+    /// The message the agent read it from: the owner's comment or the person's own message.
+    public var from: UUID? = nil
 }
 
 /// `owner` is whoever owns this Mac, commenting from a paired device; it is not a person of the
@@ -270,6 +276,47 @@ extension ControllerStore {
         }
     }
 
+    /// The answer came in words instead of the form: the owner's comment or the person's own
+    /// message. The agent that asked reads it and puts it on record, so the question is answered
+    /// rather than left waiting on a form nobody will fill in. `answers` are the form's values it
+    /// read from the words, validated as the person's own would be; the comment is the words
+    /// themselves, from the newest such message. A message the person wrote to the owner is not
+    /// one, and an answer the person gave through the form after it leaves nothing to record.
+    /// `message`, the agent's own words about it, joins the conversation without marking the
+    /// question: what the person wrote is answered, and the record already says so. Recording
+    /// the same values from the same message again changes nothing.
+    public func recordWorkroomAnswer(_ id: QuestionID, asker: MailAddress, answers: [WorkroomFieldAnswer],
+                                     message: String) throws -> (answer: WorkroomAnswer, changed: Bool) {
+        try Limits.text(message, field: "note", maximum: WorkroomLimits.noteBytes, empty: true)
+        return try db.transaction {
+            var question = try askedBy(id, asker: asker)
+            guard question.state == .open || question.state == .answered else { throw ControllerError.conflict }
+            guard let source = try answeringMessage(question) else { throw ControllerError.invalidInput("answer_message") }
+            try question.draft.form.validate(answers: answers)
+            if question.answerRevision > 0,
+               let latest: WorkroomAnswer = try optional("workroomAnswer", "\(id)/\(question.answerRevision)"),
+               latest.from == source.id, latest.answers == answers {
+                return (latest, false)
+            }
+            guard question.answerRevision < WorkroomLimits.answerRevisions else { throw ControllerError.invalidInput("answer_revisions") }
+            var answer = WorkroomAnswer(questionID: id, revision: question.answerRevision + 1, person: question.person,
+                                        answers: answers, comment: source.text, at: Self.now())
+            answer.recordedBy = .agent
+            answer.from = source.id
+            try insert("workroomAnswer", "\(id)/\(answer.revision)", parent: id.description, value: answer)
+            if !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                _ = try addNote(&question, author: .agent, kind: .response, text: message)
+            }
+            question.answerRevision = answer.revision
+            question.state = .answered
+            try saveQuestion(question)
+            try settleQuestionMail(question)
+            try clearReply(id)
+            try event("workroom.recorded", id.description)
+            return (answer, true)
+        }
+    }
+
     public func withdrawWorkroomQuestion(_ id: QuestionID, asker: MailAddress, reason: String) throws -> WorkroomQuestion {
         try Limits.text(reason, field: "note", maximum: WorkroomLimits.noteBytes, empty: true)
         return try db.transaction {
@@ -339,6 +386,7 @@ extension ControllerStore {
                 (question \(id)); \(Self.fenced(person.name)) sees it too:
                 \(text)
                 Reply with workroom_respond, action message, if it changes what you ask them.
+                \(Self.answeredHint)
                 """))
             try event("workroom.commented", id.description)
             return note
@@ -712,7 +760,8 @@ extension ControllerStore {
     }
 
     /// An answer revision. Re-submitting what the latest revision already says returns it, so a
-    /// double-posted form does not add a revision.
+    /// double-posted form does not add a revision. An answer the agent recorded from a message is
+    /// not one they gave, so confirming it through the form is their own revision.
     public func participantAnswer(person: WorkroomPersonID, id: QuestionID, answers: [WorkroomFieldAnswer],
                                   comment: String) throws -> WorkroomParticipantReceipt {
         try Limits.text(comment, field: "comment", maximum: WorkroomLimits.commentBytes, empty: true)
@@ -725,7 +774,7 @@ extension ControllerStore {
             }
             if question.answerRevision > 0,
                let latest: WorkroomAnswer = try optional("workroomAnswer", "\(id)/\(question.answerRevision)"),
-               latest.answers == answers, latest.comment == comment {
+               latest.recordedBy == nil, latest.answers == answers, latest.comment == comment {
                 return WorkroomParticipantReceipt(question: question, notified: question.asker)
             }
             guard question.answerRevision < WorkroomLimits.answerRevisions else { throw ControllerError.invalidInput("answer_revisions") }
@@ -761,6 +810,7 @@ extension ControllerStore {
                 (question \(id), \(question.state == .open ? "not answered yet" : "answered")):
                 \(text)
                 Reply with workroom_respond, action message; they see it in the question's conversation.
+                \(Self.answeredHint)
                 \(Self.ownerHint)
                 """))
             try event("workroom.clarification", id.description)
@@ -806,6 +856,13 @@ extension ControllerStore {
     static let ownerHint = """
         If they ask for the user who owns this Mac, by name or role, bring the user in with \
         workroom_respond, action owner.
+        """
+
+    /// An answer in words is still an answer: without this, a question the agent had its answer
+    /// to stayed open and waiting in the person's inbox while the agent said thank you.
+    static let answeredHint = """
+        If these words answer the question, record them with workroom_respond, action answered, \
+        and the form's values you read from them, instead of a thank-you message.
         """
 
     /// "I am not the right person" or "I cannot answer this". Closes the question.
@@ -885,6 +942,31 @@ extension ControllerStore {
                                             personName: try workroomPerson(question.person).name, answers: answers, notes: notes)
         detail.timeline = timeline
         return detail
+    }
+
+    /// The newest message that can be an answer in words: the owner's comment, or the person's own
+    /// message to the agent. Newest first through the conversation, bounded as `detail` is; an
+    /// answer the person gave through the form ends the search, since it is newer than any
+    /// message before it, while an answer an agent recorded is read past to the words it came from.
+    private func answeringMessage(_ question: WorkroomQuestion) throws -> WorkroomNote? {
+        let rows = try db.rows("""
+            SELECT kind,payload FROM record WHERE kind IN ('workroomAnswer','workroomNote') AND parent=?
+            ORDER BY sequence DESC LIMIT ?
+            """, [.text(question.id.description), .integer(Int64(WorkroomLimits.answerRevisions + WorkroomLimits.notes + 2))])
+        for row in rows {
+            if try row.text(0) == "workroomAnswer" {
+                let answer: WorkroomAnswer = try decode(row.text(1))
+                if answer.recordedBy == nil { return nil }
+                continue
+            }
+            let note: WorkroomNote = try decode(row.text(1))
+            switch (note.author, note.kind) {
+            case (.owner, .comment): return note
+            case (.person, .clarification) where note.to == nil: return note
+            default: continue
+            }
+        }
+        return nil
     }
 
     private func addNote(_ question: inout WorkroomQuestion, author: WorkroomNoteAuthor, kind: WorkroomNoteKind,

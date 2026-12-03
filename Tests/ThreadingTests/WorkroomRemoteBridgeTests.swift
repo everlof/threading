@@ -134,6 +134,30 @@ final class WorkroomRemoteBridgeTests: XCTestCase {
         XCTAssertEqual(dto.version, version)
     }
 
+    /// An answer the agent recorded from the owner's comment reads as the owner's wherever it is
+    /// projected, and the owner's words do not start the person's own next answer.
+    func testAnAnswerRecordedFromTheOwnersCommentIsTheOwners() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+        let (store, session, person, question) = (fixture.store, fixture.session, fixture.person, fixture.question)
+        _ = try await store.ownerCommentOnWorkroomQuestion(question.id, ownerName: "David", text: "Ja, granska.")
+        _ = try await store.recordWorkroomAnswer(
+            question.id, asker: session,
+            answers: [WorkroomFieldAnswer(field: "ok", values: [WorkroomYesNo.yes.rawValue])], message: "")
+
+        let detail = try await store.workroomQuestionDetail(question.id)
+        let dto = WorkroomRemoteBridge.project(detail, viewer: .participant(person.id), next: nil)
+        XCTAssertEqual(dto.entries.map(\.kind), [.message, .answer])
+        XCTAssertEqual(dto.entries.map(\.author), [.owner, .owner])
+        XCTAssertEqual(dto.entries.map(\.recordedBy), [nil, .agent])
+        XCTAssertEqual(dto.entries[1].authorName, "David")
+        XCTAssertEqual(dto.entries[1].text, "Ja, granska.")
+        XCTAssertEqual(dto.latestAnswer, [RemoteWorkroomFieldAnswerDTO(field: "ok", values: ["yes"])])
+        XCTAssertEqual(dto.latestComment, "", "the owner's words are not the person's comment")
+        let pane = WorkroomPaneFeed.detail(detail, seen: nil)
+        XCTAssertEqual(pane.entries.last?.heading, L10n.format("%@ answered in free text, saved by the agent", "David"))
+    }
+
     func testAPersonIsOfferedTheOwnerOnlyWhileTheOwnerTakesMessages() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
