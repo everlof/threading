@@ -194,7 +194,10 @@ class RecoveryTests(unittest.TestCase):
         self.children.append(supervisor)
         self.wait(lambda: self.call("launches", work["id"])["items"])
         second = self.seed("task:2")
-        connection = sqlite3.connect(str(self.db), timeout=0, isolation_level=None)
+        # Compete with the running supervisor for the fixture's write lock before holding it.
+        # An immediately busy fixture connection would fail before the recovery under test;
+        # the supervisor's own three-second busy timeout remains unchanged.
+        connection = sqlite3.connect(str(self.db), timeout=REPLY_SECONDS, isolation_level=None)
         connection.execute("BEGIN IMMEDIATE")
         # The busy timeout is three seconds per write, and one pass makes several writes, so the
         # lock must outlast a whole pass for the per-item path to meet it.
