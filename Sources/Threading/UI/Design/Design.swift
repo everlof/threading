@@ -1326,6 +1326,10 @@ public enum Design {
         /// The shortest bar a cell may draw. Below this the time mark has too little track
         /// either side of it to read the fill against.
         public static let minimumBarWidth: CGFloat = 60
+        /// Between two of a row's own controls, where a host gives its rows some (a project's
+        /// default accounts): the sidebar's step between the actions a row reveals on hover, so
+        /// the buttons read as one group rather than as three columns.
+        public static let controlSpacing = Spacing.hairline
     }
 
     /// The two lines drawn across a provider usage gauge. Time is neutral chronology; a custom

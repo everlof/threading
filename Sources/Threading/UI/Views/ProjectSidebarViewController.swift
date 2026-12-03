@@ -90,6 +90,9 @@ final class ProjectSidebarViewController: NSViewController {
     private var emptyStateView: NSView?
     /// The default-accounts editor while it is open, so a second request replaces it.
     private var defaultAccountsPopover: ThemedPopover?
+    /// The Keep Running guide while it is open, so a second request replaces it. See
+    /// `ProjectSidebarKeepRunning.swift`.
+    var keepRunningGuide: KeepRunningGuidePresenter?
 
     private let appEvents = AppEventObservations()
 
@@ -2787,6 +2790,14 @@ extension ProjectSidebarViewController {
         guard let node = nodesByKey[key] else { return nil }
         let row = outlineView.row(forItem: node)
         return row >= 0 ? row : nil
+    }
+
+    /// Where a popover about a row points: the row, scrolled into view, while the outline is
+    /// showing it, and the sidebar itself when it is not.
+    func popoverAnchor(for key: SidebarNodeKey) -> (rect: NSRect, view: NSView, row: Int?) {
+        guard let row = presentedRow(of: key) else { return (view.bounds, view, nil) }
+        outlineView.scrollRowToVisible(row)
+        return (outlineView.rect(ofRow: row), outlineView, row)
     }
 
     /// The live row view a structural change is happening *to* — where an arriving row's fade

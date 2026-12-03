@@ -1478,9 +1478,24 @@ the setting on, starts it straight away. If its agent exits on its own, Threadin
 two seconds later; if it keeps exiting soon after each restart, the waits grow (10 seconds, 30, two
 minutes, five) and after five restarts Threading stops trying and leaves the row dormant. Closing
 a session from its menu leaves it stopped until you open it or Threading opens again, and
-unpinning it stops keeping it awake. A curfew or a failed launch also leaves it stopped. A pinned
+unpinning it stops keeping it awake. A curfew or a failed launch also leaves it stopped. Moving it
+to another login, switching it between Terminal and Chat, or restarting it to apply new settings
+starts it again right away, even when you are looking at another chat. A pinned
 session is a good home for a chat that has to be reachable, such as one that owns a workroom: its
 answers arrive as mail to a chat that is running.
+
+**Check that a chat will keep running.** Choose **Keep Running…** from a chat's row menu, next to
+**Pin**, or run **Keep Running…** from the command palette. A popover beside the row lists what a chat
+needs to run all the time and move to another login when its own runs out: pinned, **Keep pinned
+sessions running** on, an agent that can move between logins (Claude Code today), the terminal rather
+than Chat, **When the Limit Is Reached** set to move to another login, and another login to move to.
+That last row names the logins it would use, in order. Each missing step has a button that fixes it
+at once (**Pin**, **Turn On**, **Use Terminal**, **Default Accounts…** or **Accounts…**), and the
+list updates as you go. The heading says **Ready** when everything is in place. A curfew that holds
+the chat, a failed start or archiving shows as **Blocked**, because each one leaves the chat stopped.
+**Runs while Threading is closed** (the background host) is optional. The **?** beside the heading
+explains the rest: sign in to websites in the project's own browser, where sign-ins survive restarts
+and login moves, and keep the chat in that project.
 
 **A dormant session says why it is dormant.** Hovering a greyed-out row shows the usual card,
 and under **Dormant · resumable** it names the reason this launch did not bring that session
@@ -2257,6 +2272,11 @@ under any setting.
 Moving stops the agent, so a session whose pane you were not looking at ends up dormant with its
 **continue** waiting in the strip; it goes as soon as you open the session. Threading will not
 type into a terminal it cannot see, which is the same rule every scheduled send follows.
+A pinned session with **Keep pinned sessions running** on is the exception: it starts again on its
+new login straight away, and its **continue** is sent once the agent is up, so it carries on by
+itself. If Claude asks about resuming a large conversation that sat idle for over an hour, the
+**continue** does not go through and the strip says so; the agent is still running on its new
+login.
 
 You can set any of this for **one chat**, for **a whole checkout**, or for everything:
 
@@ -2602,13 +2622,23 @@ Add accounts from **Other accounts**, then choose how a new chat picks among the
   ahead of an emptier one with hours to go, since that usage would otherwise expire. Accounts
   whose usage is not known yet come after those with room, in the order you added them.
 
-The account a new chat would start on now carries a **Next chat** badge. Switching between the two
+The popover is one table with the same rows as **All Accounts**: each account's icon and name,
+then its usage in one column per window (5h, 7d and any model's own week), or the time left and
+the moment a spent window is back. Your accounts come first, in your order, without numbers.
+**Other accounts** follows under a divider, sorted by name the way Finder sorts, with Claude and
+Codex accounts together.
+
+The account a new chat would start on now says **Next chat** after its name. Point at a row, or
+move to one of its buttons with Tab, to show them: move up, move down and remove, or only remove
+with **Most room**. A row under **Other accounts** has an add button. Switching between the two
 keeps the list, so going back to **In order** restores your order. Remove every account to go back
 to the app's usual choice.
 
 - **Out of usage** means a window that meters the chat's model is at 92% of its limit, or of
   your own tighter limit when you set one. An account whose usage is not known yet keeps its
-  place rather than being skipped; the row says *Usage unknown*.
+  place rather than being skipped; its row says *Fetching usage…* until a reading arrives. An
+  account that is switched off, removed from Threading or no longer found keeps its place too, and
+  its row says which.
 - **The choice is made when the composer opens and checked again when you send.** If the
   account it chose ran out in between, the chat starts on another listed account of the same
   agent instead — the next one in order, or the one with the most room — and a notice says so,
@@ -7815,6 +7845,7 @@ prompts for that chat. New extensions are still installed disabled; updates pres
 | Rename Session | Cmd+R |
 | Close Tab (the focused drawer/panel tab, else the page on screen; never stops the agent) | Cmd+W |
 | Close Session (stops the agent) | unbound by default — assign one in Settings ▸ Keyboard |
+| Keep Running… (checks and fixes what keeps a chat running) | unbound by default; assign one in Settings ▸ Keyboard |
 
 ### Markdown Editor (while an editor window is in front)
 | Action | Shortcut |

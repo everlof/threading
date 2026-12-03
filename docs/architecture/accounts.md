@@ -1344,7 +1344,8 @@ resolutions:
 now. `AccountUsageFleetView` lays the same readings out as a table — `UsageWindowGlanceCell`
 puts a window's bar and value, or a spent window's return, under that window's heading — in one
 `AccountUsageFleetRowView` per login: a name-ordered, virtualized multi-account surface shared
-by Settings and the toolbar's Option-click popover. Its aggregate reports account
+by Settings and the toolbar's Option-click popover. A project's Default Accounts editor builds
+its table from the same row ([below](#the-editor-is-the-fleets-table)). Its aggregate reports account
 states and the out login that is back soonest, never an average across incompatible windows. A custom-limit mark is
 keyed once in each host's footer rather than repeated under every window or login.
 `AccountUsage.readings` is the structured reading every tinting surface consumes — the
@@ -1930,10 +1931,48 @@ listed four equal logins rather than a first choice and its spares.
 - **The editor keeps the order and hides it.** Switching to most room keeps the stored list, so
   switching back restores the order; a pool's rows carry only Remove, and the order they were
   added in still ranks the unknown and breaks ties. The editor marks the login a fresh draft would
-  start on with a **Next chat** badge, in both modes, because in a pool nothing else says it.
+  start on with the word **Next chat**, in both modes, because in a pool nothing else says it.
 - **The phone predicts the same pool** from the capacity feed's windows (`windowDuration`,
   `resetsAt`, `fraction`) against the provider's line, as it already predicts the order; the Mac
   decides at the send with the owner's limits.
+
+### The editor is the fleet's table
+
+The Mac editor (`ProjectDefaultAccountsViewController`) is one table made of the All Accounts
+fleet's rows (`AccountUsageFleetRowView`), so a login reads the same in both places: its mark and
+name, a cell under each window column, a spent window's wait and the moment it is back, an out
+login's name in the quietest ink. One line of headings (`AccountUsageFleetHeaderView`) stands over
+both groups, and the columns (`AccountUsageFleetColumns`) are measured over every login shown, so
+a listed login's bars stand under an other login's. The popover is as wide as those columns
+within the fleet popover's bounds (past them, `fit` counts the windows that do not fit in each
+row's note), and past the fleet popover's height the rows scroll under the headings.
+
+- **What the editor adds goes through the fleet's item, not a second row class.**
+  `AccountUsageFleetItem.marker` (`.nextChat`) prints **Next chat** in the positive status ink
+  where the fleet prints "Current", and `AccountUsageFleetColumns.widen` measures it with the name
+  so an ordinary name keeps its letters. `unavailableReason` prints the `stateLine` words
+  (*Switched off*, *Removed from Threading*, *Login not found*) where the cells would be, and the
+  row recedes as an out one does. A login not read yet says *Fetching usage…*, as in the fleet.
+- **The controls are the row's, shown on hover and keyboard focus.**
+  `AccountUsageFleetRowView(controls:)` stands Move up, Move down and Remove (Remove alone in a
+  pool, Add for the other logins) in a trailing column `AccountUsageFleetColumns.controls` wide,
+  reserved for three in both modes, so every row's controls end on one line and switching to most
+  room does not narrow the popover under the pointer. A pass-through `HoverTrackingView` under the
+  row and each control's `onKeyboardFocusChange` change only their alpha: they never leave the key
+  loop or the accessibility tree, and hovering builds nothing. The sensor re-reads the pointer
+  when the row is built under it (`rederivesHoverFromPointer`), because a press of Move down
+  rebuilds the rows and the next press is aimed at the same spot; a rebuild also puts the
+  keyboard back on the login it was moving.
+- **No numbers and no heading over the list.** The list's order is the order and the segmented
+  control above it already says how it is read; the "?" that explained most room sits beside the
+  caption that says it. **Other accounts** follow a divider with its own "?", in
+  `AccountUsageFleetView.stablyOrdered`'s order: the name each row prints, Finder's way, Claude and
+  Codex together.
+- **Readings are the usage service's.** The editor asks for a forced (still paced) refresh of
+  every enabled login it shows as it opens, as the fleet popover does, and rebuilds on
+  `AccountUsageDidChange` for those logins only. It never polls. Its rows are a retained stack
+  (`AccountUsageFleetTableStructure`, which also owns the divider and the empty-list line),
+  rebuilt whole on a change: at most 32 listed logins and the other enabled ones.
 
 ### Two moments, and why the draft never switches
 

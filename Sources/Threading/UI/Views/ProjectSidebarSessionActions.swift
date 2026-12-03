@@ -652,6 +652,11 @@ enum SessionActionMenuDefaults {
     static var attachmentsTitle: String { L10n.string("Attachments") }
     static let attachmentsSymbol = "paperclip"
 
+    /// Opens the Keep Running guide. Beside Pin, because a pin is the switch it starts from;
+    /// the same words as the `session.keepRunning` command's title.
+    static var keepRunningTitle: String { L10n.string("Keep Running…") }
+    static let keepRunningSymbol = "infinity"
+
     /// The submenu holding the set-once-and-leave configuration. Named here because the row
     /// menu and its tests must agree on where those items went.
     static var sessionOptionsTitle: String { L10n.string("Session Options") }
@@ -780,6 +785,11 @@ extension ProjectSidebarViewController {
             delegate?.projectSidebar(self, closeSession: sessionID, confirming: false)
         }
         configuration.actions.rename = { [weak self] in self?.renameSessionClicked() }
+        configuration.sections.afterPin.append(action(
+            SessionActionMenuDefaults.keepRunningTitle,
+            symbol: SessionActionMenuDefaults.keepRunningSymbol,
+            shortcut: ShortcutOverrideStore.shared.shortcut(forID: AppCommands.ID.keepRunning)
+        ) { [weak self] in self?.presentKeepRunningGuide(for: sessionID) })
 
         if !session.usesNativeUI, session.kind.supports(.terminalUI) {
             configuration.sections.beforeGroups.append(action(
@@ -1281,15 +1291,15 @@ extension ProjectSidebarViewController {
     private func chooseLimitRecovery(_ policy: LimitRecoveryPolicy) {
         guard let sessionID = actionSessionID else { return }
 
-        let inherited = LimitRecoveryResolution.inherited(beyondSessionID: sessionID, in: projectStore)
-
         // Nil where the answer already matches what would have been inherited, so a chat keeps
         // *following* its project and Settings, and a later change there still reaches it. An
         // explicit value is written only where it actually differs — which is the whole reason
-        // the field is optional rather than a plain flag.
-        guard projectStore.setLimitRecoveryPolicy(
-            policy == inherited ? nil : policy,
-            forSessionID: sessionID
+        // the field is optional rather than a plain flag. The Keep Running guide writes through
+        // the same rule.
+        guard SessionLimitRecoveryChoice.choose(
+            policy,
+            forSessionID: sessionID,
+            in: projectStore
         ).succeeded else {
             reload()
             presentProjectNotice(L10n.string("The project data could not be saved."))

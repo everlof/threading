@@ -188,6 +188,91 @@ final class SessionKeepAwakeTests: XCTestCase {
         XCTAssertNil(fixture.coordinator.nextStartAt)
     }
 
+    // MARK: - Replacement Edge
+
+    /// A login move, a surface switch or a restart stops the agent on purpose and puts it back
+    /// only when its pane is showing. A kept session anywhere else is started again here, which
+    /// is what keeps a pinned chat running after usage-limit recovery moved it unseen.
+    func testAReplacedKeptSessionIsStartedAgainAsAFreshRun() {
+        let fixture = Fixture()
+        let sessionID = SessionID()
+        fixture.kept = [sessionID]
+        fixture.awake = [sessionID]
+        fixture.coordinator.start()
+        fixture.advance(by: Fixture.interval)  // The launch edge finds it awake.
+
+        fixture.awake = []  // Discarded by the move, so no exit was announced.
+        fixture.center.post(SessionAgentWasReplaced(sessionID: sessionID))
+
+        XCTAssertEqual(fixture.coordinator.nextStartAt, fixture.now.addingTimeInterval(Fixture.interval))
+        fixture.advance(by: Fixture.interval)
+        XCTAssertEqual(fixture.started, [sessionID])
+        XCTAssertTrue(
+            fixture.journal.contains("Restarting a pinned session after its agent was replaced")
+        )
+    }
+
+    /// A move is not a failure: a session that had been restarting quickly is not one exit from
+    /// giving up after it is replaced.
+    func testAReplacementStartsANewStreak() {
+        let fixture = Fixture()
+        let sessionID = SessionID()
+        fixture.kept = [sessionID]
+        fixture.awake = [sessionID]
+        fixture.coordinator.start()
+        fixture.advance(by: Fixture.interval)
+
+        for delay in SessionKeepAwakePolicy.restartDelays.dropLast() {
+            fixture.awake = []
+            fixture.center.post(TerminalSessionDidEnd(sessionID: sessionID))
+            fixture.advance(by: delay)
+        }
+        fixture.awake = []
+        fixture.center.post(SessionAgentWasReplaced(sessionID: sessionID))
+        fixture.advance(by: Fixture.interval)
+
+        fixture.awake = []
+        fixture.center.post(TerminalSessionDidEnd(sessionID: sessionID))
+        XCTAssertEqual(
+            fixture.coordinator.nextStartAt,
+            fixture.now.addingTimeInterval(SessionKeepAwakePolicy.restartDelays[0]),
+            "the exit after a replacement is the first of a new streak"
+        )
+    }
+
+    func testAReplacedSessionThatIsAwakeOrNotKeptIsNotStarted() {
+        let fixture = Fixture()
+        let showing = SessionID()
+        fixture.kept = [showing]
+        fixture.awake = [showing]
+        fixture.coordinator.start()
+        fixture.advance(by: Fixture.interval)
+
+        // The showing pane relaunched its own agent before the start fell due.
+        fixture.center.post(SessionAgentWasReplaced(sessionID: showing))
+        fixture.center.post(SessionAgentWasReplaced(sessionID: SessionID()))
+        fixture.advance(by: Fixture.interval * 2)
+
+        XCTAssertEqual(fixture.started, [])
+    }
+
+    func testAReplacedSessionHeldByACurfewIsLeftStopped() {
+        let fixture = Fixture()
+        let sessionID = SessionID()
+        fixture.kept = [sessionID]
+        fixture.awake = [sessionID]
+        fixture.coordinator.start()
+        fixture.advance(by: Fixture.interval)
+
+        fixture.awake = []
+        fixture.holds = [sessionID: .curfew]
+        fixture.center.post(SessionAgentWasReplaced(sessionID: sessionID))
+        fixture.advance(by: Fixture.interval)
+
+        XCTAssertEqual(fixture.started, [])
+        XCTAssertTrue(fixture.journal.contains("Pinned session left stopped"))
+    }
+
     // MARK: - Membership Edges
 
     /// The rule the whole design rests on. A session closed from its menu is dormant because

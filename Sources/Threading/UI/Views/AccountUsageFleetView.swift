@@ -4,11 +4,37 @@ import AppKit
 ///
 /// Kept as a value so discovery and usage reads happen once per refresh. The table can then ask
 /// for any visible row without touching the filesystem or a provider endpoint.
+///
+/// A host that shows logins for a purpose of its own (a project's default accounts) says what
+/// that purpose adds through `marker` and `unavailableReason`, and the row stays the fleet's: the
+/// same login looks the same wherever it is listed.
 struct AccountUsageFleetItem: Equatable {
+    /// A word a host has the row say beside a login's name, in the place the fleet itself
+    /// prints "Current".
+    enum Marker: Equatable {
+        /// The login a fresh draft in a project would start on, in that project's default
+        /// accounts.
+        case nextChat
+
+        /// The word, as the row prints it and reads it out.
+        var title: String {
+            switch self {
+            case .nextChat: return L10n.string("Next chat")
+            }
+        }
+    }
+
     let account: AgentAccount
     let reading: AccountUsageReading
     let isCurrent: Bool
     let allowsHandoff: Bool
+    /// What the row says beside the name on its host's behalf. Nil in the fleet, and never set
+    /// beside `isCurrent`: the identity column has one slot at its end.
+    var marker: Marker? = nil
+    /// Why the host cannot use this login at all, in a few words ("Switched off"), or nil. The
+    /// row prints it where the cells would be and recedes as an out login does: whatever its
+    /// reading says, it is not a login that can take work there.
+    var unavailableReason: String? = nil
 
     /// The name a row leads with. The provider is the mark beside it, so it is not repeated.
     @MainActor var visibleName: String { account.presentation(in: .usage).visibleName }
@@ -27,6 +53,12 @@ struct AccountUsageFleetItem: Equatable {
         let usage = reading.usage
         var parts: [String] = []
         if isCurrent { parts.append(L10n.string("Current")) }
+        if let marker { parts.append(marker.title) }
+        if let unavailableReason {
+            // The reading is beside the point for a login nothing can start on.
+            parts.append(unavailableReason)
+            return parts.joined(separator: UsageDefaults.segmentSeparator)
+        }
         if let plan = usage?.planLabel, !plan.isEmpty { parts.append(plan) }
         if let usage { parts.append(UsageFormat.age(of: usage.observedAt, at: now)) }
         if case .stale = reading { parts.append(L10n.string("stale")) }
@@ -542,7 +574,9 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
             account: previous.account,
             reading: reading,
             isCurrent: previous.isCurrent,
-            allowsHandoff: previous.allowsHandoff
+            allowsHandoff: previous.allowsHandoff,
+            marker: previous.marker,
+            unavailableReason: previous.unavailableReason
         )
         items[index] = updated
         if keychainAccess.offersGrant(for: updated.account) {

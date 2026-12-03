@@ -16,6 +16,40 @@ it for the tester: what to try, and what is known to be rough. When the stable r
 own section describes the whole change, not the difference since the last beta; nobody on stable
 saw the betas.
 
+## [0.12.0]
+
+### Added
+
+- Keep This Chat Running guides you through pinning a chat, keeping its agent awake and
+  moving to another login when usage runs out.
+- Choose a project's default logins in order or use the one with the most room. Compare
+  every login's usage in shared window columns, with banked resets shown alongside usage.
+- Link Macs and iPhones to your Threading account, and invite Workroom participants by
+  account so they can answer from their devices.
+- Watch and control a chat's Simulator or connected iPhone from your paired iPhone. Shared
+  screens can retain their last 30 seconds for you to send to a chat as a movie.
+- Send signed iPhone app install links and use tappable terminal actions, with used actions
+  kept under Saved actions until they expire.
+
+### Changed
+
+- Workrooms group waiting questions by person and chat, show who each question went to and
+  offer more control over reminders and notifications.
+- Set account permissions for individual chats and choose which logins their subagents may use.
+- Settings use more consistent rows, sections and help across Mac and iPhone.
+- Isolated worktrees are named after the project and chat. Successful automation runs remove
+  their checkout when nothing remains to review.
+
+### Fixed
+
+- Pinned chats kept running restart after an account move, surface switch or settings change,
+  including when their pane is off screen.
+- Codex starts in every permission mode with current clients, and failed starts identify the
+  executable that was launched. Claude terminal chats restart with their selected model and effort.
+- Face ID approvals reach paired owner devices over Threading Direct, including after pairing again.
+- iPhone chats handle older messages arriving during redraw, and recover more reliably after
+  connection failures.
+
 ## [0.11.1]
 
 ### Added

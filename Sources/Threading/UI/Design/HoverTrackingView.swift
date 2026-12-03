@@ -22,7 +22,21 @@ final class HoverTrackingView: NSView {
         didSet { updateTrackingAreas() }
     }
 
+    /// Whether the pointer's position is read again each time tracking is rebuilt (this view was
+    /// placed, moved or resized), so a view built under a still pointer reports it as arriving,
+    /// and one that moved out from under it as leaving.
+    ///
+    /// Off by default, for `hoverIsStale`'s reason: an arrival drives dwell timers and popovers,
+    /// and synthesising one on every relayout would open a popover under a pointer that never
+    /// moved. A row that only reveals its own controls has nothing to open, and needs it: a list
+    /// rebuilt by the press of one of those controls (a login moved up a place) puts a new row
+    /// under the pointer, and AppKit says nothing about a pointer that was inside a tracking area
+    /// before the area existed, so the row would hide the control the next press is aimed at.
+    var rederivesHoverFromPointer = false
+
     private var hoverTrackingArea: NSTrackingArea?
+    /// The last answer given, so a re-read reports only a change.
+    private var reportedHover = false
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -38,10 +52,40 @@ final class HoverTrackingView: NSView {
         )
         addTrackingArea(area)
         hoverTrackingArea = area
+        if rederivesHoverFromPointer { rederiveHover() }
     }
 
-    override func mouseEntered(with event: NSEvent) { onHoverChange?(true) }
-    override func mouseExited(with event: NSEvent) { onHoverChange?(false) }
+    override func mouseEntered(with event: NSEvent) {
+        reportedHover = true
+        onHoverChange?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        reportedHover = false
+        onHoverChange?(false)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Leaving the window is a departure no tracking area reports.
+        guard rederivesHoverFromPointer, window == nil, reportedHover else { return }
+        reportedHover = false
+        onHoverChange?(false)
+    }
+
+    /// Reports where the pointer is now, when that differs from the last report. Measured
+    /// against the part of the view that is on screen, as the `.inVisibleRect` area is, and in a
+    /// window that is not key only when the area is `.activeAlways`.
+    private func rederiveHover() {
+        guard let window else { return }
+        let visible = bounds.intersection(visibleRect)
+        let inside = !isHiddenOrHasHiddenAncestor
+            && (!tracksOnlyInKeyWindow || window.isKeyWindow)
+            && visible.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        guard inside != reportedHover else { return }
+        reportedHover = inside
+        onHoverChange?(inside)
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         passesHitTestingThrough ? nil : super.hitTest(point)

@@ -106,6 +106,7 @@ final class ComponentGalleryViewController: NSViewController {
         "FactSheetView",
         "SettingsFeatureView",
         "SettingsFormSection",
+        "SetupChecklistView",
         "ThemedIconTile",
         "ThemedStatusBadge",
         "AnnotationSendBar",
@@ -1027,6 +1028,13 @@ final class ComponentGalleryViewController: NSViewController {
                     "A small fixed editor section in the Settings vocabulary: a titled card whose "
                         + "fields share one label column, as the automation editor builds them.",
                     makeFormSectionSample()
+                ),
+                story(
+                    "SetupChecklistView",
+                    "What something needs before it runs on its own: each step's state by shape "
+                        + "and word, one line, and the press that does it. This is the Keep "
+                        + "Running guide for a chat that is not set up yet.",
+                    makeSetupChecklistSample()
                 ),
                 story(
                     "ThemedSegmentedControl",
@@ -3812,6 +3820,38 @@ final class ComponentGalleryViewController: NSViewController {
         row.orientation = .horizontal
         row.spacing = Design.Spacing.medium
         return row
+    }
+
+    /// The Keep Running guide's own words for a pinned chat whose setting is off and whose limit
+    /// answer still stops, so every state but blocked is on screen. The logins are data.
+    private func makeSetupChecklistSample() -> NSView {
+        let current = AccountID(provider: .claude, handle: .named("gallery-one"))
+        let readiness = KeepRunningReadiness(KeepRunningReadiness.Inputs(
+            isPinned: true,
+            keepsPinnedSessionsAwake: false,
+            runtime: .claude,
+            limitRecovery: LimitRecoveryResolution.Answer(scope: .app, policy: .flagOnly),
+            currentLogin: current.handle,
+            logins: [
+                .init(id: current, name: "Sonda01"),
+                .init(id: AccountID(provider: .claude, handle: .named("gallery-two")), name: "Sonda02"),
+                .init(id: AccountID(provider: .claude, handle: .named("gallery-three")), name: "Sonda03")
+            ]
+        ))
+        let checklist = SetupChecklistView(
+            title: KeepRunningGuidePresentation.title,
+            help: KeepRunningGuidePresentation.help,
+            width: SetupChecklistDefaults.popoverWidth - 2 * SetupChecklistDefaults.popoverInsets
+        )
+        checklist.update(
+            status: KeepRunningGuidePresentation.status(for: readiness),
+            groups: KeepRunningGuidePresentation.groups(for: readiness)
+        )
+        // A press is answered the way every other sample's is: the gallery's receipt names it.
+        checklist.onAction = { [weak self, weak checklist] stepID in
+            self?.buttonPressed(checklist?.actionButton(forStep: stepID))
+        }
+        return checklist
     }
 
     private func makeIconTileSample() -> NSView {

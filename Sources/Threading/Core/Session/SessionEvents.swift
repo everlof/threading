@@ -13,6 +13,19 @@ struct TerminalSessionDidEnd: AppEvent {
     let sessionID: SessionID
 }
 
+/// Threading stopped this session's agent in order to run it again differently (on another
+/// login, on the other surface, or with settings that apply only at launch) and put it back
+/// only if its pane was showing.
+///
+/// `TerminalSessionDidEnd` never announces a stop Threading made on purpose, which is right for
+/// the stops meant to leave a session stopped (Close Session, archive, idle retirement). These
+/// are not meant that way, so the owner that keeps sessions running off screen,
+/// `SessionKeepAwakeCoordinator`, has to hear about them from this instead.
+struct SessionAgentWasReplaced: AppEvent {
+    static let name = Notification.Name("sessionAgentWasReplaced")
+    let sessionID: SessionID
+}
+
 /// One conversation's work clock moved. Turn boundaries precede the renderer's runtime event;
 /// accepted input within an open turn has no runtime transition of its own.
 struct SessionWorkDidChange: AppEvent {

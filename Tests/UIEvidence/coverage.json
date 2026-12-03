@@ -2301,6 +2301,51 @@
       }
     },
     {
+      "id": "project-default-accounts",
+      "kind": "surface",
+      "status": "implemented",
+      "priority": "important",
+      "title": "Project default accounts",
+      "description": "The shipping default-account editor with the shared fleet columns, next-chat marker and row controls in both selection modes.",
+      "states": ["In order", "Most room", "Next chat marked", "Spent windows", "Unavailable logins", "Empty list", "Row controls revealed"],
+      "matrix": {
+        "themes": ["System", "Cyberpunk", "Win98"],
+        "appearances": ["Light", "Dark", "Theme representative appearance"],
+        "sizes": ["Popover content"]
+      },
+      "source": {
+        "path": "Tests/ThreadingTests/ProjectDefaultAccountsEditorTests.swift",
+        "tests": [
+          "ThreadingTests/ProjectDefaultAccountsEditorTests/testRendersTheEditorToImages",
+          "ThreadingTests/ProjectDefaultAccountsEditorTests/testRendersTheStatesARowCanBeInToImages"
+        ]
+      },
+      "capture": {
+        "glob": "project-default-accounts-*.png"
+      }
+    },
+    {
+      "id": "keep-running-guide",
+      "kind": "surface",
+      "status": "implemented",
+      "priority": "important",
+      "title": "Keep Running guide",
+      "description": "The shipping guide's checklist, required fixes and optional background host in ready, incomplete and blocked states.",
+      "states": ["Not set up", "Ready", "Blocked", "Optional background host"],
+      "matrix": {
+        "themes": ["System", "Cyberpunk"],
+        "appearances": ["Light", "Dark", "Theme representative appearance"],
+        "sizes": ["Popover content"]
+      },
+      "source": {
+        "path": "Tests/ThreadingTests/KeepRunningGuideTests.swift",
+        "test": "ThreadingTests/KeepRunningGuideTests/testRendersTheGuideToImages"
+      },
+      "capture": {
+        "glob": "keep-running-guide-*.png"
+      }
+    },
+    {
       "id": "command-palette",
       "kind": "surface",
       "status": "implemented",

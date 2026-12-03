@@ -299,6 +299,38 @@ on a login with room, and its "continue" is filed — and the last step waits fo
 opened. That is a smaller promise than "it carries on while you sleep", and it is the one the rules
 above can actually keep.
 
+**A pinned session kept running is the exception, because its owner asked for it three times in
+advance**: by pinning it, by switching on **Keep pinned sessions running**, and by choosing a
+policy that moves. The move announces `SessionAgentWasReplaced`, `SessionKeepAwakeCoordinator`
+starts the kept session on its new login a second later ([`sessions.md`](sessions.md#pinned-sessions-kept-awake)),
+and the filed continuation is then an ordinary send to a *running* terminal: `.busyTerminal` until
+the CLI's `SessionStart` verifies its boot, retried on that `SessionRuntimeDidChange`, typed between
+turns, and kept as failed rather than retried if no turn starts. Nothing here types into a terminal
+that is still dormant; the wake path above is unchanged for every other session.
+
+What the restore question actually is, read from CLI 2.1.312's own strings, is what made the
+exception reasonable rather than reckless. There are two questions, and both are about the cost of
+resuming a big conversation cold, not about whether to resume at all:
+
+- **"Resume from summary / Resume full session as-is / Don't ask me again"** appears when the last
+  message older than a minute is more than 70 minutes old *and* the conversation is over 100,000
+  tokens (`CLAUDE_CODE_RESUME_THRESHOLD_MINUTES`, `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD`), behind a
+  provider feature flag and a "never" setting.
+- **"Resume this conversation? … Resuming it will use N% of your 5-hour usage limit"** appears
+  when a cold prompt cache would cost at least a server-configured share of the window (5% by
+  default), at resume or when a prompt is submitted into an idle conversation. It keeps the
+  composer's text ("Your unsent message will still be there after you answer").
+
+A kept chat moved straight after its refusal usually meets neither, because its last real turn is
+minutes old. The exposed shape is a large conversation that sat idle for over 70 minutes and was
+refused on the first prompt that woke it. Then the Return typed after the word answers the first
+question with its highlighted choice, which is Claude's own recommendation, *Resume from summary*;
+the second question instead holds the word in the composer behind it. Either way no turn start
+confirms the send, so the continuation fails visibly in the strip with the agent running on its new
+login. Answering the questions deliberately, the way `LimitChooserReading` answers the limit
+chooser, is a possible next step and not taken here: it would be another control read off someone
+else's TUI.
+
 ### It is chosen at three scopes, and the narrow one is the point
 
 `LimitRecoveryResolution` resolves a chat's answer narrowest-first — the session, its checkout,

@@ -1747,10 +1747,10 @@ edges and the one timer; `SessionCoordinator+KeepAwake` performs a start the way
   row into a live CLI, and pinning shipped as sorting.
 - **Edges, never dormancy.** A session closed from its menu is dormant because somebody decided
   so, and the store cannot tell that apart from one whose agent died; a reconciler that started
-  every dormant kept session would undo Close Session a second later. So a start happens on four
+  every dormant kept session would undo Close Session a second later. So a start happens on five
   edges only: the launch, the setting switched on, a session entering the kept set (pinned, or
   unarchived while pinned — computed per named session from `ProjectsDidChange`, by a store scan
-  only for a project- or graph-wide change), and a drop.
+  only for a project- or graph-wide change), a drop, and a replacement (below).
 - **A drop is `TerminalSessionDidEnd`, by construction.** Every way Threading ends a session on
   purpose — Close Session, archive, idle retirement, Restart Terminal, a surface switch, an
   account move — discards the surface first, and the container's exit handlers ignore an exit
@@ -1758,6 +1758,21 @@ edges and the one timer; `SessionCoordinator+KeepAwake` performs a start the way
   without being asked, including `/exit` typed into it. Exit status is deliberately not consulted:
   `SessionLaunchFailure.looksLikeLaunchFailure` already records that a quit can be non-zero and a
   Ctrl-C a signal, so a status rule would restart some quits and not others.
+- **A replacement is `SessionAgentWasReplaced`, and it is not a drop.** Three of those purposeful
+  stops are not meant to leave the session stopped: an account move (pressed on the Mac or the
+  phone, or usage-limit recovery's automatic one), a surface switch (either device) and a chat
+  restart that applies launch-only settings. Continuing with another provider is deliberately not
+  one: its source stopped so the new conversation could read a stable snapshot, and a pinned
+  source started again would carry the conversation on twice. Each used to put the agent back with `reopenIfShowing`
+  alone, so a kept session that was not on screen stayed stopped after it, and the commonest
+  case was the worst one: recovery moved a pinned chat to a login with room while nobody was
+  looking and it sat dormant there. `SessionCoordinator.restoreReplacedAgent` now reopens a showing
+  pane and announces the replacement; the coordinator starts a kept session one stagger interval
+  later as a **fresh run** (a move is not a failure, so it neither extends a streak of quick exits
+  nor is held to one), re-checking `hasAgentRunningOrStarting` and the holds when it fires. Nothing
+  else listens, so an ordinary session off screen still waits to be opened. What a moved chat does
+  once it is back is limit recovery's business: see
+  [`limit-recovery.md`](limit-recovery.md#where-the-move-lands-and-why-it-is-not-typed-into).
 - **The launch edge ignores the restore's two decisions.** It starts after `PTYHostReattach` has
   answered (so a session the daemon still holds is not started twice) and runs whatever
   `sessionRestorePolicy` says and after an unclean exit too — which is what every stop from Xcode's
@@ -1794,6 +1809,37 @@ edges and the one timer; `SessionCoordinator+KeepAwake` performs a start the way
   host on it outlives the app as protected work does.
 - **The quit stops it first** (`stopKeepingSessionsAwake`, ahead of retention and `terminateAll`):
   a restart due during the quit would start an agent the teardown had already passed.
+
+#### The Keep Running guide
+
+A chat that must keep going (signed in to a site in the project's browser, say, and expected to
+survive the night) needs five things that live in five places: its pin, this setting, the terminal
+surface, a limit-recovery answer that moves logins, and somewhere to move to. Missing any one of
+them stops it exactly when nobody is watching, and no single surface said so. **Keep Running…**,
+the row menu's item beside Pin and the `session.keepRunning` command, opens a host-only popover
+beside the chat's row (`sidebar.session-keep-running`) that checks all of them and fixes each in
+place.
+
+- **One pure model.** `KeepRunningReadiness` (Core) turns `Inputs` values into ordered checks, each
+  done, to do, blocked or optional, with one line and an optional fix; `Inputs.live` is the only
+  part that reads the store, settings, `LimitRecoveryResolution`, `CurfewHoldPolicy` and discovery.
+  The rules are the ones the app acts on: `keepsAwake`'s for the pin and the setting,
+  `transcriptUsageLimitRecord` plus accounts for the runtime (a remote-host chat keeps its host's
+  login), the **resolved** answer for the policy, and the coordinator's own candidate choice for the
+  destinations: a named login alone, else the project's listed logins of this runtime, else every
+  other enabled login, never the chat's own. A runtime that cannot move leaves the three checks
+  after it out rather than offering fixes that arm nothing.
+- **What leaves it stopped is listed when present**: a curfew holding it, a recorded launch failure,
+  archiving. All three are blocked, so the guide reads "Blocked" rather than "Ready". The background
+  host is the one optional check and never decides readiness.
+- **Fixes act at once and ask nothing.** Pin, the setting, the background host and the ranked answer
+  are written directly; the answer goes through `SessionLimitRecoveryChoice`, the chat menu's own
+  writer, so it stores nil when the chat would inherit it anyway. Use Terminal is the coordinator's
+  surface switch, keeping that switch's own question for a running agent; Default Accounts… and
+  Accounts… close the guide and open the editor or the Settings page.
+- **It stays current.** The presenter recomputes on settings, project and session changes (not
+  titles), account preferences and curfew settings, redraws only an answer that changed, and points
+  the popover at the row again after a pin has moved it. The list is a `SetupChecklistView`.
 
 ### The launch after a crash asks before it opens anything
 

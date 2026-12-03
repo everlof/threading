@@ -992,11 +992,22 @@ popover from the project row and its iPhone counterpart is a host-only page from
 heading. Its entity is one project's ordered `AccountID` list and how it is read (`In order` or
 `Most room`, a themed segmented control on the Mac and a segmented picker on the iPhone). The list
 is consent to automatic spending, so Threading owns its persistence, the pick, the owner-only
-remote mutation, the usage state each row states, the **Next chat** badge, the send-time
-substitution and its receipt, accessibility and dismissal. Themes style the native rows; no
+remote mutation, the usage each row reads out (on the Mac, the All Accounts fleet's own row), the
+**Next chat** marker, the send-time substitution and its receipt, accessibility and dismissal.
+Themes style the native rows; no
 extension can read or write the list or its pick, replace the editor or grant itself a login. A
 reference to a login that is no longer discovered, switched off or removed from Threading renders
 as unavailable and is skipped.
+
+The **Keep Running** guide (`sidebar.session-keep-running`) is a host-only popover from a session
+row's **Keep Running…** and the `session.keepRunning` command. Its entity is one chat and the
+settings that decide whether it keeps running and moves logins at a usage limit: the pin, **Keep
+pinned sessions running**, the chat's surface, its resolved limit answer, the project's Default
+Accounts and the background host. Every check is host truth and every fix starts agents or arms
+spending on the owner's behalf, so Threading owns the checks, their order and wording, the fixes and
+their writers, the live refresh, accessibility and dismissal. Themes style the shared
+`SetupChecklistView`, status badge, buttons and "?"; no extension can read, replace or pre-answer
+the guide, and the row menu item and command remain the only entrances.
 
 Settings ▸ Accounts' **Remove** and its **Removed from Threading** card (with **Put Back**) are
 host-only. The entity is one login's `AccountPreference.isRemoved`; Threading owns the flag, the

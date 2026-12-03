@@ -28,6 +28,9 @@ enum SidebarSessionMenuContent {
     }
 
     struct Sections {
+        /// Right after Pin/Unpin: what a pin is for when it keeps a chat running. Empty on a host
+        /// that offers nothing there, which leaves the standing rows exactly as they were.
+        var afterPin: [ThemedMenuEntry] = []
         var beforeGroups: [ThemedMenuEntry] = []
         var sideChats: [ThemedMenuEntry] = []
         var appearance: [ThemedMenuEntry] = []
@@ -55,12 +58,14 @@ enum SidebarSessionMenuContent {
         var rows = [
             item(configuration.isPinned ? "Unpin" : "Pin",
                  symbol: configuration.isPinned ? "pin.slash" : "pin", command: "pin",
-                 onChoose: actions.pin),
-            snoozeEntry(isSnoozed: configuration.isSnoozed,
-                        submenu: configuration.snoozeSubmenu,
-                        onUnsnooze: actions.unsnooze),
-            item("Archive", symbol: "archivebox", command: "archive", onChoose: actions.archive)
+                 onChoose: actions.pin)
         ]
+        rows.append(contentsOf: configuration.sections.afterPin)
+        rows.append(snoozeEntry(isSnoozed: configuration.isSnoozed,
+                                submenu: configuration.snoozeSubmenu,
+                                onUnsnooze: actions.unsnooze))
+        rows.append(item("Archive", symbol: "archivebox", command: "archive",
+                         onChoose: actions.archive))
         if configuration.isRunning {
             let alternate = actions.closeWithoutAsking.map { action in
                 ThemedMenuAlternate(title: L10n.string("Close Session Without Asking"), action: action)

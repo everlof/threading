@@ -19,31 +19,51 @@ import AppKit
 /// Every position is the fleet's (`AccountUsageFleetColumns`), measured from the row's leading
 /// edge and never from its width, which is what puts each column's bars under one heading
 /// whatever the host's width or a scroller's share of it.
+///
+/// **A host that edits its logins gives the rows controls** (a project's default accounts: move
+/// up, move down, remove, add). They stand at the row's end, in a last column the host reserves
+/// in the shared columns (`columns.controls`), and they are quiet until relevant: shown while the
+/// pointer is on the row or the keyboard is on one of them, and transparent otherwise. Never
+/// hidden, so Tab and VoiceOver reach them on a row no pointer has visited, and revealing them
+/// is an alpha change: nothing is built or laid out again under the pointer.
 final class AccountUsageFleetRowView: NSView {
     private let item: AccountUsageFleetItem
     private let now: Date
     private let limits: [CustomLimit]
     private let columns: AccountUsageFleetColumns
     private let row: AccountUsageFleetRow?
+    private let controls: [ThemedControl]
+    private var controlsHovered = false
+    private var focusedControls = Set<ObjectIdentifier>()
     var onHandoff: ((AgentAccount) -> Void)?
 
     /// The words the row prints after its cells, for a test to read.
     private(set) var noteTextForTesting = ""
+    /// The words the row prints where its cells would be, for a test to read.
+    private(set) var captionTextForTesting = ""
     private(set) var nameColorForTesting: NSColor = Design.Text.label
+    /// Whether the row's controls are showing: the pointer is on the row or the keyboard is on
+    /// one of them.
+    private(set) var presentsControls = false
 
     /// `showsRule` draws the hairline over the row. The fleet leaves it off the first row, and
     /// off the rows either side of the current login's plate, whose edge already divides them.
+    ///
+    /// `controls` are the row's own actions, in reading order. The row places them, reveals them
+    /// and takes their `onKeyboardFocusChange`; the host keeps their action and accessibility.
     init(
         item: AccountUsageFleetItem,
         now: Date,
         limits: [CustomLimit],
         columns: AccountUsageFleetColumns,
-        showsRule: Bool = false
+        showsRule: Bool = false,
+        controls: [ThemedControl] = []
     ) {
         self.item = item
         self.now = now
         self.limits = limits
         self.columns = columns
+        self.controls = controls
         row = item.row(at: now)
         super.init(frame: .zero)
         setupViews(showsRule: showsRule)
@@ -70,7 +90,8 @@ final class AccountUsageFleetRowView: NSView {
             identity.bottomAnchor.constraint(equalTo: bottomAnchor)
         ]
 
-        if let row, !row.entries.isEmpty {
+        let controlGroup = controls.isEmpty ? nil : controlColumn()
+        if item.unavailableReason == nil, let row, !row.entries.isEmpty {
             constraints += placeCells(for: row)
             if let note = noteLabel(for: row) {
                 addSubview(note)
@@ -84,10 +105,12 @@ final class AccountUsageFleetRowView: NSView {
                 ]
             }
         } else {
-            // Words where the cells would be: nothing read yet, a failure, or no window running.
-            let text = row == nil
+            // Words where the cells would be: why the host cannot use the login, nothing read
+            // yet, a failure, or no window running.
+            let text = item.unavailableReason ?? (row == nil
                 ? item.reading.error?.message ?? L10n.string("Fetching usage…")
-                : L10n.string("No active windows")
+                : L10n.string("No active windows"))
+            captionTextForTesting = text
             let words = caption(text)
             addSubview(words)
             constraints += [
@@ -95,11 +118,30 @@ final class AccountUsageFleetRowView: NSView {
                     equalTo: leadingAnchor,
                     constant: columns.cellOffset(0)
                 ),
+                words.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ]
+            // The words stop short of the row's controls, which stand over them when shown.
+            constraints.append(controlGroup.map {
                 words.trailingAnchor.constraint(
-                    lessThanOrEqualTo: trailingAnchor,
+                    lessThanOrEqualTo: $0.leadingAnchor,
+                    constant: -Design.Spacing.small
+                )
+            } ?? words.trailingAnchor.constraint(
+                lessThanOrEqualTo: trailingAnchor,
+                constant: -fleet.rowInset
+            ))
+        }
+
+        if let controlGroup {
+            constraints += [
+                // At the row's end rather than at an offset: a host's rows are all one width, so
+                // they still end on one line, and while no login has a window yet (so no column
+                // stands between the name and the controls) a row's words keep their room.
+                controlGroup.trailingAnchor.constraint(
+                    equalTo: trailingAnchor,
                     constant: -fleet.rowInset
                 ),
-                words.centerYAnchor.constraint(equalTo: centerYAnchor)
+                controlGroup.centerYAnchor.constraint(equalTo: centerYAnchor)
             ]
         }
 
@@ -128,7 +170,8 @@ final class AccountUsageFleetRowView: NSView {
         let fleet = Design.AccountUsageFleet.self
         let column = NSView()
         column.translatesAutoresizingMaskIntoConstraints = false
-        let isOut = row?.isOut == true
+        // A login its host cannot use recedes as one out of usage does.
+        let isOut = row?.isOut == true || item.unavailableReason != nil
 
         let icon = NSImageView(image: AccountBadge.mark(for: item.account, surface: .usage) ?? NSImage())
         icon.imageScaling = .scaleProportionallyDown
@@ -175,20 +218,33 @@ final class AccountUsageFleetRowView: NSView {
     }
 
     /// What stands at the end of the identity column: "Current" for the chat's own login, the
-    /// move for a login the chat can go to, and nothing otherwise. One slot, because a login is
-    /// never both.
+    /// word a host marks a login with, the move for a login the chat can go to, and nothing
+    /// otherwise. One slot, because a login is never two of them.
     private func trailingSlot() -> NSView? {
         if item.isCurrent {
-            let label = NSTextField(labelWithString: L10n.string("Current"))
-            label.applyFont(.detail())
-            label.textColor = Design.Text.tertiary
-            label.translatesAutoresizingMaskIntoConstraints = false
-            label.setContentCompressionResistancePriority(.required, for: .horizontal)
-            // The row is already read out as the current login's.
-            label.setAccessibilityElement(false)
-            return label
+            return slotWord(L10n.string("Current"), font: .detail(), ink: Design.Text.tertiary)
+        }
+        if let marker = item.marker {
+            // A word rather than a badge: the plate would be the loudest thing in a row whose
+            // colours all mean something about a window, and the word already says it all.
+            return slotWord(
+                marker.title,
+                font: AccountUsageFleetColumns.markerFont,
+                ink: Design.Status.positive
+            )
         }
         return item.allowsHandoff ? handoffButton() : nil
+    }
+
+    private func slotWord(_ text: String, font: Design.FontRole, ink: NSColor) -> NSView {
+        let label = NSTextField(labelWithString: text)
+        label.applyFont(font)
+        label.textColor = ink
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        // The row is already read out with it (`AccountUsageFleetItem.status`).
+        label.setAccessibilityElement(false)
+        return label
     }
 
     /// What the glance leaves out, for the moment someone wants it: whose account this is in
@@ -286,6 +342,81 @@ final class AccountUsageFleetRowView: NSView {
         return label
     }
 
+    // MARK: - Controls
+
+    /// The row's controls in one group at the end of the control column, so a row with one
+    /// control ends where a row with three does. A pass-through sensor under the whole row hears
+    /// the pointer; each control reports the keyboard.
+    private func controlColumn() -> NSView {
+        let group = NSStackView(views: controls)
+        group.orientation = .horizontal
+        group.alignment = .centerY
+        group.spacing = Design.AccountUsageFleet.controlSpacing
+        group.translatesAutoresizingMaskIntoConstraints = false
+        group.setHuggingPriority(.required, for: .horizontal)
+
+        let sensor = HoverTrackingView()
+        sensor.passesHitTestingThrough = true
+        // The press of a control here rebuilds its host's rows, and the row that then stands
+        // under the still pointer has to show its controls for the next press.
+        sensor.rederivesHoverFromPointer = true
+        sensor.translatesAutoresizingMaskIntoConstraints = false
+        sensor.onHoverChange = { [weak self] hovering in
+            guard let self, self.controlsHovered != hovering else { return }
+            self.controlsHovered = hovering
+            self.updateControlsPresentation(animated: true)
+        }
+        // Under everything else, so it is never what a click lands on.
+        addSubview(sensor, positioned: .below, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            sensor.topAnchor.constraint(equalTo: topAnchor),
+            sensor.bottomAnchor.constraint(equalTo: bottomAnchor),
+            sensor.leadingAnchor.constraint(equalTo: leadingAnchor),
+            sensor.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
+
+        for control in controls {
+            let identifier = ObjectIdentifier(control)
+            control.onKeyboardFocusChange = { [weak self] focused in
+                guard let self else { return }
+                if focused {
+                    self.focusedControls.insert(identifier)
+                } else {
+                    self.focusedControls.remove(identifier)
+                }
+                self.updateControlsPresentation(animated: false)
+            }
+        }
+        addSubview(group)
+        updateControlsPresentation(animated: false)
+        return group
+    }
+
+    /// Shows the controls while the pointer is on the row or the keyboard is on one of them.
+    /// The keyboard's arrival is not animated: a control taking focus has to be readable at once.
+    private func updateControlsPresentation(animated: Bool) {
+        let presented = controlsHovered || !focusedControls.isEmpty
+        presentsControls = presented
+        let alpha: CGFloat = presented ? 1 : 0
+        guard animated, Design.Motion.quick > 0 else {
+            controls.forEach { $0.alphaValue = alpha }
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Design.Motion.quick
+            controls.forEach { $0.animator().alphaValue = alpha }
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window == nil, !controls.isEmpty else { return }
+        // A row taken out of its window keeps no hover or focus; it may be put back.
+        focusedControls.removeAll()
+        controlsHovered = false
+        updateControlsPresentation(animated: false)
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         AppThemeRefresh.repaint(self)
@@ -373,6 +504,116 @@ final class AccountUsageFleetHeaderView: NSView {
     }
 }
 
+/// The parts of a fleet table that a host keeps whole rather than virtualizes, for a small,
+/// fixed set of logins in groups of its own (a project's default accounts).
+///
+/// They are the table's geometry (one row's height, the rows' own inset, a viewport that scrolls
+/// past the height the host allows), so they are stated here beside the row they stand among;
+/// the host decides only what stands in which group.
+@MainActor
+enum AccountUsageFleetTableStructure {
+
+    /// The table's lines in a viewport of their own, which scrolls once they are taller than the
+    /// host lets it be. The host states the viewport's height; every line spans its width.
+    static func scrollingLines() -> (viewport: ThemedScrollView, lines: NSStackView) {
+        let lines = NSStackView()
+        lines.orientation = .vertical
+        lines.alignment = .leading
+        lines.spacing = 0
+        lines.translatesAutoresizingMaskIntoConstraints = false
+
+        let clip = FlippedClipView()
+        clip.drawsBackground = false
+        let viewport = ThemedScrollView()
+        viewport.contentView = clip
+        viewport.documentView = lines
+        viewport.hasVerticalScroller = true
+        // Lines that fit show no track: under a scroller that owns layout space an idle one
+        // would take its width out of every row for nothing.
+        viewport.autohidesScrollers = true
+        viewport.drawsBackground = false
+        viewport.automaticallyAdjustsContentInsets = false
+        viewport.verticalScrollHandoff = .never
+        viewport.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            lines.topAnchor.constraint(equalTo: clip.topAnchor),
+            lines.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            lines.widthAnchor.constraint(equalTo: clip.widthAnchor)
+        ])
+        return (viewport, lines)
+    }
+
+    /// Adds `line` at the end of the table, as wide as the table.
+    static func append(_ line: NSView, to lines: NSStackView) {
+        line.translatesAutoresizingMaskIntoConstraints = false
+        lines.addArrangedSubview(line)
+        line.widthAnchor.constraint(equalTo: lines.widthAnchor).isActive = true
+    }
+
+    /// The break between two groups of rows: their name in the settings caption face, its "?",
+    /// and a rule to the table's end, so it reads as a break in one table rather than as the
+    /// head of a second one. One row tall, its words at the rows' ink and its air above them,
+    /// with the rows it names.
+    static func divider(_ title: String, help: HelpTopic) -> NSView {
+        let fleet = Design.AccountUsageFleet.self
+        let caption = SettingsPageStructure.caption(title)
+        caption.setContentHuggingPriority(.required, for: .horizontal)
+        let helpButton = HelpPopoverButton(topic: help)
+        let rule = SeparatorView()
+        let line = NSStackView(views: [caption, helpButton, rule])
+        line.orientation = .horizontal
+        line.alignment = .centerY
+        line.distribution = .fill
+        // Measured from the "?"'s ink, as a settings caption's is (rule 9 of the theme boundary).
+        let gap = max(0, Design.Spacing.small - helpButton.opticalHorizontalInset)
+        line.setCustomSpacing(gap, after: caption)
+        line.setCustomSpacing(gap, after: helpButton)
+        line.translatesAutoresizingMaskIntoConstraints = false
+
+        let divider = NSView()
+        divider.addSubview(line)
+        NSLayoutConstraint.activate([
+            divider.heightAnchor.constraint(equalToConstant: fleet.rowHeight),
+            line.leadingAnchor.constraint(equalTo: divider.leadingAnchor, constant: fleet.rowInset),
+            line.trailingAnchor.constraint(
+                equalTo: divider.trailingAnchor,
+                constant: -fleet.rowInset
+            ),
+            line.bottomAnchor.constraint(
+                equalTo: divider.bottomAnchor,
+                constant: -Design.Spacing.tight
+            )
+        ])
+        return divider
+    }
+
+    /// Words where a group's rows would stand while it has none: one row tall, at the rows' ink,
+    /// cut short with the whole sentence in its tooltip rather than wrapped onto a second line.
+    static func placeholder(_ text: String) -> NSView {
+        let fleet = Design.AccountUsageFleet.self
+        let words = NSTextField(labelWithString: text)
+        words.applyFont(.subheading)
+        words.textColor = Design.Text.secondary
+        words.lineBreakMode = .byTruncatingTail
+        words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        words.toolTip = text
+        words.translatesAutoresizingMaskIntoConstraints = false
+
+        let line = NSView()
+        line.addSubview(words)
+        NSLayoutConstraint.activate([
+            line.heightAnchor.constraint(equalToConstant: fleet.rowHeight),
+            words.leadingAnchor.constraint(equalTo: line.leadingAnchor, constant: fleet.rowInset),
+            words.trailingAnchor.constraint(
+                lessThanOrEqualTo: line.trailingAnchor,
+                constant: -fleet.rowInset
+            ),
+            words.centerYAnchor.constraint(equalTo: line.centerYAnchor)
+        ])
+        return line
+    }
+}
+
 /// The fleet's shared columns: which windows head one, and how wide everything is.
 ///
 /// A fleet is read across logins: the eye runs down a column of names and down a column of bars.
@@ -423,11 +664,28 @@ struct AccountUsageFleetColumns: Equatable {
     /// What a count of windows past the last column (`+2`) takes, with the gap before an age.
     private var overflowMark: CGFloat
     private var overflowGap: CGFloat
+    /// The column of the rows' own controls, after everything a row reads out, as wide as the
+    /// most controls any row of the host can carry (`controlColumnWidth(holding:)`). Zero in the
+    /// fleet, whose rows act only through the move beside a name. A host that reserves it keeps
+    /// it in `rowWidth`, so the columns that fit (`fit`) are the ones that fit beside it.
+    var controls: CGFloat = 0
 
     static let empty = Self(
         identity: 0, windows: [], windowLimit: 0, value: 0, countdown: 0, moment: 0,
         returnFloor: 0, age: 0, overflowMark: 0, overflowGap: 0
     )
+
+    /// The face a host's word beside a name (`AccountUsageFleetItem.Marker`) is printed in: the
+    /// detail size "Current" takes, a step heavier, because its ink is a status hue and a hue at
+    /// that size reads faint in the regular weight.
+    static var markerFont: Design.FontRole { .detail(weight: .medium) }
+
+    /// What a control column holding `count` of the rows' inline controls takes.
+    static func controlColumnWidth(holding count: Int) -> CGFloat {
+        guard count > 0 else { return 0 }
+        return CGFloat(count) * Design.Size.inlineButtonTarget
+            + CGFloat(count - 1) * Design.AccountUsageFleet.controlSpacing
+    }
 
     var visibleWindowNames: [String] { windows.prefix(windowLimit).map(\.name) }
     private var hidesWindows: Bool { windows.count > windowLimit }
@@ -464,6 +722,7 @@ struct AccountUsageFleetColumns: Equatable {
         return fleet.rowInset * 2 + columns.identity
             + CGFloat(windowCount) * (fleet.columnGap + columns.cell)
             + (note > 0 ? fleet.columnGap + note : 0)
+            + (columns.controls > 0 ? fleet.columnGap + columns.controls : 0)
     }
 
     /// Shows as many window columns as a row `width` wide has room for, never fewer than one.
@@ -538,12 +797,18 @@ struct AccountUsageFleetColumns: Equatable {
         var slot: CGFloat = 0
         if item.isCurrent {
             slot = measure.width(L10n.string("Current"), .detail())
+        } else if let marker = item.marker {
+            slot = measure.width(marker.title, Self.markerFont)
         } else if item.allowsHandoff {
             slot = Design.Size.inlineButtonTarget
         }
         let wanted = lead + measure.width(item.visibleName, .body)
             + Self.identitySlotGap(for: item) + slot
         identity = min(max(identity, wanted), fleet.maximumIdentityWidth)
+
+        // A login its host cannot use prints a reason rather than its windows, so its reading
+        // takes no column and no age.
+        guard item.unavailableReason == nil else { return self != before }
 
         if let freshness = item.freshnessNote(at: now) {
             age = max(age, measure.numericWidth(freshness, .numericDetail()))
@@ -581,7 +846,7 @@ struct AccountUsageFleetColumns: Equatable {
     /// Between a login's name and what stands at the identity column's end. A button brings a
     /// margin of its own inside its target; a word needs one given to it.
     static func identitySlotGap(for item: AccountUsageFleetItem) -> CGFloat {
-        if item.isCurrent { return Design.Spacing.medium }
+        if item.isCurrent || item.marker != nil { return Design.Spacing.medium }
         return item.allowsHandoff ? Design.Spacing.tight : 0
     }
 

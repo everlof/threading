@@ -20,6 +20,7 @@ enum HostPopoverID: String, CaseIterable {
     case designHelp = "design.help"
     case sessionRunPlan = "session.run-plan"
     case projectDefaultAccounts = "sidebar.project-default-accounts"
+    case sessionKeepRunning = "sidebar.session-keep-running"
 
     var exposure: HostPopoverExposure {
         switch self {
@@ -92,6 +93,15 @@ enum HostPopoverID: String, CaseIterable {
                     + "usage evidence each row states, accessibility and dismissal stay "
                     + "host-owned; extensions may read the resulting choice but cannot replace "
                     + "the surface that grants it."
+            )
+        case .sessionKeepRunning:
+            return .hostOnly(
+                reason: "Says whether one chat keeps running and moves to another login when its "
+                    + "own runs out, and fixes each missing step in place. Every check is host "
+                    + "truth (the pin, a setting, the chat's surface, its resolved limit answer, "
+                    + "the project's accounts) and every fix starts agents or arms spending on the "
+                    + "owner's behalf, so the checks, the fixes, accessibility and dismissal stay "
+                    + "host-owned; extensions cannot replace or pre-answer this surface."
             )
         case .sessionRunPlan:
             return .hostOnly(

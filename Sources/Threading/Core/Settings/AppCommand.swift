@@ -185,6 +185,7 @@ enum AppCommands {
         static let newManager = "session.newManager"
         static let makeManager = "session.makeManager"
         static let revokeManager = "session.revokeManager"
+        static let keepRunning = "session.keepRunning"
         static let newProject = "project.new"
         static let addProject = "project.add"
         static let closeSession = "session.close"
@@ -335,6 +336,11 @@ enum AppCommands {
                    detail: "Immediately removes the selected manager's extra authority.",
                    defaultShortcut: nil, isEditable: true, scope: .session,
                    risk: .destructive, iconName: "person.3.sequence.fill"),
+        // Opens a guide rather than changing anything: every fix inside it is its own press.
+        AppCommand(id: ID.keepRunning, group: .session, title: "Keep Running…",
+                   detail: "Shows whether the selected chat keeps running and moves to another login when its own runs out.",
+                   defaultShortcut: nil, isEditable: true, scope: .session,
+                   iconName: "infinity"),
         AppCommand(id: ID.newProject, group: .session, title: "New Project…",
                    defaultShortcut: nil, isEditable: true),
         AppCommand(id: ID.addProject, group: .session, title: "Add Existing Project…",

@@ -94,7 +94,7 @@ enum SessionKeepAwakePolicy {
 /// **It acts on edges, never on a session merely being dormant.** A session somebody closed from
 /// its menu is dormant because they decided so, and nothing in the store tells that apart from
 /// one whose agent died. A loop that started every dormant pinned session would make Close
-/// Session undo itself a second later. So a session is started on exactly four edges:
+/// Session undo itself a second later. So a session is started on exactly five edges:
 ///
 /// - this launch finishing its restore — whatever `sessionRestorePolicy` says, and after an
 ///   unclean exit too, which is what every stop from Xcode's debugger looks like;
@@ -103,7 +103,11 @@ enum SessionKeepAwakePolicy {
 /// - a kept session's agent exiting without Threading having stopped it. `TerminalSessionDidEnd`
 ///   is that edge by construction: a surface Threading discards (Close Session, archive, idle
 ///   retirement, a restart or a move) has left the runtime before its exit arrives, so its exit
-///   is never announced.
+///   is never announced;
+/// - a kept session's agent being replaced: stopped on purpose in order to run again on another
+///   login or surface (`SessionAgentWasReplaced`). Only a showing pane puts its own agent back,
+///   so without this edge a pinned chat that usage-limit recovery moved to another login while
+///   nobody was looking stayed stopped there, which is the one outcome keeping it awake is for.
 ///
 /// **What it will not argue with.** A curfew that holds the session, and a launch failure waiting
 /// on its own surface, both leave it stopped: the first is the user's line about this
@@ -178,6 +182,9 @@ final class SessionKeepAwakeCoordinator {
 
         observations.observe(TerminalSessionDidEnd.self) { [weak self] event in
             self?.agentDidExit(event.sessionID)
+        }
+        observations.observe(SessionAgentWasReplaced.self) { [weak self] event in
+            self?.agentWasReplaced(event.sessionID)
         }
         observations.observe(ProjectsDidChange.self) { [weak self] event in
             self?.projectsChanged(event)
@@ -296,6 +303,20 @@ final class SessionKeepAwakeCoordinator {
                 "restarts": String(restarts),
             ])
         }
+    }
+
+    /// The fifth edge: Threading stopped a kept session's agent to run it again differently.
+    ///
+    /// Started one interval out as a fresh run, the way a session entering the kept set is. A
+    /// move is not a failure, so it neither extends a streak of quick exits nor is held to one.
+    /// A pane that was showing has put its own agent back already, which the start re-checks
+    /// when it fires; a hold is answered then too, as for every other start.
+    private func agentWasReplaced(_ sessionID: SessionID) {
+        guard kept.contains(sessionID) else { return }
+        dependencies.journal("Restarting a pinned session after its agent was replaced", [
+            "session": sessionID.uuidString
+        ])
+        scheduleStarts([sessionID])
     }
 
     /// Pinning, unpinning, archiving and deleting all arrive here. A change that names its session

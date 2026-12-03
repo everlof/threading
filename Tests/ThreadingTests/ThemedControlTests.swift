@@ -8018,6 +8018,7 @@ final class ThemedControlTests: HostedStoreTestCase {
                 "FactSheetView",
                 "SettingsFeatureView",
                 "SettingsFormSection",
+                "SetupChecklistView",
                 "ThemedIconTile",
                 "ThemedStatusBadge",
                 "AnnotationSendBar",

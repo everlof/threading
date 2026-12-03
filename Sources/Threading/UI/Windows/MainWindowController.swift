@@ -2831,6 +2831,16 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
     }
 
     func refreshAfterRemoteSurfaceMutation(sessionID: SessionID) {
+        sessionCoordinator.restoreReplacedAgent(sessionID)
+        sidebarViewController.reload()
+        updateSessionTitleItem()
+    }
+
+    /// The source of a continuation stopped so its transcript could be read as a stable snapshot.
+    /// It is put back only where its pane is showing, never as a replaced agent: the conversation
+    /// now goes on under another provider, and a pinned source started again off screen would
+    /// carry it on twice.
+    func refreshAfterRemoteContinuation(sessionID: SessionID) {
         containerViewController.reopenIfShowing(sessionID: sessionID)
         sidebarViewController.reload()
         updateSessionTitleItem()
@@ -4801,6 +4811,11 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
                 {
                     continue
                 }
+                if commandID == AppCommands.ID.keepRunning,
+                   ScheduledMessageStore.shared.scheduledStart(for: session.id) != nil
+                {
+                    continue
+                }
                 if (commandID == AppCommands.ID.revokeManager || commandID == PanelCommands.supervision.id),
                    !ControlGrantStore.shared.isManager(session.id)
                 {
@@ -5254,6 +5269,15 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
     func revokeManagerRole(for sessionID: SessionID) {
         guard isCommandTargetSessionAvailable(sessionID) else { return }
         _ = ControlGrantStore.shared.revokeManager(sessionID: sessionID)
+    }
+
+    /// Opens the Keep Running guide for the chat on screen, beside its sidebar row — the
+    /// `session.keepRunning` command's route to what the row menu's **Keep Running…** opens.
+    func showKeepRunningGuide() {
+        guard let sessionID = currentSessionID,
+              isCommandTargetSessionAvailable(sessionID),
+              ScheduledMessageStore.shared.scheduledStart(for: sessionID) == nil else { return }
+        sidebarViewController.presentKeepRunningGuide(for: sessionID)
     }
 
     #if DEBUG

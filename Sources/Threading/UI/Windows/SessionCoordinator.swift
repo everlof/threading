@@ -308,8 +308,19 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
 
         environment.eventLog.record(.session, "Chat restart requested", ["session": sessionID.uuidString])
         environment.agentRuntime.discard(sessionID: sessionID)
-        container.reopenIfShowing(sessionID: sessionID)
+        restoreReplacedAgent(sessionID)
         onPresentationChanged()
+    }
+
+    /// Puts back an agent this coordinator stopped in order to run it differently.
+    ///
+    /// A showing pane relaunches here, as it always has. A pinned session kept running is put
+    /// back by `SessionKeepAwakeCoordinator` wherever it is, so the replacement is announced for
+    /// it; nothing else listens, and any other session off screen stays dormant until it is
+    /// opened.
+    func restoreReplacedAgent(_ sessionID: SessionID) {
+        container.reopenIfShowing(sessionID: sessionID)
+        NotificationCenter.default.post(SessionAgentWasReplaced(sessionID: sessionID))
     }
 
     /// Recovery is available even when a stale runtime says no process is running.
@@ -944,7 +955,7 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
         // The old process remains authoritative until the surface choice is durable. Stopping it
         // first turns a refused SQLite write into a dead session whose stored surface never moved.
         environment.agentRuntime.discard(sessionID: sessionID)
-        container.reopenIfShowing(sessionID: sessionID)
+        restoreReplacedAgent(sessionID)
         sidebar.reload()
         onPresentationChanged()
     }
@@ -981,13 +992,15 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
     ) async -> Bool {
         switch await SessionMigration.move(sessionID: sessionID, to: account) {
         case .success:
-            container.reopenIfShowing(sessionID: sessionID)
+            restoreReplacedAgent(sessionID)
             sidebar.reload()
             onPresentationChanged()
             return true
         case .failure(let error):
+            // A move that failed after stopping the agent leaves the conversation where it was,
+            // and a session kept running belongs running there rather than stopped.
             if !environment.agentRuntime.isRunning(sessionID: sessionID) {
-                container.reopenIfShowing(sessionID: sessionID)
+                restoreReplacedAgent(sessionID)
             }
             guard alertingOnFailure else { return false }
             let alert = ThemedAlert()

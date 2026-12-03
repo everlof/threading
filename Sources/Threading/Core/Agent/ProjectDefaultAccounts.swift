@@ -203,11 +203,13 @@ enum ProjectDefaultAccounts {
     /// The live facts for each listed login, in list order.
     ///
     /// `accounts` stands in for discovery when the caller already holds the logins — an editor
-    /// listing them, a test stating them.
+    /// listing them, a test stating them. `reading` stands in for the usage service's cache when
+    /// the caller reads the same readings through its own seam, so its rows and its choice agree.
     static func candidates(
         _ list: [AccountID],
         accounts known: [AccountID: AgentAccount]? = nil,
-        model: (AgentAccount?) -> String? = { defaultModel(for: $0) }
+        model: (AgentAccount?) -> String? = { defaultModel(for: $0) },
+        reading: (AccountID) -> AccountUsageReading = { AccountUsageService.shared.reading(for: $0) }
     ) -> [ProjectAccountOrder.Candidate] {
         let accounts = known ?? discovered(list)
         return list.map { accountID in
@@ -221,7 +223,7 @@ enum ProjectDefaultAccounts {
             return ProjectAccountOrder.Candidate(
                 accountID: accountID,
                 presence: presence,
-                reading: AccountUsageService.shared.reading(for: accountID),
+                reading: reading(accountID),
                 limits: CustomLimitSettings.shared.rules(for: accountID),
                 model: model(account)
             )

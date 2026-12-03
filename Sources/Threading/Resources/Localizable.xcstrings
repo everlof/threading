@@ -661,6 +661,28 @@
         }
       }
     },
+    "%@ chats have no terminal here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-chattar har ingen terminal här."
+          }
+        }
+      }
+    },
+    "%@ chats stop when their login runs out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-chattar stannar när deras inloggning tar slut."
+          }
+        }
+      }
+    },
     "%@ closed before confirming the login. Nothing was registered." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1036,6 +1058,17 @@
         }
       }
     },
+    "%@ is not available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ är inte tillgänglig."
+          }
+        }
+      }
+    },
     "%@ is not installed on this device. Build and install it first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1268,6 +1301,17 @@
         }
       }
     },
+    "%@ or %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ eller %@"
+          }
+        }
+      }
+    },
     "%@ orb" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1451,6 +1495,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ rapporterat + uppskattat"
+          }
+        }
+      }
+    },
+    "%@ reports when a login runs out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ meddelar när en inloggning tar slut."
           }
         }
       }
@@ -2133,6 +2188,17 @@
         }
       }
     },
+    "%@, then %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, sedan %@"
+          }
+        }
+      }
+    },
     "%@, then stops the agent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2162,6 +2228,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, högsta ansträngning aktiv"
+          }
+        }
+      }
+    },
+    "%@, whichever has the most room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, den som har mest utrymme"
           }
         }
       }
@@ -4939,6 +5016,17 @@
         }
       }
     },
+    "A curfew holds it stopped." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En spärrtid håller den stoppad."
+          }
+        }
+      }
+    },
     "A daily budget is a whole number of tokens above zero, or empty for no limit." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5655,6 +5743,17 @@
         }
       }
     },
+    "A scheduled chat has not started yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En schemalagd chatt har inte startat än."
+          }
+        }
+      }
+    },
     "A scheduled message could not be sent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5783,6 +5882,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En konversation som inte körs uppdaterar sin gren när dess utcheckning byter gren, oavsett om det sker från en annan konversation eller utanför Threading. När detta är av behåller den grenen den senast kördes på."
+          }
+        }
+      }
+    },
+    "A sleeping Mac pauses every agent. Remote Access can keep the Mac awake while it is on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Mac i viloläge pausar alla agenter. Fjärråtkomst kan hålla Mac-datorn vaken medan den är på."
           }
         }
       }
@@ -6593,6 +6703,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konton vars användning inte är känd än kommer efter dem som har utrymme, i den ordning de lades till."
+          }
+        }
+      }
+    },
+    "Accounts…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konton…"
           }
         }
       }
@@ -7690,6 +7811,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agentuppdateringar"
+          }
+        }
+      }
+    },
+    "Agent can move logins" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenten kan byta inloggning"
           }
         }
       }
@@ -9679,6 +9811,17 @@
         }
       }
     },
+    "Another login to move to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En annan inloggning att byta till"
+          }
+        }
+      }
+    },
     "Another participant" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10458,6 +10601,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arkiverat"
+          }
+        }
+      }
+    },
+    "Archived chats are not kept running." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arkiverade chattar hålls inte igång."
           }
         }
       }
@@ -14679,6 +14833,17 @@
         }
       }
     },
+    "Chats on a remote host use that host's own login." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattar på en fjärrvärd använder värdens egen inloggning."
+          }
+        }
+      }
+    },
     "Chats shared with them" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15993,6 +16158,28 @@
         }
       }
     },
+    "Chosen for this chat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valt för den här chatten."
+          }
+        }
+      }
+    },
+    "Chosen for this project." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valt för det här projektet."
+          }
+        }
+      }
+    },
     "Chosen from the session menu" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16000,6 +16187,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vald från sessionsmenyn"
+          }
+        }
+      }
+    },
+    "Chosen in Settings for every chat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valt i Inställningar för alla chattar."
           }
         }
       }
@@ -17295,6 +17493,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "När du stänger avslutas agenten, men konversationen ligger kvar i sidofältet och kan fortsättas. Arkivering, flytt och byte av gränssnitt stoppar också en agent som körs och omfattas av den här bekräftelsen."
+          }
+        }
+      }
+    },
+    "Closing the chat, a curfew or a failed start leaves it stopped. Quitting Threading stops it too, unless the background host runs it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Att stänga chatten, en spärrtid eller en misslyckad start lämnar den stoppad. Att avsluta Threading stoppar den också, om inte bakgrundsvärden kör den."
           }
         }
       }
@@ -27900,6 +28109,17 @@
         }
       }
     },
+    "Finish the steps below to keep it running." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gör klart stegen nedan för att hålla den igång."
+          }
+        }
+      }
+    },
     "Finish: Keep workspace for review" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32870,6 +33090,17 @@
         }
       }
     },
+    "It is already on %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den är redan på %@."
+          }
+        }
+      }
+    },
     "It is next in this project's default accounts." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32894,6 +33125,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det tas bort från Threading. Den sparade konversationen på disken tas inte bort, så den kan fortfarande importeras igen senare."
+          }
+        }
+      }
+    },
+    "It keeps running and moves to another login when this one runs out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den fortsätter köra och byter till en annan inloggning när den här tar slut."
           }
         }
       }
@@ -32949,6 +33191,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den skickar från chatten till den här Macen, din iPhone eller båda, och visar chattens senaste begäran från agenten så att du kan skicka den igen."
+          }
+        }
+      }
+    },
+    "It stays stopped until it starts from the chat." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den förblir stoppad tills den startas från chatten."
           }
         }
       }
@@ -33466,6 +33719,28 @@
         }
       }
     },
+    "Keep Running…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Håll igång…"
+          }
+        }
+      }
+    },
+    "Keep This Chat Running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Håll chatten igång"
+          }
+        }
+      }
+    },
     "Keep backgrounds in tune with the theme" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33572,6 +33847,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Behåll chatten i sidofältet"
+          }
+        }
+      }
+    },
+    "Keep the chat in this project. Another project has its own browser and its own sign-ins." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behåll chatten i det här projektet. Ett annat projekt har en egen webbläsare och egna inloggningar."
           }
         }
       }
@@ -34073,6 +34359,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Senast sedd %@"
+          }
+        }
+      }
+    },
+    "Last start failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senaste starten misslyckades"
           }
         }
       }
@@ -38127,6 +38424,17 @@
         }
       }
     },
+    "Moves to another login at the limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Byter inloggning vid gränsen"
+          }
+        }
+      }
+    },
     "Moves your projects, sessions and settings into a dated folder you can put back." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38723,6 +39031,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kräver 1Passwords kommandorad."
+          }
+        }
+      }
+    },
+    "Needs the background host, still experimental." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräver bakgrundsvärden, som fortfarande är experimentell."
           }
         }
       }
@@ -40362,6 +40681,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Högst %1$@ av %2$@ under %3$@"
+          }
+        }
+      }
+    },
+    "No other %@ login is signed in." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det finns ingen annan inloggning för %@."
           }
         }
       }
@@ -42145,6 +42475,28 @@
         }
       }
     },
+    "Now it stops and waits for you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu stannar den och väntar på dig."
+          }
+        }
+      }
+    },
+    "Now it waits for the usage window to reset." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu väntar den tills användningsfönstret återställs."
+          }
+        }
+      }
+    },
     "Number of output lines retained above the visible screen." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -42273,6 +42625,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Av för nya frågor"
+          }
+        }
+      }
+    },
+    "Off in Settings ▸ General." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Av i Inställningar ▸ Allmänt."
           }
         }
       }
@@ -42562,6 +42925,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öppna Inställningar → Face ID-godkännanden på iPhone och ange %@. Koden gäller i fem minuter och fem försök."
+          }
+        }
+      }
+    },
+    "On in Settings ▸ General." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På i Inställningar ▸ Allmänt."
           }
         }
       }
@@ -43129,6 +43503,17 @@
         }
       }
     },
+    "Only %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara %@"
+          }
+        }
+      }
+    },
     "Only custom themes can be deleted. Duplicate this one to make an editable copy." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43235,6 +43620,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meddela bara om perioder som nått den här användningen."
+          }
+        }
+      }
+    },
+    "Only pinned chats are kept running." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara fästa chattar hålls igång."
           }
         }
       }
@@ -44720,6 +45116,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annat"
+          }
+        }
+      }
+    },
+    "Other %@ logins are switched off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andra %@-inloggningar är avstängda."
           }
         }
       }
@@ -52359,6 +52766,17 @@
         }
       }
     },
+    "Restarts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omstarter"
+          }
+        }
+      }
+    },
     "Resting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -57823,6 +58241,17 @@
         }
       }
     },
+    "SetupChecklistView" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SetupChecklistView"
+          }
+        }
+      }
+    },
     "Shake to report, then Send to Mac, starts a chat here while you are away from it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -59431,6 +59860,17 @@
         }
       }
     },
+    "Shows whether the selected chat keeps running and moves to another login when its own runs out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visar om den valda chatten hålls igång och byter inloggning när dess egen tar slut."
+          }
+        }
+      }
+    },
     "Side Chat" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -59713,6 +60153,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logga in för åtkomst utan konfiguration"
+          }
+        }
+      }
+    },
+    "Sign in to websites in this project's browser. Sign-ins belong to the project, so they last through restarts and login moves." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in på webbplatser i projektets webbläsare. Inloggningarna hör till projektet, så de finns kvar efter omstarter och byten av inloggning."
           }
         }
       }
@@ -60415,6 +60866,17 @@
         }
       }
     },
+    "Sleep" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viloläge"
+          }
+        }
+      }
+    },
     "Sleep: Automatic sleep enabled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -60726,6 +61188,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Något finns redan vid %@."
+          }
+        }
+      }
+    },
+    "Something below will stop it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Något nedan kommer att stoppa den."
           }
         }
       }
@@ -62452,6 +62925,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stoppar agenten. Den sparade konversationen återupptas."
+          }
+        }
+      }
+    },
+    "Stops" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp"
           }
         }
       }
@@ -65619,6 +66103,17 @@
         }
       }
     },
+    "The background host keeps it going." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bakgrundsvärden håller den igång."
+          }
+        }
+      }
+    },
     "The background listener is unavailable in this build" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -68392,6 +68887,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Projektskriptet startade inte"
+          }
+        }
+      }
+    },
+    "The project's list has no other login." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projektets lista har ingen annan inloggning."
           }
         }
       }
@@ -71895,6 +72401,17 @@
         }
       }
     },
+    "This chat does not use the background host." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här chatten använder inte bakgrundsvärden."
+          }
+        }
+      }
+    },
     "This chat has a failed checkout move. The annotations are saved here. Retry or cancel the move from Move to Checkout, then send them again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -74994,6 +75511,17 @@
         }
       }
     },
+    "To do" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Att göra"
+          }
+        }
+      }
+    },
     "To test a notification, choose Push Test from the + in a chat’s panel. It sends from that chat to this Mac, your iPhone or both, and shows the chat’s latest agent request so you can send it again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -75717,6 +76245,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stäng av"
+          }
+        }
+      }
+    },
+    "Turn On" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå på"
           }
         }
       }
@@ -77126,6 +77665,17 @@
         }
       }
     },
+    "Usage limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Användningsgräns"
+          }
+        }
+      }
+    },
     "Usage limit reached" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77144,6 +77694,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Förslag vid användningsgräns"
+          }
+        }
+      }
+    },
+    "Usage limits are handled in the terminal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Användningsgränser hanteras i terminalen."
+          }
+        }
+      }
+    },
+    "Usage limits are handled only in the terminal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Användningsgränser hanteras bara i terminalen."
           }
         }
       }
@@ -77358,6 +77930,17 @@
         }
       }
     },
+    "Use Best Login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Använd bästa inloggningen"
+          }
+        }
+      }
+    },
     "Use Claude's Setting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77519,6 +78102,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Använd Dela chatt… i chattens ⋯-meny."
+          }
+        }
+      }
+    },
+    "Use Terminal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Använd terminalen"
           }
         }
       }
@@ -77977,6 +78571,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Använder hastigheten som konfigurerats för den här agenten."
+          }
+        }
+      }
+    },
+    "Uses the terminal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Använder terminalen"
           }
         }
       }
@@ -79167,6 +79772,17 @@
         }
       }
     },
+    "Websites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webbplatser"
+          }
+        }
+      }
+    },
     "Weekdays" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -79420,6 +80036,17 @@
         }
       }
     },
+    "What something needs before it runs on its own: each step's state by shape and word, one line, and the press that does it. This is the Keep Running guide for a chat that is not set up yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vad något behöver innan det kör på egen hand: varje stegs läge som form och ord, en rad och knappen som gör det. Det här är guiden Håll igång för en chatt som inte är konfigurerad än."
+          }
+        }
+      }
+    },
     "What stands above the composer's greeting: the Threading mark, the theme's logo, its mascot in the window's mood, or nothing — each at the theme's size. A logo or mascot the theme cannot draw is the mark." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -79629,6 +80256,17 @@
         }
       }
     },
+    "When its login runs out, Threading moves the conversation to another login of the same agent and carries on there, at most %lld times an hour. A project with Default Accounts moves it only between the logins it lists." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När inloggningen tar slut flyttar Threading konversationen till en annan inloggning för samma agent och fortsätter där, högst %lld gånger i timmen. Ett projekt med standardkonton flyttar den bara mellan inloggningarna i listan."
+          }
+        }
+      }
+    },
     "When offline" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -79713,6 +80351,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "När gränsen nås"
+          }
+        }
+      }
+    },
+    "When the agent exits on its own, Threading starts it again, waiting longer each time, from 2 seconds up to 5 minutes. After five restarts that each end quickly, it stops trying." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När agenten avslutas av sig själv startar Threading den igen och väntar längre varje gång, från 2 sekunder upp till 5 minuter. Efter fem omstarter som alla tar slut snabbt slutar den försöka."
           }
         }
       }

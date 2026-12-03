@@ -1656,7 +1656,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         }
 
         ConversationContinuation.create(from: sessionID, to: account) { [weak self] result in
-            self?.mainWindowController?.refreshAfterRemoteSurfaceMutation(sessionID: sessionID)
+            self?.mainWindowController?.refreshAfterRemoteContinuation(sessionID: sessionID)
             switch result {
             case let .success(created):
                 completion(.success(created.id))
@@ -3608,6 +3608,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             guard ControlGrantStore.shared.isManager(sessionID) else {
                 return .unavailable(L10n.string("The selected chat is not a manager."))
             }
+        case AppCommands.ID.keepRunning:
+            guard let sessionID = mainWindowController?.currentSessionID else { return .needsSession() }
+            guard ScheduledMessageStore.shared.scheduledStart(for: sessionID) == nil else {
+                return .unavailable(L10n.string("A scheduled chat has not started yet."))
+            }
         default:
             break
         }
@@ -3783,6 +3788,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         case AppCommands.ID.newManager: mainWindowController?.newManager()
         case AppCommands.ID.makeManager: mainWindowController?.makeCurrentSessionManager()
         case AppCommands.ID.revokeManager: mainWindowController?.revokeCurrentManagerRole()
+        case AppCommands.ID.keepRunning: mainWindowController?.showKeepRunningGuide()
         case AppCommands.ID.newProject: mainWindowController?.newProject()
         case AppCommands.ID.addProject: mainWindowController?.addProject()
         case AppCommands.ID.renameSession: mainWindowController?.renameCurrentSession()
