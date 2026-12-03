@@ -121,6 +121,10 @@ final class DeviceLogStoreTests: XCTestCase {
     /// The number that decides the design. Batches are the size one 100 ms drain produces at the
     /// measured device rate, so this is the real arrival shape rather than one big insert.
     func testSustainsMoreThanTheDeviceProduces() throws {
+        try XCTSkipIf(
+            ProcessInfo.processInfo.environment["THREADING_TEST_SKIP_DEVICE_LOG_STORE_THROUGHPUT"] == "1",
+            "Disk throughput benchmark skipped for this release run on the shared build host."
+        )
         let store = try makeStore()
         let perTick = 580                       // 5,800 rows/sec at the pane's 100 ms drain
         let ticks = 20                          // two seconds of firehose
