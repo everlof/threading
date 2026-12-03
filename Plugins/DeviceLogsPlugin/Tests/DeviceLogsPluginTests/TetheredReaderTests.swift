@@ -28,6 +28,20 @@ final class TetheredReaderTests: XCTestCase {
         return !isAlive(pid)
     }
 
+    private func waitUntilWatcherStarts(for task: Process, reader: pid_t) -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            var children = [pid_t](repeating: 0, count: 8)
+            let size = children.count * MemoryLayout<pid_t>.stride
+            let result = proc_listchildpids(task.processIdentifier, &children, Int32(size))
+            if result > 0, children.contains(reader), children.contains(where: { $0 > 0 && $0 != reader }) {
+                return true
+            }
+            usleep(50_000)
+        }
+        return false
+    }
+
     func testTheReaderEndsWhenThreadingsEndOfTheTetherCloses() throws {
         // What the kernel does for us when Threading quits, crashes or is killed.
         let task = Process()
@@ -51,6 +65,9 @@ final class TetheredReaderTests: XCTestCase {
         // A wedged tether is SIGKILLed after a second; it cannot clean up, its watcher can.
         let task = Process()
         let (tether, reader) = try launch(task)
+        // The reader can print its PID before the parent has forked the watcher. Kill a ready
+        // tether so this tests watcher recovery rather than racing the fixture's startup.
+        XCTAssertTrue(waitUntilWatcherStarts(for: task, reader: reader), "the tether's watcher did not start")
         kill(task.processIdentifier, SIGKILL)
         task.waitUntilExit()
         XCTAssertTrue(isAlive(reader))
