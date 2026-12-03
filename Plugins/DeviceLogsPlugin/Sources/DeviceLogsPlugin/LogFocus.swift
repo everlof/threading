@@ -243,10 +243,11 @@ public enum LogFocusLayout {
         let context = max(0, focus.context)
         var keptRanges: [Range<Int>] = []
         keptRanges.reserveCapacity(min(rows.count, 1_024))
-        for (index, row) in rows.enumerated() {
+        // Enumerated tuples copy the full row; index the retained snapshot directly instead.
+        for index in rows.indices {
             if index % 128 == 0, Task.isCancelled { return [] }
             if let evaluationDeadline, DispatchTime.now().uptimeNanoseconds >= evaluationDeadline { break }
-            guard focus.evaluation(of: row, deadline: evaluationDeadline).matches else { continue }
+            guard focus.evaluation(of: rows[index], deadline: evaluationDeadline).matches else { continue }
             let lower = max(0, index - context)
             let upper = min(rows.count, index + context + 1)
             if let previous = keptRanges.last, lower <= previous.upperBound {

@@ -1756,6 +1756,19 @@ and disclosed partial results. These are Debug worker/model checks, not physical
 or Release frame-rate measurements; the existing rendered streaming and cell-count gates above
 continue to own viewport performance.
 
+The 2026-12-03 release check found the same full-ring CPU gate at 123.3–126.4 ms during
+concurrent builds. A stack sample included `EnumeratedSequence.Iterator.next` copying
+`DeviceLogRow`; the context projection now indexes the retained snapshot directly. In three
+alternating Debug runs of twenty scans over the same generated 50,000 rows, CPU time fell from
+2,425.3 ms median / 2,537.1 ms maximum to 2,127.2 / 2,142.1 ms. Every run produced the same
+119,960 accumulated display entries. The nine focused model tests passed, including the
+unchanged 120 ms worst-of-five gate (117.2 ms). These are worker/model measurements on a busy
+Mac, not Release frame-rate or power measurements. Artifacts:
+`.build/release-0.12.0/focus-ab-index.json` and `focus-index-after.log` in that directory.
+A first-byte `memchr` precheck was also tried and reverted: paired CPU improvements of
+0.9%, 0.8% and 7.5% did not provide consistent margin. The literal matching algorithm stays
+byte-wise with ASCII case folding.
+
 Device Logs' Regular Logs and Bluetooth tabs admit at most two readers per visible workspace.
 Each keeps the existing 20,000-row handoff, 50,000-row ring and 500,000-row history; histories
 have distinct files. Expect about 5,800 regular rows/s plus 100–6,000 Bluetooth packets/s;
