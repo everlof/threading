@@ -520,6 +520,50 @@ final class MobileWorkroomTests: XCTestCase {
                        "5d0d2c3e-8f1a-4d6e-9a51-2b7c0e4f9a10")
     }
 
+    // MARK: Chats
+
+    func testTheChatListPutsWhatWaitsFirstAndHeadsTheRest() {
+        let polish = chat("polish", waiting: 5, unread: 0)
+        let klart = chat("klart", waiting: 0, unread: 0)
+        let entries = WorkroomChatListEntry.entries([klart, polish])
+        XCTAssertEqual(entries, [.chat(polish), .nothingWaiting, .chat(klart)])
+        XCTAssertEqual(Set(entries.map(\.id)).count, entries.count, "two lines of the list share an id")
+        XCTAssertEqual(WorkroomChatListEntry.entries([polish]), [.chat(polish)], "a heading over nothing")
+    }
+
+    /// A chat whose questions were all withdrawn moves under Nothing waiting, and is drawn as it
+    /// is now. In the inbox's `LazyVStack` it kept "2" and New message there (2026-12-03), so the
+    /// list that changed has to draw exactly what a list built with the new chats draws.
+    @MainActor
+    func testAChatThatStopsWaitingIsRedrawnUnderNothingWaiting() throws {
+        let polish = chat("polish", waiting: 5, unread: 0)
+        let now = [polish, chat("klart", waiting: 0, unread: 0)]
+        func draw(_ name: String, _ source: WorkroomChatListSource, changing change: () -> Void = {}) throws -> Data {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 600))
+            let host = UIHostingController(rootView: WorkroomChatListHost(source: source)
+                .environment(\.colorScheme, .dark))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+            change()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            host.view.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
+                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+            }
+            let data = try XCTUnwrap(image.pngData())
+            if let out = ProcessInfo.processInfo.environment["THREADING_RENDER_OUT"], !out.isEmpty {
+                try data.write(to: URL(fileURLWithPath: out).appendingPathComponent("workroom-chats-\(name).png"))
+            }
+            return data
+        }
+        let source = WorkroomChatListSource([polish, chat("klart", waiting: 2, unread: 1)])
+        let changed = try draw("changed", source) { source.chats = now }
+        XCTAssertEqual(changed, try draw("fresh", WorkroomChatListSource(now)),
+                       "the chat that stopped waiting is drawn with what it had before")
+    }
+
     // MARK: Refusals
 
     func testRefusalsReadAsWhatThePersonCanDoAboutThem() {
@@ -568,6 +612,13 @@ final class MobileWorkroomTests: XCTestCase {
         )
     }
 
+    private func chat(_ key: String, waiting: Int, unread: Int) -> RemoteWorkroomChatDTO {
+        RemoteWorkroomChatDTO(mark: RemoteWorkroomChatMarkDTO(key: key, colour: 1, shape: 0, texture: 0),
+                              name: key.uppercased(),
+                              rooms: [RemoteWorkroomChatRoomDTO(title: "Rum", purpose: "", closesAt: nil)],
+                              waiting: waiting, unread: unread)
+    }
+
     private func summary(_ id: String) -> RemoteWorkroomQuestionSummaryDTO {
         RemoteWorkroomQuestionSummaryDTO(id: id, title: id, roomTitle: "Rum", askerName: "Agent", personName: "Viktor",
                                          state: .open, unreadPreview: nil, askedAt: 0, updatedAt: 0)
@@ -584,5 +635,28 @@ final class MobileWorkroomTests: XCTestCase {
             ],
             state: RemoteWorkroomStateDTO(version: "1", waiting: 3)
         )
+    }
+}
+
+/// The chats a `WorkroomChatListHost` draws, changed in place as a refresh changes them.
+private final class WorkroomChatListSource: ObservableObject {
+    @Published var chats: [RemoteWorkroomChatDTO]
+
+    init(_ chats: [RemoteWorkroomChatDTO]) {
+        self.chats = chats
+    }
+}
+
+/// The chat list as the participant's inbox holds it: rows of a `LazyVStack` in a scroll view.
+private struct WorkroomChatListHost: View {
+    @ObservedObject var source: WorkroomChatListSource
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+                WorkroomChatList(chats: source.chats) { _ in }
+            }
+            .padding(MobileDesign.Spacing.inset)
+        }
     }
 }

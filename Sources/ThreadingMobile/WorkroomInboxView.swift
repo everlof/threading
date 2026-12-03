@@ -277,34 +277,14 @@ struct WorkroomInboxView: View {
     @ViewBuilder
     private var chatsContent: some View {
         if let chats {
-            let waiting = chats.chats.filter { $0.waiting > 0 }
-            let done = chats.chats.filter { $0.waiting == 0 }
             if chats.chats.isEmpty {
                 WorkroomEmptyCard(viewer: viewer, notifies: notifications.isAuthorized, inChat: false)
             }
-            ForEach(waiting) { chat in chatRow(chat) }
-            if !done.isEmpty {
-                Text(MobileL10n.string("Nothing waiting"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(.top, MobileDesign.Spacing.small)
-                    .padding(.horizontal, MobileDesign.Spacing.tight)
-                ForEach(done) { chat in chatRow(chat) }
-            }
+            WorkroomChatList(chats: chats.chats) { chat in model.navigationPath.append(.workroomChat(chat)) }
             if !chats.chats.isEmpty { seenNotice }
         } else {
             loadingOrFailure
         }
-    }
-
-    private func chatRow(_ chat: RemoteWorkroomChatDTO) -> some View {
-        Button {
-            model.navigationPath.append(.workroomChat(chat))
-        } label: {
-            WorkroomChatRow(chat: chat)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("workroom.chat")
     }
 
     /// The Mac keeps when each question was first opened, for its owner; the person answering is

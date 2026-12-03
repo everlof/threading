@@ -55,6 +55,64 @@ struct WorkroomChatRow: View {
     }
 }
 
+/// The participant's chats as rows of the list that holds them: what waits first, then a heading
+/// and the chats with nothing waiting.
+///
+/// One `ForEach`, whose ids are unique across the whole list. A chat whose last waiting question
+/// closes moves from the first group to the second, and when the two groups were two `ForEach`es
+/// in the inbox's `LazyVStack`, the stack kept drawing the row it had for that id: KLART stood
+/// under "Nothing waiting" with "2" and "New message" after its agent withdrew both questions,
+/// and opening it showed nothing new (2026-12-03). An eager `VStack` redraws it; the lazy one
+/// does not.
+struct WorkroomChatList: View {
+    @Environment(\.remoteTheme) private var theme
+    let chats: [RemoteWorkroomChatDTO]
+    let open: (RemoteWorkroomChatDTO) -> Void
+
+    var body: some View {
+        ForEach(WorkroomChatListEntry.entries(chats)) { entry in
+            switch entry {
+            case .chat(let chat):
+                Button {
+                    open(chat)
+                } label: {
+                    WorkroomChatRow(chat: chat)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("workroom.chat")
+            case .nothingWaiting:
+                Text(MobileL10n.string("Nothing waiting"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .padding(.top, MobileDesign.Spacing.small)
+                    .padding(.horizontal, MobileDesign.Spacing.tight)
+            }
+        }
+    }
+}
+
+/// One line of `WorkroomChatList`.
+enum WorkroomChatListEntry: Equatable, Identifiable {
+    case chat(RemoteWorkroomChatDTO)
+    /// The heading over the chats with nothing waiting.
+    case nothingWaiting
+
+    var id: String {
+        switch self {
+        case .chat(let chat): "chat.\(chat.id)"
+        case .nothingWaiting: "nothingWaiting"
+        }
+    }
+
+    /// The chats with something waiting, then the heading and the rest: each chat once, in the
+    /// Mac's order within its group, and the heading only over chats it heads.
+    static func entries(_ chats: [RemoteWorkroomChatDTO]) -> [WorkroomChatListEntry] {
+        let waiting = chats.filter { $0.waiting > 0 }
+        let done = chats.filter { $0.waiting == 0 }
+        return waiting.map(Self.chat) + (done.isEmpty ? [] : [.nothingWaiting] + done.map(Self.chat))
+    }
+}
+
 /// The top of one chat's questions: its mark and name, that an AI agent asks, and each room it
 /// asked in with what the agent said the room is for and when it closes. The chat's name is the
 /// owner's; the room's purpose is where the person finds out what it is about.
