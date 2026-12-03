@@ -246,6 +246,12 @@ final class BrowserReloadShortcutTests: HostedStoreTestCase {
         let responders: [NSView] = [tab, pageContent, browser.webView, chrome.addressField]
         for (index, responder) in responders.enumerated() {
             XCTAssertTrue(pollUntil { !browser.webView.isLoading })
+            if throughApplication {
+                // Each responder is a separate focused-keyboard case. Navigation yields the
+                // run loop; makeFirstResponder alone cannot restore a panel's key status.
+                window.makeKeyAndOrderFront(nil)
+                XCTAssertTrue(pollUntil { window.isKeyWindow }, "the \(kind) fixture must own the keyboard")
+            }
             XCTAssertTrue(window.makeFirstResponder(responder))
             if throughApplication {
                 XCTAssertTrue(window.isKeyWindow)
