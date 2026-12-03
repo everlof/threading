@@ -49,6 +49,8 @@ public struct LogFocus: Equatable, Sendable {
     public let requiredSubsystem: String?
     private let acceptedLevels: Set<String>
     private let regularExpression: NSRegularExpression?
+    /// Text-only focus avoids rechecking empty metadata predicates for every retained row.
+    private let hasMetadataConstraints: Bool
 
     public init(
         pattern: String = "", minimumSeverity: Int = 0, context: Int = 2,
@@ -66,6 +68,8 @@ public struct LogFocus: Equatable, Sendable {
         self.sourceProcess = sourceProcess
         self.requiredSubsystem = requiredSubsystem
         self.acceptedLevels = Set(levels.map(Self.canonicalLevel))
+        self.hasMetadataConstraints = !levels.isEmpty || process != nil
+            || subsystem != nil || requiredSubsystem != nil || bundleID != nil || pid != nil || category != nil
         self.regularExpression = textMode == .regex
             ? try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) : nil
         self.pattern = pattern
@@ -80,8 +84,7 @@ public struct LogFocus: Equatable, Sendable {
 
     /// Nothing is folded when nothing has been asked for.
     public var isActive: Bool {
-        !pattern.isEmpty || minimumSeverity > 0 || !levels.isEmpty || process != nil
-            || subsystem != nil || requiredSubsystem != nil || excluding != nil || bundleID != nil || pid != nil || category != nil
+        hasMetadataConstraints || minimumSeverity > 0 || !pattern.isEmpty || excluding != nil
     }
 
     /// Whether this row is one of the ones being looked for — which is also what gets highlighted.
@@ -90,14 +93,16 @@ public struct LogFocus: Equatable, Sendable {
 
     /// Export callers also disclose when the explicit regex safety budget limited evaluation.
     func evaluation(of row: DeviceLogRow, deadline: UInt64? = nil) -> (matches: Bool, limited: Bool) {
-        guard process == nil || row.process == process else { return (false, false) }
-        guard bundleID == nil || row.bundleID == bundleID
-            || (row.bundleID == nil && sourceBundleID == bundleID && sourceProcess == row.process) else { return (false, false) }
-        guard pid == nil || row.pid == pid else { return (false, false) }
-        guard category == nil || row.category == category else { return (false, false) }
-        guard acceptedLevels.isEmpty || acceptedLevels.contains(Self.canonicalLevel(row.level)) else { return (false, false) }
-        guard subsystem == nil || row.subsystem == subsystem else { return (false, false) }
-        guard requiredSubsystem == nil || row.subsystem == requiredSubsystem else { return (false, false) }
+        if hasMetadataConstraints {
+            guard process == nil || row.process == process else { return (false, false) }
+            guard bundleID == nil || row.bundleID == bundleID
+                || (row.bundleID == nil && sourceBundleID == bundleID && sourceProcess == row.process) else { return (false, false) }
+            guard pid == nil || row.pid == pid else { return (false, false) }
+            guard category == nil || row.category == category else { return (false, false) }
+            guard acceptedLevels.isEmpty || acceptedLevels.contains(Self.canonicalLevel(row.level)) else { return (false, false) }
+            guard subsystem == nil || row.subsystem == subsystem else { return (false, false) }
+            guard requiredSubsystem == nil || row.subsystem == requiredSubsystem else { return (false, false) }
+        }
         guard minimumSeverity == 0 || row.severity >= minimumSeverity else { return (false, false) }
         if let excludedNeedle, Self.contains(row.message, excludedNeedle) { return (false, false) }
         guard !pattern.isEmpty else { return (true, false) }

@@ -21,6 +21,26 @@ final class LogFocusTests: XCTestCase {
         XCTAssertEqual(entries, [.row(0), .row(50)])
     }
 
+    func testEachMetadataConstraintWorksWithoutATextPattern() {
+        let row = DeviceLogRow(time: "", level: "Info", process: "Ananke", subsystem: "AirLab",
+                               message: "connected", bundleID: "example.ananke", pid: 42, category: "Bluetooth")
+        let cases: [(String, LogFocus, LogFocus)] = [
+            ("process", LogFocus(process: "Ananke"), LogFocus(process: "Other")),
+            ("bundle", LogFocus(bundleID: "example.ananke"), LogFocus(bundleID: "example.other")),
+            ("pid", LogFocus(pid: 42), LogFocus(pid: 43)),
+            ("category", LogFocus(category: "Bluetooth"), LogFocus(category: "Other")),
+            ("levels", LogFocus(levels: ["info"]), LogFocus(levels: ["error"])),
+            ("subsystem", LogFocus(subsystem: "AirLab"), LogFocus(subsystem: "Other")),
+            ("source subsystem", LogFocus(requiredSubsystem: "AirLab"), LogFocus(requiredSubsystem: "Other")),
+        ]
+        for (field, matching, nonmatching) in cases {
+            XCTAssertTrue(matching.isActive, field)
+            XCTAssertTrue(matching.matches(row), field)
+            XCTAssertFalse(nonmatching.matches(row), field)
+            XCTAssertEqual(LogFocusLayout.entries(rows: [row], focus: nonmatching, showingContext: false), [], field)
+        }
+    }
+
     private func rows(_ count: Int, errorEvery: Int = 50) -> [DeviceLogRow] {
         (0..<count).map { index -> DeviceLogRow in
             let isError = index % errorEvery == 0

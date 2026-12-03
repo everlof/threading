@@ -1769,6 +1769,19 @@ A first-byte `memchr` precheck was also tried and reverted: paired CPU improveme
 0.9%, 0.8% and 7.5% did not provide consistent margin. The literal matching algorithm stays
 byte-wise with ASCII case folding.
 
+A follow-up on the same release caches whether metadata constraints exist when the immutable
+focus is constructed. Text-only focus then skips the empty process, bundle, PID, category,
+level and subsystem predicates on each row; `isActive` reuses that decision. Minimum severity
+keeps its independent comparison. Three alternating Debug runs of twenty full-ring scans
+fell from 1,535.4 ms median / 1,542.2 ms maximum to 913.6 / 924.3 ms CPU, a 40.5% median
+reduction against the already-indexed loop. All six runs produced 119,960 display entries.
+The before/after executables use their matching module and library because the cache adds a
+stored field. The ten focus tests passed, including each metadata predicate used alone and
+the unchanged 120 ms worst-of-five gate (46.8 ms). The six highlighter and five tether tests
+also passed on the quieter host; highlighting sixty long rows took 16.2 ms against its
+unchanged 250 ms wall-time ceiling. These remain Debug worker/model checks. Artifacts:
+`.build/release-0.12.0/focus-ab-metadata.json` and `resume-focused-check.log` in that directory.
+
 Device Logs' Regular Logs and Bluetooth tabs admit at most two readers per visible workspace.
 Each keeps the existing 20,000-row handoff, 50,000-row ring and 500,000-row history; histories
 have distinct files. Expect about 5,800 regular rows/s plus 100–6,000 Bluetooth packets/s;
