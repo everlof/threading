@@ -92,11 +92,45 @@ final class ScreenClipKeeping {
         return true
     }
 
+    /// Why a tab has no movie of its last seconds to give.
+    enum MovieUnavailable: Error, Equatable {
+        case notKeeping
+        case nothingKeptYet
+        case writeFailed
+
+        var sendOutcome: SendOutcome {
+            switch self {
+            case .notKeeping: return .notKeeping
+            case .nothingKeptYet: return .nothingKeptYet
+            case .writeFailed: return .writeFailed
+            }
+        }
+    }
+
     /// Writes the tab's last 30 seconds as a movie and stages it in the chat beside its input.
     func sendLastSeconds(of source: any SharedScreenSource, to sessionID: SessionID) async -> SendOutcome {
-        guard let keeper = keepers[ObjectIdentifier(source)], keeper.keeps(source) else { return .notKeeping }
+        guard isKeeping(source) else { return .notKeeping }
         guard destination.canReceive(sessionID) else { return .chatUnavailable }
-        guard let clip = await keeper.clip(endingAt: .now) else { return .nothingKeptYet }
+        let staged = await withLastSecondsMovie(of: source) { movie in
+            self.destination.stage(movie, source.shareScreenName, sessionID)
+        }
+        switch staged {
+        case .success(let accepted): return accepted ? .sent : .chatUnavailable
+        case .failure(let unavailable): return unavailable.sendOutcome
+        }
+    }
+
+    /// Hands `use` the tab's kept seconds as a movie, named the way captures are, that exists only
+    /// while `use` runs. Sending stages it in the chat; the agent's `screen_view` reads it as a
+    /// sheet of pictures.
+    func withLastSecondsMovie<Value>(
+        of source: any SharedScreenSource,
+        _ use: (URL) async -> Value
+    ) async -> Result<Value, MovieUnavailable> {
+        guard let keeper = keepers[ObjectIdentifier(source)], keeper.keeps(source) else {
+            return .failure(.notKeeping)
+        }
+        guard let clip = await keeper.clip(endingAt: .now) else { return .failure(.nothingKeptYet) }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("threading-clip-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -108,9 +142,9 @@ final class ScreenClipKeeping {
             EventLog.shared.record(.session, "Could not write a screen's last 30 seconds", [
                 "error": String(describing: error),
             ])
-            return .writeFailed
+            return .failure(.writeFailed)
         }
-        return destination.stage(movie, source.shareScreenName, sessionID) ? .sent : .chatUnavailable
+        return .success(await use(movie))
     }
 
     /// "<screen> last 30 seconds yyyy-MM-dd at HH.mm.ss.mp4", the way captures are named.

@@ -34991,6 +34991,17 @@
         }
       }
     },
+    "Let the Agent See This Screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Låt agenten se skärmen"
+          }
+        }
+      }
+    },
     "Let the sandbox read one more directory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -35103,6 +35114,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Låter keyvault fråga din parkopplade iPhone i stället för Macens Touch ID. Telefonen visar vad som efterfrågas och vem som frågar; inget den godkänner sparas på den här Macen."
+          }
+        }
+      }
+    },
+    "Lets the chat's agent look at the visible iPhone until you turn it off or close the tab." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Låter chattens agent titta på den iPhone som visas tills du stänger av det eller stänger fliken."
+          }
+        }
+      }
+    },
+    "Lets this chat's agent look at the screen, notifications included, until you turn it off or close the tab. It can never touch it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Låter chattens agent titta på skärmen, notiser inräknade, tills du stänger av det eller stänger fliken. Den kan aldrig röra den."
           }
         }
       }
@@ -59623,6 +59656,17 @@
         }
       }
     },
+    "Show your iPhone in the panel first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa din iPhone i panelen först."
+          }
+        }
+      }
+    },
     "Show “%@” in %@?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65262,6 +65306,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agentarkivet innehåller en post som inte stöds."
+          }
+        }
+      }
+    },
+    "The agent can see this screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agenten kan se den här skärmen"
           }
         }
       }

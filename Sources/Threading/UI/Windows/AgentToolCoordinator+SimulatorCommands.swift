@@ -129,6 +129,13 @@ extension AgentToolCoordinator {
         completion(SimulatorAnnotationRenderer.result(annotations: notes, device: device))
     }
 
+    /// Every decision and sentence is `AgentScreenViewing`'s; this hands it the chat's screens.
+    func screenView(_ arguments: ScreenViewArguments, for sessionID: SessionID,
+                    completion: @escaping @MainActor @Sendable (MCPToolResult) -> Void) {
+        let screens = displayPaneController.sharedScreens(for: sessionID)
+        Task { completion(await AgentScreenViewing.view(arguments, among: screens)) }
+    }
+
     func resolveSimulatorTarget(
         _ rawDeviceID: String?, for sessionID: SessionID,
         missingMessage: String = "Call simulator_prepare before addressing a Simulator.",

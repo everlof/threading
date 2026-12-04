@@ -247,6 +247,8 @@ enum AppCommands {
         /// memory while on, and sent to the chat as a movie.
         static let toggleKeepingLastSeconds = "screen.lastSeconds.keep"
         static let sendLastSeconds = "screen.lastSeconds.send"
+        /// Whether the chat's agent may see the visible iPhone, the person's own screen.
+        static let toggleAgentScreenView = "screen.agentView.toggle"
         /// Whether a trusted iPhone on a cable brings the pane header's iPhone button.
         static let toggleIPhoneButtonWhenPluggedIn = "iphone.button.whenPluggedIn"
         /// Mirror, which shows the page on the paired iPhone itself. Distinct from the two
@@ -524,6 +526,10 @@ enum AppCommands {
                    detail: "Sends the visible screen's last 30 seconds to its chat as a movie.",
                    defaultShortcut: nil, isEditable: true, scope: .session,
                    iconName: "paperplane"),
+        AppCommand(id: ID.toggleAgentScreenView, group: .view, title: "Let the Agent See This Screen",
+                   detail: "Lets the chat's agent look at the visible iPhone until you turn it off or close the tab.",
+                   defaultShortcut: nil, isEditable: true, scope: .session,
+                   iconName: "eye"),
         // The way back while the button is gone: the switch also sits on the button's own
         // secondary click, but only where there is a button to click.
         AppCommand(id: ID.toggleIPhoneButtonWhenPluggedIn, group: .view,

@@ -84,8 +84,10 @@ final class SimulatorAgentToolTests: HostedStoreTestCase {
             .simulatorTypeText,
             .simulatorPressButton,
             .simulatorScenario,
+            .screenView,
         ])
         XCTAssertTrue(group.instruction.contains("prefer Threading's adopted Simulator"))
+        XCTAssertTrue(group.instruction.contains("Let the Agent See This Screen"))
         XCTAssertTrue(group.instruction.contains("Do not run open -a Simulator"))
         XCTAssertTrue(group.instruction.contains("-destination id=<device_id>"))
 

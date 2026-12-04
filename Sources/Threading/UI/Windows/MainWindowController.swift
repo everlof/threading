@@ -5378,6 +5378,12 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         }.first
     }
 
+    /// The visible personal screen the person can let the chat's agent see: the focused host's
+    /// iPhone. A Simulator is the agent's already, so it is never this.
+    var commandAgentViewTab: (any AgentScreenViewTab)? {
+        commandDisplayHosts.lazy.compactMap(\.currentRealDevice).first
+    }
+
     private var commandReview: GitReviewViewController? {
         commandDisplayHosts.compactMap(\.currentReview).first
     }

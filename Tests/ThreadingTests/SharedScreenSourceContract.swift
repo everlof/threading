@@ -7,8 +7,9 @@ import XCTest
 /// What every kind of shared screen promises the consumers that take its pictures. A new kind of
 /// screen passes this before anything else is written against it: a consumer keeps a hidden tab
 /// capturing and the last one to leave lets the device go, an arriving consumer gets the picture on
-/// screen at once, pictures carry their times in order, closing the tab ends every consumer, and a
-/// screen that takes no input refuses every touch.
+/// screen at once, pictures carry their times in order, closing the tab ends every consumer, a
+/// screen that takes no input refuses every touch, and an agent's look takes one picture and
+/// lets the device go.
 ///
 /// It lives with Threading's tests while Threading is the only host. The kit is a static library
 /// linked into the app, so a test product of its own linked into this hosted bundle would put a
@@ -38,6 +39,7 @@ enum SharedScreenSourceContract {
         try await picturesCarryTheirTimesInOrder(fixture, file: file, line: line)
         try await closingTheTabEndsEveryConsumer(fixture, file: file, line: line)
         try await aScreenThatTakesNoInputRefusesEveryTouch(fixture, file: file, line: line)
+        try await aLookTakesOnePictureAndLetsTheDeviceGo(fixture, file: file, line: line)
     }
 
     private static func aConsumerKeepsAHiddenSourceCapturingUntilTheLastLeaves<Fixture: SharedScreenSourceFixture>(
@@ -136,6 +138,25 @@ enum SharedScreenSourceContract {
         XCTAssertEqual(source.shareTouch(.began, at: CGPoint(x: 0.5, y: 0.5), from: viewer), .refused(.viewOnly),
                        file: file, line: line)
         XCTAssertNil(source.shareTouchOwner, "nobody holds a finger on a screen that takes none", file: file, line: line)
+    }
+
+    /// An agent's look joins, takes one picture and leaves: a hidden source captures for it and
+    /// lets the device go once it has its picture.
+    private static func aLookTakesOnePictureAndLetsTheDeviceGo<Fixture: SharedScreenSourceFixture>(
+        _ fixture: Fixture, file: StaticString, line: UInt
+    ) async throws {
+        let source = try await fixture.makeHiddenSource()
+        defer { fixture.close(source) }
+        let look = Task { await ScreenLook.take(of: source, settle: .milliseconds(200)) }
+        try await eventually("a look keeps a hidden source capturing", file: file, line: line) {
+            await fixture.isCapturing(source)
+        }
+        try await fixture.showNewPicture(on: source)
+        let picture = try await look.value.get()
+        XCTAssertGreaterThan(picture.pixelWidth, 0, file: file, line: line)
+        try await eventually("the look leaving lets the device go", file: file, line: line) {
+            await !fixture.isCapturing(source)
+        }
     }
 
     private static func eventually(

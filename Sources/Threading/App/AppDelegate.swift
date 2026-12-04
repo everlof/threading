@@ -2880,6 +2880,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorPhoneControl, action: #selector(toggleSimulatorPhoneControl)))
         menu.addItem(commandItem(AppCommands.ID.toggleKeepingLastSeconds, action: #selector(toggleKeepingLastSeconds)))
         menu.addItem(commandItem(AppCommands.ID.sendLastSeconds, action: #selector(sendLastSeconds)))
+        menu.addItem(commandItem(AppCommands.ID.toggleAgentScreenView, action: #selector(toggleAgentScreenView)))
         menu.addItem(commandItem(
             AppCommands.ID.toggleIPhoneButtonWhenPluggedIn,
             action: #selector(toggleIPhoneButtonWhenPluggedIn)
@@ -3222,6 +3223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         if menuItem.action == #selector(toggleKeepingLastSeconds) {
             menuItem.state = mainWindowController?.commandClipTab?.isKeepingLastSeconds == true ? .on : .off
         }
+        if menuItem.action == #selector(toggleAgentScreenView) {
+            menuItem.state = mainWindowController?.commandAgentViewTab?.agentViewIsAllowed == true ? .on : .off
+        }
         // A setting rather than a screen, so it needs no chat or phone: it is how the button
         // comes back while no phone is on screen to carry it.
         if menuItem.action == #selector(toggleIPhoneButtonWhenPluggedIn) {
@@ -3494,6 +3498,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             }
             guard tab.canSendLastSeconds else {
                 return .unavailable(L10n.string("Keep the last 30 seconds first."))
+            }
+        case AppCommands.ID.toggleAgentScreenView:
+            guard let tab = mainWindowController?.commandAgentViewTab, tab.canToggleAgentView else {
+                return .unavailable(L10n.string("Show your iPhone in the panel first."))
             }
         case AppCommands.ID.togglePhoneMirror:
             guard let target = mainWindowController?.commandMirrorSource else {
@@ -3912,6 +3920,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             mainWindowController?.commandClipTab?.toggleKeepingLastSeconds()
         case AppCommands.ID.sendLastSeconds:
             mainWindowController?.commandClipTab?.sendLastSeconds()
+        case AppCommands.ID.toggleAgentScreenView:
+            mainWindowController?.commandAgentViewTab?.toggleAgentView()
         case AppCommands.ID.togglePhoneMirror:
             if let target = mainWindowController?.commandMirrorSource {
                 target.browser.togglePhoneMirror(source: target.source)
@@ -4554,6 +4564,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     @objc private func sendLastSeconds() {
         _ = hostCommandPlane.invoke(commandID: AppCommands.ID.sendLastSeconds)
+    }
+
+    @objc private func toggleAgentScreenView() {
+        _ = hostCommandPlane.invoke(commandID: AppCommands.ID.toggleAgentScreenView)
     }
 
     @objc private func jumpToReviewFile() {

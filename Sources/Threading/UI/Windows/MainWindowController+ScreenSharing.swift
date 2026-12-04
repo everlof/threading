@@ -5,8 +5,6 @@ import ThreadingScreenKit
 /// restoring its tabs if the chat has not been shown since launch, as an agent's command would.
 extension MainWindowController: SessionScreensResolving {
     func sharedScreens(in sessionID: SessionID) -> [any SharedScreenSource] {
-        let simulators: [any SharedScreenSource] = displayPaneController.simulatorWorkspace(for: sessionID)?.simulators ?? []
-        guard let iPhone = displayPaneController.realDevice(for: sessionID) else { return simulators }
-        return simulators + [iPhone]
+        displayPaneController.sharedScreens(for: sessionID)
     }
 }

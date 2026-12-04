@@ -151,6 +151,9 @@ extension AgentCommand {
   static func simulatorScenario(_ value: SimulatorScenarioArguments) -> Self {
     builtIn(.simulatorScenario, value)
   }
+  static func screenView(_ value: ScreenViewArguments) -> Self {
+    builtIn(.screenView, value)
+  }
   static func panelListTabs(_ value: EmptyToolArguments) -> Self { builtIn(.panelListTabs, value) }
   static func panelActivateTab(_ value: PanelActivateTabArguments) -> Self {
     builtIn(.panelActivateTab, value)

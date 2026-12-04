@@ -1,5 +1,6 @@
 import AppKit
 import ThreadingExtensionKit
+import ThreadingScreenKit
 @preconcurrency import WebKit
 
 // MARK: - Display Panel Toggle
@@ -1739,6 +1740,14 @@ final class DisplayPaneController: NSViewController {
   /// The chat's iPhone tab, restored if the chat has not been shown since launch.
   func realDevice(for sessionID: SessionID) -> RealDevicePaneViewController? {
     (tabs(for: sessionID) + (peerTabs?(sessionID) ?? [])).compactMap(\.realDevice).first
+  }
+
+  /// The chat's screens: the members of its Simulator workspace, then its iPhone tab. One list
+  /// for the paired phone's Workspace and the agent's `screen_view`, so both name the same ones.
+  func sharedScreens(for sessionID: SessionID) -> [any SharedScreenSource] {
+    let simulators: [any SharedScreenSource] = simulatorWorkspace(for: sessionID)?.simulators ?? []
+    guard let iPhone = realDevice(for: sessionID) else { return simulators }
+    return simulators + [iPhone]
   }
 
   /// Creation is the proof of authority. Adopting or booting an existing device never grants it.

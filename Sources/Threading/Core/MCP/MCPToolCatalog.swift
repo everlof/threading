@@ -496,6 +496,12 @@ enum MCPToolCatalog {
       in a state it declares on every device at once, and steps through a flow in place so the \
       transition shows; call it without arguments to list them. Prefer it over tapping through the \
       app to reach a screen.
+
+      screen_view looks at any screen in this chat's panel, a Simulator, an Android device or the \
+      person's own iPhone on a cable, without touching it. The person's own iPhone is shown to you \
+      only while they allow it with Let the Agent See This Screen in its menu; when it is not, say \
+      so rather than retrying. While a screen's last 30 seconds are kept, screen_view with seconds \
+      shows what just happened on it as one sheet.
       """
   )
 

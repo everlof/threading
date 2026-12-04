@@ -773,6 +773,44 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         XCTAssertTrue(controller.statusForTesting.contains("Keeping the last 30 seconds"))
     }
 
+    /// The person's own phone: the chat's agent sees it only while they allow it from its menu,
+    /// and the tab says so while it stands.
+    func testThePersonLetsTheAgentSeeTheirPhoneFromItsMenu() async throws {
+        let feed = LiveScreenFeed()
+        let controller = RealDevicePaneViewController(
+            preferredDeviceID: physicalDeviceTestFixture.id, control: RealDeviceControlFake(live: [.live(feed.screen)])
+        )
+        _ = controller.view
+        defer { controller.terminate() }
+        controller.setPresented(true)
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.shareStatus == .live }
+
+        XCTAssertTrue(controller.shareTraits.isPersonal)
+        XCTAssertFalse(AgentScreenView.mayView(controller), "nobody has allowed it yet")
+        let titles = controller.screenMenuEntries().menuTitles
+        let send = try XCTUnwrap(titles.firstIndex(of: "Send Last 30 Seconds"))
+        XCTAssertEqual(titles[send + 1], "Let the Agent See This Screen", "the permission follows what can be sent")
+
+        let row = try XCTUnwrap(controller.screenMenuEntries().compactMap(\.item).first {
+            $0.title == "Let the Agent See This Screen"
+        })
+        XCTAssertFalse(row.isSelected)
+        row.onChoose?()
+
+        XCTAssertTrue(AgentScreenView.mayView(controller))
+        XCTAssertTrue(controller.statusForTesting.contains("The agent can see this screen"))
+        controller.toggleAgentView()
+        XCTAssertFalse(AgentScreenView.mayView(controller))
+        XCTAssertFalse(controller.statusForTesting.contains("The agent can see this screen"))
+
+        // The permission names the phone it was given for, so one given for another phone, as
+        // when the tab switches phones, allows nothing here.
+        controller.agentViewGrant = SharedScreenID(iPhone: try XCTUnwrap(PhysicalDeviceID("00008101-000F0A1B2C3D401E")))
+        XCTAssertNotNil(controller.shareScreenID)
+        XCTAssertFalse(AgentScreenView.mayView(controller))
+    }
+
     func testALiveFrameKeepsTheTimeItReachedTheMac() async throws {
         let feed = LiveScreenFeed()
         let controller = RealDevicePaneViewController(

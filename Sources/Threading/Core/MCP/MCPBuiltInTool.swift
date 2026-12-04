@@ -63,6 +63,7 @@ enum MCPBuiltInTool: CaseIterable, Sendable {
   case simulatorTypeText
   case simulatorPressButton
   case simulatorScenario
+  case screenView
   case panelListTabs
   case panelActivateTab
   case setProjectIcon

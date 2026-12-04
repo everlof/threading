@@ -169,6 +169,18 @@ struct VideoCropArguments: Codable, Sendable {
   }
 }
 
+/// `screen_view`'s arguments: which screen, and how far back to look while its last 30 seconds
+/// are kept.
+struct ScreenViewArguments: Codable, Sendable {
+  let screen: String?
+  let seconds: Double?
+
+  init(screen: String? = nil, seconds: Double? = nil) {
+    self.screen = screen
+    self.seconds = seconds
+  }
+}
+
 struct VideoFramesArguments: Codable, Sendable {
   let path: String?
   let from: Double?
@@ -3063,6 +3075,15 @@ struct MCPToolResult: Encodable, Sendable {
         ))
     }
     return MCPToolResult(content: content, isError: false, structuredContent: nil)
+  }
+
+  /// A picture already sized for the model, as a JPEG: `screen_view`'s look at a screen.
+  static func picture(_ text: String, jpegData: Data) -> MCPToolResult {
+    MCPToolResult(
+      content: [.text(text), .image(data: jpegData.base64EncodedString(), mimeType: "image/jpeg")],
+      isError: false,
+      structuredContent: nil
+    )
   }
 
   static func diagnosticEvidence(_ text: String, jpegData: Data?) -> MCPToolResult {
@@ -7278,6 +7299,61 @@ enum MCPTools {
           "device_id": MCPPropertySchema(type: .string, description: "Optional exact adopted device id; omitted, every device that can show the scenario."),
           "scenario": MCPPropertySchema(type: .string, description: "A scenario id from the list."),
           "step": MCPPropertySchema(type: .number, description: "A step index from 0."),
+        ],
+        required: []
+      )
+    ),
+    MCPToolDefinition(
+      tool: .screenView,
+      name: "screen_view",
+      groupID: "simulator",
+      family: .simulator,
+      annotations: MCPToolAnnotations(
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false
+      ),
+      title: "Look at a screen",
+      detail: "See any screen in this chat's panel, the person's own iPhone when they allow it.",
+      symbol: "eye",
+      decodeArguments: { container in
+        try container.decodeIfPresent(ScreenViewArguments.self, forKey: .arguments)
+          ?? ScreenViewArguments()
+      },
+      observesPanel: true,
+      executeArguments: { handler, arguments, sessionID, completion in
+        handler.screenView(arguments, for: sessionID, completion: completion)
+      },
+      description: """
+        Look at a screen in this chat's right panel: an iOS Simulator, an Android device, or the \
+        person's own iPhone on a cable. Returns the picture on screen now, sized for you to read, \
+        so "look at what happens when I tap here" works on a real phone too. With no screen, it \
+        looks at the only screen you may see, or lists them with their ids when there are \
+        several; pass screen with one of those ids. The person's own iPhone shows everything on \
+        it, notifications included, so it is listed but not shown until they choose Let the \
+        Agent See This Screen in its menu; tell them that rather than calling again. With \
+        seconds, while the screen's last 30 seconds are kept (Keep the Last 30 Seconds in its \
+        menu), returns a contact sheet of that many seconds up to now with every cell's time, \
+        as video_frames reads a recording. Looking never touches a screen: use the simulator \
+        tools for input, and simulator_screenshot for a Simulator's exact pixels.
+        """,
+      inputSchema: MCPInputSchema(
+        properties: [
+          "screen": MCPPropertySchema(
+            type: .string,
+            description: """
+              A screen id from this tool's list: a Simulator's UDID, an android-avd: or \
+              android-usb: id, or iphone: and a UDID. Omit when only one screen may be seen.
+              """
+          ),
+          "seconds": MCPPropertySchema(
+            type: .number,
+            description: """
+              Look back this many seconds, up to 30, as one sheet of pictures. Only while the \
+              screen's last 30 seconds are kept.
+              """
+          ),
         ],
         required: []
       )

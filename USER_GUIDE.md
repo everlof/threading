@@ -4840,6 +4840,15 @@ The toolbar offers the same capture and presentation controls as the Simulator:
   visible and its exact-device control grant to be active.
 - **Keep the Last 30 Seconds** and **Send Last 30 Seconds**, after Record, work as they do for a
   Simulator: the phone's last half minute, kept in memory while on, sent to the chat as a movie.
+- **Let the Agent See This Screen**, after those, lets this chat's agent look at the phone with its
+  `screen_view` tool, so "look at what happens when I tap here" works on your own phone. It is your
+  phone, notifications included, so the agent sees nothing of it until you choose this; it never
+  asks you with a prompt, it can only tell you it would need it. The status line says **The agent
+  can see this screen** while it is on. Turning it off, closing the tab or switching to another
+  phone ends it, and seeing never lets the agent touch the phone. While the phone's last 30
+  seconds are kept, the agent can also look back over them as a sheet of pictures. A Simulator or
+  an Android device in the panel is the agent's to look at already. The row is a command too, in
+  the command palette and the View menu.
 
 Right-click the device for these actions. Screenshot, recording, touch-overlay and presenter
 commands are also in the command palette and can receive shortcuts in Keyboard Settings. Physical

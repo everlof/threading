@@ -57,9 +57,9 @@ true as kinds and consumers are added.
    is `AgentKind.capabilities`' rule for runtimes, applied to screens: behaviour chosen by
    comparing kinds outside the seam is refused in review, and can become a line in
    `scripts/check_architecture_boundaries.sh` once the traits exist.
-6. **Each consumer has one grant, and viewing is never input.** The person gives it at the Mac,
-   through the native prompt wherever it reaches beyond them. An agent never gives, widens or
-   extends one.
+6. **Each consumer has one grant, and viewing is never input.** The person gives it at the Mac:
+   through the native prompt wherever it reaches beyond them, and from a menu row where it reaches
+   only the chat's own agent. An agent never gives, widens, extends or asks for one.
 7. **The tab shows who is taking its pictures.** REC, SHARING with the number watching, Shown on
    paired iPhone, The agent can see this screen, Keeping the last 30 seconds: one row, in one
    place, the same on every kind.
@@ -187,12 +187,13 @@ The seam step also adds four things, with no change in behaviour:
 
 - **Traits** on every source. Shipped with the move for Input: the center's access decision reads
   it instead of asking whether the id is a Simulator. The others arrive with the consumers that
-  read them, Personal with track A.
+  read them: Personal shipped with track A, and decides what the chat's agent may see.
 - **A time on every picture**. Shipped (`SharedScreenTime`): this Mac's uptime clock, at capture
   where a stream knows it and at arrival otherwise, handed to consumers with the image. The ring, a
   clip's timestamps and track D will read it.
-- **A role for every consumer** (viewer, agent, ring) and one summary per screen, from which the
-  tab's row is drawn. Shipped with track B, which brought the second role: `SharedScreenConsumers`
+- **A role for every consumer** (viewer, look, ring) and one summary per screen, from which the
+  tab's row is drawn. Shipped with track B, which brought the second role, and A the third, the
+  agent's look, which the row never shows because it is gone at once: `SharedScreenConsumers`
   keeps a source's consumers and summarises them, and every screen's status line says the same
   words from it. The pane's own presenter and recording still report on their own; they join the
   summary when the row grows its next member.
@@ -490,10 +491,11 @@ works on a real phone, or on the Mac app it is building, the way it already work
 - **The Personal trait decides the grant.** A screen made for the work is already the agent's: a
   Simulator through the `simulator_*` tools, the chat's browser tab through the `browser_*` tools.
   Nothing changes there. A personal screen needs a **view grant for one chat**. The person turns
-  it on in the tab's menu, or the agent asks and the Mac shows the native prompt, which an agent
-  cannot answer. The prompt uses the screen's own sentence: for a phone, that the whole screen is
-  visible, notifications included. The grant lasts until the chat ends, the tab closes or the
-  person revokes it, and the tab says **The agent can see this screen** while it stands.
+  it on in the tab's menu (**Let the Agent See This Screen**), whose help says the whole screen is
+  visible, notifications included. There is no prompt for the agent to raise: the owner chose a
+  menu row over a question (2026-12-04), so an agent that needs it says which row the person
+  chooses. The grant lasts until the tab closes, switches device or the person turns it off, and
+  the tab says **The agent can see this screen** while it stands.
 - **One read-only tool for every screen** (working name `screen_view`). It lists the chat's
   screens the agent may see and returns the newest picture of one, downscaled for a model. While
   that screen's ring is on (B), it also returns a window of recent pictures as one sheet with
@@ -637,8 +639,8 @@ names, kept so earlier references hold; the table is in the proposed order.
 | 3 | Consumer | The cabled iPhone as a share source, to the owner's own iPhone, watch-only, as stills | | Shipped: [Simulator sharing](../architecture/simulator-sharing.md#physical-iphones) and [the iPhone pane](../architecture/physical-iphone-pane.md#watched-from-a-paired-iphone) |
 | 4 | Stream | H.264 on the share route: VideoToolbox encoder, byte credit and keyframe rules, with stills kept for older phones | | Shipped: [Simulator sharing](../architecture/simulator-sharing.md#rules). Not yet measured on a real phone over Hosted Direct |
 | **S** | Seam | [The package](#the-package): the core extracted into `ThreadingScreenKit` under its new names, with the traits, a time on every picture, a role for every consumer, the tab's row and the contract suite. No change in behaviour | | Shipped 2026-11-24: the package, the names, the Input trait, a time on every picture and the contract. Roles and the tab's row moved to B |
-| **A** | Consumer | [Show the agent](#in-the-chat), on a cabled iPhone first | S | |
-| **B** | Consumer | [The last 30 seconds](#in-the-chat), on a Simulator and a cabled iPhone first, with consumer roles and the tab's row | S | Shipped 2026-11-25 on the Mac: [the last 30 seconds](../architecture/simulator-sharing.md#the-last-30-seconds). The Live Activity button waits for phase 5 |
+| **A** | Consumer | [Show the agent](#in-the-chat), on a cabled iPhone first | S | Shipped 2026-12-04 on the Mac: [shown to the chat's agent](../architecture/simulator-sharing.md#shown-to-the-chats-agent), for every Simulator, Android device and the cabled iPhone, with the Personal trait and the `look` role. The grant is a menu row, not a prompt |
+| **B** | Consumer | [The last 30 seconds](#in-the-chat), on a Simulator and a cabled iPhone first, with consumer roles and the tab's row | S | Shipped 2026-11-26 on the Mac: [the last 30 seconds](../architecture/simulator-sharing.md#the-last-30-seconds). The Live Activity button waits for phase 5 |
 | 5 | Screen | [The phone shares itself, without the cable](#without-the-cable): a ReplayKit broadcast extension in Threading Remote, started from a chat's Workspace, arriving as that chat's iPhone over the LAN, its own H.264 forwarded | S | |
 | **C** | Sound | [Narration](#in-the-chat), from the broadcast's microphone | 5, B | |
 | **D** | Logs | [Logs on the same clock](#in-the-chat) | B | |
@@ -681,6 +683,11 @@ that need TURN. The phone-to-Mac leg is not measured yet.
   can keep being added: one seam, one wire, and the track written for every kind of screen.
 - The core is packaged: `ThreadingScreenKit`, a package of its own, extracted in step S, with
   Threading as its first host.
+
+2026-12-04:
+
+- The chat's agent sees a personal screen only from a menu row the person chooses, **Let the Agent
+  See This Screen**. The agent raises no prompt for it, as with Mirror's fluid offers.
 
 Still open:
 

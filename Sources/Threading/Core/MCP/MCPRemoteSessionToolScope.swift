@@ -43,11 +43,12 @@ enum MCPRemoteSessionToolScope {
             return false
 
         // A simulator and a device log are this Mac's; an app a Linux host built cannot be
-        // installed on either, and there is nothing to inspect without one.
+        // installed on either, and there is nothing to inspect without one. screen_view looks at
+        // the same devices, and goes with them.
         case .deviceLogPrepare, .deviceLogs, .simulatorPrepare, .simulatorInstallLaunch, .iosInstallGuide, .simulatorScreenshot,
              .simulatorSnapshot, .simulatorAnnotations, .simulatorWait, .simulatorTap, .simulatorSwipe,
-             .simulatorTypeText, .simulatorPressButton, .simulatorScenario, .listIOSDiagnosticDevices,
-             .inspectIOSDiagnostics:
+             .simulatorTypeText, .simulatorPressButton, .simulatorScenario, .screenView,
+             .listIOSDiagnosticDevices, .inspectIOSDiagnostics:
             return false
 
         // The listener, trust bundle and exported certificate paths belong to this Mac.

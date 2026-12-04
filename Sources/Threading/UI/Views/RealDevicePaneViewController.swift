@@ -87,6 +87,11 @@ final class RealDevicePaneViewController: NSViewController {
     private var menuSession: AnyObject?
     /// The chat whose tab this is, where its last 30 seconds go.
     var chatSessionID: SessionID?
+    /// The phone the person let the chat's agent see (`AgentScreenViewTab`). It lives and dies
+    /// with this tab, and names one phone, so switching to another ends it too.
+    var agentViewGrant: SharedScreenID? {
+        didSet { renderState() }
+    }
     /// Paired phones watching this iPhone (`ScreenShareCenter`), and the last 30 seconds when kept.
     private var shareConsumers = SharedScreenConsumers()
     private var wantsPreview: Bool {
@@ -1008,7 +1013,10 @@ final class RealDevicePaneViewController: NSViewController {
             case .toolingRequired: deviceParts.append(L10n.string("Setup required"))
             case .failed(let message): deviceParts.append(message)
             }
-            deviceParts += SharedScreenStatusWords.parts(for: shareConsumers.summary)
+            deviceParts += SharedScreenStatusWords.parts(
+                for: shareConsumers.summary,
+                agentMayView: agentViewIsAllowed
+            )
             statusLabel.stringValue = [
                 deviceParts.joined(separator: " · "),
                 controlSupportSummary,
@@ -1519,7 +1527,7 @@ final class RealDevicePaneViewController: NSViewController {
             .item(ThemedMenuItem(title: isRecordingForCommands ? L10n.string("Stop Recording") : L10n.string("Record Video"),
                 isEnabled: isRecordingForCommands || canRecord,
                 onChoose: { [weak self] in self?.toggleRecording() })),
-        ] + lastSecondsMenuEntries() + [
+        ] + lastSecondsMenuEntries() + agentViewMenuEntries() + [
             .separator,
         ] + touchEntries() + [
             .separator,
@@ -1603,8 +1611,9 @@ extension RealDevicePaneViewController: SharedScreenSource {
         }
     }
 
-    /// Touching someone's physical phone from another phone needs an authority of its own.
-    var shareTraits: SharedScreenTraits { SharedScreenTraits(input: .none) }
+    /// Touching someone's physical phone from another phone needs an authority of its own. It is
+    /// the person's own phone, so the chat's agent sees it only while they allow it.
+    var shareTraits: SharedScreenTraits { SharedScreenTraits(input: .none, isPersonal: true) }
 
     var shareTouchOwner: SharedScreenTouchOwner? { nil }
 
@@ -1654,3 +1663,7 @@ extension RealDevicePaneViewController: ScreenClipKeepingTab {
         renderState()
     }
 }
+
+// MARK: - Shown to the chat's agent
+
+extension RealDevicePaneViewController: AgentScreenViewTab {}

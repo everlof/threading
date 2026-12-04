@@ -60,10 +60,14 @@ extension ScreenClipKeepingTab {
     }
 }
 
-/// What a screen's tab says about who is taking its pictures: one set of words, in one order, on
-/// every kind of screen.
+/// What a screen's tab says about who is taking its pictures, and who may: one set of words, in
+/// one order, on every kind of screen.
 enum SharedScreenStatusWords {
-    static func parts(for summary: SharedScreenConsumerSummary, viewerHoldsFinger: Bool = false) -> [String] {
+    static func parts(
+        for summary: SharedScreenConsumerSummary,
+        viewerHoldsFinger: Bool = false,
+        agentMayView: Bool = false
+    ) -> [String] {
         var parts: [String] = []
         if viewerHoldsFinger {
             parts.append(L10n.string("iPhone is touching"))
@@ -72,6 +76,11 @@ enum SharedScreenStatusWords {
         }
         if summary.keepsLastMoments {
             parts.append(L10n.string("Keeping the last 30 seconds"))
+        }
+        // Said only where it was allowed. A test device's screen is the agent's anyway, and
+        // saying so on every Simulator would be a sentence nobody needs.
+        if agentMayView {
+            parts.append(L10n.string("The agent can see this screen"))
         }
         return parts
     }

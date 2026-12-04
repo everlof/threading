@@ -204,10 +204,20 @@ watch, the socket, the frames and their flow control is
   the device as `view` for every credential. Touching someone's physical phone from another phone
   needs its own approved authority; the pane's own visible-pane consent is not that.
 - **Switching phones or closing the tab ends the viewer** with `removed`; the status line says
-  **Shown on paired iPhone** while one watches.
+  **Shown on iPhone** while one watches.
 - The tab is listed only while it exists in that chat, as Simulators are listed only while they are
   workspace members. Opening it, choosing another phone and closing it call
   `ScreenSharingHost.screensChanged(in:)`, so the phone's Workspace refreshes.
+
+## Shown to the chat's agent
+
+The pane says its screen is personal (`isPersonal`), so the chat's agent sees it through
+`screen_view` only while the person allows it with **Let the Agent See This Screen**, a row after
+the last-30-seconds rows. The permission is the tab's own and names the phone it was given for:
+switching phones or closing the tab ends it, and the status line says **The agent can see this
+screen** while it stands. A look is one more consumer, so a hidden tab captures for it and lets the
+phone go afterwards, as for a watching phone. Seeing is never input. See
+[Simulator sharing](simulator-sharing.md#shown-to-the-chats-agent).
 
 ## Capture and presentation controls
 

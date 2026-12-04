@@ -79,9 +79,14 @@ public enum SharedScreenInput: Equatable, Sendable {
 public struct SharedScreenTraits: Equatable, Sendable {
     /// Whether a viewer could ever touch it. Its host still decides whether one may.
     public var input: SharedScreenInput
+    /// Whether it is a person's own device rather than one made for the work. It shows whatever
+    /// is on it, notifications included, so its host shows it to an assistant only while the
+    /// person allows that, where a test device's screen is the assistant's already.
+    public var isPersonal: Bool
 
-    public init(input: SharedScreenInput) {
+    public init(input: SharedScreenInput, isPersonal: Bool = false) {
         self.input = input
+        self.isPersonal = isPersonal
     }
 }
 
@@ -132,6 +137,9 @@ public enum SharedScreenConsumerRole: Hashable, Sendable {
     case viewer
     /// The screen's last moments, kept on the Mac until they are sent.
     case ring
+    /// One picture taken now, by an assistant asking to see the screen (`ScreenLook`). It leaves
+    /// as soon as it has the picture, so a tab never says anything about it.
+    case look
 }
 
 /// Anything that takes a screen's pictures.
@@ -185,6 +193,7 @@ public struct SharedScreenConsumers {
             switch consumer.shareRole {
             case .viewer: summary.viewers += 1
             case .ring: summary.keepsLastMoments = true
+            case .look: break
             }
         }
         return summary

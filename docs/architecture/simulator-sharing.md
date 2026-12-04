@@ -48,13 +48,15 @@ Taking control back lifts a finger that is down and sends every watching phone i
 | Kit | `ScreenShareFrameEncoder.swift`, `ScreenShareVideoEncoder.swift`, `ScreenShareViewerStream.swift` | Scaling, change detection, JPEG stills, H.264 video, the in-flight window |
 | Kit | `SharedScreenSource.swift`, `SharedScreenID.swift` | The seam: a source, a consumer and its role, the consumers a source keeps and their summary, a resolver, a screen's traits, its id and its wire form, an owner |
 | Kit | `ScreenClipKeeper.swift`, `ScreenClipRecorder.swift`, `ScreenClip.swift`, `ScreenClipWriter.swift` | The last 30 seconds: the ring consumer, its encoder and queue, the bounded ring, the movie written without encoding |
+| Kit | `ScreenLook.swift` | An agent's look: the consumer that takes one picture and leaves, how old a picture it accepts, the JPEG a model reads |
 | Host | `Core/ScreenSharing/ScreenSharingHost.swift` | Threading's half: the one center, a chat's screens while the door may show it, the phone control grant and the Mac's consent, the door's protocol |
 | Host | `SimulatorPhoneControlGrants.swift`, `SharedScreenID+Threading.swift` | Which devices phones may drive; Threading's ids as the kit holds them, and the check of what a phone addresses |
 | Host | `ScreenClipKeeping.swift` | Which tabs keep their last 30 seconds, the bound of four, and sending a clip to the chat |
-| Tab | `ScreenClipKeepingTab.swift` | The two menu rows and their behaviour, and the words every screen's status line uses, written once for every kind |
+| Host | `AgentScreenView.swift`, `AgentScreenViewing.swift` | Which screens the chat's agent may see and the tab's permission for a personal one; `screen_view`'s choice of screen, its look and its sheet, and every sentence it answers with |
+| Tab | `ScreenClipKeepingTab.swift`, `AgentScreenViewTab+Menu.swift` | The menu rows and their behaviour, and the words every screen's status line uses, written once for every kind |
 | Source | `SimulatorPaneViewController` (`// MARK: - Simulator sharing`) | Frames, status, input through the pane's own path, the one finger |
 | Source | `RealDevicePaneViewController` (`// MARK: - Sharing`) | A cabled physical iPhone's frames and status; never input |
-| Resolver | `MainWindowController+ScreenSharing.swift` | A chat's screens: its Simulator workspace, then its iPhone tab |
+| Resolver | `DisplayPaneController.sharedScreens(for:)`, `MainWindowController+ScreenSharing.swift` | A chat's screens: its Simulator workspace, then its iPhone tab, one list for the door and the agent |
 | Door | `RemoteAccessServer` (`authenticateSimulatorViewer`, `handleSimulatorMessage`) | Upgrade, authentication, forwarding — nothing else |
 | Phone | `MobileSimulatorConnection.swift`, `MobileSimulatorVideoDecoder.swift`, `MobileSimulatorStage*.swift`, `MobileSimulatorTouchClassifier.swift` | Socket, video decoding, stage, touches |
 | Phone | `SessionWorkspaceView` (`.simulator` row) | The first place that shows a shared device |
@@ -247,8 +249,43 @@ last half minute while the person wants it, and one press puts it in the chat as
   summary through `SharedScreenStatusWords`: **Shown on iPhone** while a phone watches, **iPhone is
   touching** while its finger is down, and **Keeping the last 30 seconds**.
 
-Not yet: the phone's Live Activity button, which waits for the broadcast (phase 5); touch marks and
-sound in the clip; and the agent asking for one itself, which is track A's.
+Not yet: the phone's Live Activity button, which waits for the broadcast (phase 5); and touch marks
+and sound in the clip. The agent reads the kept seconds itself through `screen_view`, below.
+
+## Shown to the chat's agent
+
+Track A of [the plan](../feature-drafts/screen-sharing.md#in-the-chat): the chat's agent looks at a
+screen in the chat's panel, so "look at what happens when I tap here" works on a real phone as it
+already did on a Simulator.
+
+- **One read-only tool for every kind of screen.** `screen_view` lists the chat's screens, the same
+  list the paired phone's Workspace gets (`DisplayPaneController.sharedScreens(for:)`), and returns
+  the newest picture of one. With no `screen`, it looks at the only screen the agent may see, or
+  lists them with their ids. Its decisions and sentences are `AgentScreenViewing`'s; the tool hub
+  only hands it the chat's screens.
+- **A look is a consumer.** `ScreenLook` joins the screen in the `look` role, keeps the first
+  picture and leaves, so nothing is captured between questions and nothing streams into the
+  conversation. A hidden tab captures for the look and lets its device go once the look has left;
+  the contract suite holds every kind of screen to that. The picture is scaled to a long side of
+  1,568 pixels and encoded as a JPEG off the main actor, with the kit's still encoder.
+- **An old picture says so.** A tab that stopped capturing still hands a joining consumer its last
+  picture, which suits a viewer, for whom an old picture beats a blank one. A look waits a second
+  for a picture shown after it began and takes the older one only when none comes: the screen has
+  not changed since, or the tab could not capture it. The reply says how many seconds old it is.
+- **Personal screens wait for the person.** A screen's `isPersonal` trait decides. A Simulator or
+  an emulator is the agent's already, as the `simulator_*` tools are. The cabled iPhone is the
+  person's own and shows everything on it, notifications included, so `screen_view` lists it but
+  shows it only while the person allows it with **Let the Agent See This Screen**: a row in the
+  phone's menu, in the header iPhone button's menus, and the command `screen.agentView.toggle`.
+  The owner decided against a prompt the agent could raise (2026-12-04), so the agent is told
+  which row the person would choose and nothing more. The permission is the tab's
+  (`AgentScreenViewTab.agentViewGrant`) and names one phone, so closing the tab, switching it to
+  another phone or turning the row off ends it, and every look asks again. The status line says
+  **The agent can see this screen** while it stands. Seeing is never input.
+- **Looking back.** With `seconds`, while the screen's last 30 seconds are kept, the kept movie is
+  written to a temporary folder (`ScreenClipKeeping.withLastSecondsMovie`) and read as a contact
+  sheet by `VideoFrameSheet`, the reader behind `video_frames`, over that many seconds up to now,
+  then deleted. Without the ring on, the reply names **Keep the Last 30 Seconds** instead.
 
 ## Scaling contract
 
@@ -308,7 +345,8 @@ if it ever shows up in a profile.
   run by each pane's tests against the real pane. A consumer keeps a hidden source capturing and the
   last to leave lets it go, an arriving consumer gets the picture on screen at once with the time it
   was shown, pictures carry times in order between their request and arrival, closing the tab ends
-  every consumer, and a screen that takes no input refuses every touch. It is not in the kit yet: a
+  every consumer, a screen that takes no input refuses every touch, and an agent's look takes one
+  picture from a hidden source and lets it go. It is not in the kit yet: a
   test product linked into the hosted bundle would put a second copy of the static kit in the
   process.
 - `SimulatorPaneSharingTests`: the contract, the helper's capture time passed through (and a stamp
@@ -326,6 +364,15 @@ if it ever shows up in a profile.
 - `ScreenClipKeepingTests`: keeping per tab, the bound of four, a closed tab ending its ring, why a
   send sent nothing, and a sent movie of the seconds the screen showed; the words every screen
   uses. Each pane's tests check the two rows after recording and the status line while keeping.
+- `ScreenLookTests` (`ThreadingScreenKit`): a look takes the picture on screen at once and leaves,
+  waits for a hidden screen's first picture, holds an old picture while a newer one is awaited and
+  takes it when none comes, scales a phone's screen to the long side a model reads, gives up and
+  leaves without a picture, and is never counted in a tab's summary.
+- `AgentScreenViewingTests`: which screen `screen_view` looks at, the list when there are several,
+  the person's own phone refused until allowed and ended when turned off or given for another
+  phone, looking back only while the last seconds are kept, and what the agent is told.
+  `RealDevicePaneTests` checks the row after the last-seconds rows and the status line while it
+  stands; `SimulatorAgentToolTests` pins the tool in the Simulators family.
 - `MobileSimulatorShareTests`: classifier, picture geometry, message decoding, reconnect policy,
   stage model, the Workspace refresh signal, an iPhone stage's words and an older Mac's records.
   `MobileSimulatorVideoDecoderTests` decodes a keyframe and a delta made by the Mac's encoder,
