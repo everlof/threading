@@ -18,15 +18,15 @@ final class SidebarOverviewRenderTests: XCTestCase {
     private var stateManagers: [StateManager] = []
     private var directories: [URL] = []
 
-    override func tearDown() {
-        MainActor.assumeIsolated {
+    override func tearDown() async throws {
+        await MainActor.run {
             for window in windows { window.orderOut(nil) }
             windows.removeAll()
             stateManagers.removeAll()
             for directory in directories { try? FileManager.default.removeItem(at: directory) }
             directories.removeAll()
         }
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testRendersARealisticSidebar() throws {

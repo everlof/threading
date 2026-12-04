@@ -144,7 +144,7 @@ struct ControllerHardeningTests {
         let (directory, store) = try fixture.fixture()
         defer { try? FileManager.default.removeItem(at: directory) }
         let first = try await fixture.seed(store)
-        let second = try await fixture.seed(store, worker: WorkerID(), key: "other")
+        _ = try await fixture.seed(store, worker: WorkerID(), key: "other")
         for index in 0..<25 {
             _ = try await store.putMemory(workerID: first.workerID, key: "note-\(index)", expectedRevision: 0, content: "Synthetic preference")
         }
