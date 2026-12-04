@@ -36,6 +36,10 @@ automatic window show/hide transition in the test process. Component motion rema
 the shipping application's window behavior is unchanged. A fixture that calls `close()` also
 sets `isReleasedWhenClosed = false` so AppKit and ARC cannot both release it.
 
+WindowServer captures flush the layer transaction and await the first available image with a
+bounded deadline. Ordering a fixture and sleeping for a fixed interval does not prove that its
+first frame exists. Pixel assertions judge that first image; they never retry until pixels match.
+
 ## Current foundation
 
 The hosted Mac unit-test plans select overlay scrollbars through the process-local

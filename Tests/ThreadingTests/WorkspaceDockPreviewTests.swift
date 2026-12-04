@@ -171,12 +171,7 @@ final class WorkspaceDockPreviewTests: XCTestCase {
       AppThemeRefresh.repaint(ground)
       preview.present(NSRect(x: 0, y: 150, width: 480, height: 150),
         title: L10n.string("Split Below") + " · " + L10n.string("Whole workspace"))
-      window.displayIfNeeded()
-      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-      let image = try XCTUnwrap(CGWindowListCreateImage(.null, .optionIncludingWindow,
-        CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .nominalResolution]))
-      let bitmap = NSBitmapImageRep(cgImage: image)
+      let bitmap = try captureFirstFrame(of: window)
       try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         .write(to: directory.appendingPathComponent("workspace-dock-preview-\(name).png"))
 
@@ -190,5 +185,20 @@ final class WorkspaceDockPreviewTests: XCTestCase {
       XCTAssertGreaterThan(difference, 0.03, "\(name): the landing must be visible on its ground")
       XCTAssertLessThan(difference, 0.6, "\(name): the wash must stay a wash, not a slab")
     }
+  }
+
+  private func captureFirstFrame(of window: NSWindow) throws -> NSBitmapImageRep {
+    window.displayIfNeeded()
+    CATransaction.flush()
+    // Ordering the fixture does not prove that WindowServer has published its first frame.
+    // Accept the first available image; the unchanged pixel assertions still judge its contents.
+    let deadline = Date().addingTimeInterval(2)
+    var image: CGImage?
+    repeat {
+      RunLoop.main.run(until: min(deadline, Date().addingTimeInterval(0.01)))
+      image = CGWindowListCreateImage(.null, .optionIncludingWindow,
+        CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .nominalResolution])
+    } while image == nil && Date() < deadline
+    return NSBitmapImageRep(cgImage: try XCTUnwrap(image, "WindowServer never published the preview frame"))
   }
 }
