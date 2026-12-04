@@ -124,6 +124,21 @@ The exported app is retained at `build/full-release/v0.11.0/reviewed-export/Thre
 That tag has no published app release; the baseline update ships under `v0.11.1` rather than
 moving the existing source tag.
 
+**Clean release export reviewed 2026-12-04.** The Developer ID export of `4a4352c8c`
+(the `v0.12.0` source tag, before notarization) is 104.91 MB on disk / 42.94 MB compressed,
+compared with 101.93 / 41.76 MB in the prior reviewed export. The host executable is
+57.62 / 24.43 MB and `ThreadingDesignKit.framework` is 12.37 / 4.73 MB: increases of
+2.43 / 1.03 MB and 0.30 / 0.10 MB respectively. The host gained the Keep This Chat Running
+guide, shared account selection and permissions, linked-device Workrooms, Simulator sharing,
+and signed iPhone install offers and terminal actions. The shared kit gained the corresponding
+settings and presentation components. This is intended code growth; the component inventory
+remains the same 17 entries, with WebRTC, Sparkle, Mermaid and `scc` at their prior sizes.
+The baseline measures every component of the thinned, signature-verified export, retaining the
+128 KiB / 1% noise allowance. The exported app is retained at
+`build/full-release/v0.12.0/reviewed-export/Threading.app`.
+That tag has no published app release; the reviewed baseline ships under `v0.12.1` rather than
+moving the existing source tag.
+
 **Stripping is already complete.** `STRIP_INSTALLED_PRODUCT=YES`, `STRIP_STYLE=all`,
 `STRIP_SWIFT_SYMBOLS=YES`, dead-stripping and whole-module `-O` are all in effect for the
 archive; the shipped main binary has 3.4k symbols left (the exports dyld needs) and a 1.1 MB

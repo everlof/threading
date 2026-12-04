@@ -1,59 +1,59 @@
 {
   "schemaVersion": 1,
   "description": "Per-component size of the exported, arm64-thinned Threading.app, on disk and as raw deflate (what ditto -c -k writes). Lower sizes are accepted; growth past the noise allowance, or a new component, requires an intentional baseline update. See docs/architecture/releasing.md#the-bundle-size-ratchet.",
-  "measuredFrom": "2026-11-08 v0.11.0 clean Developer ID Release archive/export at e20e525c9889336dbbe6055129b9dfe355089719, Xcode 27.2, arm64-thinned and signature-verified by scripts/release.sh before notarization; reviewed host/shared-UI growth for the next 0.11.1 release, docs/decisions/bundle-size-levers.md section 2.",
+  "measuredFrom": "2026-12-04 v0.12.0 clean Developer ID Release archive/export at 4a4352c8ccb61e4f6af19a7553d4d7109783ca0f, Xcode 27.2, arm64-thinned and signature-verified by scripts/release.sh before notarization; reviewed host/shared-UI code growth for the next 0.12.1 release, retained at build/full-release/v0.12.0/reviewed-export/Threading.app, docs/decisions/bundle-size-levers.md section 2.",
   "components": {
     "Contents/(everything else)": {
-      "diskBytes": 166586,
-      "compressedBytes": 38141
+      "diskBytes": 167158,
+      "compressedBytes": 38348
     },
     "Contents/Frameworks/(items under 1 MiB)": {
       "diskBytes": 273541,
-      "compressedBytes": 77587
+      "compressedBytes": 77577
     },
     "Contents/Frameworks/Sparkle.framework": {
       "diskBytes": 1534646,
-      "compressedBytes": 531467
+      "compressedBytes": 531442
     },
     "Contents/Frameworks/ThreadingDesignKit.framework": {
-      "diskBytes": 12071318,
-      "compressedBytes": 4622566
+      "diskBytes": 12374134,
+      "compressedBytes": 4726073
     },
     "Contents/Frameworks/WebRTC.framework": {
       "diskBytes": 11929224,
-      "compressedBytes": 5664792
+      "compressedBytes": 5664790
     },
     "Contents/Helpers/(items under 1 MiB)": {
       "diskBytes": 1631088,
-      "compressedBytes": 581510
+      "compressedBytes": 581514
     },
     "Contents/Helpers/scc": {
       "diskBytes": 4376544,
-      "compressedBytes": 1645505
+      "compressedBytes": 1645511
     },
     "Contents/Helpers/threading-wasm-extension-runner": {
       "diskBytes": 1063536,
-      "compressedBytes": 404179
+      "compressedBytes": 404172
     },
     "Contents/MacOS/Threading": {
-      "diskBytes": 55184064,
-      "compressedBytes": 23400736
+      "diskBytes": 57616640,
+      "compressedBytes": 24432852
     },
     "Contents/PlugIns/(items under 1 MiB)": {
       "diskBytes": 214419,
-      "compressedBytes": 73113
+      "compressedBytes": 73108
     },
     "Contents/Resources/(items under 1 MiB)": {
-      "diskBytes": 1436660,
-      "compressedBytes": 460451
+      "diskBytes": 1461937,
+      "compressedBytes": 468550
     },
     "Contents/Resources/Assets.car": {
       "diskBytes": 2203624,
-      "compressedBytes": 2155834
+      "compressedBytes": 2155828
     },
     "Contents/Resources/ExtensionSDK": {
-      "diskBytes": 2207239,
-      "compressedBytes": 545620
+      "diskBytes": 2215494,
+      "compressedBytes": 548357
     },
     "Contents/Resources/FirstPartyExtensions": {
       "diskBytes": 1411651,
@@ -64,12 +64,12 @@
       "compressedBytes": 751167
     },
     "Contents/Resources/en.lproj": {
-      "diskBytes": 1678914,
-      "compressedBytes": 177841
+      "diskBytes": 1780418,
+      "compressedBytes": 187887
     },
     "Contents/Resources/sv.lproj": {
-      "diskBytes": 1729612,
-      "compressedBytes": 289123
+      "diskBytes": 1834832,
+      "compressedBytes": 305678
     }
   }
 }
