@@ -30,6 +30,29 @@ final class SessionInfoRowTests: XCTestCase {
         )
     }
 
+    func testTruncatingProcessDescriptionsLendTheRowNoFittingWidth() {
+        func row(primary: String, secondary: String) -> SessionInfoRowView {
+            SessionInfoRowView(
+                symbolName: "circle.fill",
+                symbolColor: Design.Status.positive,
+                primary: primary,
+                secondary: secondary,
+                valueSegments: ["3%", "96 MB"],
+                accessibilityLabel: "Fixture process"
+            )
+        }
+        let short = row(primary: "worker", secondary: "123 · worker")
+        let long = row(
+            primary: String(repeating: "long-process-name-", count: 20),
+            secondary: "123 · worker " + String(repeating: "long-argument ", count: 40)
+        )
+
+        XCTAssertEqual(
+            short.fittingSize.width, long.fittingSize.width, accuracy: 0.5,
+            "truncating process descriptions became a minimum width for the Info pane"
+        )
+    }
+
     /// Usage totals move while the Info pane is being read. A new total with the same rows must
     /// update those rows in place; clearing the list here sends its scroll view straight back to
     /// the top on every indexing event.

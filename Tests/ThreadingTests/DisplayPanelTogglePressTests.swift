@@ -45,6 +45,19 @@ final class DisplayPanelTogglePressTests: HostedStoreTestCase {
             $0.backgroundHost = false
         }.succeeded)
 
+        // This is a terminal-layout fixture, not a live-provider test. Keep its process alive
+        // and give Info a long, harmless command line so its truncated receipt is exercised too.
+        XCTAssertTrue(AgentRuntime.shared.installFixtureLaunchPlan(for: session.id) { stored, _, _ in
+            AgentLaunchPlan(
+                executable: "/bin/sh",
+                arguments: ["-c", "/bin/sleep 600; :", String(repeating: "panel-fixture-", count: 24)],
+                resumeState: stored.resumeState
+            )
+        })
+        addTeardownBlock { @MainActor in
+            AgentRuntime.shared.discard(sessionID: session.id)
+        }
+
         let controller = makeMainWindowController()
         let window = try XCTUnwrap(controller.window)
         window.setContentSize(Self.windowSize)
@@ -56,8 +69,18 @@ final class DisplayPanelTogglePressTests: HostedStoreTestCase {
         settle()
         window.contentView?.layoutSubtreeIfNeeded()
 
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while controller.containerViewController.activeTerminalSession?.isRunning != true, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        _ = try XCTUnwrap(
+            controller.containerViewController.activeTerminalSession.flatMap { $0.isRunning ? $0 : nil },
+            "the panel fixture must show its controlled, running terminal"
+        )
+
         let displayItem = try XCTUnwrap(controller.contentSplitController.splitViewItems.last)
         return Fixture(controller: controller, window: window, displayItem: displayItem) {
+            AgentRuntime.shared.discard(sessionID: session.id)
             store.removeProject(id: project.id)
             try? FileManager.default.removeItem(at: folder)
         }
@@ -106,6 +129,16 @@ final class DisplayPanelTogglePressTests: HostedStoreTestCase {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
+    private func location(of toggle: ThemedIconButton, at point: NSPoint, in window: NSWindow) -> String {
+        let parent = toggle.superview.map { String(describing: type(of: $0)) } ?? "none"
+        let hitView = window.contentView?.hitTest(point)
+        let hit = hitView.map { String(describing: type(of: $0)) } ?? "none"
+        return "point=\(point), toggle=\(toggle.convert(toggle.bounds, to: nil)), parent=\(parent), "
+            + "hidden=\(toggle.isHiddenOrHasHiddenAncestor), visible=\(toggle.visibleRect), hit=\(hit), "
+            + "content=\(String(describing: window.contentView?.frame)), "
+            + "window=\(window.frame), minimum=\(window.contentMinSize)"
+    }
+
     // MARK: - Tests
 
     /// **The press must not take its own view out from under the pointer.** This is the whole bug:
@@ -131,10 +164,11 @@ final class DisplayPanelTogglePressTests: HostedStoreTestCase {
             settle()
             window.contentView?.layoutSubtreeIfNeeded()
 
-            let after = try XCTUnwrap(
-                button(at: point, in: window),
-                "press \(step) left nothing under the pointer — a chain of clicks stops here"
-            )
+            guard let after = button(at: point, in: window) else {
+                XCTFail("press \(step) left nothing under the pointer — a chain of clicks stops here; "
+                    + location(of: toggle, at: point, in: window))
+                return
+            }
             XCTAssertTrue(
                 before === after,
                 "press \(step) swapped the view under the pointer for another one, so every"
@@ -185,7 +219,33 @@ final class DisplayPanelTogglePressTests: HostedStoreTestCase {
                 "the panel stopped answering a press on the point its toggle occupies"
                     + " (cadence \(cadence))\n"
                     + trace.joined(separator: "\n")
+                    + "\n" + location(of: toggle, at: point, in: window)
             )
+        }
+    }
+
+    /// A remembered panel can use all the space beside the session's floor. Reopening it must
+    /// keep sharing that space rather than preserving the expanded session and growing the window.
+    func testReopeningAWidePanelDoesNotResizeTheWindow() throws {
+        let previousWidth = DisplayPaneWidth.stored
+        defer { DisplayPaneWidth.stored = previousWidth }
+        let fixture = try makeFixture()
+        defer { fixture.teardown() }
+        let split = fixture.controller.contentSplitController.splitView
+        let sessionItem = try XCTUnwrap(fixture.controller.contentSplitController.splitViewItems.first)
+        DisplayPaneWidth.stored = split.bounds.width - sessionItem.minimumThickness - split.dividerThickness
+        let originalFrame = fixture.window.frame
+
+        for step in 1...8 {
+            fixture.controller.toggleDisplayPane()
+            settle()
+            fixture.window.contentView?.layoutSubtreeIfNeeded()
+            guard fixture.window.frame == originalFrame else {
+                XCTFail("press \(step) resized \(originalFrame) to \(fixture.window.frame); "
+                    + "stored=\(DisplayPaneWidth.stored), sidebar=\(String(describing: SidebarWidth.stored)), "
+                    + "split=\(split.bounds), panes=\(split.arrangedSubviews.map(\.frame))")
+                return
+            }
         }
     }
 

@@ -630,6 +630,14 @@ layout pass, and it avoids a reveal to the chrome floor followed by a second tra
 remembered width. `isRestoringDisplayPaneWidth` is held for exactly that one transition instead
 of a guessed two turns.
 
+**The display item's reveal stays in the split's constraints.** AppKit's default collapse
+route was measured calling `NSWindow.layoutIfNeeded` inside `isCollapsed = false`, before the
+remembered divider position could be installed. On the second reveal a 1400pt window grew to
+1998pt even with 320pt and 82pt item floors. The same fixture with `.useConstraints` kept the
+window at 1400pt through eight transitions: the transition uses the item's 260 holding
+priority, leaving the window's size authoritative. `DisplayPanelTogglePressTests` exercises both
+the fixed pointer position and the full window frame with a wide remembered panel.
+
 **Both edge panes make one motion decision.** A split animation beside a full-screen Codex or
 Claude TUI turns intermediate pixel widths into expensive backing-tree layout before the first
 frame, even if character-grid updates are withheld. `SidebarSplitViewController.setCollapsed`

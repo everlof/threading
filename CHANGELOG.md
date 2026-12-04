@@ -52,6 +52,8 @@ saw the betas.
   connection failures.
 - Workroom chat lists update their waiting counts when questions close.
 - Text-only filtering in Device Logs uses less CPU with a full log buffer.
+- Long process descriptions in Overview Info no longer demand extra space.
+- Reopening the display panel no longer widens the window unexpectedly.
 
 ## [0.11.1]
 

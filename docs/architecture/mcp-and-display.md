@@ -1158,6 +1158,15 @@ These were measured rather than assumed, each having first been wrong:
   pane's fitting width was therefore its widest tab plus its chrome (228pt with one tab open,
   against a 48pt floor), so the panel's real minimum moved with the *name* of the page open in
   it. `ThemedTabStripView` now yields below the fitting threshold like the two labels beside it.
+- **Info's compact process descriptions truncate before they size the pane.** Ordinary
+  compression resistance at 250 still participates in AppKit's fitting pass at 50. A long
+  process name and launch command made an otherwise identical receipt row fit at 2328pt rather
+  than 140pt, lending a minimum width to content that already promises to truncate.
+  The two descriptions and their text stack now yield below that fitting threshold, with the
+  primary description one step above the secondary. Numeric value columns retain their existing
+  priority. `SessionInfoRowTests` pins the fitting-width invariant, and the recorded main-window
+  capture includes a long receipt. Panel-press fixtures use a controlled local process rather
+  than launching an installed provider.
 - **A height computed from a width has to be recomputed when the width changes.** The compare
   tab's canvas took `preferredHeight(forWidth:)` once, as a constant, from `view.bounds.width`
   while the body was being built — before the pane had laid out at all on a first show. The box

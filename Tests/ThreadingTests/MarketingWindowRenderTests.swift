@@ -318,7 +318,62 @@ final class MarketingWindowRenderTests: HostedStoreTestCase {
 
         // The frame view, not the content view, so the window controls are in the master.
         let frameView = content.superview ?? content
-        return png(of: frameView, ground: profile.theme.background)
+        let reviewPNG = png(of: frameView, ground: profile.theme.background)
+        try captureInfoReceipt(
+            scene: scene, sessionID: session.id, controller: controller,
+            content: content, terminalView: terminalView, ground: profile.theme.background
+        )
+        return reviewPNG
+    }
+
+    /// The same shipping shell with a long process receipt. Configure the lazy Info controller
+    /// before mounting it, so no live process, account reading or mailbox can race this capture.
+    private func captureInfoReceipt(
+        scene: Scene,
+        sessionID: SessionID,
+        controller: MainWindowController,
+        content: NSView,
+        terminalView: TerminalView,
+        ground: NSColor
+    ) throws {
+        let pane = controller.displayPaneController
+        pane.showSession(nil)
+        let info = try XCTUnwrap(pane.activateInfo(for: sessionID))
+        XCTAssertFalse(info.isViewLoaded, "the receipt must be configured before its first poll")
+        let snapshot = SessionInfoSnapshot(
+            processGroups: [SessionProcessGroup(origin: .agent, processes: [SessionProcess(
+                pid: 50283, command: scene.provider, memoryBytes: 248 * 1024 * 1024,
+                cpuPercent: 12,
+                arguments: [scene.provider, "--model", "fable", String(repeating: "recorded-argument-", count: 24)],
+                workingDirectory: "/private/tmp/threading-capture"
+            )])],
+            portGroups: []
+        )
+        info.readSource = { completion in completion(snapshot) }
+        let emptyUsage = SessionUsageSnapshot(
+            sessionID: sessionID, total: .init(), main: .init(), subagents: .init(),
+            children: [:], indexedRange: .unavailable, builtAt: nil,
+            pricingCatalogVersion: nil, coverage: nil
+        )
+        info.usageSource = { emptyUsage }
+        info.settingsSource = { nil }
+        info.mailSource = { nil }
+        pane.showSession(sessionID)
+        controller.setDisplayPaneVisible(true, animated: false)
+        AppThemeRefresh.repaint(content)
+        content.layoutSubtreeIfNeeded()
+        settle(terminalView)
+        pinSyntheticChrome(of: controller, in: content)
+        applyKeyFixtureState(in: content)
+        let frameView = content.superview ?? content
+        let data = try XCTUnwrap(png(of: frameView, ground: ground))
+        let image = try XCTUnwrap(NSBitmapImageRep(data: data))
+        XCTAssertEqual(image.pixelsWide, Int(Master.size.width * Master.scale))
+        XCTAssertEqual(image.pixelsHigh, Int(Master.size.height * Master.scale))
+        try data.write(
+            to: Master.directory.appendingPathComponent("mac-threading-\(scene.provider)-info.png"),
+            options: .atomic
+        )
     }
 
     /// Removes the two pieces of chrome that would otherwise report the machine running the test:

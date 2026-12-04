@@ -317,10 +317,15 @@ final class SessionInfoRowView: NSView, PointerClaiming {
         // than required: required would make the widest row a hard floor under the whole panel.
         valueLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         valueLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // The descriptions already truncate. They must also yield during AppKit's fitting
+        // pass, or a long process name or launch command becomes a minimum panel/window width.
+        // Keep the primary one step above the secondary, while the value retains its priority.
+        let descriptionPriority = Design.Priority.belowFittingSize
+        let secondaryDescriptionPriority = NSLayoutConstraint.Priority(descriptionPriority.rawValue - 1)
+        textStack.setContentCompressionResistancePriority(descriptionPriority, for: .horizontal)
         textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        secondaryLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        primaryLabel.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
+        secondaryLabel.setContentCompressionResistancePriority(secondaryDescriptionPriority, for: .horizontal)
+        primaryLabel.setContentCompressionResistancePriority(descriptionPriority, for: .horizontal)
 
         summary.translatesAutoresizingMaskIntoConstraints = false
         addSubview(summary)

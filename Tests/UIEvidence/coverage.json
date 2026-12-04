@@ -895,6 +895,27 @@
       }
     },
     {
+      "id": "display-panel-main-window",
+      "kind": "surface",
+      "status": "implemented",
+      "priority": "important",
+      "title": "Display panel in the main window",
+      "description": "The shipping three-pane window with a recorded terminal, Git Review and a long process receipt that truncates within Overview Info.",
+      "states": ["Recorded provider terminal", "Git Review", "Overview Info", "Long process command"],
+      "matrix": {
+        "themes": ["Threading"],
+        "appearances": ["Dark"],
+        "sizes": ["1440×900-point shipping main window at 2×"]
+      },
+      "source": {
+        "path": "Tests/ThreadingTests/MarketingWindowRenderTests.swift",
+        "test": "ThreadingTests/MarketingWindowRenderTests/testRendersFullWindowMastersFromRecordedProviderTUIs"
+      },
+      "capture": {
+        "glob": "mac-threading-*.png"
+      }
+    },
+    {
       "id": "general-settings-layout",
       "kind": "surface",
       "status": "implemented",

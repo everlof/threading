@@ -1600,6 +1600,10 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         }
 
         displayItem.canCollapse = true
+        // Keep the reveal in the split's constraints. AppKit's default can fit a wider window
+        // inside `isCollapsed = false`, before our remembered divider position is installed.
+        // The constraint-only route uses the item's holding priority and shares the current width.
+        displayItem.collapseBehavior = .useConstraints
 
         // The pane's own chrome, not the width it opens at: a split item's minimum is required,
         // and a required constraint is also the *window's* minimum. See
