@@ -234,7 +234,11 @@ Browser appearance itself never focuses the address field. User commands, new-ta
 browser shortcuts request it explicitly; agent navigation, tab creation and reveal do not.
 This is host-owned input routing, with no new customization surface. Bookkeeping is O(1) per
 operation and retains only active page identities (normally one; overlapping pages/scopes are
-the stress case). A focus request checks only its view ancestry, with no page/session scan,
+the stress case). Each counted rendering entry owns its focus scope, so both final completion
+and activity destruction retire it. A discarded completion must not leave a raw page identity
+protected after that page dies: a later WebKit allocation can reuse the identity. Activity tests
+cover destruction with nested work and an independent outstanding focus scope.
+A focus request checks only its view ancestry, with no page/session scan,
 timer, filesystem work or post-operation focus restoration. `BrowserAgentFocusTests` drives
 the real tool coordinator and composer in a key panel; `BrowserKeyboardFocusTests` also checks
 the shipping window classes, nested scope retirement, user dispatch and password handoff.

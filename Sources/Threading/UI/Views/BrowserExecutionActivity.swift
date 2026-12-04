@@ -15,12 +15,14 @@ final class BrowserExecutionActivity {
         var count: Int
         let host: BackgroundRenderingHost?
         let restoreOcclusionDetection: () -> Void
+        let finishKeyboardFocus: () -> Void
 
         func restore() {
             // WebKit's setter only changes a flag. Restore it before reattachment so the
             // ensuing visibility update observes the idle policy, including while locked.
             restoreOcclusionDetection()
             host?.restore()
+            finishKeyboardFocus()
         }
     }
 
@@ -30,7 +32,10 @@ final class BrowserExecutionActivity {
     private var presentationUpdateScheduled = false
 
     func begin(for page: WKWebView) -> () -> Void {
-        let finishKeyboardFocus = BrowserKeyboardFocus.beginAgentOperation(on: page)
+        let pageKey = ObjectIdentifier(page)
+        // Protect focus before reparenting the page, and retire it with the rendering entry.
+        let finishKeyboardFocus = renderingEntries[pageKey]?.finishKeyboardFocus
+            ?? BrowserKeyboardFocus.beginAgentOperation(on: page)
         let preferences = page.configuration.preferences
         let key = ObjectIdentifier(preferences)
         if entries.isEmpty {
@@ -53,7 +58,6 @@ final class BrowserExecutionActivity {
             }
             entries[key] = Entry(count: 1, restore: restore)
         }
-        let pageKey = ObjectIdentifier(page)
         if var entry = renderingEntries[pageKey] {
             entry.count += 1
             renderingEntries[pageKey] = entry
@@ -63,7 +67,8 @@ final class BrowserExecutionActivity {
             let restoreOcclusionDetection = BrowserWindowOcclusionPolicy.disable(for: page)
             let host = page.superview == nil ? nil : BackgroundRenderingHost(content: page)
             renderingEntries[pageKey] = RenderingEntry(
-                count: 1, host: host, restoreOcclusionDetection: restoreOcclusionDetection
+                count: 1, host: host, restoreOcclusionDetection: restoreOcclusionDetection,
+                finishKeyboardFocus: finishKeyboardFocus
             )
         }
         var finished = false
@@ -72,7 +77,6 @@ final class BrowserExecutionActivity {
             finished = true
             self.endRendering(pageKey)
             self.end(key)
-            finishKeyboardFocus()
         }
     }
 

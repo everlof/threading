@@ -22,7 +22,14 @@ final class BrowserKeyboardFocusTests: XCTestCase {
             XCTAssertFalse(window.makeFirstResponder(page), "The remaining scope still protects input")
             XCTAssertTrue(window.firstResponder === editor)
             finishInner()
-            XCTAssertTrue(window.makeFirstResponder(page), "Focus is available after the last operation")
+            let accepted = window.makeFirstResponder(page)
+            XCTAssertTrue(
+                accepted,
+                "Focus is available after the last operation; "
+                    + "policyAllows=\(BrowserKeyboardFocus.allows(page, in: window)), "
+                    + "pageAccepts=\(page.acceptsFirstResponder), pageAttached=\(page.window === window), "
+                    + "window=\(type(of: window)), editorRetained=\(window.firstResponder === editor)"
+            )
             _ = window.makeFirstResponder(nil)
         }
     }

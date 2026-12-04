@@ -5,17 +5,52 @@ import XCTest
 
 @MainActor
 final class BrowserExecutionActivityTests: XCTestCase {
+    func testDiscardingAnActivityRetiresItsKeyboardFocusProtection() {
+        let page = WKWebView()
+        let window = makeWindow()
+        var activity: BrowserExecutionActivity? = BrowserExecutionActivity()
+        weak var retainedActivity = activity
+        _ = activity?.begin(for: page)
+        XCTAssertFalse(BrowserKeyboardFocus.allows(page, in: window))
+
+        activity = nil
+
+        XCTAssertNil(retainedActivity)
+        XCTAssertTrue(BrowserKeyboardFocus.allows(page, in: window),
+                      "Discarding the owner must retire its unfinished page scopes")
+    }
+
+    func testDiscardingAnActivityPreservesAnotherKeyboardFocusScope() {
+        let page = WKWebView()
+        let window = makeWindow()
+        let finishOtherScope = BrowserKeyboardFocus.beginAgentOperation(on: page)
+        defer { finishOtherScope() }
+        var activity: BrowserExecutionActivity? = BrowserExecutionActivity()
+        _ = activity?.begin(for: page)
+        _ = activity?.begin(for: page)
+
+        activity = nil
+
+        XCTAssertFalse(BrowserKeyboardFocus.allows(page, in: window),
+                       "Discarding nested work must preserve another owner's protection")
+        finishOtherScope()
+        XCTAssertTrue(BrowserKeyboardFocus.allows(page, in: window))
+    }
+
     func testCompletionIsIdempotentWhileAnotherOperationIsOutstanding() throws {
         guard #available(macOS 14.0, *) else { throw XCTSkip("Requires WebKit scheduling policy") }
         let page = WKWebView()
+        let window = makeWindow()
         let activity = BrowserExecutionActivity()
         let finishFirst = activity.begin(for: page)
         let finishSecond = activity.begin(for: page)
         finishFirst()
         finishFirst()
         XCTAssertEqual(page.configuration.preferences.inactiveSchedulingPolicy, .none)
+        XCTAssertFalse(BrowserKeyboardFocus.allows(page, in: window))
         finishSecond()
         XCTAssertEqual(page.configuration.preferences.inactiveSchedulingPolicy, .suspend)
+        XCTAssertTrue(BrowserKeyboardFocus.allows(page, in: window))
     }
 
     func testOverlappingOperationsRestoreTheOriginalPolicyOnlyAfterTheLastCompletion() throws {
@@ -94,6 +129,14 @@ final class BrowserExecutionActivityTests: XCTestCase {
         XCTAssertEqual(page.configuration.preferences.inactiveSchedulingPolicy, .none)
         finish()
         XCTAssertEqual(page.configuration.preferences.inactiveSchedulingPolicy, .suspend)
+    }
+
+    private func makeWindow() -> BrowserHostingWindow {
+        let window = BrowserHostingWindow(
+            contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        return window
     }
 }
 
