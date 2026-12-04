@@ -54,10 +54,7 @@ final class TranscriptSearchRolloutDiscoveryTests: HostedStoreTestCase {
         XCTAssertEqual(CodexTranscript.rolloutWalkCount, walksBefore)
 
         // One walk on the worker places exactly the conversations that are on disk.
-        let deadline = Date().addingTimeInterval(5)
-        while store.projectedSourceCount < onDisk.count, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await store.waitForRolloutDiscoveryForTesting()
         XCTAssertEqual(store.projectedSourceCount, onDisk.count)
         XCTAssertEqual(CodexTranscript.rolloutWalkCount - walksBefore, 1)
         withExtendedLifetime(store) {}
@@ -100,10 +97,7 @@ final class TranscriptSearchRolloutDiscoveryTests: HostedStoreTestCase {
             $0.resumeState = .resumable(secondID)
         }
         ProjectStore.shared.noteTurnStarted(sessionID: secondSession.id)
-        let deadline = Date().addingTimeInterval(5)
-        while store.projectedSourceCount < 2, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await store.waitForRolloutDiscoveryForTesting()
         XCTAssertEqual(store.projectedSourceCount, 2)
         XCTAssertEqual(CodexTranscript.rolloutWalkCount - walksBefore, 2)
         withExtendedLifetime(store) {}

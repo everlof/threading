@@ -5983,7 +5983,9 @@ misses and 5 hits through the production lookup and requires one walk, proves a 
 only past the bound, that `knownURL` never reads, and that a reported path is indexed without a
 walk. `TranscriptSearchRolloutDiscoveryTests` builds a 24-session catalogue on a fixture account
 and requires the store's main-actor pass to place nothing and walk nothing, then the worker's
-single walk to place exactly the conversations on disk.
+single walk to place exactly the conversations on disk. It awaits the actual discovery batches,
+including a batch queued during another account's work, before checking their result; utility
+worker scheduling is not given an unrelated five-second deadline.
 
 ### The row re-plated its mark on every tick
 

@@ -106,6 +106,16 @@ final class TranscriptSearchIndexStore {
         sourcesByProjectID.values.reduce(0) { $0 + $1.count }
     }
 
+    #if DEBUG
+    /// Await every discovery batch, including one queued while the previous batch was running.
+    /// Readiness tests measure the projection and walk count rather than worker scheduling time.
+    func waitForRolloutDiscoveryForTesting() async {
+        while let task = rolloutDiscoveryTask {
+            await task.value
+        }
+    }
+    #endif
+
     func provider() -> TranscriptSearchProvider {
         TranscriptSearchProvider(index: index)
     }
