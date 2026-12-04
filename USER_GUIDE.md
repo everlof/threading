@@ -4885,13 +4885,19 @@ phone's **Device logs** in the bottom pane. Threading reuses the session's exist
 than starting a second reader.
 
 The deeper compatibility check requires external `pymobiledevice3` 11.13.1 or newer. Threading
-does not bundle it in the app. Open **Settings → Advanced → iPhone Tooling** and choose
-**Install Latest** to download a managed copy, or **Update** later. Threading installs it in its own
-data folder and keeps the working version active if an update fails. When tooling is missing, the
-pane offers **Install iPhone Tooling…**; an older tool offers **Update iPhone Tooling…**. Both open
-the exact Settings row without starting a download. After installation, a visible pane retries
-automatically; a hidden pane retries when you return. No restart is needed; enabling control still
-requires your approval.
+does not bundle it in the app. When tooling is missing, the pane offers **Install iPhone Tooling**;
+an older tool offers **Update iPhone Tooling**. Pressing it downloads a managed copy from PyPI
+(about 200 MB) right there, and the pane shows the progress or, if it fails, why, with **Try
+Again**. **Settings → Advanced → iPhone Tooling** shows the same installation, with **Install
+Latest** or **Update** later. Threading installs it in its own data folder and keeps the working
+version active if an update fails. After installation, a visible pane retries automatically; a
+hidden pane retries when you return. No restart is needed; enabling control still requires your
+approval.
+
+The managed copy runs on Xcode's Python. When an Xcode update removes or renames the Xcode it was
+installed with, Threading points it at the new Xcode's Python by itself, with no download, as long
+as that Python is the same version. Only when it is not does the pane offer the install button
+again.
 Its device-image and pairing cache also stays in Threading's own data
 folder, so a stale `~/.pymobiledevice3` from a manual installation cannot break the managed copy.
 When the tool is absent or older, the pane says the control check is unavailable; older phones can

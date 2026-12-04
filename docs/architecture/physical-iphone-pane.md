@@ -259,13 +259,42 @@ live user input remain a separate on-device check.
 
 ## Managed tooling and runtime data
 
-Threading does not bundle `pymobiledevice3` or its GPL runtime in the application.
-**Settings → Advanced → iPhone Tooling**
-offers an explicit **Install Latest** action which creates a private Python environment below
-Threading's Application Support directory. Each candidate is version-checked before an atomic
-`current` symlink switch; a failed update leaves the prior version active, and inactive versions
-are removed on a later ordinary launch. Nothing is downloaded merely because Settings or a device
-pane opened.
+Threading does not bundle `pymobiledevice3` or its GPL runtime in the application. Two explicit
+actions install it: **Install Latest** in **Settings → Advanced → iPhone Tooling**, and the device
+pane's own setup button. Both create a private Python environment below Threading's Application
+Support directory. Each candidate is version-checked before an atomic `current` symlink switch; a
+failed update leaves the prior version active, and inactive versions are removed on a later
+ordinary launch. Nothing is downloaded merely because Settings or a device pane opened.
+
+`Pymobiledevice3Tooling.shared` is the one installation both actions start, so a press in a pane
+shows as installing in Settings and Settings cannot start a second download beside it. It posts
+`Pymobiledevice3ToolingDidChange` on every state change; a reading of Settings waits for a running
+installation instead of interrupting it.
+
+### A moved Python is re-pointed, not reinstalled
+
+A venv names its interpreter by absolute path, and the environment is built on Xcode's Python
+through `/usr/bin/python3`, which resolves to the selected Xcode. Renaming or deleting that Xcode
+(`xcodes` keeps one bundle per version, and an update removes the old one) leaves `bin/python3`
+pointing at nothing. The launchers still exist, so the tool looked installed, every run failed
+with "No such file or directory", and the pane asked to install a tool that was there. This
+happened on 2026-12-04 after Xcode-26.5.0.app gave way to Xcode-27.2.0.app.
+
+The packages themselves still run on any Python of the same minor version.
+`Pymobiledevice3Installation.repairMovedInterpreter()` therefore checks the environment's
+`bin/python`; when it leads nowhere, it reads the minor version from `pyvenv.cfg`, picks the first
+Python of that version (the selected Xcode's, then the command line tools', then Homebrew's),
+removes the dangling interpreter links (venv keeps an existing link, even a dangling one) and runs
+`python -m venv --upgrade --without-pip`. Nothing is downloaded and the packages stay. A healthy
+environment costs one `stat`. Only when no Python of that version is left does the tool read as
+damaged, and the setup button replaces it.
+
+The repair runs where the tool is first needed, always on a worker: the launch maintenance pass,
+the control check that runs when a pane is shown, the persistent session's launch, and the status
+read behind Settings and plugin device services. One lock serializes it across the app. It reads
+the selected Xcode through `xcode-select -p` rather than running `/usr/bin/python3`, because that
+shim offers to install the command line tools when no Xcode is selected, and a repair runs without
+anyone pressing anything.
 
 Resolution considers the developer override `THREADING_PHYSICAL_DEVICE_PROBE_PATH` first, then the
 Threading-managed executable, then fixed Homebrew/local/system paths, and requires version 11.13.1
@@ -276,14 +305,20 @@ same managed executable owns the modern screenshot fallback. Missing or older to
 tool is installed, while older phones can continue through `idevicescreenshot`.
 
 Missing screenshot tooling remains a typed capture state, not an opaque red error string. The
-empty pane offers a themed setup explanation and **Install iPhone Tooling…** (or **Update iPhone
-Tooling…** for an unsupported probe version), opening Advanced Settings at the existing
-`pymobiledevice3` row. It never starts a download. When an older phone still has a working preview,
-the control action reaches the same settings destination without hiding that preview.
-`Pymobiledevice3ToolDidInstall` is emitted only after successful activation: a presented pane
-waiting for tooling retries its selected device; a hidden pane does no work and resolves the tool
-normally when presented again. Installation never grants input consent. The helper is a fixed-size
-value-driven composition with no discovery, filesystem inspection or process work in rendering.
+empty pane says what the button downloads (pymobiledevice3 from PyPI, about 200 MB, into
+Threading's own folder) and offers **Install iPhone Tooling** (or **Update iPhone Tooling** for an
+unsupported probe version). Pressing it starts the installation in place. It used to open
+Advanced Settings at the `pymobiledevice3` row instead, and a person who pressed it was left on a
+page that did not say what to do next (owner decision 2026-12-04: the press is the request, so it
+installs). While it runs, the button reads **Installing…** and is disabled, the status line says
+**Installing iPhone tooling…**, and a failure puts its reason where the explanation was, with
+**Try Again**. When an older phone still has a working preview, the control action starts the
+same installation without hiding that preview, and the status line's control half shows the
+progress. `Pymobiledevice3ToolDidInstall` is emitted only after successful activation: a presented
+pane waiting for tooling retries its selected device; a hidden pane does no work and resolves the
+tool normally when presented again. Installation never grants input consent. The helper is a
+fixed-size value-driven composition with no discovery, filesystem inspection or process work in
+rendering.
 
 Every device command gives pymobiledevice3 a mode-`0700`, Threading-owned runtime directory and
 cache. A narrow `sitecustomize` adapter points pymobiledevice3's data-folder variable at that cache

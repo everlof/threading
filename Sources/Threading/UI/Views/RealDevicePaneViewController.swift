@@ -102,6 +102,8 @@ final class RealDevicePaneViewController: NSViewController {
     private let control: any PhysicalDeviceControlling
     private let inputAuthorizer: any PhysicalDeviceInputAuthorizing
     private let appEvents: AppEventObservations
+    /// The app's one installation of the tool, which the setup button starts and Settings shows.
+    private let tooling: Pymobiledevice3Tooling
     private var preferredDeviceID: PhysicalDeviceID?
     private var devices: [PhysicalDevice] = []
     private var selectedDevice: PhysicalDevice?
@@ -150,7 +152,6 @@ final class RealDevicePaneViewController: NSViewController {
     var onSelectedDeviceChange: ((PhysicalDeviceID) -> Void)?
     var onOpenDeviceLogs: ((PhysicalDeviceID) -> Void)?
     var onDevicePluginRoutes: ((PhysicalDeviceID) -> [ThemedMenuEntry])?
-    var onOpenToolingSettings: (() -> Void)?
 
     private lazy var deviceChip: ChipView = {
         let chip = ChipView()
@@ -338,7 +339,7 @@ final class RealDevicePaneViewController: NSViewController {
         let button = ThemedButton()
         button.emphasis = .primary
         button.target = self
-        button.action = #selector(openToolingSettings)
+        button.action = #selector(installTooling)
         button.setAccessibilityIdentifier("realDevice.setupTooling")
         return button
     }()
@@ -380,12 +381,12 @@ final class RealDevicePaneViewController: NSViewController {
         control: any PhysicalDeviceControlling = PersistentPhysicalDeviceControl(),
         inputAuthorizer: any PhysicalDeviceInputAuthorizing =
             PhysicalDeviceInputConsentController(),
-        notificationCenter: NotificationCenter = .default,
         touchPreferences: SimulatorTouchPreferences? = nil,
         captureDirectory: URL? = nil,
         revealCapture: (@MainActor (URL) -> Void)? = nil,
         showPresenter: (@MainActor (SimulatorPresenterWindowController) -> Void)? = nil,
-        liveRetryInterval: Duration? = nil
+        liveRetryInterval: Duration? = nil,
+        tooling: Pymobiledevice3Tooling? = nil
     ) {
         self.touchPreferences = touchPreferences ?? .shared
         self.captureDirectory = captureDirectory
@@ -395,11 +396,17 @@ final class RealDevicePaneViewController: NSViewController {
         self.preferredDeviceID = preferredDeviceID
         self.control = control
         self.inputAuthorizer = inputAuthorizer
-        self.appEvents = AppEventObservations(center: notificationCenter)
+        let tooling = tooling ?? .shared
+        self.tooling = tooling
+        // The pane hears the installation it was given, wherever that one announces itself.
+        self.appEvents = AppEventObservations(center: tooling.notificationCenter)
         super.init(nibName: nil, bundle: nil)
         appEvents.observe(Pymobiledevice3ToolDidInstall.self) { [weak self] _ in
             guard let self, self.isPresented, self.needsToolingSetup else { return }
             self.retry()
+        }
+        appEvents.observe(Pymobiledevice3ToolingDidChange.self) { [weak self] _ in
+            self?.renderState()
         }
     }
 
@@ -704,7 +711,7 @@ final class RealDevicePaneViewController: NSViewController {
         guard let device = selectedDevice, isPresented else { return }
         captureMessage = nil
         if needsToolingSetup {
-            openToolingSettings()
+            installTooling()
             return
         }
         switch controlSupportState {
@@ -1010,7 +1017,10 @@ final class RealDevicePaneViewController: NSViewController {
             case .live:
                 deviceParts.append(L10n.string("Preview fallback"))
                 if let reason = liveScreenRefusal?.summary { deviceParts.append(reason) }
-            case .toolingRequired: deviceParts.append(L10n.string("Setup required"))
+            case .toolingRequired:
+                deviceParts.append(isInstallingTooling
+                    ? L10n.string("Installing iPhone tooling…")
+                    : L10n.string("Setup required"))
             case .failed(let message): deviceParts.append(message)
             }
             deviceParts += SharedScreenStatusWords.parts(
@@ -1037,10 +1047,10 @@ final class RealDevicePaneViewController: NSViewController {
         emptyLabel.isHidden = screenView.image != nil
         setupTitle.isHidden = !needsSetup
         toolingButton.isHidden = !needsSetup
-        toolingButton.isEnabled = isPresented && needsSetup
-        toolingButton.title = toolingActionTitle
+        toolingButton.isEnabled = isPresented && needsSetup && !isInstallingTooling
+        toolingButton.title = toolingButtonTitle
         emptyLabel.stringValue = needsSetup
-            ? L10n.string("Install or update iPhone tooling to preview and control this phone. Settings will guide you; the pane retries when installation finishes.")
+            ? toolingExplanation
             : L10n.string("Connect and unlock a paired iPhone to preview it here.")
         deviceChip.isEnabled = !devices.isEmpty
         if case .ready = presentationState {
@@ -1058,10 +1068,11 @@ final class RealDevicePaneViewController: NSViewController {
     private func configureControlButton() {
         let decision = selectedDeviceID.flatMap { inputAuthorizer.decision(for: $0) }
         if needsToolingSetup {
-            controlButton.setSymbol(SimulatorPaneSymbols.control, accessibility: toolingActionTitle)
-            controlButton.toolTip = toolingActionTitle
+            let title = isInstallingTooling ? L10n.string("Installing…") : toolingActionTitle
+            controlButton.setSymbol(SimulatorPaneSymbols.control, accessibility: title)
+            controlButton.toolTip = title
             controlButton.isSelected = false
-            controlButton.isEnabled = isPresented && selectedDevice != nil
+            controlButton.isEnabled = isPresented && selectedDevice != nil && !isInstallingTooling
             return
         }
         let title: String
@@ -1136,6 +1147,9 @@ final class RealDevicePaneViewController: NSViewController {
             detail = L10n.string("Checking control support…")
         case .preparing:
             detail = L10n.string("Preparing iPhone control…")
+        case .resolved(.unknown(.probeToolUnavailable)) where showsInstallingForControl,
+             .resolved(.unknown(.probeVersionUnsupported)) where showsInstallingForControl:
+            detail = L10n.string("Installing iPhone tooling…")
         case .resolved(.unknown(.probeToolUnavailable)),
              .resolved(.unknown(.probeFailed)):
             detail = inputFailure ?? L10n.string("Control check unavailable")
@@ -1180,21 +1194,45 @@ final class RealDevicePaneViewController: NSViewController {
 
     private var toolingActionTitle: String {
         if case .resolved(.unknown(.probeVersionUnsupported)) = controlSupportState {
-            return L10n.string("Update iPhone Tooling…")
+            return L10n.string("Update iPhone Tooling")
         }
-        return L10n.string("Install iPhone Tooling…")
+        return L10n.string("Install iPhone Tooling")
     }
 
-    @objc private func openToolingSettings() {
-        guard isPresented, needsToolingSetup else { return }
-        if let onOpenToolingSettings {
-            onOpenToolingSettings()
-        } else {
-            (view.window?.windowController as? MainWindowController)?.showSettingsPage(
-                id: SettingsPages.advancedID,
-                revealing: AdvancedStrings.iphoneToolingTitle
-            )
+    private var isInstallingTooling: Bool {
+        if case .installing = tooling.state { return true }
+        return false
+    }
+
+    /// The status line's first row says it when the preview is what waits for the tooling.
+    private var showsInstallingForControl: Bool {
+        isInstallingTooling && captureState != .toolingRequired
+    }
+
+    private var toolingButtonTitle: String {
+        switch tooling.state {
+        case .installing: return L10n.string("Installing…")
+        case .failed: return L10n.string("Try Again")
+        default: return toolingActionTitle
         }
+    }
+
+    private var toolingExplanation: String {
+        switch tooling.state {
+        case .installing:
+            return L10n.string("Downloading and checking pymobiledevice3. The pane carries on by itself when it is done.")
+        case .failed(let message, _):
+            return message
+        default:
+            return L10n.string("To preview and control this phone, Threading downloads pymobiledevice3 from PyPI into its own folder. It takes about 200 MB.")
+        }
+    }
+
+    /// The download starts here, in place: pressing the button is the request. Settings shows the
+    /// same installation, and the pane retries by itself when it lands.
+    @objc private func installTooling() {
+        guard isPresented, needsToolingSetup else { return }
+        tooling.installLatest()
     }
 
     // MARK: - Capture and presentation

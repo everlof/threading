@@ -130,6 +130,133 @@ final class Pymobiledevice3InstallationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
     }
 
+    func testAPythonMovedByAnXcodeUpdateIsRepointedWithoutDownloading() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let active = fixture.candidate("active")
+        try fixture.makeMovedEnvironment(at: active, version: "3.9.6")
+        try fixture.activate(active)
+        let newer = fixture.root.appendingPathComponent("newer-xcode/python3")
+        let same = fixture.root.appendingPathComponent("other-xcode/python3")
+        try fixture.makeExecutable(at: newer)
+        try fixture.makeExecutable(at: same)
+        let runner = InstallerRunner(
+            version: "11.19.4\n",
+            interpreterVersions: [newer.path: "3.13\n", same.path: "3.9\n"]
+        )
+        let installation = fixture.installation(
+            runner: runner,
+            identifier: "unused",
+            relinkInterpreters: [newer, same]
+        )
+
+        XCTAssertEqual(installation.repairMovedInterpreter(), .repaired)
+
+        let commands = runner.recordedCommands()
+        XCTAssertEqual(commands.map(\.step), [
+            .readInterpreterVersion,
+            .readInterpreterVersion,
+            .relinkEnvironment,
+            .validateVersion,
+        ], "Re-pointing downloads nothing and installs nothing")
+        XCTAssertEqual(commands[2].executable, same, "Only a Python of the environment's version")
+        XCTAssertEqual(
+            commands[2].arguments,
+            ["-m", "venv", "--upgrade", "--without-pip", active.path]
+        )
+        XCTAssertNil(commands[2].environment["PYTHONHOME"])
+        XCTAssertEqual(
+            runner.linksSeenAtRelink(),
+            [],
+            "venv keeps an existing link, so the ones leading nowhere go first"
+        )
+        let bin = active.appendingPathComponent("bin")
+        XCTAssertEqual(
+            try FileManager.default.destinationOfSymbolicLink(
+                atPath: bin.appendingPathComponent("python3").path
+            ),
+            same.path
+        )
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: bin.appendingPathComponent("python-remotezip2").path
+            ),
+            "A console script whose name starts with python is not an interpreter"
+        )
+    }
+
+    func testAHealthyEnvironmentIsLeftAlone() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let active = fixture.candidate("active")
+        try fixture.makeInstalledEnvironment(at: active)
+        try fixture.makeExecutable(at: active.appendingPathComponent("bin/python"))
+        try fixture.activate(active)
+        let runner = InstallerRunner(version: "11.19.4\n")
+
+        let repair = fixture.installation(
+            runner: runner,
+            identifier: "unused",
+            relinkInterpreters: [fixture.python]
+        ).repairMovedInterpreter()
+
+        XCTAssertEqual(repair, .notNeeded)
+        XCTAssertTrue(runner.recordedCommands().isEmpty, "A healthy check runs no Python")
+    }
+
+    func testWithoutAPythonOfItsVersionTheEnvironmentAsksForAReinstall() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let active = fixture.candidate("active")
+        try fixture.makeMovedEnvironment(at: active, version: "3.9.6")
+        try fixture.activate(active)
+        let runner = InstallerRunner(
+            version: "11.19.4\n",
+            interpreterVersions: [fixture.python.path: "3.13\n"]
+        )
+        let installation = fixture.installation(
+            runner: runner,
+            identifier: "unused",
+            relinkInterpreters: [fixture.python]
+        )
+
+        XCTAssertEqual(installation.repairMovedInterpreter(), .needsReinstall)
+        XCTAssertEqual(installation.status(), .damaged)
+        XCTAssertFalse(runner.recordedCommands().map(\.step).contains(.relinkEnvironment))
+        XCTAssertNotNil(
+            try? FileManager.default.destinationOfSymbolicLink(
+                atPath: active.appendingPathComponent("bin/python3").path
+            ),
+            "Nothing is changed when nothing can be re-pointed"
+        )
+    }
+
+    func testStatusReadsARepairedEnvironmentAsInstalled() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let active = fixture.candidate("active")
+        try fixture.makeMovedEnvironment(at: active, version: "3.9.6")
+        try fixture.activate(active)
+        let runner = InstallerRunner(
+            version: "11.19.4\n",
+            interpreterVersions: [fixture.python.path: "3.9\n"]
+        )
+
+        let status = fixture.installation(
+            runner: runner,
+            identifier: "unused",
+            relinkInterpreters: [fixture.python]
+        ).status()
+
+        XCTAssertEqual(
+            status,
+            .installed(
+                version: "11.19.4",
+                executable: Pymobiledevice3ManagedTool.executable(in: fixture.root)
+            )
+        )
+    }
+
     func testPhysicalDeviceResolverPrefersManagedToolAfterExplicitOverride() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -200,12 +327,14 @@ private extension Pymobiledevice3InstallationTests {
 
         func installation(
             runner: InstallerRunner,
-            identifier: String
+            identifier: String,
+            relinkInterpreters: [URL] = []
         ) -> Pymobiledevice3Installation {
             let pythonExecutable = python
             return Pymobiledevice3Installation(
                 root: root,
                 pythonExecutable: { pythonExecutable },
+                relinkInterpreters: { relinkInterpreters },
                 runner: runner,
                 environment: ["PYTHONHOME": "/wrong", "PYTHONPATH": "/also-wrong"],
                 makeIdentifier: { identifier }
@@ -237,6 +366,38 @@ private extension Pymobiledevice3InstallationTests {
             )
         }
 
+        func activate(_ environment: URL) throws {
+            try FileManager.default.createSymbolicLink(
+                atPath: Pymobiledevice3ManagedTool.currentLink(in: root).path,
+                withDestinationPath: environment.path
+            )
+        }
+
+        /// What an Xcode rename leaves: the launcher and packages in place, and the interpreter
+        /// links leading to a Python that is no longer there.
+        func makeMovedEnvironment(at directory: URL, version: String) throws {
+            try makeInstalledEnvironment(at: directory)
+            let bin = directory.appendingPathComponent("bin")
+            try makeExecutable(at: bin.appendingPathComponent("python-remotezip2"))
+            try FileManager.default.createSymbolicLink(
+                atPath: bin.appendingPathComponent("python3").path,
+                withDestinationPath: root.appendingPathComponent("Xcode-26.5.0.app/python3").path
+            )
+            for name in ["python", "python3.9"] {
+                try FileManager.default.createSymbolicLink(
+                    atPath: bin.appendingPathComponent(name).path,
+                    withDestinationPath: "python3"
+                )
+            }
+            let configuration = [
+                "home = /Applications/Xcode-26.5.0.app/Contents/Developer/usr/bin",
+                "include-system-site-packages = false",
+                "version = \(version)",
+            ].joined(separator: "\n") + "\n"
+            try Data(configuration.utf8)
+                .write(to: directory.appendingPathComponent("pyvenv.cfg"))
+        }
+
         func remove() {
             try? FileManager.default.removeItem(at: root)
         }
@@ -247,10 +408,24 @@ private extension Pymobiledevice3InstallationTests {
         private var commands: [Pymobiledevice3InstallCommand] = []
         private let version: String
         private let failingStep: Pymobiledevice3InstallStep?
+        private let interpreterVersions: [String: String]
+        private var relinkLinks: [String]?
 
-        init(version: String, failingStep: Pymobiledevice3InstallStep? = nil) {
+        init(
+            version: String,
+            failingStep: Pymobiledevice3InstallStep? = nil,
+            interpreterVersions: [String: String] = [:]
+        ) {
             self.version = version
             self.failingStep = failingStep
+            self.interpreterVersions = interpreterVersions
+        }
+
+        /// The interpreter links left in `bin` when the relink began.
+        func linksSeenAtRelink() -> [String]? {
+            lock.lock()
+            defer { lock.unlock() }
+            return relinkLinks
         }
 
         func run(_ command: Pymobiledevice3InstallCommand) throws -> BoundedChildResult {
@@ -274,11 +449,52 @@ private extension Pymobiledevice3InstallationTests {
                 let bin = command.executable.deletingLastPathComponent()
                 try makeExecutable(at: bin.appendingPathComponent("pymobiledevice3"))
             case .validateVersion:
+                // A launcher execs its environment's `bin/python`; one leading nowhere fails.
+                let python = command.executable.deletingLastPathComponent()
+                    .appendingPathComponent("python")
+                if (try? FileManager.default.destinationOfSymbolicLink(atPath: python.path)) != nil,
+                   !FileManager.default.isExecutableFile(atPath: python.path) {
+                    return BoundedChildResult(
+                        output: Data(),
+                        outputWasTruncated: false,
+                        termination: .exited(127)
+                    )
+                }
                 return BoundedChildResult(
                     output: Data(version.utf8),
                     outputWasTruncated: false,
                     termination: .exited(0)
                 )
+            case .readInterpreterVersion:
+                guard let answer = interpreterVersions[command.executable.path] else {
+                    return BoundedChildResult(
+                        output: Data(),
+                        outputWasTruncated: false,
+                        termination: .exited(1)
+                    )
+                }
+                return BoundedChildResult(
+                    output: Data(answer.utf8),
+                    outputWasTruncated: false,
+                    termination: .exited(0)
+                )
+            case .relinkEnvironment:
+                // Stands in for `venv --upgrade`, which keeps any link already there.
+                let environment = URL(fileURLWithPath: try XCTUnwrap(command.arguments.last))
+                let bin = environment.appendingPathComponent("bin")
+                let interpreterNames = ["python", "python3", "python3.9"]
+                let present = try FileManager.default.contentsOfDirectory(atPath: bin.path)
+                    .filter(interpreterNames.contains)
+                    .sorted()
+                lock.lock()
+                relinkLinks = present
+                lock.unlock()
+                for name in interpreterNames where !present.contains(name) {
+                    try FileManager.default.createSymbolicLink(
+                        atPath: bin.appendingPathComponent(name).path,
+                        withDestinationPath: name == "python3" ? command.executable.path : "python3"
+                    )
+                }
             }
 
             return BoundedChildResult(

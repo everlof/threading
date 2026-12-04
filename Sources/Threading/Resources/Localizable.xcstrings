@@ -24239,6 +24239,17 @@
         }
       }
     },
+    "Downloading and checking pymobiledevice3. The pane carries on by itself when it is done." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hämtar och kontrollerar pymobiledevice3. Panelen fortsätter av sig själv när det är klart."
+          }
+        }
+      }
+    },
     "Downloading, validating and activating the latest stable release…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32427,6 +32438,17 @@
         }
       }
     },
+    "Install iPhone Tooling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installera iPhone-verktyg"
+          }
+        }
+      }
+    },
     "Install iPhone Tooling in Threading Settings → Advanced, then try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32434,17 +32456,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installera iPhone-verktyg i Threadings Inställningar → Avancerat och försök sedan igen."
-          }
-        }
-      }
-    },
-    "Install iPhone Tooling…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installera iPhone-verktyg…"
           }
         }
       }
@@ -32462,17 +32473,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installera iPhone-appar via internet"
-          }
-        }
-      }
-    },
-    "Install or update iPhone tooling to preview and control this phone. Settings will guide you; the pane retries when installation finishes." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installera eller uppdatera iPhone-verktygen för att visa och styra telefonen. Inställningar guidar dig; panelen försöker igen när installationen är klar."
           }
         }
       }
@@ -32640,6 +32640,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installerar uppdatering…"
+          }
+        }
+      }
+    },
+    "Installing iPhone tooling…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installerar iPhone-verktyg…"
           }
         }
       }
@@ -75610,6 +75621,17 @@
         }
       }
     },
+    "To preview and control this phone, Threading downloads pymobiledevice3 from PyPI into its own folder. It takes about 200 MB." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För att visa och styra telefonen hämtar Threading pymobiledevice3 från PyPI till en egen mapp. Det tar cirka 200 MB."
+          }
+        }
+      }
+    },
     "To test a notification, choose Push Test from the + in a chat’s panel. It sends from that chat to this Mac, your iPhone or both, and shows the chat’s latest agent request so you can send it again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -77527,13 +77549,13 @@
         }
       }
     },
-    "Update iPhone Tooling…" : {
+    "Update iPhone Tooling" : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uppdatera iPhone-verktyg…"
+            "value" : "Uppdatera iPhone-verktyg"
           }
         }
       }

@@ -157,7 +157,7 @@ final class AdvancedSettingsRenderTests: XCTestCase {
             fileURLWithPath: "/Users/test/Library/Application Support/Threading/Managed Tools/"
                 + "pymobiledevice3/current/bin/pymobiledevice3"
         )
-        let states: [(name: String, state: Pymobiledevice3SettingsState, button: String)] = [
+        let states: [(name: String, state: Pymobiledevice3ToolingState, button: String)] = [
             ("absent", .absent, AdvancedStrings.iphoneToolingInstallButton),
             (
                 "installed",
@@ -178,7 +178,7 @@ final class AdvancedSettingsRenderTests: XCTestCase {
                 var rowIsOnThePicture = false
                 var hasThemeBoundaryViolations = false
                 resolvedAppearance.performAsCurrentDrawingAppearance {
-                    let surface = Pymobiledevice3SettingsSurface(
+                    let surface = Pymobiledevice3Tooling(
                         initialState: item.state,
                         readStatus: { .absent },
                         install: {

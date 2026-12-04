@@ -247,6 +247,9 @@ final class PhysicalDeviceSessionPipe: @unchecked Sendable {
     }
 
     static func launch(device: PhysicalDeviceID, lane: String) throws -> (URL, [String], [String: String]) {
+        // On the session's worker: an Xcode update since the last session may have moved the
+        // managed tool's Python, and re-pointing it needs no download.
+        Pymobiledevice3Installation().repairMovedInterpreter()
         guard let tool = PhysicalDeviceToolLocator.pymobiledevice3(),
               let helper = Bundle.main.url(forResource: "physical_device_session.py", withExtension: "txt") else {
             throw PhysicalDeviceControlError.screenshotToolUnavailable

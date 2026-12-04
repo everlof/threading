@@ -636,13 +636,9 @@ final class SimulatorPaneRenderTests: XCTestCase {
             let button = fixture.realDevice.toolingButtonForTesting
             XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
             XCTAssertTrue(button.isEnabled)
-            XCTAssertEqual(button.accessibilityTitle(), L10n.string("Install iPhone Tooling…"))
+            XCTAssertEqual(button.accessibilityTitle(), L10n.string("Install iPhone Tooling"))
             XCTAssertEqual(fixture.panel.view.bounds.width, Render.panelWidth, accuracy: 2)
             XCTAssertFalse(fixture.realDevice.emptyLabelForTesting.stringValue.contains("Connect and unlock"))
-            var openedSettings = false
-            fixture.realDevice.onOpenToolingSettings = { openedSettings = true }
-            XCTAssertTrue(button.accessibilityPerformPress())
-            XCTAssertTrue(openedSettings)
             let pane = fixture.realDevice.view
             XCTAssertTrue(pane.bounds.contains(button.convert(button.bounds, to: pane)))
             let content = try XCTUnwrap(fixture.window.contentView)
@@ -654,7 +650,7 @@ final class SimulatorPaneRenderTests: XCTestCase {
             // The same attached helper follows a live palette switch without rebuilding its tree.
             AppThemePalette.set(.system)
             AppThemeRefresh.repaint(content)
-            XCTAssertEqual(button.title, L10n.string("Install iPhone Tooling…"))
+            XCTAssertEqual(button.title, L10n.string("Install iPhone Tooling"))
         }
     }
 

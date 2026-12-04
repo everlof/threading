@@ -40,7 +40,9 @@ final class AdvancedPreferencesViewController: NSViewController {
 
     /// The optional Python tool used by both the physical-iPhone compatibility probe and the
     /// Device Logs plugin. It owns process/filesystem work; this controller only renders state.
-    private let iphoneTooling: Pymobiledevice3SettingsSurface
+    /// Shared with every device pane, so an installation started there shows here too.
+    private let iphoneTooling: Pymobiledevice3Tooling
+    private let iphoneToolingEvents: AppEventObservations
 
 #if DEBUG || THREADING_INTERNAL
     /// Deliberately lives on Advanced rather than beside Hosted Direct: this changes which
@@ -54,11 +56,12 @@ final class AdvancedPreferencesViewController: NSViewController {
     init(
         backgroundSessions: PTYHostBackgroundSessionsInventory = .init(),
         commandLineTools: CommandLineToolsSurface = CommandLineToolsSurface(),
-        iphoneTooling: Pymobiledevice3SettingsSurface = Pymobiledevice3SettingsSurface()
+        iphoneTooling: Pymobiledevice3Tooling = .shared
     ) {
         self.backgroundSessions = backgroundSessions
         self.commandLineTools = commandLineTools
         self.iphoneTooling = iphoneTooling
+        iphoneToolingEvents = AppEventObservations(center: iphoneTooling.notificationCenter)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -95,7 +98,9 @@ final class AdvancedPreferencesViewController: NSViewController {
         // login shell, so the row draws without it and gains the `PATH` sentence when it lands.
         commandLineTools.onChange = { [weak self] in self?.rebuild() }
         commandLineTools.readLoginShellPATH()
-        iphoneTooling.onChange = { [weak self] in self?.rebuild() }
+        iphoneToolingEvents.observe(Pymobiledevice3ToolingDidChange.self) { [weak self] _ in
+            self?.rebuild()
+        }
         iphoneTooling.start()
 #if DEBUG
         refreshOutboxRecordCount()
@@ -285,6 +290,8 @@ final class AdvancedPreferencesViewController: NSViewController {
             return AdvancedStrings.iphoneToolingChecking
         case .absent:
             return AdvancedStrings.iphoneToolingAbsent
+        case .damaged:
+            return AdvancedStrings.iphoneToolingDamaged
         case .installed(let version, let executable):
             return AdvancedStrings.iphoneToolingInstalled(
                 version: version,

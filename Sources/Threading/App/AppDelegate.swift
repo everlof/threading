@@ -926,13 +926,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // Every launch, because the bundle is exactly what moves: the autoinstall hook replaces
         // `/Applications/Threading.app` wholesale and a Debug build runs from DerivedData, so a
         // link written yesterday names a path that may no longer hold a helper. The same bounded
-        // maintenance pass retires old managed iPhone-tool environments, but never the active
-        // one. Beside the registration above because both publish executables, and below the
-        // recovery guard for the same reason: a launch that came up because the last one did not
-        // should change as little as possible about the machine. Off-main and idempotent.
+        // maintenance pass re-points the managed iPhone tool at a moved Xcode's Python and retires
+        // its old environments, but never the active one. Beside the registration above because
+        // both publish executables, and below the recovery guard for the same reason: a launch
+        // that came up because the last one did not should change as little as possible about
+        // the machine. Off-main and idempotent.
         Task.detached(priority: .utility) {
             ThreadingCommandLineTools.refreshAtLaunch()
-            Pymobiledevice3Installation().cleanupStaleVersions()
+            let iPhoneTooling = Pymobiledevice3Installation()
+            iPhoneTooling.repairMovedInterpreter()
+            iPhoneTooling.cleanupStaleVersions()
         }
 
         // One sweep of the runtime inventory, at most once a day and re-checked while the app

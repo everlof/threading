@@ -36,46 +36,81 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         let after = await control.inputs()
         XCTAssertEqual(after, events)
     }
-    func testMissingToolingOffersSetupInsteadOfAnUnrelatedConnectionInstruction() async throws {
+    func testMissingToolingInstallsFromThePaneWithoutTouchingThePhone() async throws {
         let control = RealDeviceControlFake(
             support: .unknown(.probeToolUnavailable),
             screenshotFailure: .screenshotToolUnavailable
         )
-        let controller = RealDevicePaneViewController(control: control)
+        let installs = OSAllocatedUnfairLock(initialState: 0)
+        let tooling = Pymobiledevice3Tooling(
+            initialState: .absent,
+            readStatus: { .absent },
+            install: {
+                installs.withLock { $0 += 1 }
+                throw Pymobiledevice3InstallError.commandFailed(.installPackage)
+            },
+            notificationCenter: NotificationCenter()
+        )
+        let controller = RealDevicePaneViewController(control: control, tooling: tooling)
         _ = controller.view
         defer { controller.terminate() }
-        var settingsOpens = 0
-        controller.onOpenToolingSettings = { settingsOpens += 1 }
 
         controller.setPresented(true)
         try await eventually { controller.statusForTesting.contains("Setup required") }
-        XCTAssertFalse(controller.toolingButtonForTesting.isHidden)
-        XCTAssertEqual(controller.toolingButtonForTesting.title, "Install iPhone Tooling…")
+        let button = controller.toolingButtonForTesting
+        XCTAssertFalse(button.isHidden)
+        XCTAssertEqual(button.title, "Install iPhone Tooling")
+        XCTAssertTrue(controller.emptyLabelForTesting.stringValue.contains("200 MB"),
+                      "The pane says what the press downloads before anyone presses it")
         XCTAssertFalse(controller.emptyLabelForTesting.stringValue.contains("Connect and unlock"))
-        XCTAssertTrue(controller.toolingButtonForTesting.performPrimaryAction())
-        XCTAssertEqual(settingsOpens, 1)
+
+        XCTAssertTrue(button.performPrimaryAction())
+        XCTAssertEqual(button.title, "Installing…")
+        XCTAssertFalse(button.isEnabled, "A second press cannot start a second download")
+        XCTAssertTrue(controller.statusForTesting.contains("Installing iPhone tooling…"))
+        XCTAssertFalse(controller.controlButtonForTesting.isEnabled)
+
+        try await eventually { button.isEnabled }
+        XCTAssertEqual(installs.withLock { $0 }, 1)
+        XCTAssertEqual(button.title, "Try Again")
+        XCTAssertEqual(
+            controller.emptyLabelForTesting.stringValue,
+            Pymobiledevice3InstallError.commandFailed(.installPackage).localizedDescription,
+            "A failed download says why where the button is"
+        )
         let counts = await control.counts()
-        XCTAssertEqual(counts.preparations, 0, "Opening Settings cannot prepare or control a phone")
+        XCTAssertEqual(counts.preparations, 0, "Installing the tool cannot prepare or control a phone")
         let inputs = await control.inputs()
         XCTAssertTrue(inputs.isEmpty)
     }
 
     func testOlderToolOffersUpdateAndPreservesAnExistingPreview() async throws {
-        let controller = RealDevicePaneViewController(control: RealDeviceControlFake(
-            support: .unknown(.probeVersionUnsupported)
-        ))
+        let installs = OSAllocatedUnfairLock(initialState: 0)
+        let tooling = Pymobiledevice3Tooling(
+            initialState: .absent,
+            readStatus: { .absent },
+            install: {
+                installs.withLock { $0 += 1 }
+                throw Pymobiledevice3InstallError.commandFailed(.installPackage)
+            },
+            notificationCenter: NotificationCenter()
+        )
+        let controller = RealDevicePaneViewController(
+            control: RealDeviceControlFake(support: .unknown(.probeVersionUnsupported)),
+            tooling: tooling
+        )
         _ = controller.view
         defer { controller.terminate() }
-        var settingsOpens = 0
-        controller.onOpenToolingSettings = { settingsOpens += 1 }
         controller.setPresented(true)
         try await eventually {
             controller.frameImageForTesting != nil && controller.controlSupportForTesting != nil
         }
-        XCTAssertEqual(controller.toolingButtonForTesting.title, "Update iPhone Tooling…")
-        XCTAssertEqual(controller.controlButtonForTesting.toolTip, "Update iPhone Tooling…")
+        XCTAssertEqual(controller.toolingButtonForTesting.title, "Update iPhone Tooling")
+        XCTAssertEqual(controller.controlButtonForTesting.toolTip, "Update iPhone Tooling")
         XCTAssertTrue(controller.controlButtonForTesting.performPrimaryAction())
-        XCTAssertEqual(settingsOpens, 1)
+        XCTAssertTrue(controller.statusForTesting.contains("Installing iPhone tooling…"),
+                      "With the picture up, the status line is where the download shows")
+        try await eventually { installs.withLock { $0 } == 1 }
         XCTAssertNotNil(controller.frameImageForTesting)
     }
 
@@ -85,7 +120,13 @@ final class RealDevicePaneTests: HostedStoreTestCase {
             support: .unknown(.probeToolUnavailable),
             screenshotFailure: .screenshotToolUnavailable
         )
-        let controller = RealDevicePaneViewController(control: control, notificationCenter: center)
+        let tooling = Pymobiledevice3Tooling(
+            initialState: .absent,
+            readStatus: { .absent },
+            install: { throw Pymobiledevice3InstallError.unsupportedVersion },
+            notificationCenter: center
+        )
+        let controller = RealDevicePaneViewController(control: control, tooling: tooling)
         _ = controller.view
         defer { controller.terminate() }
         controller.setPresented(true)
@@ -678,7 +719,7 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         feed.send(width: 6, height: 13)
         try await eventually { controller.statusForTesting.contains("Live video") }
         XCTAssertNotNil(controller.frameImageForTesting)
-        XCTAssertEqual(controller.toolingButtonForTesting.title, "Install iPhone Tooling…",
+        XCTAssertEqual(controller.toolingButtonForTesting.title, "Install iPhone Tooling",
                        "Control still needs the tooling; only the preview does not")
     }
 

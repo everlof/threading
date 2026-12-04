@@ -179,6 +179,7 @@ final class DevicectlPhysicalDeviceControl: PhysicalDeviceControlling, @unchecke
     private let environment: [String: String]
     private let screenshotExecutable: URL?
     private let capabilityProbeExecutable: @Sendable () -> URL?
+    private let repairMovedTool: @Sendable () -> Void
     private let preparedDeviceIDs = OSAllocatedUnfairLock(
         initialState: Set<PhysicalDeviceID>()
     )
@@ -197,6 +198,9 @@ final class DevicectlPhysicalDeviceControl: PhysicalDeviceControlling, @unchecke
         screenshotExecutable: URL? = PhysicalDeviceToolLocator.ideviceScreenshot(),
         capabilityProbeExecutable: @escaping @Sendable () -> URL? = {
             PhysicalDeviceToolLocator.pymobiledevice3()
+        },
+        repairMovedTool: @escaping @Sendable () -> Void = {
+            Pymobiledevice3Installation().repairMovedInterpreter()
         }
     ) {
         self.runner = runner
@@ -205,6 +209,7 @@ final class DevicectlPhysicalDeviceControl: PhysicalDeviceControlling, @unchecke
         self.environment = environment
         self.screenshotExecutable = screenshotExecutable
         self.capabilityProbeExecutable = capabilityProbeExecutable
+        self.repairMovedTool = repairMovedTool
     }
 
     func availableDevices() async throws -> [PhysicalDevice] {
@@ -247,7 +252,11 @@ final class DevicectlPhysicalDeviceControl: PhysicalDeviceControlling, @unchecke
 
     func controlSupport(of device: PhysicalDevice) async throws -> PhysicalDeviceControlSupport {
         try await perform {
-            [environment, capabilityProbeExecutable] runner, cancellation in
+            [environment, capabilityProbeExecutable, repairMovedTool] runner, cancellation in
+            // The check runs each time a pane is shown, which makes it the first to meet a
+            // Python an Xcode update moved; re-pointing it here keeps control from asking for a
+            // tool that is installed.
+            repairMovedTool()
             guard let capabilityProbeExecutable = capabilityProbeExecutable() else {
                 return .unknown(.probeToolUnavailable)
             }

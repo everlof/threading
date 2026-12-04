@@ -1,8 +1,15 @@
 import Foundation
 
-enum Pymobiledevice3SettingsState: Equatable, Sendable {
+/// Posted whenever `Pymobiledevice3Tooling.state` changes, so every view of it can redraw.
+struct Pymobiledevice3ToolingDidChange: AppEvent {
+    static let name = Notification.Name("Pymobiledevice3ToolingDidChange")
+}
+
+enum Pymobiledevice3ToolingState: Equatable, Sendable {
     case checking
     case absent
+    /// Installed but not working, and re-pointing it at another Python did not help.
+    case damaged
     case installed(version: String, executable: URL)
     case installing(previous: Pymobiledevice3InstalledTool?)
     case failed(message: String, previous: Pymobiledevice3InstalledTool?)
@@ -13,7 +20,7 @@ enum Pymobiledevice3SettingsState: Equatable, Sendable {
             return Pymobiledevice3InstalledTool(version: version, executable: executable)
         case .installing(let previous), .failed(_, let previous):
             return previous
-        case .checking, .absent:
+        case .checking, .absent, .damaged:
             return nil
         }
     }
@@ -22,7 +29,7 @@ enum Pymobiledevice3SettingsState: Equatable, Sendable {
         switch self {
         case .checking, .installing:
             return true
-        case .absent, .installed, .failed:
+        case .absent, .damaged, .installed, .failed:
             return false
         }
     }
@@ -33,25 +40,34 @@ private enum Pymobiledevice3InstallOutcome: Sendable {
     case failed(String)
 }
 
-/// The Advanced page's asynchronous view of the managed iPhone tool.
+/// The app's one view of the managed iPhone tool, shared by Settings and every device pane.
 ///
-/// Process and filesystem work stay behind the injected closures so the Settings controller only
+/// Either can start an installation. There is only ever one at a time, and each view shows its
+/// progress. Process and filesystem work stay behind the injected closures, so a view only
 /// observes a small value state. Hosted tests never inspect or write the developer's real support
 /// directory; rendered states are supplied explicitly.
 @MainActor
-final class Pymobiledevice3SettingsSurface {
-    var onChange: (() -> Void)?
+final class Pymobiledevice3Tooling {
+    static let shared = Pymobiledevice3Tooling()
 
-    private(set) var state: Pymobiledevice3SettingsState
+    private(set) var state: Pymobiledevice3ToolingState {
+        didSet {
+            guard state != oldValue else { return }
+            notificationCenter.post(Pymobiledevice3ToolingDidChange())
+        }
+    }
+
+    /// Where `Pymobiledevice3ToolingDidChange` and `Pymobiledevice3ToolDidInstall` are posted.
+    let notificationCenter: NotificationCenter
+
     private let automaticallyRefreshes: Bool
     private let readStatus: @Sendable () -> Pymobiledevice3ManagedStatus
     private let install: @Sendable () throws -> Pymobiledevice3InstalledTool
-    private let notificationCenter: NotificationCenter
     private var task: Task<Void, Never>?
 
     init(
         installation: Pymobiledevice3Installation = Pymobiledevice3Installation(),
-        initialState: Pymobiledevice3SettingsState = .checking,
+        initialState: Pymobiledevice3ToolingState = .checking,
         automaticallyRefreshes: Bool = !StateManager.isHostedTest,
         notificationCenter: NotificationCenter = .default
     ) {
@@ -63,7 +79,7 @@ final class Pymobiledevice3SettingsSurface {
     }
 
     init(
-        initialState: Pymobiledevice3SettingsState,
+        initialState: Pymobiledevice3ToolingState,
         readStatus: @escaping @Sendable () -> Pymobiledevice3ManagedStatus,
         install: @escaping @Sendable () throws -> Pymobiledevice3InstalledTool,
         notificationCenter: NotificationCenter = .default
@@ -80,10 +96,10 @@ final class Pymobiledevice3SettingsSurface {
         refresh()
     }
 
+    /// Reads the installation again, unless an installation is running.
     func refresh() {
         guard task == nil else { return }
         state = .checking
-        onChange?()
         task = Task.detached(priority: .utility) { [readStatus] in
             let status = readStatus()
             await MainActor.run { [weak self] in
@@ -95,21 +111,17 @@ final class Pymobiledevice3SettingsSurface {
                 case .installed(let version, let executable):
                     state = .installed(version: version, executable: executable)
                 case .damaged:
-                    state = .failed(
-                        message: AdvancedStrings.iphoneToolingDamaged,
-                        previous: nil
-                    )
+                    state = .damaged
                 }
-                onChange?()
             }
         }
     }
 
+    /// Downloads and activates the latest release. A press while one is running joins it.
     func installLatest() {
         guard task == nil else { return }
         let previous = state.installedTool
         state = .installing(previous: previous)
-        onChange?()
 
         task = Task.detached(priority: .userInitiated) { [install] in
             let outcome: Pymobiledevice3InstallOutcome
@@ -128,7 +140,6 @@ final class Pymobiledevice3SettingsSurface {
                 case .failed(let message):
                     self.state = .failed(message: message, previous: previous)
                 }
-                self.onChange?()
             }
         }
     }
