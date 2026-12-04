@@ -153,6 +153,16 @@ because there is no panel to open. A phone on screen outranks the cable, so pull
 while the pane falls back to Wi-Fi screenshots keeps the menu reachable. Sharing is meant to join
 this menu; see [`../feature-drafts/screen-sharing.md`](../feature-drafts/screen-sharing.md).
 
+**A secondary click opens the same choices in either state**, then **Show iPhone Button When
+Plugged In**. The one-phone Ready press, which acts at once, is spelled out as **Show** and the
+phone's name, so the press keeps its one ordinary meaning and the menu hangs off the right-click,
+as `ThemedIconButton.onContextMenu` asks. The switch (`showsIPhoneButtonWhenPluggedIn`, on by
+default) is for a phone that is often plugged in only to charge. Off, a cable no longer brings the
+button and only a phone on screen does. It has no Settings row: it is turned where the button is,
+and the View menu's command of the same name is the way back while there is no button to click.
+The button follows the setting's own change event, so both routes move it alike, and it keeps the
+value in a stored property so a chrome pass still compares stored values only.
+
 **Presence costs nothing while idle** (`CabledIPhonePresence`). `USBIPhoneWatcher` registers
 IOKit first-match and terminated notifications for `IOUSBHostDevice` on a utility queue, so the
 work is driven by plug and unplug events and nothing polls. A phone's `USB Serial Number` is its
@@ -365,8 +375,8 @@ reaches CoreMediaIO; `RealDevicePaneTests` drives a scripted live stream through
 retry, fallback, tooling-free preview and rotation.
 `CabledIPhonePresenceTests` owns plug confirmation, the bounded retry schedule, unplug without a
 question and the USB-only rule. `PaneHeaderIPhoneControlTests` owns the button's three states, its
-one-press and which-phone paths, reuse of the pane's screen menu, Close iPhone and the accessible
-names. The USB match itself was verified against a cabled phone, because hosted tests do not
+one-press and which-phone paths, reuse of the pane's screen menu, Close iPhone, the secondary-click
+menu, the plugged-in switch from both of its routes and the accessible names. The USB match itself was verified against a cabled phone, because hosted tests do not
 watch the registry.
 `PhysicalDeviceControlTests` owns exact-UDID screenshot backend selection and caching, direct
 operation probes, tool-version refusal, media/touchscreen gates, preparation, coordinate

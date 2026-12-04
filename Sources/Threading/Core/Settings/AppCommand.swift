@@ -247,6 +247,8 @@ enum AppCommands {
         /// memory while on, and sent to the chat as a movie.
         static let toggleKeepingLastSeconds = "screen.lastSeconds.keep"
         static let sendLastSeconds = "screen.lastSeconds.send"
+        /// Whether a trusted iPhone on a cable brings the pane header's iPhone button.
+        static let toggleIPhoneButtonWhenPluggedIn = "iphone.button.whenPluggedIn"
         /// Mirror, which shows the page on the paired iPhone itself. Distinct from the two
         /// presenter commands above, which open a *Mac* window.
         static let togglePhoneMirror = "mirror.toggle"
@@ -522,6 +524,12 @@ enum AppCommands {
                    detail: "Sends the visible screen's last 30 seconds to its chat as a movie.",
                    defaultShortcut: nil, isEditable: true, scope: .session,
                    iconName: "paperplane"),
+        // The way back while the button is gone: the switch also sits on the button's own
+        // secondary click, but only where there is a button to click.
+        AppCommand(id: ID.toggleIPhoneButtonWhenPluggedIn, group: .view,
+                   title: "Show iPhone Button When Plugged In",
+                   detail: "Shows the iPhone button in the pane header whenever a trusted iPhone is plugged in.",
+                   defaultShortcut: nil, isEditable: true, iconName: "iphone"),
         AppCommand(id: ID.togglePhoneMirror, group: .view, title: "Start or Stop Mirroring to iPhone",
                    detail: "Shows the visible page full screen on your iPhone, rendered by the phone itself.",
                    defaultShortcut: nil, isEditable: true, scope: .session,

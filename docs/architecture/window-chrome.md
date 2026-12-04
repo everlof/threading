@@ -467,7 +467,8 @@ because a caller that remembered only one would leave a Done button over a sessi
 Between **Open in** and those actions, an iPhone button appears while a trusted iPhone is on a
 cable or on screen in this chat's panel. It is its own group because it brings a device into the
 panel rather than showing or hiding part of this pane. It is absent the rest of the time, so the
-header carries no control for hardware that is not there. See
+header carries no control for hardware that is not there, and a person whose phone is often
+plugged in only to charge can turn off the cable's half from the button's secondary click. See
 [`physical-iphone-pane.md`](physical-iphone-pane.md#the-headers-iphone-button).
 
 Before those actions sits a second, smaller group: **Open in** — the visible checkout handed to

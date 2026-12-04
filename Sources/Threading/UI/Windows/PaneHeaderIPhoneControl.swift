@@ -13,6 +13,11 @@ import AppKit
 /// - **Showing**: the button is filled, as a pane toggle is while its pane is visible. A press
 ///   opens the phone's own screen menu, the one the pane's screen offers, followed by the phones to
 ///   switch between and **Close iPhone**. Sharing joins this menu when it exists.
+///
+/// A secondary click opens the same choices in either state, the Ready press spelled out as
+/// **Show** even where it acts at once, then **Show iPhone Button When Plugged In**. With that
+/// off, a cable no longer brings the button and only a phone on screen does, so the switch stays
+/// on the button while a phone is shown and in the View menu while it is not.
 @MainActor
 final class PaneHeaderIPhoneControl: NSObject {
     enum Presentation: Equatable {
@@ -26,15 +31,18 @@ final class PaneHeaderIPhoneControl: NSObject {
     }
 
     /// What the button shows for the visible chat. A phone on screen outranks a phone on a
-    /// cable, so pulling the cable while watching over Wi-Fi keeps the menu reachable.
+    /// cable, so pulling the cable while watching over Wi-Fi keeps the menu reachable, and so
+    /// does turning off the button for phones that are only plugged in.
     static func presentation(
         cabled: [PhysicalDevice],
         showing: Bool,
-        hasSession: Bool
+        hasSession: Bool,
+        showsWhenPluggedIn: Bool
     ) -> Presentation {
         guard hasSession else { return .hidden }
         if showing { return .showing }
-        return cabled.isEmpty ? .hidden : .ready(cabled)
+        guard showsWhenPluggedIn, !cabled.isEmpty else { return .hidden }
+        return .ready(cabled)
     }
 
     /// The menu a Showing press opens: the pane's screen menu, then the phones to switch
@@ -86,12 +94,19 @@ final class PaneHeaderIPhoneControl: NSObject {
     var onClose: () -> Void = {}
 
     private let presence: CabledIPhonePresence
+    private let settings: AppSettings
+    private let appEvents = AppEventObservations()
+    /// The plugged-in switch, kept here and refreshed by its change event, so a chrome pass
+    /// compares stored values rather than reading the defaults.
+    private var showsWhenPluggedIn: Bool
     private var menuSession: AnyObject?
 
     // MARK: - Initialization
 
-    init(presence: CabledIPhonePresence = .shared) {
+    init(presence: CabledIPhonePresence = .shared, settings: AppSettings = .shared) {
         self.presence = presence
+        self.settings = settings
+        showsWhenPluggedIn = settings.showsIPhoneButtonWhenPluggedIn
         button = ThemedIconButton(
             symbolName: Defaults.symbolName,
             accessibility: L10n.string("Show iPhone")
@@ -100,12 +115,24 @@ final class PaneHeaderIPhoneControl: NSObject {
         view.isHidden = true
         super.init()
         button.onPress = { [weak self] in self?.press() }
+        button.onContextMenu = { [weak self] anchor in
+            guard let self else { return false }
+            return presentMenu(contextMenuEntries(), anchor: anchor)
+        }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(presenceDidChange),
             name: CabledIPhonePresence.didChange,
             object: presence
         )
+        // The View menu turns the same switch, so the button follows the setting, not its menu.
+        appEvents.observe(AppSettingsDidChange.self) { [weak self] change in
+            guard let self,
+                  change.affects(AppSettingIdentity.showsIPhoneButtonWhenPluggedIn.rawValue)
+            else { return }
+            showsWhenPluggedIn = settings.showsIPhoneButtonWhenPluggedIn
+            update()
+        }
         presence.start()
     }
 
@@ -117,7 +144,8 @@ final class PaneHeaderIPhoneControl: NSObject {
         let next = Self.presentation(
             cabled: presence.devices,
             showing: visiblePhone() != nil,
-            hasSession: hasSession()
+            hasSession: hasSession(),
+            showsWhenPluggedIn: showsWhenPluggedIn
         )
         guard next != presentation else { return }
         presentation = next
@@ -142,6 +170,33 @@ final class PaneHeaderIPhoneControl: NSObject {
                 onClose: { [weak self] in self?.onClose() }
             )
         }
+    }
+
+    /// What a secondary click opens: what a press offers, as a menu even where the press acts at
+    /// once, then the switch for phones that are only plugged in.
+    func contextMenuEntries() -> [ThemedMenuEntry]? {
+        let offered: [ThemedMenuEntry]
+        switch presentation {
+        case .hidden:
+            return nil
+        case .ready(let devices) where devices.count == 1:
+            let device = devices[0]
+            offered = [.item(ThemedMenuItem(
+                title: L10n.format("Show %@", device.name),
+                onChoose: { [weak self] in self?.onShow(device.id) }
+            ))]
+        case .ready, .showing:
+            guard let entries = menuEntries() else { return nil }
+            offered = entries
+        }
+        return offered + [
+            .separator,
+            .item(ThemedMenuItem(
+                title: L10n.string("Show iPhone Button When Plugged In"),
+                isSelected: showsWhenPluggedIn,
+                onChoose: { [weak self] in self?.settings.showsIPhoneButtonWhenPluggedIn.toggle() }
+            )),
+        ]
     }
 
     // MARK: - Private Methods
@@ -176,14 +231,21 @@ final class PaneHeaderIPhoneControl: NSObject {
             onShow(devices[0].id)
             return
         }
-        guard let entries = menuEntries() else { return }
+        presentMenu(menuEntries(), anchor: .control)
+    }
+
+    @discardableResult
+    private func presentMenu(_ entries: [ThemedMenuEntry]?, anchor: ThemedMenuAnchor) -> Bool {
+        guard let entries else { return false }
         ThemedMenuPresenter.dismiss(menuSession)
         menuSession = ThemedMenuPresenter.present(
             ThemedMenuPresentation(entries: entries, minimumWidth: SidebarDefaults.menuWidth),
             from: button,
+            anchor: anchor,
             selectedEntryIndex: nil,
             onChoose: { _, item in item.onChoose?() },
             onDismiss: { [weak self] in self?.menuSession = nil }
         )
+        return menuSession != nil
     }
 }

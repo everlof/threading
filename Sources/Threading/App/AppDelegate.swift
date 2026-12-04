@@ -2880,6 +2880,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         menu.addItem(commandItem(AppCommands.ID.toggleSimulatorPhoneControl, action: #selector(toggleSimulatorPhoneControl)))
         menu.addItem(commandItem(AppCommands.ID.toggleKeepingLastSeconds, action: #selector(toggleKeepingLastSeconds)))
         menu.addItem(commandItem(AppCommands.ID.sendLastSeconds, action: #selector(sendLastSeconds)))
+        menu.addItem(commandItem(
+            AppCommands.ID.toggleIPhoneButtonWhenPluggedIn,
+            action: #selector(toggleIPhoneButtonWhenPluggedIn)
+        ))
         menu.addItem(commandItem(AppCommands.ID.sessionInfo, action: #selector(openInfo)))
         menu.addItem(commandItem(AppCommands.ID.shell, action: #selector(toggleShell)))
         menu.addItem(commandItem(AppCommands.ID.displayPanel, action: #selector(toggleDisplayPanel)))
@@ -3217,6 +3221,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         }
         if menuItem.action == #selector(toggleKeepingLastSeconds) {
             menuItem.state = mainWindowController?.commandClipTab?.isKeepingLastSeconds == true ? .on : .off
+        }
+        // A setting rather than a screen, so it needs no chat or phone: it is how the button
+        // comes back while no phone is on screen to carry it.
+        if menuItem.action == #selector(toggleIPhoneButtonWhenPluggedIn) {
+            menuItem.state = AppSettings.shared.showsIPhoneButtonWhenPluggedIn ? .on : .off
+            return true
         }
         if menuItem.action == #selector(toggleCompactTree) {
             menuItem.state = NativeSidebarPipelineOptions.compactTree ? .on : .off
@@ -3842,6 +3852,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // No extra post: the setter's own settings event is what the sidebar's footer control
         // and the Settings row both follow, which is what keeps the three surfaces one state.
         case AppCommands.ID.silenceSounds: AppSettings.shared.silencesAllSounds.toggle()
+        // The header's iPhone button follows the setting's own event, as it does from its menu.
+        case AppCommands.ID.toggleIPhoneButtonWhenPluggedIn:
+            AppSettings.shared.showsIPhoneButtonWhenPluggedIn.toggle()
         case AppCommands.ID.newTerminalTab: mainWindowController?.showTerminalTab()
         case AppCommands.ID.browser:
             if let browser = standaloneBrowserWindows.active { browser.browser.focusAddress() }
@@ -4497,6 +4510,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     @MainActor @objc private func toggleSilenceSounds() {
         _ = hostCommandPlane.invoke(commandID: AppCommands.ID.silenceSounds)
+    }
+
+    @MainActor @objc private func toggleIPhoneButtonWhenPluggedIn() {
+        _ = hostCommandPlane.invoke(commandID: AppCommands.ID.toggleIPhoneButtonWhenPluggedIn)
     }
 
     @objc private func showFind() {

@@ -116,6 +116,7 @@ enum AppSettingIdentity: String, CaseIterable, Sendable {
     case chromeFontFamily
     case conversationFontFamily
     case appTextSize
+    case showsIPhoneButtonWhenPluggedIn
 }
 
 /// The property-list value category a setting persists.
@@ -1074,6 +1075,18 @@ enum AppSettingDefinitions {
                             "Keep the page as it was before each agent action",
                             ["attachments", "browser"])]
     )
+    /// Whether a trusted iPhone on a cable puts the iPhone button in the pane header. Off, the
+    /// button appears only while a phone is on screen in the chat's panel, so a phone that is
+    /// only charging leaves the header alone.
+    ///
+    /// No Settings row: it is switched where the button is, from the button's own secondary
+    /// click and from the View menu, and the View menu is the way back while the button is
+    /// gone. See `PaneHeaderIPhoneControl`.
+    static let showsIPhoneButtonWhenPluggedIn = AppSettingDescriptor<Bool>(
+        identity: .showsIPhoneButtonWhenPluggedIn,
+        persistenceKey: "showsIPhoneButtonWhenPluggedIn",
+        absence: .registered(true)
+    )
     /// Where a new managed workspace's checkout is made. See `ManagedWorkspaceLocation`.
     static let managedWorkspaceLocation = AppSettingDescriptor<String>(
         identity: .managedWorkspaceLocation,
@@ -1797,7 +1810,7 @@ enum AppSettingDefinitions {
         .init(workingOrbStyle), .init(sharesThemeAudio), .init(themeAudioSource),
         .init(themeReactsToActivity), .init(themeReactionStrength),
         .init(chatNameMorphStyle), .init(chromeFontFamily), .init(conversationFontFamily),
-        .init(appTextSize)
+        .init(appTextSize), .init(showsIPhoneButtonWhenPluggedIn)
     ]
 
     private static let surfaceDefinitions: [AppSettingDefinition] = [

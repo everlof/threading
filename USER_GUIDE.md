@@ -4802,7 +4802,9 @@ header, beside **Open in**, a few seconds later. Press it to open the phone in t
 phone is on screen the button is filled, and pressing it offers the screen's menu (screenshots,
 recording, touches, presenter window), the phones to switch between when more than one is plugged
 in, and **Close iPhone**. Unplugging the phone removes the button unless the phone is still on
-screen.
+screen. Right-click the button for the same choices and **Show iPhone Button When Plugged In**.
+Turn that off if the phone is often plugged in only to charge: the button then appears only while
+a phone is on screen, and **View ▸ Show iPhone Button When Plugged In** turns it back on.
 Connected with a cable, the phone appears as **Live video**, about 60 frames per second at its
 own resolution, the same picture QuickTime records. It needs no iPhone Tooling. Over Wi-Fi, or
 when Threading cannot be certain which phone is streaming, it shows a screenshot preview instead.

@@ -806,6 +806,17 @@ final class AppSettings {
         }
     }
 
+    /// Whether a trusted iPhone on a cable puts the iPhone button in the pane header. On by
+    /// default. A choice about how the header is arranged, so it is kept with the sidebar's.
+    var showsIPhoneButtonWhenPluggedIn: Bool {
+        get {
+            AppSettingDefinitions.showsIPhoneButtonWhenPluggedIn.read(from: userChoiceDefaults) ?? true
+        }
+        set {
+            AppSettingDefinitions.showsIPhoneButtonWhenPluggedIn.write(newValue, to: userChoiceDefaults)
+        }
+    }
+
     /// Host-owned wires for Native's registered-fact controls. The extension fact key codec
     /// lives with the native navigator adapter, keeping the settings layer independent of the
     /// extension SDK while these descriptors remain the single durable persistence authority.

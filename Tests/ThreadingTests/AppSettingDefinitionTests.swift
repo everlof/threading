@@ -202,6 +202,9 @@ final class AppSettingDefinitionTests: XCTestCase {
                 valueType: .boolean
             ),
             .previewsSidebarChats: .init(key: "previewsSidebarChats", valueType: .boolean),
+            .showsIPhoneButtonWhenPluggedIn: .init(
+                key: "showsIPhoneButtonWhenPluggedIn", valueType: .boolean
+            ),
             .showsHiddenProjects: .init(key: "showsHiddenProjects", valueType: .boolean),
             .unhidesProjectsOnWriting: .init(key: "unhidesProjectsOnWriting", valueType: .boolean),
             .autoHidesInactiveProjects: .init(key: "autoHidesInactiveProjects", valueType: .boolean),

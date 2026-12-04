@@ -59204,6 +59204,17 @@
         }
       }
     },
+    "Show iPhone Button When Plugged In" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa iPhone-knappen när en iPhone kopplas in"
+          }
+        }
+      }
+    },
     "Show image" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -59856,6 +59867,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visar enheten ensam i ett eget fönster, för att dela i Meet eller Zoom."
+          }
+        }
+      }
+    },
+    "Shows the iPhone button in the pane header whenever a trusted iPhone is plugged in." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visar iPhone-knappen i rubrikraden när en betrodd iPhone kopplas in."
           }
         }
       }
