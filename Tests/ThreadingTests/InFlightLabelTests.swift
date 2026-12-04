@@ -8,7 +8,9 @@ import XCTest
 final class InFlightLabelTests: XCTestCase {
 
     override func tearDown() {
-        Design.Motion.reduceMotionOverrideForTesting = nil
+        MainActor.assumeIsolated {
+            Design.Motion.reduceMotionOverrideForTesting = nil
+        }
         super.tearDown()
     }
 

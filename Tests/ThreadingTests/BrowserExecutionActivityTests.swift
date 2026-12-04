@@ -9,7 +9,7 @@ final class BrowserExecutionActivityTests: XCTestCase {
         let page = WKWebView()
         let window = makeWindow()
         var activity: BrowserExecutionActivity? = BrowserExecutionActivity()
-        weak var retainedActivity = activity
+        weak let retainedActivity = activity
         _ = activity?.begin(for: page)
         XCTAssertFalse(BrowserKeyboardFocus.allows(page, in: window))
 

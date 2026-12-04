@@ -28,9 +28,9 @@ final class SystemDialogWatcher {
     /// Processes whose on-screen window means macOS is waiting for a person's answer. Only
     /// SecurityAgent, whose windows are always authentication; UserNotificationCenter also draws
     /// privacy prompts but just as often an informational alert that blocks nothing.
-    static let promptOwners: Set<String> = ["SecurityAgent"]
+    nonisolated static let promptOwners: Set<String> = ["SecurityAgent"]
     /// Smaller than any real prompt; keeps a zero-size or parked helper window from counting.
-    static let minimumPromptSide: CGFloat = 80
+    nonisolated static let minimumPromptSide: CGFloat = 80
 
     struct Reporter {
         /// The chats with a turn open when the prompt was confirmed, most recently used first.

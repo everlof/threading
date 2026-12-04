@@ -19,11 +19,13 @@ final class SidebarOverviewRenderTests: XCTestCase {
     private var directories: [URL] = []
 
     override func tearDown() {
-        for window in windows { window.orderOut(nil) }
-        windows.removeAll()
-        stateManagers.removeAll()
-        for directory in directories { try? FileManager.default.removeItem(at: directory) }
-        directories.removeAll()
+        MainActor.assumeIsolated {
+            for window in windows { window.orderOut(nil) }
+            windows.removeAll()
+            stateManagers.removeAll()
+            for directory in directories { try? FileManager.default.removeItem(at: directory) }
+            directories.removeAll()
+        }
         super.tearDown()
     }
 
