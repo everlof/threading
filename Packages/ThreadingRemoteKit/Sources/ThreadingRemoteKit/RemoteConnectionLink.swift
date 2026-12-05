@@ -558,6 +558,12 @@ public struct RemoteConnectionLink: Codable, Equatable, Hashable, Sendable {
         return components.url
     }
 
+    /// A broadcasting iPhone's own screen, sent to one chat. The phone's model and version travel
+    /// in its first message, never in the address.
+    public func broadcastWebSocketURL(sessionID: String) -> URL? {
+        webSocketURL(.broadcast, id: sessionID)
+    }
+
     /// Every REST URL starts here, so a route exists in exactly one place on this side of the
     /// wire and `RemoteRoute` is the only thing that can move it.
     private func routeURL(_ route: RemoteRoute) -> URL {

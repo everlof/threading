@@ -126,6 +126,14 @@ struct RemoteRouter {
         return id.isEmpty || id.contains("/") ? nil : id
     }
 
+    /// The session id for a `/ws/broadcast/<id>` upgrade path, else nil.
+    static func webSocketBroadcastSessionID(forPath path: String) -> String? {
+        let prefix = RemoteSocketRoute.broadcast.prefix
+        guard path.hasPrefix(prefix) else { return nil }
+        let id = String(path.dropFirst(prefix.count))
+        return id.isEmpty || id.contains("/") ? nil : id
+    }
+
     /// The session, device and asked-for size of a `/ws/simulator/<session>?device=<id>&px=<n>`
     /// upgrade, else nil. `rawPath` is the request target with its query.
     static func webSocketSimulatorTarget(forPath path: String, rawPath: String) -> RemoteSimulatorSocketTarget? {

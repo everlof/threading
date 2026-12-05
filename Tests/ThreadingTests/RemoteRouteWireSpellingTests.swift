@@ -73,6 +73,11 @@ final class RemoteRouteWireSpellingTests: XCTestCase {
         XCTAssertEqual(RemoteRouter.webSocketTerminalID(forPath: "/ws/terminal/T1"), "T1")
         XCTAssertNil(RemoteRouter.webSocketTerminalID(forPath: "/ws/terminals/T1"))
         XCTAssertNil(RemoteRouter.webSocketTerminalID(forPath: "/ws/terminal/"))
+
+        XCTAssertEqual(RemoteRouter.webSocketBroadcastSessionID(forPath: "/ws/broadcast/S1"), "S1")
+        XCTAssertNil(RemoteRouter.webSocketBroadcastSessionID(forPath: "/ws/broadcasts/S1"))
+        XCTAssertNil(RemoteRouter.webSocketBroadcastSessionID(forPath: "/ws/broadcast/"))
+        XCTAssertNil(RemoteRouter.webSocketBroadcastSessionID(forPath: "/ws/broadcast/S1/frames"))
     }
 
     // MARK: - Headers

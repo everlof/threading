@@ -393,6 +393,18 @@ final class RemoteRouteRoundTripTests: XCTestCase {
                 XCTAssertEqual(target.pixelLongSide, RemoteSimulatorShare.maximumPixelLongSide,
                                "an oversized request is clamped on both ends")
                 XCTAssertEqual(target.codecs, [.h264], "the codecs the phone decodes reach the Mac")
+            case .broadcast:
+                let built = try wirePath(XCTUnwrap(link.broadcastWebSocketURL(sessionID: sessionID)))
+                XCTAssertTrue(
+                    built.hasPrefix(RemoteSocketRoute.broadcast.prefix),
+                    "the client built its broadcast socket outside "
+                        + "\(RemoteSocketRoute.broadcast.prefix): \(built)"
+                )
+                XCTAssertEqual(
+                    RemoteRouter.webSocketBroadcastSessionID(forPath: built),
+                    sessionID,
+                    "the host did not recognise the broadcast upgrade path the client opens: \(built)"
+                )
             }
         }
     }

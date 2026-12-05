@@ -705,6 +705,9 @@ public enum RemoteSocketRoute: String, CaseIterable, Sendable {
     /// are tagged pictures (`RemoteSimulatorFrame`), never terminal bytes, which is why it is a
     /// route of its own.
     case simulator = "ws/simulator"
+    /// A broadcasting iPhone's own screen, sent to the chat it belongs to: `/ws/broadcast/<session>`.
+    /// The only route whose frames the phone sends and the Mac acknowledges (`RemoteBroadcast`).
+    case broadcast = "ws/broadcast"
 
     /// The rooted path a host matches an incoming upgrade against.
     public var absolutePath: String { "/" + rawValue }
