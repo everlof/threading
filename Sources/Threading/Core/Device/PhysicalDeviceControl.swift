@@ -14,8 +14,9 @@ protocol PhysicalDeviceControlling: Sendable {
     func stopInput()
     func preparePreview(of device: PhysicalDevice) async throws
     func beginInput(of device: PhysicalDevice) async throws
-    /// QuickTime's live route to the phone's screen, when this Mac can tell which capture device
-    /// is the selected phone. `.unavailable` is not a failure: the pane keeps screenshots.
+    /// Live video of the phone's screen: QuickTime's route over the cable when this Mac can tell
+    /// which capture device is the selected phone, otherwise the phone's own broadcast when it
+    /// sends one. `.unavailable` is not a failure: the pane keeps screenshots.
     func openLiveScreen(of device: PhysicalDevice, among catalogue: [PhysicalDevice]) async
         -> PhysicalDeviceLiveScreenOpening
 }

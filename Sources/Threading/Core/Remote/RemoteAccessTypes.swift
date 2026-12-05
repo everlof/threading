@@ -152,6 +152,10 @@ struct RemoteAuthorization: Equatable, Sendable {
     /// A cryptographic capability is still the credential; this binds that credential to the
     /// stable device identifier that received it so copying only the bearer is insufficient.
     let boundDeviceID: String?
+    /// The credential a paired owner device keeps on its pairing record
+    /// (`RemoteOwnerDeviceRecord`). A browser that redeems the pairing code is an owner too, but
+    /// only for this launch, and it is not a phone.
+    let isPairedDevice: Bool
     private let permissionApproval: Bool
 
     init(
@@ -162,6 +166,7 @@ struct RemoteAuthorization: Equatable, Sendable {
         expiresAt: Date? = nil,
         member: RemoteMember? = nil,
         boundDeviceID: String? = nil,
+        isPairedDevice: Bool = false,
         canApprovePermissions: Bool? = nil
     ) {
         self.shareID = shareID
@@ -173,6 +178,7 @@ struct RemoteAuthorization: Equatable, Sendable {
         self.expiresAt = expiresAt
         self.member = member
         self.boundDeviceID = boundDeviceID ?? member?.deviceID
+        self.isPairedDevice = isPairedDevice
         permissionApproval = canApprovePermissions
             ?? (self.principal == .ownerDevice && capability == .interact)
     }
@@ -210,6 +216,13 @@ struct RemoteAuthorization: Equatable, Sendable {
     /// The credential's half of driving a simulator. The Mac's per-device grants are the other.
     var canDriveSimulators: Bool {
         canViewSimulators && capability == .interact
+    }
+
+    /// Only the person's own phone sends its screen to this Mac: a paired owner device's
+    /// credential, bound to that device. An owner browser watches every screen
+    /// (`canViewSimulators`) but has no screen of its own to send, and a chat guest sends none.
+    var canBroadcastScreen: Bool {
+        principal == .ownerDevice && scope == .allSessions && isPairedDevice && boundDeviceID != nil
     }
 
     var isExpired: Bool {
@@ -331,6 +344,9 @@ enum RemoteRouteDecision: Sendable {
     case upgradeTerminal(terminalID: String)
     /// Upgrade to a WebSocket showing one simulator of one session.
     case upgradeSimulator(RemoteSimulatorSocketTarget)
+    /// Upgrade to a WebSocket that carries a phone's own screen to one session. Nothing in the
+    /// id is trusted until the first frame authenticates a paired phone and the chat is found.
+    case upgradeBroadcast(sessionID: String)
 }
 
 /// What a `/ws/simulator/…` upgrade addresses, parsed before authentication. Nothing in it is

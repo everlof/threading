@@ -239,6 +239,8 @@ struct RemoteAccessServerServices {
     let mobileDiagnosticsCaptures: MobileDiagnosticsCaptureStore
     let phoneMirror: any RemotePhoneMirrorSignalling
     let screenSharing: any RemoteScreenSharing
+    /// The phones broadcasting to this Mac, which a broadcast socket's session joins once bound.
+    let phoneBroadcasts: PhoneBroadcasts
     let usageCapacity: @MainActor @Sendable () async throws -> RemoteUsageCapacityDTO
     let usageDashboard: RemoteUsageDashboardLoader
     let usageLimit: RemoteUsageLimitLoader
@@ -260,6 +262,7 @@ struct RemoteAccessServerServices {
         mobileDiagnosticsCaptures: MobileDiagnosticsCaptureStore,
         phoneMirror: any RemotePhoneMirrorSignalling,
         screenSharing: any RemoteScreenSharing,
+        phoneBroadcasts: PhoneBroadcasts,
         usageDashboard: @escaping RemoteUsageDashboardLoader,
         usageLimit: @escaping RemoteUsageLimitLoader,
         usageCapacity: @escaping @MainActor @Sendable () async throws -> RemoteUsageCapacityDTO = {
@@ -284,6 +287,7 @@ struct RemoteAccessServerServices {
         self.mobileDiagnosticsCaptures = mobileDiagnosticsCaptures
         self.phoneMirror = phoneMirror
         self.screenSharing = screenSharing
+        self.phoneBroadcasts = phoneBroadcasts
         self.usageCapacity = usageCapacity
         self.usageDashboard = usageDashboard
         self.usageLimit = usageLimit

@@ -42,6 +42,25 @@ final class RemoteSimulatorSocketTests: HostedStoreTestCase {
         try await eventually { harness.source.taps == [CGPoint(x: 0.25, y: 0.5)] }
     }
 
+    func testWhatAViewerSendsAsBinaryIsDropped() async throws {
+        let harness = try await start()
+        defer { harness.stop() }
+        let socket = try harness.socket(token: "owner", sessionID: sessionID, device: device)
+        defer { socket.cancel(with: .goingAway, reason: nil) }
+        var state: RemoteSimulatorStateDTO?
+        while state?.status != .live {
+            if case .string(let text) = try await socket.receive() {
+                state = try? JSONDecoder().decode(RemoteSimulatorStateDTO.self, from: Data(text.utf8))
+            }
+        }
+
+        // Only a broadcast socket takes pictures from a phone; a viewer's are ignored, not fatal.
+        let frame = RemoteSimulatorFrame(tag: .h264Key, sequence: 1, payload: Data(repeating: 0x41, count: 64))
+        try await socket.send(.data(frame.encoded))
+        try await socket.send(.string(Self.text(.tap(x: 0.75, y: 0.25))))
+        try await eventually { harness.source.taps == [CGPoint(x: 0.75, y: 0.25)] }
+    }
+
     func testAViewOnlyOwnerDeviceWatchesAndItsTouchIsRefused() async throws {
         let harness = try await start()
         defer { harness.stop() }
@@ -180,6 +199,7 @@ final class RemoteSimulatorSocketTests: HostedStoreTestCase {
             mobileDiagnosticsCaptures: live.mobileDiagnosticsCaptures,
             phoneMirror: live.phoneMirror,
             screenSharing: sharing,
+            phoneBroadcasts: PhoneBroadcasts(notificationCenter: NotificationCenter()),
             usageDashboard: live.usageDashboard,
             usageLimit: live.usageLimit
         ), identityProvider: identity.store)

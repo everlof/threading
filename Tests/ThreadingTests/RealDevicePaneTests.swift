@@ -642,6 +642,7 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         try await eventually { controller.frameImageForTesting?.size == NSSize(width: 6, height: 13) }
         XCTAssertTrue(controller.statusForTesting.contains("Live video"))
         XCTAssertFalse(controller.statusForTesting.contains("Preview fallback"))
+        XCTAssertFalse(controller.statusForTesting.contains("Live broadcast"))
         feed.send(width: 6, height: 13)
         feed.send(width: 6, height: 13)
         let screenshots = await control.counts().screenshots
@@ -786,10 +787,153 @@ final class RealDevicePaneTests: HostedStoreTestCase {
         XCTAssertFalse(feed.isStopped, "Rotating keeps the live stream; only the movie ends")
     }
 
+    // MARK: - Broadcast
+
+    func testABroadcastIsShownLiveOverWiFi() async throws {
+        let feed = LiveScreenFeed(route: .broadcast)
+        let control = RealDeviceControlFake(live: [.live(feed.screen)])
+        let controller = RealDevicePaneViewController(control: control)
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { await control.counts().liveOpenings == 1 }
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.frameImageForTesting?.size == NSSize(width: 6, height: 13) }
+        XCTAssertTrue(controller.statusForTesting.contains("Live broadcast"))
+        XCTAssertFalse(controller.statusForTesting.contains("Live video"))
+        XCTAssertFalse(controller.statusForTesting.contains("Preview fallback"))
+        XCTAssertEqual(controller.shareStatus, .live, "a broadcast is live to everyone taking the tab's pictures")
+        let screenshots = await control.counts().screenshots
+        XCTAssertEqual(screenshots, 0, "A broadcasting phone is not also polled for screenshots")
+
+        controller.setPresented(false)
+        try await eventually { feed.isStopped }
+    }
+
+    /// A Wi-Fi phone has no live video until it broadcasts, and the pane hears a broadcast that
+    /// starts after it settled for screenshots.
+    func testABroadcastThatStartsLaterReachesThePaneShowingThatPhone() async throws {
+        let broadcasts = NotificationCenter()
+        let feed = LiveScreenFeed(route: .broadcast)
+        let control = RealDeviceControlFake(
+            interval: .milliseconds(20), live: [.unavailable(.notUSB), .live(feed.screen)]
+        )
+        let controller = RealDevicePaneViewController(control: control, broadcastCenter: broadcasts)
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        try await eventually { controller.frameImageForTesting != nil }
+        XCTAssertTrue(controller.statusForTesting.contains("Preview fallback"))
+
+        broadcasts.post(PhoneBroadcastDidChange(device: otherPhysicalDeviceTestID))
+        try await Task.sleep(for: .milliseconds(100))
+        let openings = await control.counts().liveOpenings
+        XCTAssertEqual(openings, 1, "another phone's broadcast is not this pane's")
+
+        broadcasts.post(PhoneBroadcastDidChange(device: physicalDeviceTestFixture.id))
+        try await eventually { await control.counts().liveOpenings == 2 }
+        feed.send(width: 6, height: 13)
+        try await eventually { controller.statusForTesting.contains("Live broadcast") }
+        let screenshots = await control.counts().screenshots
+        try await Task.sleep(for: .milliseconds(100))
+        let later = await control.counts().screenshots
+        XCTAssertEqual(screenshots, later, "Screenshots stop once the broadcast takes over")
+    }
+
+    /// A pane nobody looks at asks for nothing, and the cable's video already on screen stays: the
+    /// cable wins.
+    func testABroadcastLeavesAHiddenPaneAndTheCablesVideoAlone() async throws {
+        let broadcasts = NotificationCenter()
+        let hiddenControl = RealDeviceControlFake(live: [.unavailable(.notUSB)])
+        let hidden = RealDevicePaneViewController(control: hiddenControl, broadcastCenter: broadcasts)
+        _ = hidden.view
+        defer { hidden.terminate() }
+        hidden.setPresented(true)
+        try await eventually { hidden.frameImageForTesting != nil }
+        hidden.setPresented(false)
+
+        let cable = LiveScreenFeed()
+        let cabledControl = RealDeviceControlFake(live: [.live(cable.screen)])
+        let cabled = RealDevicePaneViewController(control: cabledControl, broadcastCenter: broadcasts)
+        _ = cabled.view
+        defer { cabled.terminate() }
+        cabled.setPresented(true)
+        cable.send(width: 6, height: 13)
+        try await eventually { cabled.statusForTesting.contains("Live video") }
+
+        broadcasts.post(PhoneBroadcastDidChange(device: physicalDeviceTestFixture.id))
+        try await Task.sleep(for: .milliseconds(100))
+        let hiddenOpenings = await hiddenControl.counts().liveOpenings
+        let cabledOpenings = await cabledControl.counts().liveOpenings
+        XCTAssertEqual(hiddenOpenings, 1, "a hidden pane nobody watches opens nothing")
+        XCTAssertEqual(cabledOpenings, 1, "the cable's video is not opened again")
+        XCTAssertFalse(cable.isStopped)
+        XCTAssertTrue(cabled.statusForTesting.contains("Live video"))
+    }
+
+    /// The person plugs in the phone the pane shows by its broadcast: the cable's video takes over
+    /// and the broadcast's screen closes, so the phone stops encoding.
+    func testPluggingInAPhoneShownByItsBroadcastHandsItToTheCable() async throws {
+        let broadcast = LiveScreenFeed(route: .broadcast)
+        let cable = LiveScreenFeed()
+        let control = RealDeviceControlFake(live: [.live(broadcast.screen), .live(cable.screen)])
+        let presence = CabledIPhonePresence(
+            watcher: nil, discover: { return [cabledPhysicalDeviceTestFixture] }, schedule: [.zero]
+        )
+        let controller = RealDevicePaneViewController(control: control, presence: presence)
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        broadcast.send(width: 6, height: 13)
+        try await eventually { controller.statusForTesting.contains("Live broadcast") }
+
+        presence.serialsChanged([cabledPhysicalDeviceTestFixture.id.usbSerialNumber])
+        try await eventually { await control.counts().liveOpenings == 2 }
+        let opened = await control.liveOpenedDevices()
+        XCTAssertEqual(opened.map(\.connection), [.localNetwork, .usb], "the cable opens only for a phone on USB")
+        try await eventually { broadcast.isStopped }
+        cable.send(width: 12, height: 26)
+        try await eventually { controller.statusForTesting.contains("Live video") }
+        XCTAssertTrue(controller.statusForTesting.contains("USB"))
+        XCTAssertFalse(controller.statusForTesting.contains("Live broadcast"))
+    }
+
+    /// The phone stopped broadcasting: screenshots carry on and say why, and live video is asked
+    /// for again after the usual wait, as when the cable's video ends.
+    func testAnEndedBroadcastFallsBackAndIsAskedForAgain() async throws {
+        let first = LiveScreenFeed(route: .broadcast)
+        let second = LiveScreenFeed(route: .broadcast)
+        let control = RealDeviceControlFake(
+            interval: .milliseconds(20), live: [.live(first.screen), .live(second.screen)]
+        )
+        let controller = RealDevicePaneViewController(control: control, liveRetryInterval: .milliseconds(200))
+        _ = controller.view
+        defer { controller.terminate() }
+
+        controller.setPresented(true)
+        first.send(width: 6, height: 13)
+        try await eventually { controller.statusForTesting.contains("Live broadcast") }
+        first.end()
+        try await eventually { controller.statusForTesting.contains("Preview fallback · Live video stopped") }
+        let screenshots = await control.counts().screenshots
+        XCTAssertGreaterThan(screenshots, 0)
+        try await eventually { await control.counts().liveOpenings == 2 }
+        second.send(width: 6, height: 13)
+        try await eventually { controller.statusForTesting.contains("Live broadcast") }
+    }
+
     // MARK: - Sharing
 
     func testTheIPhoneTabKeepsTheSharedScreenContract() async throws {
         try await SharedScreenSourceContract.verify(IPhoneTabFixture())
+    }
+
+    /// A broadcast is one more way the same tab's pictures arrive, not a screen of its own.
+    func testTheIPhoneTabKeepsTheSharedScreenContractOverABroadcast() async throws {
+        try await SharedScreenSourceContract.verify(IPhoneTabFixture(route: .broadcast))
     }
 
     func testTheLastSecondsFollowRecordingInTheMenuAndShowInTheStatusLine() async throws {
@@ -955,14 +1099,33 @@ private let physicalDeviceTestFixture = PhysicalDevice(
     developerServicesAvailable: true
 )
 
+/// The same phone once it is plugged in, as CoreDevice then lists it.
+private let cabledPhysicalDeviceTestFixture = PhysicalDevice(
+    id: physicalDeviceTestFixture.id,
+    coreDeviceIdentifier: physicalDeviceTestFixture.coreDeviceIdentifier,
+    name: physicalDeviceTestFixture.name,
+    productType: physicalDeviceTestFixture.productType,
+    osVersion: physicalDeviceTestFixture.osVersion,
+    connection: .usb,
+    developerModeEnabled: true,
+    developerServicesAvailable: true
+)
+
+private let otherPhysicalDeviceTestID = PhysicalDeviceID("00008101-000F0A1B2C3D401E")!
+
 /// The iPhone tab as the shared-screen contract drives it: a restored tab nobody has opened, its
-/// cabled phone ready to stream.
+/// phone ready to stream over the cable or by its broadcast.
 @MainActor
 private final class IPhoneTabFixture: SharedScreenSourceFixture {
+    private let route: PhysicalDeviceLiveRoute
     private var phones: [ObjectIdentifier: (control: RealDeviceControlFake, feed: LiveScreenFeed)] = [:]
 
+    init(route: PhysicalDeviceLiveRoute = .cable) {
+        self.route = route
+    }
+
     func makeHiddenSource() async throws -> RealDevicePaneViewController {
-        let feed = LiveScreenFeed()
+        let feed = LiveScreenFeed(route: route)
         let control = RealDeviceControlFake(live: [.live(feed.screen)])
         let controller = RealDevicePaneViewController(preferredDeviceID: physicalDeviceTestFixture.id, control: control)
         _ = controller.view
@@ -986,19 +1149,19 @@ private final class IPhoneTabFixture: SharedScreenSourceFixture {
 }
 
 /// A live stream the test drives: frames it sends, an end it chooses, and whether the pane
-/// stopped it.
+/// stopped it. It comes over the cable unless it is the phone's broadcast.
 private final class LiveScreenFeed: Sendable {
     let screen: PhysicalDeviceLiveScreen
     private let continuation: AsyncStream<PhysicalDeviceLiveFrame>.Continuation
     private let stopped = OSAllocatedUnfairLock(initialState: false)
 
-    init() {
+    init(route: PhysicalDeviceLiveRoute = .cable) {
         let (frames, continuation) = AsyncStream.makeStream(
             of: PhysicalDeviceLiveFrame.self, bufferingPolicy: .bufferingNewest(1)
         )
         self.continuation = continuation
         let stopped = stopped
-        screen = PhysicalDeviceLiveScreen(frames: frames, stop: {
+        screen = PhysicalDeviceLiveScreen(frames: frames, route: route, stop: {
             stopped.withLock { $0 = true }
             continuation.finish()
         })
@@ -1043,6 +1206,7 @@ private actor RealDeviceControlFake: PhysicalDeviceControlling {
     private var callCounts = Counts()
     private var sentInputs: [PhysicalDeviceInput] = []
     private var liveOpenings: [PhysicalDeviceLiveScreenOpening]
+    private var liveOpened: [PhysicalDevice] = []
 
     init(
         failure: PhysicalDeviceControlError? = nil,
@@ -1079,6 +1243,8 @@ private actor RealDeviceControlFake: PhysicalDeviceControlling {
 
     func counts() -> Counts { callCounts }
     func inputs() -> [PhysicalDeviceInput] { sentInputs }
+    /// The phone each live opening was asked for, as the pane knew it then.
+    func liveOpenedDevices() -> [PhysicalDevice] { liveOpened }
 
     func availableDevices() async throws -> [PhysicalDevice] {
         callCounts.available += 1
@@ -1103,6 +1269,7 @@ private actor RealDeviceControlFake: PhysicalDeviceControlling {
     func openLiveScreen(of device: PhysicalDevice, among catalogue: [PhysicalDevice]) async
         -> PhysicalDeviceLiveScreenOpening {
         callCounts.liveOpenings += 1
+        liveOpened.append(device)
         // Each scripted outcome is used once; a control scripted for live video then finds no
         // live route, as a pulled cable would, and one never scripted has none at all.
         guard !liveOpenings.isEmpty else {

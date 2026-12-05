@@ -12,7 +12,8 @@ import VideoToolbox
 enum PhysicalDeviceLiveScreenRefusal: Error, Equatable, Sendable {
     /// This control has no live route: the command-only fallback, test fakes and hosted tests.
     case unsupported
-    /// Apple's screen-capture route exists only over a cable; Wi-Fi keeps screenshots.
+    /// Apple's screen-capture route exists only over a cable; Wi-Fi keeps screenshots unless the
+    /// phone broadcasts.
     case notUSB
     case cameraAccessDenied
     /// No screen-capture device appeared: the phone is locked, has not trusted this Mac, or is
@@ -61,15 +62,31 @@ struct PhysicalDeviceLiveFrame: @unchecked Sendable {
     }
 }
 
+/// Which way a phone's live pictures reach this Mac.
+enum PhysicalDeviceLiveRoute: Equatable, Sendable {
+    /// QuickTime's route over USB: the phone's screen at its native size, about 60 fps.
+    case cable
+    /// The phone's broadcast over the local network: pictures it encoded and this Mac decoded
+    /// (`PhoneBroadcasts`).
+    case broadcast
+}
+
 /// A running live stream of one phone's screen. Frames are newest-only: a consumer that falls
 /// behind sees the latest picture, never a queue. `stop()` is idempotent and safe from any
 /// thread, and a consumer that stops iterating stops the stream too.
 final class PhysicalDeviceLiveScreen: Sendable {
     let frames: AsyncStream<PhysicalDeviceLiveFrame>
+    /// Which way the pictures come, which the pane says beside them.
+    let route: PhysicalDeviceLiveRoute
     private let stopHandler: @Sendable () -> Void
 
-    init(frames: AsyncStream<PhysicalDeviceLiveFrame>, stop: @escaping @Sendable () -> Void) {
+    init(
+        frames: AsyncStream<PhysicalDeviceLiveFrame>,
+        route: PhysicalDeviceLiveRoute = .cable,
+        stop: @escaping @Sendable () -> Void
+    ) {
         self.frames = frames
+        self.route = route
         stopHandler = stop
     }
 

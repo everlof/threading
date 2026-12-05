@@ -16,7 +16,8 @@ struct PhoneBroadcastDidChange: AppEvent {
 /// so it ends the older one with `replaced`.
 ///
 /// A pane opens a broadcast as it opens the cable's video, as a `PhysicalDeviceLiveScreen`, and an
-/// open screen is the demand: the phone encodes only while one is open.
+/// open screen is the demand: the phone encodes only while one is open. Each broadcast also knows
+/// the paired owner device it came from, so screen sharing never lists a phone its own screen.
 ///
 /// Thread-safe, without the main actor: broadcasts join and leave from the remote server's queue
 /// and their decoding, and a pane asks from wherever it captures.
@@ -34,6 +35,14 @@ final class PhoneBroadcasts: Sendable {
     /// Whether the phone is broadcasting to this Mac. Asking starts nothing.
     func isBroadcasting(_ device: PhysicalDeviceID) -> Bool {
         broadcasts.withLock { $0[device] != nil }
+    }
+
+    /// The iPhones this paired owner device is broadcasting from: the screens it is never shown,
+    /// since it would watch itself, a mirror of a mirror. In practice one phone at most.
+    func phones(broadcastBy ownerDevice: String) -> Set<PhysicalDeviceID> {
+        broadcasts.withLock { broadcasts in
+            Set(broadcasts.lazy.filter { $0.value.ownerDevice == ownerDevice }.map(\.key))
+        }
     }
 
     /// The phone's broadcast as a live screen, or nil when it is not broadcasting. The phone sends

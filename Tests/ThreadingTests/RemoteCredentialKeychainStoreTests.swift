@@ -54,6 +54,25 @@ final class RemoteCredentialKeychainStoreTests: XCTestCase {
         ))
     }
 
+    func testAnOwnerItemStoredBeforeBroadcastsStillLoadsAndKeepsThePhoneOnceSaved() throws {
+        let keychain = RecordingKeychainItemAccess()
+        // Exactly what a build from before phone broadcasts wrote: no `broadcastPhoneID` key.
+        let token = String(repeating: "a", count: 43)
+        let stored = Data("""
+            {"version":1,"devices":[{"id":"owner-1","token":"\(token)","deviceID":"phone-1",\
+            "displayName":"Phone","pairedAt":721692800}]}
+            """.utf8)
+        keychain.set(stored, service: Item.ownerService, account: Item.ownerAccount, dataProtection: true)
+        let store = RemoteOwnerDeviceKeychainStore(dataProtection: true, keychain: keychain)
+
+        XCTAssertEqual(try store.load(), [ownerRecord()])
+
+        var paired = ownerRecord()
+        paired.broadcastPhoneID = "00008140-000C208C1108801C"
+        try store.save([paired])
+        XCTAssertEqual(try store.load().first?.broadcastPhoneID, "00008140-000C208C1108801C")
+    }
+
     func testGuestShareRecordMovesToTheProtectedKeychainOnlyAfterValidation() throws {
         let keychain = RecordingKeychainItemAccess()
         let expected = guestRecord()

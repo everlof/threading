@@ -134,6 +134,26 @@ final class ScreenShareCenterTests: XCTestCase {
         center.detachViewer(channel)
     }
 
+    func testAScreenTheHostExcludesIsNeitherListedNorServedToThatViewer() {
+        _ = resolver.add(screen, to: owner)
+        _ = resolver.add(cabledPhone, to: owner, traits: SharedScreenTraits(input: .none))
+
+        XCTAssertEqual(center.screens(for: owner, canDrive: true, excluding: [cabledPhone]).map(\.id), [screen.rawValue])
+        let excluded = FakeShareChannel()
+        XCTAssertFalse(center.attachViewer(
+            excluded, owner: owner, screen: cabledPhone, canDrive: true, pixelLongSide: 400, excluding: [cabledPhone]
+        ))
+        center.drainMessagesForTesting()
+        XCTAssertEqual(excluded.states.last?.reason, .removed, "refused as a screen the owner does not show")
+        XCTAssertEqual(excluded.closeCodes, [RemoteSimulatorShareClose.ended])
+
+        XCTAssertEqual(center.screens(for: owner, canDrive: true).map(\.id), [screen.rawValue, cabledPhone.rawValue],
+                       "another viewer still sees it")
+        let other = FakeShareChannel()
+        XCTAssertTrue(attach(other, to: cabledPhone, canDrive: true))
+        center.detachViewer(other)
+    }
+
     func testAnUnknownScreenIsRefusedWithAReason() {
         let channel = FakeShareChannel()
         XCTAssertFalse(attach(channel, canDrive: true))

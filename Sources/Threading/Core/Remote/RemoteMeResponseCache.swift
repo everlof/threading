@@ -42,15 +42,17 @@ struct RemoteMeResponseSnapshot: Sendable {
 
 /// What tells one `/api/me` body from another, apart from the catalogue edition itself.
 ///
-/// The share label, capability, scope, principal and member all reach the payload — the owner's
-/// projection is shared across devices but each device's `share` block names its own label — so
-/// a body is keyed by every one of them. A guest scoped to one session never collides with an
+/// The share label, capability, scope, principal, member and whether the credential is a paired
+/// device's own all reach the payload — the owner's projection is shared across devices but each
+/// device's `share` block names its own label, and only a paired phone is told it may broadcast —
+/// so a body is keyed by every one of them. A guest scoped to one session never collides with an
 /// owner, and two owner devices each hold their own entry.
 struct RemoteMeResponseKey: Hashable, Sendable {
     let shareID: String
     let capability: RemoteCapability
     let scope: String
     let isOwnerDevice: Bool
+    let isPairedDevice: Bool
     let memberID: String?
 
     init(_ authorization: RemoteAuthorization) {
@@ -63,6 +65,7 @@ struct RemoteMeResponseKey: Hashable, Sendable {
         case let .workroomPerson(id): scope = "workroom:\(id)"
         }
         isOwnerDevice = authorization.principal == .ownerDevice
+        isPairedDevice = authorization.isPairedDevice
         memberID = authorization.member?.id
     }
 }

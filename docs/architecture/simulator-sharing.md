@@ -211,6 +211,11 @@ differ.
 `maximumListedSimulators` is five: a workspace's four Simulators and the chat's iPhone. An older
 phone keeps its own bound of four and drops the iPhone only beside four Simulators.
 
+A phone with no cable can send its own screen instead: it arrives on `/ws/broadcast/<session>`,
+the one route whose frames run from the phone to the Mac, and becomes the iPhone tab's second way
+to live video, so it is shared exactly as above. A phone is never listed the screen it is
+broadcasting. See [`physical-iphone-pane.md`](physical-iphone-pane.md#live-broadcast-from-the-phone).
+
 ## The last 30 seconds
 
 Track B of [the plan](../feature-drafts/screen-sharing.md#in-the-chat): the Mac keeps a screen's

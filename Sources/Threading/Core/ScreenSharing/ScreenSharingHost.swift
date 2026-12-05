@@ -3,18 +3,23 @@ import ThreadingScreenKit
 
 /// Screen sharing as the remote door reaches it. The door authenticates and forwards; what a
 /// viewer may see and touch is decided behind this, for every message.
+///
+/// `viewerDevice` is the device id the viewer's credential is bound to. A phone is never shown
+/// the screen it is broadcasting itself, so that screen is neither listed to that device nor
+/// served to it.
 @MainActor
 protocol RemoteScreenSharing: AnyObject {
     /// The chat's screens, each with what a viewer holding this credential may do.
-    func screens(for sessionID: SessionID, canDrive: Bool) -> [RemoteSimulatorDTO]
-    /// Serves one screen to the socket. False when the chat does not show that screen or the
-    /// screen has as many viewers as it serves; the socket is told why and closed.
+    func screens(for sessionID: SessionID, canDrive: Bool, viewerDevice: String?) -> [RemoteSimulatorDTO]
+    /// Serves one screen to the socket. False when the chat does not show that screen to this
+    /// device or the screen has as many viewers as it serves; the socket is told why and closed.
     @discardableResult
     func attachScreenViewer(
         _ channel: any ScreenShareChannel,
         sessionID: SessionID,
         screenID: SharedScreenID,
         canDrive: Bool,
+        viewerDevice: String?,
         pixelLongSide: Int,
         codecs: [RemoteSimulatorCodec]
     ) -> Bool
@@ -24,6 +29,8 @@ protocol RemoteScreenSharing: AnyObject {
         canDrive: Bool
     )
     func detachScreenViewer(_ channel: any ScreenShareChannel)
+    /// The chat's screens changed for its phones, as a broadcast to it ending changes them.
+    func screensChanged(in sessionID: SessionID)
 }
 
 /// Finds the screens a chat shows. The window installs one; Core never reaches into panes.
@@ -36,7 +43,8 @@ protocol SessionScreensResolving: AnyObject {
 /// grant; this holds the one center the app shares and answers what only Threading can: which
 /// screens a chat shows, only while the door may show that chat, and whether a viewer may drive a
 /// Simulator, which takes the Mac's phone control grant for that device and its own control
-/// consent (`SimulatorPhoneControlGrants`, `SimulatorInputConsentController`).
+/// consent (`SimulatorPhoneControlGrants`, `SimulatorInputConsentController`). It also keeps a
+/// broadcasting phone from its own screen (`PhoneBroadcasts`).
 @MainActor
 final class ScreenSharingHost {
     static let shared = ScreenSharingHost()
@@ -52,6 +60,8 @@ final class ScreenSharingHost {
     /// driven from a phone.
     private var consent: @MainActor (SimulatorDeviceID) -> Bool?
     private let isSessionVisible: @MainActor (SessionID) -> Bool
+    /// Which phones each paired device is broadcasting from.
+    private let broadcasts: PhoneBroadcasts
     private var grantObserver: NSObjectProtocol?
 
     init(
@@ -60,6 +70,7 @@ final class ScreenSharingHost {
         isSessionVisible: @escaping @MainActor (SessionID) -> Bool = {
             RemoteSessionAccess.isVisible(ProjectStore.shared.session(withID: $0))
         },
+        broadcasts: PhoneBroadcasts = .shared,
         notificationCenter: NotificationCenter = .default,
         touchIdleLimit: Duration = .seconds(RemoteSimulatorShare.touchIdleLimit)
     ) {
@@ -67,6 +78,7 @@ final class ScreenSharingHost {
         self.grants = grants
         self.consent = consent
         self.isSessionVisible = isSessionVisible
+        self.broadcasts = broadcasts
         center.install(self) { [weak self] screen in self?.allowsViewerControl(of: screen) ?? false }
         center.onScreensChanged = { [weak self] owner in
             guard let sessionID = SessionID(owner) else { return }
@@ -96,8 +108,8 @@ final class ScreenSharingHost {
         self.consent = consent
     }
 
-    /// The chat's screens changed: a device joined or left its workspace, or the person at the
-    /// Mac gave or took back phone control of one.
+    /// The chat's screens changed: a device joined or left its workspace, the person at the Mac
+    /// gave or took back phone control of one, or a phone began or stopped broadcasting to it.
     func screensChanged(in sessionID: SessionID) {
         onScreensChanged?(sessionID)
     }
@@ -112,6 +124,13 @@ final class ScreenSharingHost {
     private func allowsViewerControl(of screen: SharedScreenID) -> Bool {
         guard let deviceID = screen.simulatorDeviceID else { return false }
         return grants.allowsPhoneControl(of: deviceID) && consent(deviceID) == true
+    }
+
+    /// The screens a viewer on this device is not shown: the iPhone it is broadcasting from, which
+    /// it would otherwise watch as a mirror of a mirror. Every other device still sees it.
+    private func ownBroadcasts(of viewerDevice: String?) -> Set<SharedScreenID> {
+        guard let viewerDevice else { return [] }
+        return Set(broadcasts.phones(broadcastBy: viewerDevice).map(SharedScreenID.init(iPhone:)))
     }
 }
 
@@ -128,8 +147,12 @@ extension ScreenSharingHost: SharedScreenResolving {
 // MARK: - RemoteScreenSharing
 
 extension ScreenSharingHost: RemoteScreenSharing {
-    func screens(for sessionID: SessionID, canDrive: Bool) -> [RemoteSimulatorDTO] {
-        center.screens(for: ScreenOwnerID(sessionID), canDrive: canDrive)
+    func screens(for sessionID: SessionID, canDrive: Bool, viewerDevice: String?) -> [RemoteSimulatorDTO] {
+        center.screens(
+            for: ScreenOwnerID(sessionID),
+            canDrive: canDrive,
+            excluding: ownBroadcasts(of: viewerDevice)
+        )
     }
 
     @discardableResult
@@ -138,6 +161,7 @@ extension ScreenSharingHost: RemoteScreenSharing {
         sessionID: SessionID,
         screenID: SharedScreenID,
         canDrive: Bool,
+        viewerDevice: String?,
         pixelLongSide: Int,
         codecs: [RemoteSimulatorCodec]
     ) -> Bool {
@@ -147,7 +171,8 @@ extension ScreenSharingHost: RemoteScreenSharing {
             screen: screenID,
             canDrive: canDrive,
             pixelLongSide: pixelLongSide,
-            codecs: codecs
+            codecs: codecs,
+            excluding: ownBroadcasts(of: viewerDevice)
         )
     }
 

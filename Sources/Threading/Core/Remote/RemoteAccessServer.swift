@@ -92,6 +92,7 @@ private final class RemoteAccessServerDependencies: @unchecked Sendable {
     private var usageResetConsumerStorage: RemoteUsageResetConsumer?
     private var universalSearchLoaderStorage: RemoteUniversalSearchLoader?
     private var universalSearchResolverStorage: RemoteUniversalSearchResolver?
+    private var phoneBroadcastBinderStorage: PhoneBroadcastBinder?
 
     var authorizer: (any RemoteAuthorizing)? {
         get { lock.withLock { authorizerStorage } }
@@ -146,6 +147,11 @@ private final class RemoteAccessServerDependencies: @unchecked Sendable {
     var universalSearchResolver: RemoteUniversalSearchResolver? {
         get { lock.withLock { universalSearchResolverStorage } }
         set { lock.withLock { universalSearchResolverStorage = newValue } }
+    }
+
+    var phoneBroadcastBinder: PhoneBroadcastBinder? {
+        get { lock.withLock { phoneBroadcastBinderStorage } }
+        set { lock.withLock { phoneBroadcastBinderStorage = newValue } }
     }
 }
 
@@ -230,6 +236,14 @@ final class RemoteAccessServer: @unchecked Sendable {
         set { dependencies.universalSearchResolver = newValue }
     }
 
+    /// Decides which iPhone a broadcast comes from. The coordinator installs it beside the pairing
+    /// records the answer is kept on; until then a broadcast is refused as a phone this Mac does
+    /// not know.
+    var phoneBroadcastBinder: PhoneBroadcastBinder? {
+        get { dependencies.phoneBroadcastBinder }
+        set { dependencies.phoneBroadcastBinder = newValue }
+    }
+
     var port: UInt16? {
         listeners.status.port
     }
@@ -287,6 +301,9 @@ final class RemoteAccessServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: RemoteAccessDefaults.queueLabel, qos: .userInitiated)
     private let router = RemoteRouter()
     private let listeners: RemoteListenerSet
+    /// How long an authenticated broadcast socket has to say hello: `RemoteBroadcast.helloDeadline`,
+    /// shortened by tests only.
+    private let phoneBroadcastHelloDeadline: TimeInterval
 
     /// The identity provider has no default on purpose: this server is composed by its root,
     /// and naming the shared store here would put a global lookup inside the one file the
@@ -296,9 +313,11 @@ final class RemoteAccessServer: @unchecked Sendable {
         addressSource: @escaping RemoteNetworkAddressSource = RemoteNetworkInterfaces.current,
         identityProvider: any RemoteAccessIdentityProviding,
         advertiser: any RemoteServiceAdvertising = RemoteServiceAdvertisers.standard(),
-        hostIDSource: @escaping @Sendable () -> String = { RemoteHostIdentity.current.id }
+        hostIDSource: @escaping @Sendable () -> String = { RemoteHostIdentity.current.id },
+        phoneBroadcastHelloDeadline: TimeInterval = RemoteBroadcast.helloDeadline
     ) {
         self.services = services
+        self.phoneBroadcastHelloDeadline = phoneBroadcastHelloDeadline
         listeners = RemoteListenerSet(
             queue: queue,
             addressSource: addressSource,
@@ -547,6 +566,12 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
            let target = RemoteRouter.webSocketSimulatorTarget(forPath: path, rawPath: request.path)
         {
             respond(.upgradeSimulator(target))
+            return
+        }
+        if request.method == "GET",
+           let sessionID = RemoteRouter.webSocketBroadcastSessionID(forPath: path)
+        {
+            respond(.upgradeBroadcast(sessionID: sessionID))
             return
         }
 
@@ -1057,6 +1082,16 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
     }
 
     func handleMessage(_ message: RemoteWebSocket.Message, from connection: RemoteConnection) {
+        // A broadcast's frames are its own, so they go to it here, on this queue, and never by way
+        // of the main actor.
+        if let broadcast = connection.phoneBroadcast {
+            switch message {
+            case .text(let data): broadcast.receiveText(data)
+            case .binary(let data): broadcast.receiveBinary(data)
+            case .ping, .pong, .close: break
+            }
+            return
+        }
         if connection.routedSimulator != nil, connection.authorization != nil {
             handleSimulatorMessage(message, from: connection)
             return
@@ -1066,8 +1101,9 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         else {
             return
         }
-        // Before it authenticates, a simulator socket may only authenticate.
-        if connection.routedSimulator != nil, parsed.type != "auth" { return }
+        // Before it authenticates, a simulator or broadcast socket may only authenticate.
+        if connection.routedSimulator != nil || connection.routedBroadcastSessionID != nil,
+           parsed.type != "auth" { return }
 
         switch parsed.type {
         case "auth":
@@ -1248,11 +1284,18 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
         // permanently made the 33rd browser visit fail even when every earlier tab was gone.
         connectionsByID.removeValue(forKey: ObjectIdentifier(connection))
         let servedSimulator = connection.routedSimulator != nil
+        let broadcastChat = endPhoneBroadcast(of: connection)
         DispatchQueue.main.async {
             self.services.mirrors.detach(connection)
             if servedSimulator {
                 MainActor.assumeIsolated {
                     self.services.screenSharing.detachScreenViewer(connection)
+                }
+            }
+            if let broadcastChat {
+                // The phone that broadcast is shown its own screen again, where the chat has it.
+                MainActor.assumeIsolated {
+                    self.services.screenSharing.screensChanged(in: broadcastChat)
                 }
             }
         }
@@ -3774,7 +3817,8 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             let simulators = MainActor.assumeIsolated {
                 self.services.screenSharing.screens(
                     for: sessionID,
-                    canDrive: authorization.canDriveSimulators
+                    canDrive: authorization.canDriveSimulators,
+                    viewerDevice: authorization.boundDeviceID
                 )
             }
             guard let workspace = RemoteWorkspaceBridge.workspace(
@@ -4431,6 +4475,18 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
             return
         }
 
+        if let routed = connection.routedBroadcastSessionID {
+            authenticateBroadcaster(
+                connection,
+                routedSessionID: routed,
+                authorization: authorization,
+                device: device,
+                deviceName: deviceName,
+                rawDevice: rawDevice
+            )
+            return
+        }
+
         if let rawTerminalID = connection.routedTerminalID {
             guard let terminalID = TerminalID(uuidString: rawTerminalID) else {
                 connection.sendClose(code: 4004, reason: "Unknown terminal")
@@ -4574,6 +4630,7 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                     sessionID: sessionID,
                     screenID: screenID,
                     canDrive: authorization.canDriveSimulators,
+                    viewerDevice: authorization.boundDeviceID,
                     pixelLongSide: target.pixelLongSide,
                     codecs: target.codecs
                 )
@@ -4584,6 +4641,104 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                 ])
             }
         }
+    }
+
+    /// A broadcast socket carries the phone's own screen to one chat. Only a paired phone's own
+    /// credential, bound to the device that presents it, may open one
+    /// (`RemoteAuthorization.canBroadcastScreen`): a chat guest or an owner browser is refused
+    /// in words the phone reads, and so is a chat this Mac does not show. Each refusal closes
+    /// with the share's ended code, after which the phone does not come back.
+    ///
+    /// Once authenticated, the socket's messages go straight to its `PhoneBroadcastSession` on
+    /// this queue, so it exists before this returns: a phone says hello right after `auth`,
+    /// without waiting for an answer.
+    private func authenticateBroadcaster(
+        _ connection: RemoteConnection,
+        routedSessionID: String,
+        authorization: RemoteAuthorization,
+        device: String?,
+        deviceName: String?,
+        rawDevice: String?
+    ) {
+        guard authorization.canBroadcastScreen,
+              authorization.isBound(to: rawDevice),
+              let ownerDevice = authorization.boundDeviceID else {
+            recordFailedAuth(reason: "scope", device: rawDevice)
+            refuseBroadcast(connection, .notOwnerDevice)
+            return
+        }
+        guard let sessionID = SessionID(uuidString: routedSessionID),
+              authorization.scope.covers(sessionID) else {
+            refuseBroadcast(connection, .chatNotFound)
+            return
+        }
+        guard connection.authenticate(
+            authorization: authorization,
+            deviceID: device,
+            deviceName: deviceName,
+            terminalReplayBudget: nil
+        ) else { return }
+
+        let binder = phoneBroadcastBinder
+        // Both closures are called with the session's lock held: they only enqueue on the socket,
+        // which never calls back into the session before they return.
+        let broadcast = PhoneBroadcastSession(
+            ownerDevice: ownerDevice,
+            send: { [weak connection] text in connection?.sendText(text) },
+            close: { [weak connection] refusal in
+                connection?.sendClose(code: RemoteSimulatorShareClose.ended, reason: refusal.rawValue)
+            },
+            bind: { hello in
+                guard let binder else { return .failure(.phoneUnknown) }
+                return await binder.bind(hello, ownerDevice: ownerDevice, sessionID: sessionID)
+            },
+            registry: services.phoneBroadcasts
+        )
+        connection.phoneBroadcast = broadcast
+        queue.asyncAfter(deadline: .now() + phoneBroadcastHelloDeadline) { [weak broadcast] in
+            broadcast?.endUnlessIntroduced()
+        }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard self.authorizer?.isCurrent(authorization) == true else {
+                    connection.sendClose(code: 4003, reason: "Share revoked")
+                    return
+                }
+                guard RemoteSessionAccess.isVisible(self.services.sessionQueries.session(withID: sessionID)) else {
+                    broadcast.end(.chatNotFound)
+                    return
+                }
+                ThreadingLogger.remote.info(
+                    "Remote phone broadcast connected session=\(sessionID.rawValue, privacy: .private(mask: .hash))"
+                )
+                self.services.eventLog.recordRemoteEvent("Remote phone broadcast connected", [
+                    .session: sessionID.uuidString,
+                    .device: device ?? "unknown",
+                ])
+            }
+        }
+    }
+
+    /// Refuses a broadcast before it has a session: the phone is told why, and the socket closes
+    /// with the code after which it does not reconnect.
+    private func refuseBroadcast(_ connection: RemoteConnection, _ refusal: RemoteBroadcastRefusal) {
+        connection.sendText(encode(RemoteBroadcastRefused(refusal: refusal)))
+        connection.sendClose(code: RemoteSimulatorShareClose.ended, reason: refusal.rawValue)
+    }
+
+    /// Ends the broadcast a closing socket carried: its screen's frames end and it leaves the phones
+    /// broadcasting to this Mac. Answers the chat it was sent to, or nil for any other socket.
+    private func endPhoneBroadcast(of connection: RemoteConnection) -> SessionID? {
+        guard let broadcast = connection.phoneBroadcast else { return nil }
+        connection.phoneBroadcast = nil
+        broadcast.end()
+        let sessionID = connection.routedBroadcastSessionID.flatMap { SessionID(uuidString: $0) }
+        ThreadingLogger.remote.info("Remote phone broadcast ended")
+        services.eventLog.recordRemoteEvent("Remote phone broadcast ended", [
+            .session: sessionID?.uuidString ?? "unknown",
+            .device: connection.deviceID ?? "unknown",
+        ])
+        return sessionID
     }
 
     /// After authentication a simulator socket carries acknowledgements and touches, each checked

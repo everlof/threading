@@ -42,6 +42,7 @@ final class RemoteTerminalSubmissionTests: HostedStoreTestCase {
             mobileDiagnosticsCaptures: live.mobileDiagnosticsCaptures,
             phoneMirror: live.phoneMirror,
             screenSharing: live.screenSharing,
+            phoneBroadcasts: live.phoneBroadcasts,
             usageDashboard: live.usageDashboard,
             usageLimit: live.usageLimit
         ), identityProvider: identity.store)
@@ -132,7 +133,8 @@ final class RemoteTerminalSubmissionTests: HostedStoreTestCase {
             mirrors: fixture.registry, notifications: live.notifications, archiveSync: live.archiveSync,
             snoozeCenter: live.snoozeCenter, attachments: live.attachments, extensions: live.extensions,
             mobileDiagnosticsCaptures: live.mobileDiagnosticsCaptures, phoneMirror: live.phoneMirror,
-            screenSharing: live.screenSharing, usageDashboard: live.usageDashboard, usageLimit: live.usageLimit
+            screenSharing: live.screenSharing, phoneBroadcasts: live.phoneBroadcasts,
+            usageDashboard: live.usageDashboard, usageLimit: live.usageLimit
         ), identityProvider: identity.store)
         let authority = RemoteAuthorityStore()
         authority.set(Self.ownerInteract, forToken: "action-offer-token")

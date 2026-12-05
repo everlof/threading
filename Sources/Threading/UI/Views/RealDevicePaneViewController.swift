@@ -104,6 +104,12 @@ final class RealDevicePaneViewController: NSViewController {
     private let appEvents: AppEventObservations
     /// The app's one installation of the tool, which the setup button starts and Settings shows.
     private let tooling: Pymobiledevice3Tooling
+    /// Hears a phone's broadcast start or end (`PhoneBroadcastDidChange`).
+    private let broadcastEvents: AppEventObservations
+    /// The trusted iPhones on a cable. A phone shown by its broadcast is handed to the cable when it
+    /// joins them.
+    private let presence: CabledIPhonePresence
+    private let presenceEvents = AppEventObservations()
     private var preferredDeviceID: PhysicalDeviceID?
     private var devices: [PhysicalDevice] = []
     private var selectedDevice: PhysicalDevice?
@@ -126,9 +132,9 @@ final class RealDevicePaneViewController: NSViewController {
             if captureState != oldValue { notifyShareViewersChanged() }
         }
     }
-    /// Whether the pictures come from the phone's live video rather than screenshots.
-    private var showsLiveVideo = false {
-        didSet { if showsLiveVideo != oldValue { renderState() } }
+    /// Which way the phone's live video comes, or nil while the pictures are screenshots.
+    private var liveRoute: PhysicalDeviceLiveRoute? {
+        didSet { if liveRoute != oldValue { renderState() } }
     }
     /// Why the current preview is screenshots, when live video was tried and refused or ended.
     private var liveScreenRefusal: PhysicalDeviceLiveScreenRefusal? {
@@ -386,7 +392,9 @@ final class RealDevicePaneViewController: NSViewController {
         revealCapture: (@MainActor (URL) -> Void)? = nil,
         showPresenter: (@MainActor (SimulatorPresenterWindowController) -> Void)? = nil,
         liveRetryInterval: Duration? = nil,
-        tooling: Pymobiledevice3Tooling? = nil
+        tooling: Pymobiledevice3Tooling? = nil,
+        broadcastCenter: NotificationCenter = .default,
+        presence: CabledIPhonePresence? = nil
     ) {
         self.touchPreferences = touchPreferences ?? .shared
         self.captureDirectory = captureDirectory
@@ -400,6 +408,9 @@ final class RealDevicePaneViewController: NSViewController {
         self.tooling = tooling
         // The pane hears the installation it was given, wherever that one announces itself.
         self.appEvents = AppEventObservations(center: tooling.notificationCenter)
+        // `PhoneBroadcasts.shared` posts on the default center; a test posts on one of its own.
+        self.broadcastEvents = AppEventObservations(center: broadcastCenter)
+        self.presence = presence ?? .shared
         super.init(nibName: nil, bundle: nil)
         appEvents.observe(Pymobiledevice3ToolDidInstall.self) { [weak self] _ in
             guard let self, self.isPresented, self.needsToolingSetup else { return }
@@ -408,6 +419,14 @@ final class RealDevicePaneViewController: NSViewController {
         appEvents.observe(Pymobiledevice3ToolingDidChange.self) { [weak self] _ in
             self?.renderState()
         }
+        broadcastEvents.observe(PhoneBroadcastDidChange.self) { [weak self] change in
+            self?.broadcastDidChange(for: change.device)
+        }
+        presenceEvents.observe(CabledIPhonePresence.didChange, object: self.presence) { [weak self] in
+            self?.cabledPhonesDidChange()
+        }
+        // The window's iPhone button has usually started it already; starting it again does nothing.
+        self.presence.start()
     }
 
     @available(*, unavailable)
@@ -874,10 +893,11 @@ final class RealDevicePaneViewController: NSViewController {
         liveScreenRefusal = nil
         captureState = .capturing
         captureTask = Task { [weak self] in
-            // Live video when it opens; screenshots otherwise, so pulling the cable leaves a Wi-Fi
-            // phone on screen. A refusal that clears by itself (a phone still reconnecting after
-            // another process's capture, a stream that just ended) is retried while screenshots
-            // run, and even after they fail, since live video needs no iPhone tooling.
+            // Live video when it opens, the cable's or the phone's broadcast; screenshots
+            // otherwise, so pulling the cable leaves a Wi-Fi phone on screen. A refusal that clears
+            // by itself (a phone still reconnecting after another process's capture, a stream that
+            // just ended) is retried while screenshots run, and even after they fail, since live
+            // video needs no iPhone tooling.
             var liveAttempt: ContinuousClock.Instant? = .now
             var screenshotsFailed = false
             while !Task.isCancelled {
@@ -893,12 +913,12 @@ final class RealDevicePaneViewController: NSViewController {
                             self.presentCapturedFrame(
                                 frame.image,
                                 surface: frame.surface,
-                                live: true,
+                                route: screen.route,
                                 at: SharedScreenTime(uptimeNanoseconds: frame.arrivedUptimeNanoseconds)
                             )
                         }
                         guard let self, !Task.isCancelled, self.captureGeneration == generation else { return }
-                        self.showsLiveVideo = false
+                        self.liveRoute = nil
                         self.liveScreenRefusal = .ended
                         self.captureState = .capturing
                         screenshotsFailed = false
@@ -924,7 +944,7 @@ final class RealDevicePaneViewController: NSViewController {
                         throw PhysicalDeviceControlError.invalidScreenshot
                     }
                     guard let self, self.isCurrentCapture(generation, of: device) else { return }
-                    self.presentCapturedFrame(cgImage, surface: nil, live: false, at: takenAt)
+                    self.presentCapturedFrame(cgImage, surface: nil, route: nil, at: takenAt)
                     try await Task.sleep(until: started.advanced(by: control.frameInterval), clock: .continuous)
                 } catch is CancellationError {
                     return
@@ -954,10 +974,13 @@ final class RealDevicePaneViewController: NSViewController {
         wantsPreview && captureGeneration == generation && selectedDevice?.id == device.id
     }
 
-    /// One picture from either route. A movie has one size, so any new size ends it. Only a new
-    /// shape (a rotation) ends the control grant: the two routes may deliver the same screen at
-    /// different sizes, and touch coordinates are normalized, so a scale change moves no touch.
-    private func presentCapturedFrame(_ image: CGImage, surface: IOSurface?, live: Bool, at time: SharedScreenTime) {
+    /// One picture from any route; `route` is nil for a screenshot. A movie has one size, so any
+    /// new size ends it. Only a new shape (a rotation) ends the control grant: the routes may
+    /// deliver the same screen at different sizes, and touch coordinates are normalized, so a
+    /// scale change moves no touch.
+    private func presentCapturedFrame(
+        _ image: CGImage, surface: IOSurface?, route: PhysicalDeviceLiveRoute?, at time: SharedScreenTime
+    ) {
         if let previous = screenView.image,
            previous.size != NSSize(width: image.width, height: image.height) {
             stopRecording()
@@ -965,7 +988,7 @@ final class RealDevicePaneViewController: NSViewController {
             if wasPortrait != (image.height >= image.width) { revokeControl() }
         }
         showFrame(image, surface: surface, at: time)
-        showsLiveVideo = live
+        liveRoute = route
         if captureState != .live { captureState = .live }
     }
 
@@ -974,8 +997,30 @@ final class RealDevicePaneViewController: NSViewController {
         captureTask?.cancel()
         captureTask = nil
         control.stopPreview()
-        showsLiveVideo = false
+        liveRoute = nil
         if captureState == .capturing { captureState = .idle }
+    }
+
+    /// A phone's broadcast started or ended. A pane showing that phone asks for live video again,
+    /// cable first: a broadcast that starts later reaches it, and one that ends lets it go. The
+    /// cable's video already on screen stays, since the cable wins.
+    private func broadcastDidChange(for device: PhysicalDeviceID) {
+        // A discovery under way opens live video itself once it has found the phone.
+        guard let selectedDevice, selectedDevice.id == device, wantsPreview, discoveryTask == nil,
+              liveRoute != .cable else { return }
+        startCaptureLoop(for: selectedDevice)
+    }
+
+    /// The iPhones on a cable changed. A phone shown by its broadcast that is now on a cable gets
+    /// the cable's video: one screen, and the cable wins. The cable opens only for a phone on USB,
+    /// so CoreDevice's record of the cabled phones replaces the ones discovery found.
+    private func cabledPhonesDidChange() {
+        guard liveRoute == .broadcast, let selectedDevice,
+              let cabled = presence.devices.first(where: { $0.id == selectedDevice.id }) else { return }
+        devices = devices.map { device in presence.devices.first { $0.id == device.id } ?? device }
+        self.selectedDevice = cabled
+        presentationState = .ready(cabled)
+        startCaptureLoop(for: cabled)
     }
 
     /// Full-resolution phone PNG decoding is worker work. Only the immutable Core Graphics image
@@ -1013,7 +1058,8 @@ final class RealDevicePaneViewController: NSViewController {
             switch captureState {
             case .idle: break
             case .capturing: deviceParts.append(L10n.string("Capturing…"))
-            case .live where showsLiveVideo: deviceParts.append(L10n.string("Live video"))
+            case .live where liveRoute == .cable: deviceParts.append(L10n.string("Live video"))
+            case .live where liveRoute == .broadcast: deviceParts.append(L10n.string("Live broadcast"))
             case .live:
                 deviceParts.append(L10n.string("Preview fallback"))
                 if let reason = liveScreenRefusal?.summary { deviceParts.append(reason) }

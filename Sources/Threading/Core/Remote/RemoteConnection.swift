@@ -70,6 +70,11 @@ final class RemoteConnection: @unchecked Sendable {
     private(set) var routedTerminalID: String?
     /// The simulator parsed from a `/ws/simulator/<session>` upgrade, before auth.
     private(set) var routedSimulator: RemoteSimulatorSocketTarget?
+    /// The session id parsed from a `/ws/broadcast/<session>` upgrade path, before auth.
+    private(set) var routedBroadcastSessionID: String?
+    /// The phone's broadcast this socket carries, from its authentication until it closes. Set and
+    /// read by the server on `queue`; every message after `auth` goes to it there.
+    var phoneBroadcast: PhoneBroadcastSession?
 
     private let connection: NWConnection
     private let queue: DispatchQueue
@@ -294,6 +299,9 @@ final class RemoteConnection: @unchecked Sendable {
                     self.upgrade(toTerminal: terminalID, request: request)
                 case .upgradeSimulator(let target):
                     self.routedSimulator = target
+                    self.upgrade(request: request)
+                case .upgradeBroadcast(let sessionID):
+                    self.routedBroadcastSessionID = sessionID
                     self.upgrade(request: request)
                 }
             }

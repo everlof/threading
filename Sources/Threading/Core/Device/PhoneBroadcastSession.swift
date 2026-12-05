@@ -85,6 +85,10 @@ final class PhoneBroadcastSession: @unchecked Sendable {
         let binding: Task<Void, Never>?
     }
 
+    /// The paired owner device whose credential opened the socket, by the device id that
+    /// credential is bound to. The phone it broadcasts from is never shown to it.
+    let ownerDevice: String
+
     private let sendText: Send
     private let closeSocket: Close
     private let bind: Bind
@@ -98,6 +102,7 @@ final class PhoneBroadcastSession: @unchecked Sendable {
     /// `decodeQueue` and `clock` are replaced by tests only, to hold frames before they decode and
     /// to move time.
     init(
+        ownerDevice: String,
         send: @escaping Send,
         close: @escaping Close,
         bind: @escaping Bind,
@@ -105,6 +110,7 @@ final class PhoneBroadcastSession: @unchecked Sendable {
         decodeQueue: DispatchQueue = DispatchQueue(label: PhoneBroadcastSession.decodeQueueLabel, qos: .userInitiated),
         clock: @escaping Clock = { DispatchTime.now().uptimeNanoseconds }
     ) {
+        self.ownerDevice = ownerDevice
         sendText = send
         closeSocket = close
         self.bind = bind

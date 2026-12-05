@@ -1730,6 +1730,10 @@ public enum RemoteRESTFeature: String, Codable, CaseIterable, Sendable {
     /// one of them, for control when the Mac allows it. A phone paired with a Mac that does not
     /// say so shows no Simulator row.
     case simulatorSharing = "simulator-sharing"
+    /// A paired phone's own credential only: `/ws/broadcast/<session>` takes this phone's screen
+    /// to one chat (`RemoteBroadcast`). A phone paired with a Mac that does not say so offers no
+    /// Show This iPhone, and an owner browser is never told, since it is not a phone.
+    case phoneBroadcast = "phone-broadcast"
 }
 
 /// The size a thumbnail is asked at, and the most a Mac will answer with.

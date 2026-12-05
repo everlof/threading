@@ -28,6 +28,8 @@ final class PhoneBroadcastSessionTests: XCTestCase {
         XCTAssertEqual(hellos.withLock { $0 }, [hello], "the hello is what decides which iPhone it is")
         XCTAssertTrue(registry.isBroadcasting(phone.id))
         XCTAssertEqual(broadcast.session.device, phone.id)
+        XCTAssertEqual(registry.phones(broadcastBy: "phone-1"), [phone.id], "it joins under the device that sent it")
+        XCTAssertEqual(registry.phones(broadcastBy: "phone-2"), [])
         XCTAssertEqual(broadcast.socket.messages, [], "nothing is asked of a phone nobody watches")
 
         broadcast.session.receiveText(try JSONEncoder().encode(
@@ -304,6 +306,7 @@ final class PhoneBroadcastSessionTests: XCTestCase {
         wait(for: [ended, left], timeout: 5)
         XCTAssertFalse(registry.isBroadcasting(phone.id))
         XCTAssertNil(registry.liveScreen(for: phone.id))
+        XCTAssertEqual(registry.phones(broadcastBy: "phone-1"), [])
         XCTAssertEqual(broadcast.socket.messages, said, "the socket is gone; nothing more is said")
         XCTAssertEqual(broadcast.socket.refusals, [])
 
@@ -343,6 +346,7 @@ final class PhoneBroadcastSessionTests: XCTestCase {
         let decodeQueue = DispatchQueue(label: "PhoneBroadcastSessionTests.decode", qos: .userInitiated)
         let result = binding ?? .success(phone)
         let session = PhoneBroadcastSession(
+            ownerDevice: "phone-1",
             send: { socket.send($0) },
             close: { socket.close($0) },
             bind: { hello in

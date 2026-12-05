@@ -17,6 +17,7 @@ final class ScreenSharingHostTests: XCTestCase {
     private var windows: FakeSessionScreens!
     private var consent: Bool?
     private var visible = true
+    private var broadcasts: PhoneBroadcasts!
     private var host: ScreenSharingHost!
     private let sessionID = SessionID()
     private let device = SimulatorDeviceID("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
@@ -30,9 +31,11 @@ final class ScreenSharingHostTests: XCTestCase {
         windows = FakeSessionScreens()
         consent = true
         visible = true
+        broadcasts = PhoneBroadcasts(notificationCenter: notifications)
         host = ScreenSharingHost(
             grants: grants,
             isSessionVisible: { [weak self] _ in self?.visible ?? false },
+            broadcasts: broadcasts,
             notificationCenter: notifications
         )
         host.install(windows) { [weak self] _ in self?.consent }
@@ -71,21 +74,21 @@ final class ScreenSharingHostTests: XCTestCase {
 
     func testAPhoneDrivesOnlyWhileTheMacAllowsPhoneControlAndConsents() {
         _ = windows.add(SharedScreenID(simulator: device), to: sessionID)
-        XCTAssertEqual(host.screens(for: sessionID, canDrive: true).map(\.access), [.view])
+        XCTAssertEqual(host.screens(for: sessionID, canDrive: true, viewerDevice: nil).map(\.access), [.view])
 
         grants.setPhoneControl(true, for: device)
-        XCTAssertEqual(host.screens(for: sessionID, canDrive: true).map(\.access), [.control])
+        XCTAssertEqual(host.screens(for: sessionID, canDrive: true, viewerDevice: nil).map(\.access), [.control])
         consent = nil
-        XCTAssertEqual(host.screens(for: sessionID, canDrive: true).map(\.access), [.view],
+        XCTAssertEqual(host.screens(for: sessionID, canDrive: true, viewerDevice: nil).map(\.access), [.view],
                        "without the Mac's own consent no phone drives")
         consent = true
-        XCTAssertEqual(host.screens(for: sessionID, canDrive: false).map(\.access), [.view],
+        XCTAssertEqual(host.screens(for: sessionID, canDrive: false, viewerDevice: nil).map(\.access), [.view],
                        "a phone paired view-only never drives")
     }
 
     func testACabledIPhoneIsOnlyWatched() {
         _ = windows.add(SharedScreenID(iPhone: phone), to: sessionID, traits: SharedScreenTraits(input: .none))
-        let listed = host.screens(for: sessionID, canDrive: true)
+        let listed = host.screens(for: sessionID, canDrive: true, viewerDevice: nil)
         XCTAssertEqual(listed.map(\.kind), [.iPhone])
         XCTAssertEqual(listed.map(\.access), [.view])
     }
@@ -93,11 +96,11 @@ final class ScreenSharingHostTests: XCTestCase {
     func testAChatTheDoorMayNotShowOffersNothing() {
         _ = windows.add(SharedScreenID(simulator: device), to: sessionID)
         visible = false
-        XCTAssertTrue(host.screens(for: sessionID, canDrive: true).isEmpty)
+        XCTAssertTrue(host.screens(for: sessionID, canDrive: true, viewerDevice: nil).isEmpty)
         let channel = RecordingChannel()
         XCTAssertFalse(host.attachScreenViewer(
             channel, sessionID: sessionID, screenID: SharedScreenID(simulator: device),
-            canDrive: true, pixelLongSide: 400, codecs: []
+            canDrive: true, viewerDevice: nil, pixelLongSide: 400, codecs: []
         ))
         host.drainMessagesForTesting()
         XCTAssertEqual(channel.states.last?.reason, .removed)
@@ -111,7 +114,7 @@ final class ScreenSharingHostTests: XCTestCase {
         let channel = RecordingChannel()
         XCTAssertTrue(host.attachScreenViewer(
             channel, sessionID: sessionID, screenID: SharedScreenID(simulator: device),
-            canDrive: true, pixelLongSide: 400, codecs: []
+            canDrive: true, viewerDevice: nil, pixelLongSide: 400, codecs: []
         ))
         host.receiveScreenMessage(.touch(.began, x: 0.5, y: 0.5), from: channel, canDrive: true)
         XCTAssertNotNil(source.shareTouchOwner)
@@ -129,6 +132,56 @@ final class ScreenSharingHostTests: XCTestCase {
         host.onScreensChanged = { changed.append($0) }
         host.screensChanged(in: sessionID)
         XCTAssertEqual(changed, [sessionID])
+    }
+
+    // MARK: A phone never watches itself
+
+    func testABroadcastingPhoneIsNeitherShownNorServedItsOwnScreen() async throws {
+        _ = windows.add(SharedScreenID(simulator: device), to: sessionID)
+        _ = windows.add(SharedScreenID(iPhone: phone), to: sessionID, traits: SharedScreenTraits(input: .none))
+        let broadcast = try await broadcasting(from: "phone-a")
+
+        XCTAssertEqual(host.screens(for: sessionID, canDrive: true, viewerDevice: "phone-a").map(\.kind), [.simulator],
+                       "the phone sending the chat its screen would watch a mirror of a mirror")
+        XCTAssertEqual(host.screens(for: sessionID, canDrive: true, viewerDevice: "phone-b").map(\.kind),
+                       [.simulator, .iPhone], "every other device still sees it")
+        let own = RecordingChannel()
+        XCTAssertFalse(host.attachScreenViewer(
+            own, sessionID: sessionID, screenID: SharedScreenID(iPhone: phone),
+            canDrive: true, viewerDevice: "phone-a", pixelLongSide: 400, codecs: []
+        ))
+        host.drainMessagesForTesting()
+        XCTAssertEqual(own.states.last?.status, .ended)
+        XCTAssertEqual(own.states.last?.reason, .removed)
+        let other = RecordingChannel()
+        XCTAssertTrue(host.attachScreenViewer(
+            other, sessionID: sessionID, screenID: SharedScreenID(iPhone: phone),
+            canDrive: true, viewerDevice: "phone-b", pixelLongSide: 400, codecs: []
+        ))
+        host.detachScreenViewer(other)
+
+        broadcast.end()
+        XCTAssertEqual(host.screens(for: sessionID, canDrive: true, viewerDevice: "phone-a").map(\.kind),
+                       [.simulator, .iPhone], "once the broadcast ends the phone is shown the chat's iPhone again")
+    }
+
+    /// A broadcast from `ownerDevice`, bound to `phone`.
+    private func broadcasting(from ownerDevice: String) async throws -> PhoneBroadcastSession {
+        let catalogued = PhysicalDevice(
+            id: phone, coreDeviceIdentifier: UUID(), name: "iPhone", productType: "iPhone17,1", osVersion: "27.0",
+            connection: .localNetwork, developerModeEnabled: true, developerServicesAvailable: true
+        )
+        let broadcast = PhoneBroadcastSession(
+            ownerDevice: ownerDevice, send: { _ in }, close: { _ in }, bind: { _ in .success(catalogued) },
+            registry: broadcasts
+        )
+        addTeardownBlock { broadcast.end() }
+        let joined = expectation(forNotification: PhoneBroadcastDidChange.name, object: nil, notificationCenter: notifications)
+        broadcast.receiveText(try JSONEncoder().encode(
+            RemoteBroadcastHello(machine: catalogued.productType, osVersion: catalogued.osVersion, orientation: .up)
+        ))
+        await fulfillment(of: [joined], timeout: 5)
+        return broadcast
     }
 }
 

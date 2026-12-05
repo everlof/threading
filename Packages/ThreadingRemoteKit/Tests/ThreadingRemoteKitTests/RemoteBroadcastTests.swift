@@ -144,6 +144,24 @@ final class RemoteBroadcastTests: XCTestCase {
         ))
     }
 
+    // MARK: The feature
+
+    func testThePhoneLooksForTheFeatureByItsSpellingAndAnOlderPhoneReadsPastIt() throws {
+        XCTAssertEqual(RemoteRESTFeature.phoneBroadcast.rawValue, "phone-broadcast")
+        // Features travel as strings, so a phone built before this one decodes the list with it
+        // and finds only the names it looks for.
+        let me = RemoteMeDTO(
+            serverProtocol: RemoteProtocolInfo(),
+            share: .init(label: "owner", scope: .all, capability: .interact, expiresAt: nil),
+            sessions: [],
+            features: [RemoteRESTFeature.simulatorSharing.rawValue, RemoteRESTFeature.phoneBroadcast.rawValue,
+                       "a-feature-from-a-newer-mac"]
+        )
+        let decoded = try JSONDecoder().decode(RemoteMeDTO.self, from: JSONEncoder().encode(me))
+        XCTAssertEqual(decoded.features?.contains(RemoteRESTFeature.phoneBroadcast.rawValue), true)
+        XCTAssertEqual(decoded.features?.contains(RemoteRESTFeature.simulatorSharing.rawValue), true)
+    }
+
     // MARK: Helpers
 
     private func encoded(_ message: RemoteBroadcastMessage) throws -> Data {

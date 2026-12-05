@@ -140,6 +140,79 @@ The toolbar's Device Logs button carries the selected hardware UDID to the windo
 router. That router moves the session's one bundled Device Logs plugin into the bottom drawer and
 retargets it, so the preview stays visible beside the log stream and no second reader is created.
 
+## Live broadcast from the phone
+
+Phase 5 of [screen sharing](../feature-drafts/screen-sharing.md#without-the-cable) lets a phone
+with no cable send its own screen: Threading Remote's broadcast extension encodes H.264 and sends
+it to this Mac. The Mac's half shipped first, on 2026-12-05 (slice 5a), tested with real H.264 the
+tests encode; the extension and the phone's **Show This iPhone** are slices 5c and 5d.
+
+**The way in.** The phone opens `/ws/broadcast/<session>`, the one route whose frames run from the
+phone to the Mac (`RemoteBroadcast` in ThreadingRemoteKit), and authenticates with the ordinary
+first `auth`. Only a paired phone's own credential may broadcast:
+`RemoteAuthorization.canBroadcastScreen` asks for an owner device's credential from its pairing
+record (`isPairedDevice`), bound to the device presenting it. A browser paired for one launch and a
+chat guest are refused (`notOwnerDevice`), and so is a chat this Mac does not show
+(`chatNotFound`). A refusal sends `broadcastRefused` and closes with 4010, after which the phone
+does not come back. Text and frames go to the socket's `PhoneBroadcastSession` on the remote
+server's queue, never by way of the main actor. A phone that has not said hello within five
+seconds is closed, and revoking the device closes the socket like any other. The route is
+reachable over Hosted Direct too, since a connection does not know its door; the extension uses
+the LAN.
+
+**Which iPhone it is.** An iOS app cannot read its own UDID, so the hello says the phone's model
+(`utsname.machine`, CoreDevice's `productType`) and its iOS version. `PhoneBroadcastBinder` asks
+CoreDevice for the iPhones it knows (one `devicectl` run, off the main actor) and
+`PhoneBroadcastBinding` binds the broadcast to the one with both: the live-video rule again, only
+when nothing else could be the phone. The phone it bound is remembered on the pairing record
+(`RemoteOwnerDeviceRecord.broadcastPhoneID`), so an iOS update keeps it. A phone this Mac has
+never seen through Xcode is `phoneUnknown`, and plugging it in once makes it known. Two identical
+phones on one iOS version are `phoneAmbiguous`, which nothing settles yet. The phone's word is
+never taken for a UDID: one paired phone could otherwise take another's screen and its agent grant.
+Once bound, the chat's iPhone tab opens on that phone through `PhoneBroadcastPresentation`, which
+the window installs at launch, and the broadcast joins `PhoneBroadcasts` under the phone's hardware
+identity, which posts `PhoneBroadcastDidChange`.
+
+**Credit is the demand.** The phone may send while fewer than six frames and 256 KiB are
+unacknowledged, the share's video credit turned round, and a frame past it ends the broadcast. The
+Mac acknowledges each frame once it is decoded or let go, so the decode queue never holds more
+than the credit. It asks for pictures (`broadcastDemand`) only while a live screen is open, and for
+a keyframe whenever one opens, again after a second if none came. A phone without demand encodes
+nothing: a hidden tab or a cable that won costs it no battery.
+
+**Decoding.** `PhoneBroadcastDecoder` decodes on the broadcast's own serial queue into
+IOSurface-backed BGRA buffers and hands out the cable's `PhysicalDeviceLiveFrame`: a `CGImage` view
+and its surface, with no copy. ReplayKit's pictures come in the sensor's orientation; the phone
+sends the orientation and VideoToolbox turns each picture upright into a reused pool, since every
+consumer assumes an upright picture. Every keyframe carries its parameter sets, so a new size makes
+a new session; a delta with nothing to build on waits for the next keyframe, and a stream over the
+16-megapixel ceiling is refused.
+
+**In the pane.** A broadcast is the iPhone tab's second way to live video, behind the same
+`openLiveScreen` (`PersistentPhysicalDeviceControl`). The cable is tried first, and the broadcast
+only when the cable has no picture, so a phone that is both cabled and broadcasting is one screen
+and the cable wins. Every consumer stays as it is, because the frames pass through `showFrame`.
+The status line says **Live broadcast**; the device chip already names the phone and the
+connection says Wi-Fi. A broadcast that starts later reaches a pane already showing that phone
+through `PhoneBroadcastDidChange`, and a phone on its broadcast that joins the cabled phones
+(`CabledIPhonePresence`) gets the cable instead. When the broadcast ends the pane goes back to
+screenshots and asks again, as for an ended cable stream. A broadcast is watch-only; control keeps
+its tooling path.
+
+**A phone never watches itself.** The screens listed to a phone, and the ones it may attach to,
+leave out the iPhone screen it is broadcasting (`ScreenShareCenter`'s `excluding:`), so its
+Workspace never offers a mirror of a mirror. Other devices watch it as any iPhone. A phone already
+watching its cabled screen when it starts broadcasting keeps that viewer until it closes.
+
+**Advertised.** `/api/me` lists `phone-broadcast` (`RemoteRESTFeature.phoneBroadcast`) only for a
+paired phone's own credential, and Show This iPhone waits for it. Features are therefore computed
+per credential; they used to come from the owner catalogue cache, so whichever owner built it
+decided every owner's list.
+
+**Known limits.** Binding runs `devicectl` for each hello, which can take seconds. Two chats that
+show the same broadcasting phone take turns, since a broadcast keeps one screen. The Mac decodes for
+its pane, and viewers get video it encodes again; forwarding the phone's own frames is slice 5e.
+
 ## The header's iPhone button
 
 A trusted iPhone on a cable puts an iPhone button in the pane header, between **Open in** and the

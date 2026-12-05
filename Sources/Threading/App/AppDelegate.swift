@@ -672,6 +672,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             ScreenSharingHost.shared.install(mainWindowController) {
                 SimulatorInputConsentController.shared.decision(for: $0)
             }
+            PhoneBroadcastPresentation.install(mainWindowController)
             BrowserViewController.phoneMirrorSourceResolver = { [weak mainWindowController] browser in
                 mainWindowController?.mirrorSource(of: browser)
             }

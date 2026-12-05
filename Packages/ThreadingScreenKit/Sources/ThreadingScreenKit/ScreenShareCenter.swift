@@ -46,13 +46,21 @@ public final class ScreenShareCenter {
     // MARK: Viewers
 
     /// The owner's screens, each with what a viewer holding this credential may do.
-    public func screens(for owner: ScreenOwnerID, canDrive: Bool) -> [RemoteSimulatorDTO] {
+    ///
+    /// `excluded` are screens the host will not show this viewer, such as the screen of the phone
+    /// it is watching from: they are not listed, and `attachViewer` refuses them.
+    public func screens(
+        for owner: ScreenOwnerID,
+        canDrive: Bool,
+        excluding excluded: Set<SharedScreenID> = []
+    ) -> [RemoteSimulatorDTO] {
         guard let resolver else { return [] }
         var seen: Set<SharedScreenID> = []
         var listed: [RemoteSimulatorDTO] = []
         for source in resolver.sharedScreens(for: owner) {
             guard let screen = source.shareScreenID,
                   let kind = screen.listedKind,
+                  !excluded.contains(screen),
                   seen.insert(screen).inserted else { continue }
             listed.append(RemoteSimulatorDTO(
                 id: screen.rawValue,
@@ -66,8 +74,9 @@ public final class ScreenShareCenter {
         return listed
     }
 
-    /// Serves one screen to the socket. False when the owner does not offer that screen or the
-    /// screen has as many viewers as it serves; the socket is told why and closed.
+    /// Serves one screen to the socket. False when the owner does not offer that screen, the host
+    /// will not show it to this viewer (`excluded`, as `screens(for:canDrive:excluding:)` takes
+    /// it), or the screen has as many viewers as it serves; the socket is told why and closed.
     @discardableResult
     public func attachViewer(
         _ channel: any ScreenShareChannel,
@@ -75,11 +84,13 @@ public final class ScreenShareCenter {
         screen: SharedScreenID,
         canDrive: Bool,
         pixelLongSide: Int,
-        codecs: [RemoteSimulatorCodec] = []
+        codecs: [RemoteSimulatorCodec] = [],
+        excluding excluded: Set<SharedScreenID> = []
     ) -> Bool {
         let key = ObjectIdentifier(channel)
         guard viewerIDsByChannel[key] == nil else { return true }
-        guard let source = resolver?.sharedScreens(for: owner).first(where: { $0.shareScreenID == screen }) else {
+        guard !excluded.contains(screen),
+              let source = resolver?.sharedScreens(for: owner).first(where: { $0.shareScreenID == screen }) else {
             refuse(channel, screen: screen, reason: .removed)
             return false
         }

@@ -393,8 +393,8 @@ own screen (phase 5).
   iPhone tab gets live pictures, behind the same `openLiveScreen` that opens the cable's video,
   and tried after it. So the id, the tab's row and menu, the agent's grant, the ring, the presenter
   and recording, and the contract suite all hold without a new source: every picture still passes
-  through `showFrame`. The tab says **Live over Wi-Fi**, and **Broadcasting from** and the phone's
-  name. A phone that is both cabled and broadcasting is one screen, and the cable wins: native
+  through `showFrame`. The tab says **Live broadcast**; its device chip already names the phone.
+  A phone that is both cabled and broadcasting is one screen, and the cable wins: native
   size at 60 fps, with nothing encoded on the phone. When the chat has no iPhone tab, the broadcast
   opens one, as the header's iPhone button does.
 - **Which iPhone it is: the Mac decides.** The tab knows a phone by its hardware UDID from
@@ -403,8 +403,9 @@ own screen (phase 5).
   its iOS version, and the Mac binds the broadcast to the one iPhone CoreDevice knows with both;
   the name can only refuse. That is the rule live video already follows: bind only when nothing
   else could be the phone. The binding is kept on the pairing record, so it survives an iOS update.
-  A phone the Mac cannot tell apart, or one it has never seen through Xcode, is refused in words on
-  both sides; plugging it in once settles which one it is. The phone's word is never taken for a
+  A phone it has never seen through Xcode is refused in words on both sides, and plugging it in
+  once makes it known. Two identical phones on one iOS version are refused too, which nothing
+  settles yet. The phone's word is never taken for a
   UDID: one paired phone could otherwise take another's screen and its agent grant.
 - **The phone encodes once.** The extension encodes H.264 with VideoToolbox and sends the
   `h264Key`/`h264Delta` frames phase 4 defined. Its memory limit (about 50 MB) leaves room for
@@ -440,7 +441,7 @@ own screen (phase 5).
   The extension decodes only the parts it needs (the Mac's address, token, pins and its own device
   id), not the record that carries WebRTC types.
 - **Everything on the phone's screen is sent**, notifications included. The phone says so once,
-  before the picker first opens, and the Mac's tab says **Broadcasting from** and the phone's name.
+  before the picker first opens, and the Mac's tab says **Live broadcast**.
 - **Watch-only.** ReplayKit carries no input, so a broadcasting phone cannot be driven from the Mac
   or from another phone.
 - **It never watches itself.** The broadcasting phone would see its own screen in its chat's
@@ -455,7 +456,7 @@ itself, which is why a share can start from it (track E).
 
 | Slice | Where | What | State |
 |---|---|---|---|
-| **5a** | Mac | Receive a broadcast: the route and its authentication, credit as demand, decoding and turning upright off the main actor, the binding kept on the pairing record, the broadcast as the iPhone tab's second live route after the cable, its words in the tab, the chat's tab opened when needed, a phone never shown its own broadcast. Tested with a synthetic H.264 stream; no phone needed | |
+| **5a** | Mac | Receive a broadcast: the route and its authentication, credit as demand, decoding and turning upright off the main actor, the binding kept on the pairing record, the broadcast as the iPhone tab's second live route after the cable, its words in the tab, the chat's tab opened when needed, a phone never shown its own broadcast. Tested with a synthetic H.264 stream; no phone needed | Shipped 2026-12-05 on the Mac: [live broadcast from the phone](../architecture/physical-iphone-pane.md#live-broadcast-from-the-phone). Nothing sends one until 5c and 5d |
 | **5b** | Phone | The paired Macs and the device id moved into the App Group's keychain group, with a migration that copies before it deletes and reads that fall back | |
 | **5c** | Phone | The extension, `ThreadingBroadcast` under `Targets/`: the sample handler, the encoder inside the memory limit, the socket with the pinned certificate, credit, keyframes, orientation and the words it ends with. A new App ID, `codes.threading.mobile.broadcast`, with the App Group; registering it is the owner's step | |
 | **5d** | Phone | **Show This iPhone** in the Workspace, behind a feature the Mac advertises, with the one-time notice and the picker | |
@@ -690,7 +691,7 @@ names, kept so earlier references hold; the table is in the proposed order.
 | **S** | Seam | [The package](#the-package): the core extracted into `ThreadingScreenKit` under its new names, with the traits, a time on every picture, a role for every consumer, the tab's row and the contract suite. No change in behaviour | | Shipped 2026-11-24: the package, the names, the Input trait, a time on every picture and the contract. Roles and the tab's row moved to B |
 | **A** | Consumer | [Show the agent](#in-the-chat), on a cabled iPhone first | S | Shipped 2026-12-04 on the Mac: [shown to the chat's agent](../architecture/simulator-sharing.md#shown-to-the-chats-agent), for every Simulator, Android device and the cabled iPhone, with the Personal trait and the `look` role. The grant is a menu row, not a prompt |
 | **B** | Consumer | [The last 30 seconds](#in-the-chat), on a Simulator and a cabled iPhone first, with consumer roles and the tab's row | S | Shipped 2026-11-26 on the Mac: [the last 30 seconds](../architecture/simulator-sharing.md#the-last-30-seconds). The Live Activity button waits for phase 5 |
-| 5 | Screen | [The phone shares itself, without the cable](#without-the-cable): a ReplayKit broadcast extension in Threading Remote, started from a chat's Workspace, arriving as that chat's iPhone over the LAN, its own H.264 forwarded | S | Designed 2026-12-05 as [slices 5a to 5f](#slices); 5a, the Mac's half, first |
+| 5 | Screen | [The phone shares itself, without the cable](#without-the-cable): a ReplayKit broadcast extension in Threading Remote, started from a chat's Workspace, arriving as that chat's iPhone over the LAN, its own H.264 forwarded | S | Designed 2026-12-05 as [slices 5a to 5f](#slices); 5a, the Mac's half, shipped 2026-12-05 |
 | **C** | Sound | [Narration](#in-the-chat), from the broadcast's microphone | 5, B | |
 | **D** | Logs | [Logs on the same clock](#in-the-chat) | B | |
 | 6 | Audience | Paired people, in the Threading app: the `screen` scope and record, the sheet, the SHARING badge, Watching now, the per-person trust setting and Ask to watch for the rest. Their app already reaches the Mac and already shows a screen, so this needs neither a public address nor a browser viewer | S | |

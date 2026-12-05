@@ -248,7 +248,6 @@ final class RemoteSessionMirrorRegistry {
         let themeCatalog: RemoteThemeCatalogDTO?
         let archivedSessions: [RemoteSessionSummaryDTO]?
         let newSessionCatalog: RemoteNewSessionCatalogDTO?
-        let features: [String]?
     }
 
     private struct CachedMeCatalogue {
@@ -726,7 +725,9 @@ final class RemoteSessionMirrorRegistry {
             themeCatalog: catalogue.themeCatalog,
             archivedSessions: catalogue.archivedSessions,
             newSessionCatalog: catalogue.newSessionCatalog,
-            features: catalogue.features,
+            // The credential's, not the catalogue's: every owner shares one catalogue, and a paired
+            // phone is told it may broadcast where a browser paired for one launch is not.
+            features: restFeatures(for: authorization),
             revision: catalogueRevision
         )
     }
@@ -891,8 +892,7 @@ final class RemoteSessionMirrorRegistry {
             theme: RemoteThemeBridge.appTheme(for: authorization),
             themeCatalog: canManageThemes(authorization) ? RemoteThemeBridge.catalog(for: authorization) : nil,
             archivedSessions: archivedSessions,
-            newSessionCatalog: newSessionCatalog,
-            features: restFeatures(for: authorization)
+            newSessionCatalog: newSessionCatalog
         )
     }
 
@@ -981,6 +981,9 @@ final class RemoteSessionMirrorRegistry {
         }
         if authorization.canViewSimulators {
             features.append(RemoteRESTFeature.simulatorSharing.rawValue)
+        }
+        if authorization.canBroadcastScreen {
+            features.append(RemoteRESTFeature.phoneBroadcast.rawValue)
         }
         if authorization.canManageHost {
             features.append(RemoteRESTFeature.projectVisibility.rawValue)

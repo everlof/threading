@@ -3,7 +3,8 @@ import IOKit
 
 // MARK: - Presence
 
-/// The trusted iPhones on a cable right now. The pane header's iPhone button follows this.
+/// The trusted iPhones on a cable right now. The pane header's iPhone button follows this, and an
+/// iPhone tab showing a phone by its broadcast hands it to the cable once it appears here.
 ///
 /// A plug only gives a USB serial number. Whether that phone trusts this Mac, and what it is
 /// called, comes from CoreDevice, so each change asks `devicectl` once. While a plugged phone is

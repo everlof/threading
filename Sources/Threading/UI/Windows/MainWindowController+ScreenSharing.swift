@@ -8,3 +8,16 @@ extension MainWindowController: SessionScreensResolving {
         displayPaneController.sharedScreens(for: sessionID)
     }
 }
+
+/// A phone's broadcast was bound to a chat. Its iPhone tab shows that phone, opened when the chat
+/// has none: on screen the way the header's iPhone button shows it, and quietly for a chat that
+/// is not on screen, whose tab is waiting when the person opens it.
+extension MainWindowController: PhoneBroadcastPresenting {
+    func showBroadcast(from phone: PhysicalDeviceID, in sessionID: SessionID) {
+        guard sessionID == currentSessionID else {
+            displayPaneController.activateRealDevice(for: sessionID, deviceID: phone)
+            return
+        }
+        showIPhone(phone)
+    }
+}

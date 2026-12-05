@@ -266,6 +266,8 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
         self.identityStore = identity
         server = RemoteAccessServer(services: services, identityProvider: identity)
         ownerDevices = RemoteOwnerDeviceRegistry(store: ownerDeviceStore)
+        // Which iPhone a paired phone broadcasts from is kept on its pairing record.
+        server.phoneBroadcastBinder = PhoneBroadcastBinder(phones: ownerDevices)
         self.guestShareStore = guestShareStore ?? Self.defaultGuestShareStore()
         hostedServiceWasInjected = hostedService != nil
         // A build that does not offer Hosted Direct holds an inert controller rather than none,
@@ -378,6 +380,7 @@ final class RemoteAccessCoordinator: RemoteInvitationRedeeming, RemoteHostComman
             mobileDiagnosticsCaptures: .shared,
             phoneMirror: PhoneMirrorCoordinator.shared,
             screenSharing: ScreenSharingHost.shared,
+            phoneBroadcasts: .shared,
             usageDashboard: { offset, count in
                 let now = Date()
                 transcriptUsage.refresh()

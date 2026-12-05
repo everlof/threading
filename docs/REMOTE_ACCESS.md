@@ -904,7 +904,10 @@ repository **Files** browser, and **Attachments** under one route so companion s
 accumulate as toolbar buttons. **Simulator** appears when the chat shows an iOS Simulator and the
 Mac advertises `RemoteRESTFeature.simulatorSharing`; it opens the device full screen over
 `/ws/simulator/<session>`, watched by any owner device and driven only where the Mac allowed iPhone
-control for that exact device ([`simulator-sharing.md`](architecture/simulator-sharing.md)). The session screen keeps a single trailing control for the same reason:
+control for that exact device ([`simulator-sharing.md`](architecture/simulator-sharing.md)). A paired phone's own
+screen arrives the other way, on `/ws/broadcast/<session>`, which only a paired phone's credential
+may open; the Mac advertises `phone-broadcast` to it
+([`physical-iphone-pane.md`](architecture/physical-iphone-pane.md#live-broadcast-from-the-phone)). The session screen keeps a single trailing control for the same reason:
 Workspace and the terminal palette are entries in that menu rather than glyphs of their own,
 because three of them plus a back button left the session's name a truncated stub at phone width.
 That control is the **account disc** (`MobileAccountDisc`) rather than an ellipsis: the

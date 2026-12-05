@@ -6,15 +6,29 @@ import os
 /// the caller requests its next frame only after publishing the last one. Input has its own
 /// worker, so a capture cannot delay a release. No network listener exists; keyboard reports
 /// cross the private pipe as bounded HID usages rather than typed text. A cabled phone is
-/// previewed through live video instead when its capture device can be identified.
+/// previewed through live video instead when its capture device can be identified, and a phone
+/// the cable cannot show through its own broadcast when it sends one.
 final class PersistentPhysicalDeviceControl: PhysicalDeviceControlling, @unchecked Sendable {
+    /// Opens the cable's live video of a phone among the phones CoreDevice lists.
+    typealias CableOpener = @Sendable (PhysicalDevice, [PhysicalDevice]) async -> PhysicalDeviceLiveScreenOpening
+
     private let fallback: any PhysicalDeviceControlling
     private let preview: PhysicalDeviceSessionPipe
     private let input: PhysicalDeviceSessionPipe
     private let legacyPreview = OSAllocatedUnfairLock(initialState: false)
+    private let broadcasts: PhoneBroadcasts
+    private let openCable: CableOpener
 
-    init(fallback: any PhysicalDeviceControlling = DevicectlPhysicalDeviceControl()) {
+    /// `broadcasts` and `openCable` are replaced by tests only, which keep broadcasts of their own
+    /// and have no cable.
+    init(
+        fallback: any PhysicalDeviceControlling = DevicectlPhysicalDeviceControl(),
+        broadcasts: PhoneBroadcasts = .shared,
+        openCable: @escaping CableOpener = { await PhysicalDeviceScreenCapture.open($0, among: $1) }
+    ) {
         self.fallback = fallback
+        self.broadcasts = broadcasts
+        self.openCable = openCable
         preview = PhysicalDeviceSessionPipe(lane: "preview")
         input = PhysicalDeviceSessionPipe(lane: "control")
     }
@@ -30,9 +44,19 @@ final class PersistentPhysicalDeviceControl: PhysicalDeviceControlling, @uncheck
     func prepareControl(of device: PhysicalDevice) async throws { try await fallback.prepareControl(of: device) }
     func preparePreview(of device: PhysicalDevice) async throws { try await fallback.preparePreview(of: device) }
     func beginInput(of device: PhysicalDevice) async throws { _ = try await input.request("ready", device: device.id) }
+
+    /// The cable first, for the phone's native size at about 60 fps. The phone's broadcast only
+    /// when the cable has no picture, so a phone that is both cabled and broadcasting is one
+    /// screen, the cable's, and its broadcast is not asked for pictures.
     func openLiveScreen(of device: PhysicalDevice, among catalogue: [PhysicalDevice]) async
         -> PhysicalDeviceLiveScreenOpening {
-        await PhysicalDeviceScreenCapture.open(device, among: catalogue)
+        let cable = await openCable(device, catalogue)
+        // An opening the pane has given up on must not ask the phone for pictures.
+        guard case .unavailable = cable, !Task.isCancelled,
+              let broadcast = broadcasts.liveScreen(for: device.id) else { return cable }
+        return .live(PhysicalDeviceLiveScreen(
+            frames: broadcast.frames, route: .broadcast, stop: { broadcast.stop() }
+        ))
     }
 
     func screenshot(of device: PhysicalDevice) async throws -> Data {

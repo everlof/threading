@@ -10,6 +10,12 @@ struct RemoteOwnerDeviceRecord: Codable, Equatable, Identifiable, Sendable {
     let displayName: String
     let pairedAt: Date
     var lastSeenAt: Date?
+    /// The hardware UDID of the iPhone this device's broadcasts were bound to, so a later
+    /// broadcast binds to it again whatever iOS version it runs by then
+    /// (`PhoneBroadcastBinding`). Absent from a record stored before broadcasts, and from a
+    /// device that has never broadcast. A value that is not a UDID is read as none rather than
+    /// failing the record, since it only ever saves a question.
+    var broadcastPhoneID: String?
 
     var authorization: RemoteAuthorization {
         RemoteAuthorization(
@@ -17,7 +23,8 @@ struct RemoteOwnerDeviceRecord: Codable, Equatable, Identifiable, Sendable {
             capability: .interact,
             scope: .allSessions,
             principal: .ownerDevice,
-            boundDeviceID: deviceID
+            boundDeviceID: deviceID,
+            isPairedDevice: true
         )
     }
 }
@@ -200,13 +207,15 @@ final class RemoteOwnerDeviceRegistry {
         var candidate = devices
         let record: RemoteOwnerDeviceRecord
         if let index = candidate.firstIndex(where: { $0.deviceID == deviceID }) {
+            // Pairing again is the same device: it keeps its record and the phone it broadcasts from.
             record = RemoteOwnerDeviceRecord(
                 id: candidate[index].id,
                 token: token,
                 deviceID: deviceID,
                 displayName: displayName,
                 pairedAt: candidate[index].pairedAt,
-                lastSeenAt: now
+                lastSeenAt: now,
+                broadcastPhoneID: candidate[index].broadcastPhoneID
             )
             candidate[index] = record
         } else {
@@ -244,6 +253,26 @@ final class RemoteOwnerDeviceRegistry {
         devices = candidate
     }
 
+    /// The iPhone this owner device's broadcasts were last bound to, if any.
+    func broadcastPhone(ofDevice deviceID: String) -> PhysicalDeviceID? {
+        devices.first { $0.deviceID == deviceID }?.broadcastPhoneID.flatMap(PhysicalDeviceID.init)
+    }
+
+    /// Keeps the iPhone this owner device broadcasts from on its pairing record. Like every change
+    /// here, it is written before it is believed: false when there is no such record or it could
+    /// not be saved, and the next broadcast then asks again.
+    @discardableResult
+    func rememberBroadcastPhone(_ phone: PhysicalDeviceID, ofDevice deviceID: String) -> Bool {
+        guard persistenceError == nil,
+              let index = devices.firstIndex(where: { $0.deviceID == deviceID }) else { return false }
+        guard devices[index].broadcastPhoneID != phone.rawValue else { return true }
+        var candidate = devices
+        candidate[index].broadcastPhoneID = phone.rawValue
+        guard persist(candidate) else { return false }
+        devices = candidate
+        return true
+    }
+
     /// `Reset Everything` is explicit authority to remove even an item that could not be
     /// decoded. Ordinary pairing and revocation stay fail-closed and never take this path.
     func deleteAllForAppReset() throws {
@@ -276,6 +305,9 @@ final class RemoteOwnerDeviceRegistry {
         }
     }
 }
+
+/// The pairing record is where the iPhone a paired device broadcasts from is kept.
+extension RemoteOwnerDeviceRegistry: PhoneBroadcastPhoneMemory {}
 
 /// Keeps hosted tests away from the developer's login Keychain and gives store policy tests a
 /// deterministic adapter.

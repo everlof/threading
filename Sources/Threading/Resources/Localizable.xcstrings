@@ -35762,6 +35762,17 @@
         }
       }
     },
+    "Live broadcast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direktsändning"
+          }
+        }
+      }
+    },
     "Live capacity, observed limit history, cost, tokens, and provider coverage." : {
       "extractionState" : "manual",
       "localizations" : {
