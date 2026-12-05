@@ -8,9 +8,12 @@ import UIKit
 /// owns its navigation and presentation, while each destination keeps the remote authorization
 /// and bounded-data rules it already had. Browser and Subagents can join this inventory without
 /// adding another session-toolbar button.
-private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable {
+enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable {
     case browser
     case simulator
+    /// This phone's own screen, sent live to the chat on the Mac. Not a destination: it opens the
+    /// system's broadcast picker (`MobileBroadcastStart`).
+    case showThisIPhone
     case review
     case files
     case attachments
@@ -22,6 +25,7 @@ private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable 
         switch self {
         case .browser: return "globe"
         case .simulator: return "iphone"
+        case .showThisIPhone: return "iphone.radiowaves.left.and.right"
         case .review: return "plus.forwardslash.minus"
         case .files: return "folder"
         case .attachments: return "paperclip"
@@ -29,15 +33,77 @@ private enum SessionWorkspaceItem: String, CaseIterable, Hashable, Identifiable 
         }
     }
 
-    var route: SessionWorkspaceRoute {
+    /// Where the row leads, for a row that leads somewhere in the Workspace.
+    var route: SessionWorkspaceRoute? {
         switch self {
         case .browser: return .browser(tabID: nil)
         case .simulator: return .simulators
+        case .showThisIPhone: return nil
         case .review: return .review
         case .files: return .files
         case .attachments: return .attachments
         case .workroom: return .workroom
         }
+    }
+}
+
+/// What the active Mac lets a chat's Workspace offer beyond its fixed rows.
+///
+/// The Workspace is presented from two places, the session screen's drawer and a conversation's
+/// result links, and is hosted outside SwiftUI's environment in both, so what it offers is
+/// carried in. Each place used to read the Mac's features itself, and the result links had fallen
+/// behind: no Simulator row there. Both build this from the model now
+/// (`init(model:notifications:)`), so a row the Mac offers is offered from either.
+struct SessionWorkspaceOffers {
+    /// `RemoteRESTFeature.attachmentThumbnails`.
+    var attachmentThumbnails = false
+    /// `RemoteRESTFeature.attachmentVideoStreaming`: movies served without a whole-file download.
+    var attachmentVideoStreaming = false
+    var workrooms: SessionWorkspaceWorkrooms?
+    /// `RemoteRESTFeature.simulatorSharing`.
+    var simulators = false
+    /// The Mac's name, for the Simulator stage's connecting line and controls.
+    var macName: String?
+    /// Show This iPhone, when this phone may send its screen to the Mac.
+    var broadcast: SessionWorkspaceBroadcast?
+}
+
+extension SessionWorkspaceOffers {
+    @MainActor
+    init(
+        model: RemoteAppModel,
+        notifications: RemoteNotificationManager,
+        embedsBroadcastExtension: Bool = MobileBroadcastPicker.isEmbedded
+    ) {
+        let features = model.me?.features ?? []
+        self.init(
+            attachmentThumbnails: features.contains(RemoteRESTFeature.attachmentThumbnails.rawValue),
+            attachmentVideoStreaming: features.contains(RemoteRESTFeature.attachmentVideoStreaming.rawValue),
+            workrooms: SessionWorkspaceWorkrooms(model: model, notifications: notifications),
+            simulators: features.contains(RemoteRESTFeature.simulatorSharing.rawValue),
+            macName: model.me?.host?.name,
+            broadcast: SessionWorkspaceBroadcast(
+                features: model.me?.features,
+                pairingID: model.activeHostID,
+                embedsExtension: embedsBroadcastExtension
+            )
+        )
+    }
+}
+
+/// What a chat's Show This iPhone row needs: the pairing the broadcast extension reads from the
+/// shared Keychain. Absent, there is no row: the Mac does not take this phone's broadcast
+/// (`RemoteRESTFeature.phoneBroadcast`, told only to a paired phone's own credential, so an older
+/// Mac and a guest never offer it), or this build carries no broadcast extension.
+struct SessionWorkspaceBroadcast: Equatable {
+    /// The active Mac's pairing record (`PairedRemoteHost.id`), which the handoff names.
+    let pairingID: String
+
+    init?(features: [String]?, pairingID: String?, embedsExtension: Bool) {
+        guard embedsExtension,
+              features?.contains(RemoteRESTFeature.phoneBroadcast.rawValue) == true,
+              let pairingID, !pairingID.isEmpty else { return nil }
+        self.pairingID = pairingID
     }
 }
 
@@ -107,17 +173,12 @@ struct SessionWorkspaceView: View {
     }
     private let loadsRemotely: Bool
     private let initialBrowserPreview: UIImage?
-    /// Whether the Mac advertised `RemoteRESTFeature.attachmentThumbnails`. Carried in rather
-    /// than read from the model, because the drawer is hosted outside SwiftUI's environment.
-    private let offersAttachmentThumbnails: Bool
-    /// Whether the Mac can serve file-backed movies without a whole-file download.
-    private let offersAttachmentVideoStreaming: Bool
-    private let workrooms: SessionWorkspaceWorkrooms?
-    /// Whether the Mac advertised `RemoteRESTFeature.simulatorSharing`, carried in like the
-    /// attachment features.
-    private let offersSimulators: Bool
-    /// The Mac's name, for the Simulator stage's connecting line and controls.
-    private let macName: String?
+    /// What the Mac offers beyond the fixed rows. Carried in rather than read from the model,
+    /// because the drawer is hosted outside SwiftUI's environment.
+    private let offers: SessionWorkspaceOffers
+    /// Show This iPhone's notice and picker, while the Workspace is open. The Workspace makes its
+    /// own; a test hands one in to watch it.
+    @StateObject private var broadcastStart: MobileBroadcastStart
 
     init(
         session: RemoteSessionSummaryDTO,
@@ -126,23 +187,17 @@ struct SessionWorkspaceView: View {
         initialWorkspace: RemoteWorkspaceDTO? = nil,
         initialDestination: RemoteNotificationDestinationDTO? = nil,
         initialRoute: SessionWorkspaceRoute? = nil,
-        offersAttachmentThumbnails: Bool = false,
-        offersAttachmentVideoStreaming: Bool = false,
-        workrooms: SessionWorkspaceWorkrooms? = nil,
-        offersSimulators: Bool = false,
-        macName: String? = nil,
+        offers: SessionWorkspaceOffers,
         loadsRemotely: Bool = true,
-        initialBrowserPreview: UIImage? = nil
+        initialBrowserPreview: UIImage? = nil,
+        broadcastStart: MobileBroadcastStart? = nil
     ) {
-        self.workrooms = workrooms
-        self.offersSimulators = offersSimulators
-        self.macName = macName
+        self.offers = offers
+        _broadcastStart = StateObject(wrappedValue: broadcastStart ?? MobileBroadcastStart())
         self.loadsRemotely = loadsRemotely
         self.initialBrowserPreview = initialBrowserPreview
         self.session = session
         self.client = client
-        self.offersAttachmentThumbnails = offersAttachmentThumbnails
-        self.offersAttachmentVideoStreaming = offersAttachmentVideoStreaming
         _activity = ObservedObject(wrappedValue: activity)
         _workspace = State(initialValue: initialWorkspace)
         let destination = initialRoute ?? SessionWorkspaceRoute.notificationDestination(initialDestination)
@@ -157,7 +212,7 @@ struct SessionWorkspaceView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List(SessionWorkspaceItem.allCases.filter(isListed)) { item in
+            List(Self.listedItems(offers: offers, simulatorCount: simulators.count)) { item in
                 Group {
                     if item == .browser {
                         Button {
@@ -172,8 +227,14 @@ struct SessionWorkspaceView: View {
                         } label: {
                             workspaceRow(item)
                         }
-                    } else {
-                        NavigationLink(value: item.route) {
+                    } else if item == .showThisIPhone, let broadcast = offers.broadcast {
+                        Button {
+                            broadcastStart.begin(pairingID: broadcast.pairingID, sessionID: session.id)
+                        } label: {
+                            workspaceRow(item)
+                        }
+                    } else if let route = item.route {
+                        NavigationLink(value: route) {
                             workspaceRow(item)
                         }
                     }
@@ -182,6 +243,14 @@ struct SessionWorkspaceView: View {
             }
             .listStyle(.plain)
             .themedSettingsPage(theme)
+            .background {
+                if offers.broadcast != nil {
+                    MobileBroadcastPickerHost(start: broadcastStart)
+                        .frame(width: MobileBroadcastPicker.side, height: MobileBroadcastPicker.side)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .navigationTitle("Workspace")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: SessionWorkspaceRoute.self) { route in
@@ -200,6 +269,17 @@ struct SessionWorkspaceView: View {
                 }
             }
         }
+        // Said once per phone, before its first picker: what the system's sheet will not say.
+        .themedAlert(
+            "Show This iPhone",
+            message: "Everything on this iPhone’s screen is sent to your Mac, notifications "
+                + "included. To stop, tap the red indicator or use Control Center.",
+            isPresented: $broadcastStart.isShowingNotice,
+            actions: [
+                ThemedDialogAction("Not now", role: .cancel) { broadcastStart.declineNotice() },
+                ThemedDialogAction("Continue") { broadcastStart.acceptNotice() },
+            ]
+        )
         // The list's `themedSettingsPage` owns this sheet's one backdrop. A second one here
         // competed for the window's motion lease and could animate behind a frozen list.
         .background(theme.ground)
@@ -232,11 +312,15 @@ struct SessionWorkspaceView: View {
         )
     }
 
-    private func isListed(_ item: SessionWorkspaceItem) -> Bool {
-        switch item {
-        case .workroom: return workrooms != nil
-        case .simulator: return offersSimulators && !simulators.isEmpty
-        case .browser, .review, .files, .attachments: return true
+    /// The rows a chat's Workspace lists, in their order: the fixed ones, and each the Mac offers.
+    static func listedItems(offers: SessionWorkspaceOffers, simulatorCount: Int) -> [SessionWorkspaceItem] {
+        SessionWorkspaceItem.allCases.filter { item in
+            switch item {
+            case .workroom: return offers.workrooms != nil
+            case .simulator: return offers.simulators && simulatorCount > 0
+            case .showThisIPhone: return offers.broadcast != nil
+            case .browser, .review, .files, .attachments: return true
+            }
         }
     }
 
@@ -249,7 +333,7 @@ struct SessionWorkspaceView: View {
             client: client,
             sessionID: session.id,
             simulator: simulator,
-            macName: macName
+            macName: offers.macName
         )
     }
 
@@ -284,16 +368,16 @@ struct SessionWorkspaceView: View {
                 session: session,
                 client: client,
                 showsCloseButton: false,
-                offersThumbnails: offersAttachmentThumbnails,
-                offersVideoStreaming: offersAttachmentVideoStreaming
+                offersThumbnails: offers.attachmentThumbnails,
+                offersVideoStreaming: offers.attachmentVideoStreaming
             )
         case .attachment(let id):
             RemoteAttachmentTargetView(
                 session: session,
                 attachmentID: id,
                 client: client,
-                offersThumbnails: offersAttachmentThumbnails,
-                offersVideoStreaming: offersAttachmentVideoStreaming
+                offersThumbnails: offers.attachmentThumbnails,
+                offersVideoStreaming: offers.attachmentVideoStreaming
             )
         case .extensionPanel(let extensionIdentifier, let panelID):
             RemoteExtensionPanelView(
@@ -303,14 +387,14 @@ struct SessionWorkspaceView: View {
                 client: client
             )
         case .workroom:
-            if let workrooms {
+            if let workrooms = offers.workrooms {
                 WorkroomInboxView(isRoot: false, openSettings: {}, sessionID: session.id,
                                   openQuestion: { path.append(.workroomQuestion(id: $0)) })
                     .environmentObject(workrooms.model)
                     .environmentObject(workrooms.notifications)
             }
         case .workroomQuestion(let id):
-            if let workrooms {
+            if let workrooms = offers.workrooms {
                 WorkroomQuestionView(questionID: id)
                     .environmentObject(workrooms.model)
                     .environmentObject(workrooms.notifications)
@@ -378,6 +462,11 @@ private struct SessionWorkspaceItemRow: View {
             itemCopy(
                 title: simulatorTitle,
                 description: Text(simulatorDescription)
+            )
+        case .showThisIPhone:
+            itemCopy(
+                title: Text("Show This iPhone"),
+                description: Text("Your screen, live in this chat on your Mac.")
             )
         case .review:
             itemCopy(

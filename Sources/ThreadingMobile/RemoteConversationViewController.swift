@@ -1143,9 +1143,7 @@ final class RemoteConversationViewController: UIViewController, UITextViewDelega
             session: connection.session, client: client,
             activity: MobileWorkspaceActivity(sessionID: connection.session.id),
             initialRoute: route,
-            offersAttachmentThumbnails: model.me?.features?.contains(RemoteRESTFeature.attachmentThumbnails.rawValue) == true,
-            offersAttachmentVideoStreaming: model.me?.features?.contains(RemoteRESTFeature.attachmentVideoStreaming.rawValue) == true,
-            workrooms: SessionWorkspaceWorkrooms(model: model, notifications: notifications)
+            offers: SessionWorkspaceOffers(model: model, notifications: notifications)
         ).mobileTheme(theme)
         present(UIHostingController(rootView: root), animated: true)
     }

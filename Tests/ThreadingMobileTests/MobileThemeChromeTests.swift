@@ -2239,6 +2239,7 @@ private struct WorkspaceSheetHost: View {
                 ),
                 client: RemoteClient(link: DemoExperience.link),
                 activity: MobileWorkspaceActivity(sessionID: "workspace-fixture"),
+                offers: SessionWorkspaceOffers(),
                 loadsRemotely: false
             )
             .mobileTheme(theme)

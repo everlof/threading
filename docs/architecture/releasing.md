@@ -1588,7 +1588,8 @@ asserts all three against the built app.
   own manifest. The widget calls none of these APIs. The broadcast extension is a binary of its
   own with its own manifest, `Targets/ThreadingBroadcast/PrivacyInfo.xcprivacy`: it reads the App
   Group's defaults (`1C8F.1`) and paces pictures by their presentation times, not `systemUptime`.
-  When Show This iPhone writes that handoff, the app's manifest needs `1C8F.1` beside `CA92.1`.
+  The app writes what the extension reads there, the chat Show This iPhone hands over, so its own
+  manifest declares `1C8F.1` beside `CA92.1`.
   Both extensions' Release binaries still reference `NSURLContentModificationDateKey`, measured
   with `nm -u` on 2026-12-05: ThreadingRemoteKit's diagnostics are linked in whole, though neither
   extension calls them. If App Store Connect reports ITMS-91053 for an extension, `C617.1` in its

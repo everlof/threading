@@ -709,6 +709,7 @@ struct RootView: View {
                 activity: workspaceDemoActivity,
                 initialWorkspace: Self.browserPreviewDemoSnapshot,
                 initialDestination: .browserTab(id: "browser-localhost"),
+                offers: SessionWorkspaceOffers(),
                 loadsRemotely: false,
                 initialBrowserPreview: Self.browserPreviewDemoImage
             )
@@ -751,7 +752,8 @@ struct RootView: View {
                 session: Self.workspaceDemoSession,
                 client: Self.workspaceDemoClient,
                 activity: workspaceDemoActivity,
-                initialWorkspace: Self.workspaceDemoSnapshot
+                initialWorkspace: Self.workspaceDemoSnapshot,
+                offers: SessionWorkspaceOffers()
             )
             .task {
                 workspaceDemoActivity.receive(RemoteWorkspaceChangedDTO(
@@ -765,8 +767,7 @@ struct RootView: View {
                 client: Self.workspaceDemoClient,
                 activity: workspaceDemoActivity,
                 initialWorkspace: Self.simulatorWorkspaceDemoSnapshot,
-                offersSimulators: true,
-                macName: "MacBook Pro",
+                offers: SessionWorkspaceOffers(simulators: true, macName: "MacBook Pro"),
                 loadsRemotely: false
             )
         case .simulatorStage(let viewOnly):

@@ -4709,6 +4709,17 @@
         }
       }
     },
+    "Continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsätt"
+          }
+        }
+      }
+    },
     "Continue Chat" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6418,6 +6429,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ethernet"
+          }
+        }
+      }
+    },
+    "Everything on this iPhone’s screen is sent to your Mac, notifications included. To stop, tap the red indicator or use Control Center." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allt på iPhonens skärm skickas till din Mac, även notiser. Stoppa genom att trycka på den röda indikatorn eller använda Kontrollcenter."
           }
         }
       }
@@ -14202,6 +14224,17 @@
         }
       }
     },
+    "Show This iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa den här iPhonen"
+          }
+        }
+      }
+    },
     "Show again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20171,6 +20204,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dina frågor"
+          }
+        }
+      }
+    },
+    "Your screen, live in this chat on your Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din skärm, live i den här chatten på din Mac."
           }
         }
       }

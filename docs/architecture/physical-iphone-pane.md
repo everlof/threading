@@ -145,8 +145,8 @@ retargets it, so the preview stays visible beside the log stream and no second r
 Phase 5 of [screen sharing](../feature-drafts/screen-sharing.md#without-the-cable) lets a phone
 with no cable send its own screen: Threading Remote's broadcast extension encodes H.264 and sends
 it to this Mac. The Mac's half shipped first, on 2026-12-05 (slice 5a), tested with real H.264 the
-tests encode. The extension followed (slice 5c, [the phone's half](#the-phones-half) below); the
-phone's **Show This iPhone**, which starts it from a chat, is slice 5d.
+tests encode. The extension followed (slice 5c, [the phone's half](#the-phones-half) below), and
+then the phone's **Show This iPhone**, which starts it from a chat's Workspace (slice 5d).
 
 **The way in.** The phone opens `/ws/broadcast/<session>`, the one route whose frames run from the
 phone to the Mac (`RemoteBroadcast` in ThreadingRemoteKit), and authenticates with the ordinary
@@ -224,6 +224,19 @@ on a Mac with `swift test` against the decoding steps above.
   chat) under one key in the App Group's defaults just before it opens the picker, and the
   extension believes it for ten minutes. It reads that pairing from the App Group's Keychain group,
   read only, and goes on only with the phone's own pairing and its pins (`BroadcastSetup`).
+- **The phone's button.** **Show This iPhone** is a row in the chat's Workspace
+  (`MobileBroadcastStart`), listed only when the active Mac advertises `phone-broadcast` and the
+  app embeds the extension. The first time, a themed alert says that everything on the screen is
+  sent, notifications included, and that the red indicator or Control Center stops it; Not now
+  leaves it for next time, and Continue marks it read on this phone. The handoff is written off
+  the main actor, naming the active pairing (`activeHostID`) and the chat, and then the picker
+  opens: an `RPSystemBroadcastPickerView` with the extension preferred and no microphone, kept
+  unseen in the Workspace's own hierarchy, whose button the row presses. What opens is iOS's
+  Start Broadcast sheet, so the app starts nothing itself. On iOS 27 the press hands the
+  extension and the microphone setting to ReplayKit's daemon and asks it for the system's
+  recording view, out of the app's process: the simulator logs `buttonPressed:` and then
+  `openControlCenterSystemRecordingView` from the Workspace's host inside a presented controller,
+  but draws no sheet, so the sheet itself is first seen on a real phone (5f).
 - **The LAN only.** The pairing's LAN doors are tried in the app's order, four seconds each, over
   an ephemeral session pinned to the Mac's certificate. A door is open once it has taken `auth`;
   the hello follows at once. Hosted Direct waits for a measurement of WebRTC against the

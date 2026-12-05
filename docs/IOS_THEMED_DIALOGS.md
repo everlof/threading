@@ -120,6 +120,11 @@ The exception is UI whose presentation and trust boundary belong to iOS. Notific
 camera, microphone and tracking permission prompts, the share sheet, document picker, and
 similar operating-system surfaces remain native and are not imitated or themed.
 
+ReplayKit's Start Broadcast sheet, which the Workspace's **Show This iPhone** opens, is one of
+them. What the app has to say before it, that everything on the screen is sent, notifications
+included, is a `themedAlert` shown once per phone (`MobileBroadcastStart`); the sheet, its
+countdown and the red indicator are the consent and stay the system's.
+
 `MobileCameraCapture` contains the still-image `UIImagePickerController` behind one full-screen
 boundary shared by UIKit and SwiftUI composers. iOS owns capture, retake and acceptance; the
 surrounding unavailable/denied/restricted notices use `themedAlert` and the presentation carries

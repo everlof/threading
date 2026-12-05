@@ -79,6 +79,15 @@ final class MobileAppStoreSubmissionTests: XCTestCase {
                 "\(entry["NSPrivacyAccessedAPIType"] ?? "an entry") declares no reason"
             )
         }
+        // The app's own defaults, and the App Group's, where Show This iPhone writes the handoff
+        // the broadcast extension reads.
+        let defaults = try XCTUnwrap(accessed.first {
+            $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults"
+        })
+        XCTAssertEqual(
+            Set(defaults["NSPrivacyAccessedAPITypeReasons"] as? [String] ?? []),
+            ["CA92.1", "1C8F.1"]
+        )
     }
 
     // MARK: - Private Methods

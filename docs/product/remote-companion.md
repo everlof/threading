@@ -65,9 +65,12 @@ device credential, and you can use it any time a device should no longer have ac
 ## Scope
 
 Remote companion gives no remote desktop access and mirrors nothing outside
-Threading. A paired owner device reaches your Threading chats and standalone
-terminals. A shared guest reaches only the one conversation or terminal you
-shared, with the capabilities its role allows.
+Threading, with one exception: your paired iPhone's own screen, sent to your
+own Mac only when you choose **Show This iPhone** in a chat's Workspace. iOS
+asks first with its own Start Broadcast sheet and shows its red indicator for
+as long as the screen is sent. A paired owner device reaches your Threading
+chats and standalone terminals. A shared guest reaches only the one
+conversation or terminal you shared, with the capabilities its role allows.
 
 ## iPhone and browser
 

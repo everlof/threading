@@ -3996,7 +3996,9 @@ when that chat runs the model it meters. The compact disc also shows the login's
 Mac supplies one; **Settings → Appearance → Account badge** can hide it. The menu still names
 the account either way. It is the same disc the New session screen wears, so it
 stays put when a draft becomes a chat. Open it and choose **Workspace** for **Browser**,
-**Review**, **Files**, and **Attachments**; a swipe in from the right edge of the session opens
+**Review**, **Files**, and **Attachments**, and for **Show This iPhone**, which sends the phone's
+own screen to the chat on the Mac ([Physical iPhone in the panel](#physical-iphone-in-the-panel));
+a swipe in from the right edge of the session opens
 the same thing. Workspace is a drawer: it slides in from the right over the chat and follows your finger
 as you pull it, leaving a sliver of the chat visible at the left edge; drag the panel back to the
 right, tap that sliver, or use its close button to put it away. An attachment opens in a gallery
@@ -4824,6 +4826,18 @@ full signal and battery), as it does in QuickTime.
 opens the phone full screen, live. It is view only, and nothing on the Mac changes that. Watching
 keeps the picture coming even while the tab is hidden, and the status line says **Shown on paired
 iPhone**. Choosing another phone or closing the tab ends the view on your iPhone.
+
+**Show this iPhone without a cable.** Your paired iPhone can also send its own screen to a chat.
+On the phone, open the chat's **Workspace** and choose **Show This iPhone**. The first time, the
+phone says that everything on its screen is sent to your Mac, notifications included. Then iOS's
+own **Start Broadcast** sheet opens with Threading chosen, and after its countdown the chat's iPhone
+tab on the Mac shows the phone live over Wi-Fi; the status line says **Live broadcast**, and the tab
+opens if the chat has none. Whatever is on the phone's screen is sent, in every app, until you stop
+it on the phone: tap the red indicator at the top of the screen, or use Control Center. It is view
+only, and when the phone is also plugged in, the cable's picture wins. The Mac needs to have seen
+the phone through Xcode once (plug it in), and the phone needs to be on the Mac's network; when
+something stands in the way, iOS ends the broadcast with a sentence saying what to do. The row is
+there only when both the Mac and the phone's app can do this.
 
 The toolbar offers the same capture and presentation controls as the Simulator:
 

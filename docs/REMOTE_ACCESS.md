@@ -919,15 +919,24 @@ continue to the next route. A coded refusal is the Mac's authoritative answer an
 In particular, a project store paused by a full disk answers `storageExhausted`; iPhone tells the
 person to free space on the Mac instead of allowing a later TLS failure to replace that cause.
 
-A session's iPhone **Workspace** gathers **Browser**, **Simulator**, **Review**, the read-only
-repository **Files** browser, and **Attachments** under one route so companion surfaces do not
+A session's iPhone **Workspace** gathers **Browser**, **Simulator**, **Show This iPhone**, **Review**,
+the read-only repository **Files** browser, and **Attachments** under one route so companion surfaces do not
 accumulate as toolbar buttons. **Simulator** appears when the chat shows an iOS Simulator and the
 Mac advertises `RemoteRESTFeature.simulatorSharing`; it opens the device full screen over
 `/ws/simulator/<session>`, watched by any owner device and driven only where the Mac allowed iPhone
 control for that exact device ([`simulator-sharing.md`](architecture/simulator-sharing.md)). A paired phone's own
 screen arrives the other way, on `/ws/broadcast/<session>`, which only a paired phone's credential
 may open; the Mac advertises `phone-broadcast` to it
-([`physical-iphone-pane.md`](architecture/physical-iphone-pane.md#live-broadcast-from-the-phone)). The session screen keeps a single trailing control for the same reason:
+([`physical-iphone-pane.md`](architecture/physical-iphone-pane.md#live-broadcast-from-the-phone)).
+The phone starts it from the Workspace's **Show This iPhone** row (`MobileBroadcastStart`), listed
+only when the active Mac advertises `phone-broadcast` and the app embeds its broadcast extension. The
+row says once that everything on the screen is sent, notifications included, hands the chat to the
+extension through the App Group's defaults (`RemoteBroadcastHandoff`) and opens iOS's broadcast
+picker, whose Start Broadcast is the consent. Both places that present the Workspace, the session
+screen's drawer and a conversation's result links, read what the Mac offers through one
+`SessionWorkspaceOffers(model:notifications:)`.
+
+The session screen keeps a single trailing control so its toolbar does not fill up either:
 Workspace and the terminal palette are entries in that menu rather than glyphs of their own,
 because three of them plus a back button left the session's name a truncated stub at phone width.
 That control is the **account disc** (`MobileAccountDisc`) rather than an ellipsis: the

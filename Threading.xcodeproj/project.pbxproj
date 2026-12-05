@@ -572,6 +572,7 @@
 				ThreadingMobile/MobileSessionActionTray.swift,
 				ThreadingMobile/MobileAccountView.swift,
 				ThreadingMobile/MobileAgentIdentity.swift,
+				ThreadingMobile/MobileBroadcastStart.swift,
 				ThreadingMobile/MobileBrowserPermissionPrompt.swift,
 				ThreadingMobile/MobileBrowserProxy.swift,
 				ThreadingMobile/MobileBrowserView.swift,
