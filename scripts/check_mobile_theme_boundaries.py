@@ -40,6 +40,8 @@ MOBILE_SOURCE_ROOT = "Sources/ThreadingMobile"
 CHROME_FILE = "MobileSettingsChrome.swift"
 THEME_ENVIRONMENT_FILE = "MobileThemeEnvironment.swift"
 DIALOG_FILE = "ThemedDialog.swift"
+# The app's extensions are checked by the same rules: the usage widget and the broadcast extension.
+EXTENSION_SOURCE_ROOTS = ("Targets/ThreadingGlance", "Targets/ThreadingBroadcast")
 
 PALETTE_INJECTION = re.compile(r"environment\s*\(\s*\\\.remoteTheme\b")
 
@@ -192,8 +194,9 @@ def main(repository: str) -> int:
     failures: list = []
     for path in sorted(root.rglob("*.swift")):
         check_file(path, str(path.relative_to(repository)), failures)
-    for path in sorted((pathlib.Path(repository) / "Targets/ThreadingGlance").rglob("*.swift")):
-        check_file(path, str(path.relative_to(repository)), failures)
+    for extension in EXTENSION_SOURCE_ROOTS:
+        for path in sorted((pathlib.Path(repository) / extension).rglob("*.swift")):
+            check_file(path, str(path.relative_to(repository)), failures)
 
     for failure in failures:
         print(failure, file=sys.stderr)

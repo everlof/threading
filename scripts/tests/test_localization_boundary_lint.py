@@ -80,6 +80,44 @@ class MobileAccessibilityLocalizationTests(unittest.TestCase):
             path.write_text("", encoding="utf-8")
 
 
+class BroadcastLocalizationTests(unittest.TestCase):
+    """The broadcast extension's sentences reach the system's alert, in its own catalogue's words."""
+
+    SENTENCE = "The Mac stopped answering, so the broadcast ended."
+
+    def test_a_sentence_missing_from_the_catalogue_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self.write_fixture(root, catalogued=False)
+
+            findings = lint.audit_broadcast(root)
+
+            self.assertEqual(len(findings), 1)
+            self.assertIn("missing broadcast key", findings[0].message)
+            self.assertEqual(findings[0].line, 2)
+
+    def test_a_translated_sentence_is_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self.write_fixture(root, catalogued=True)
+
+            self.assertEqual(lint.audit_broadcast(root), [])
+
+    def write_fixture(self, root: pathlib.Path, catalogued: bool) -> None:
+        source = root / lint.BROADCAST_SOURCE_ROOT
+        source.mkdir(parents=True)
+        (source / "Words.swift").write_text(
+            f'import Foundation\nlet lost = String(localized: "{self.SENTENCE}")\n',
+            encoding="utf-8",
+        )
+        unit = {"stringUnit": {"state": "translated", "value": "Macen slutade svara, så sändningen avslutades."}}
+        strings = {self.SENTENCE: {"localizations": {"sv": unit}}} if catalogued else {}
+        (root / lint.BROADCAST_CATALOG_PATH).write_text(
+            json.dumps({"sourceLanguage": "en", "strings": strings}),
+            encoding="utf-8",
+        )
+
+
 class CanonicalCatalogTests(unittest.TestCase):
     """The catalogues must be byte-identical to what `xcstringstool sync` would write back.
 

@@ -36,6 +36,7 @@ readonly packages=(
     ThreadingSimulatorKit
     ThreadingAndroidKit
     ThreadingScreenKit
+    ThreadingBroadcastKit
     ThreadingUsage
 )
 

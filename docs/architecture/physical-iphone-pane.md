@@ -145,7 +145,8 @@ retargets it, so the preview stays visible beside the log stream and no second r
 Phase 5 of [screen sharing](../feature-drafts/screen-sharing.md#without-the-cable) lets a phone
 with no cable send its own screen: Threading Remote's broadcast extension encodes H.264 and sends
 it to this Mac. The Mac's half shipped first, on 2026-12-05 (slice 5a), tested with real H.264 the
-tests encode; the extension and the phone's **Show This iPhone** are slices 5c and 5d.
+tests encode. The extension followed (slice 5c, [the phone's half](#the-phones-half) below); the
+phone's **Show This iPhone**, which starts it from a chat, is slice 5d.
 
 **The way in.** The phone opens `/ws/broadcast/<session>`, the one route whose frames run from the
 phone to the Mac (`RemoteBroadcast` in ThreadingRemoteKit), and authenticates with the ordinary
@@ -212,6 +213,39 @@ decided every owner's list.
 **Known limits.** Binding runs `devicectl` for each hello, which can take seconds. Two chats that
 show the same broadcasting phone take turns, since a broadcast keeps one screen. The Mac decodes for
 its pane, and viewers get video it encodes again; forwarding the phone's own frames is slice 5e.
+
+### The phone's half
+
+`ThreadingBroadcast` (`Targets/ThreadingBroadcast`) is Threading Remote's ReplayKit broadcast upload
+extension, a thin target over `Packages/ThreadingBroadcastKit`, which holds every rule and is tested
+on a Mac with `swift test` against the decoding steps above.
+
+- **Started from a chat.** The app writes `RemoteBroadcastHandoff` (the pairing record's id and the
+  chat) under one key in the App Group's defaults just before it opens the picker, and the
+  extension believes it for ten minutes. It reads that pairing from the App Group's Keychain group,
+  read only, and goes on only with the phone's own pairing and its pins (`BroadcastSetup`).
+- **The LAN only.** The pairing's LAN doors are tried in the app's order, four seconds each, over
+  an ephemeral session pinned to the Mac's certificate. A door is open once it has taken `auth`;
+  the hello follows at once. Hosted Direct waits for a measurement of WebRTC against the
+  extension's memory limit.
+- **The sender** (`BroadcastSender`) keeps this socket's rules from the other end: nothing is
+  encoded before demand; a picture is encoded only with credit, and only when no other is being
+  encoded or sent, so a picture that could not be sent is skipped before it is encoded and the
+  H.264 chain never breaks. The next frame is a keyframe after demand, a request, a resume, a turn
+  of the screen (said in `broadcastOrientation` just before it) or a frame that was not sent. At
+  most 30 frames a second, paced by the pictures' own times.
+- **The encoder** (`BroadcastEncoder`) is the Mac's video encoder's settings on ReplayKit's own
+  buffers, at the phone's full size, one at a time, with no pool or copy of its own; the hardware
+  works outside the extension's ~50 MB. A frame over the 768 KiB ceiling is not sent, and the rate
+  is halved for the keyframe after it.
+- **Ending.** A refusal, a close the Mac chose, or a lost route finishes the broadcast with a
+  sentence the person can act on (`BroadcastWords`, English and Swedish). Nothing reconnects.
+
+**Its limits.** ReplayKit delivers a picture only when the screen changes and the extension keeps
+none, so a pane opened while the phone's screen is still gets its first picture with the next
+change. Its memory, its Local Network permission and the binding have not been measured on a real
+phone yet (slice 5f). The iOS 27 SDK deprecates ReplayKit's broadcast classes in favour of
+ScreenCaptureKit; they still build for the iOS 17 target without a warning.
 
 ## The header's iPhone button
 

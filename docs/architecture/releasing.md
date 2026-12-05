@@ -1347,9 +1347,15 @@ here. The constants carry the same pointer.
 The Mac app ships through Sparkle; the iPhone app ships through App Store Connect, driven by
 fastlane (`Gemfile`, `fastlane/`) with `bundle exec fastlane ios <lane>`. The record already
 exists: **Threading Remote** (named "Threading: Remote Terminal" until 2026-09-13), Apple ID `6806755208`, SKU `threading-ios`, bundle
-`codes.threading.mobile` (widget `codes.threading.mobile.glance`), under MJUKIS AB, team
-`SMQ3E8Y57T`. Both bundle IDs carry the App Groups capability, and the app's also carries
-Associated Domains and Push. The Apple Distribution certificate the export signs with expires
+`codes.threading.mobile` (widget `codes.threading.mobile.glance`, broadcast extension
+`codes.threading.mobile.broadcast`), under MJUKIS AB, team `SMQ3E8Y57T`. All three bundle IDs carry
+the App Groups capability, and the app's also carries Associated Domains and Push. The broadcast
+extension's App ID (added 2026-12-05) is registered by the first device or TestFlight build through
+automatic signing, with the App Group in `Targets/ThreadingBroadcast.entitlements`; until then only
+Simulator builds have it. Each extension's `MARKETING_VERSION` stays equal to the app's, because App
+Store Connect refuses an extension whose version is not its app's; `CURRENT_PROJECT_VERSION` reaches
+all three from `build_for_app_store`, and `MobileBroadcastExtensionTests` asserts both for the
+broadcast. The Apple Distribution certificate the export signs with expires
 **2026-12-13**; a lapsed one fails `beta` at export, not at archive.
 
 ### Local Release installation
@@ -1579,7 +1585,14 @@ asserts all three against the built app.
   outbox, all inside the container), system boot time `35F9.1` (`systemUptime` interval
   measurement), and disk space `7D9E.1` (available storage in a report the user chooses to
   send). The statically linked packages count as this binary; `WebRTC.framework` carries its
-  own manifest. The widget calls none of these APIs. The file is excluded from the Mac target
+  own manifest. The widget calls none of these APIs. The broadcast extension is a binary of its
+  own with its own manifest, `Targets/ThreadingBroadcast/PrivacyInfo.xcprivacy`: it reads the App
+  Group's defaults (`1C8F.1`) and paces pictures by their presentation times, not `systemUptime`.
+  When Show This iPhone writes that handoff, the app's manifest needs `1C8F.1` beside `CA92.1`.
+  Both extensions' Release binaries still reference `NSURLContentModificationDateKey`, measured
+  with `nm -u` on 2026-12-05: ThreadingRemoteKit's diagnostics are linked in whole, though neither
+  extension calls them. If App Store Connect reports ITMS-91053 for an extension, `C617.1` in its
+  manifest is the answer, as it is in the app's. The file is excluded from the Mac target
   like every other `Sources/ThreadingMobile` file, which `check_target_membership.py` enforces.
 
 One thing that looks like a fourth is not. Every iOS icon PNG is RGBA with a fully opaque alpha

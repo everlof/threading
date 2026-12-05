@@ -36,11 +36,21 @@ MOBILE_SOURCE_ROOT = "Sources/ThreadingMobile"
 MOBILE_CATALOG_PATH = "Sources/ThreadingMobile/Localizable.xcstrings"
 MOBILE_INFO_CATALOG_PATH = "Sources/ThreadingMobile/ThreadingMobile-InfoPlist.xcstrings"
 WIDGET_CATALOG_PATH = "Targets/ThreadingGlance/Localizable.xcstrings"
+# The broadcast extension has its own catalogue, and its sentences reach the compiler as
+# String(localized:) literals; `audit_broadcast` checks each one has a translated entry.
+BROADCAST_SOURCE_ROOT = "Targets/ThreadingBroadcast"
+BROADCAST_CATALOG_PATH = "Targets/ThreadingBroadcast/Localizable.xcstrings"
 # Every catalogue Xcode may rewrite is kept in xcstringstool's layout. The two Localizable
 # catalogues additionally declare every entry manual; the Info.plist one keeps Xcode's own
 # extracted states because its values genuinely come from Info.plist.
-CANONICAL_CATALOG_PATHS = (CATALOG_PATH, MOBILE_CATALOG_PATH, MOBILE_INFO_CATALOG_PATH, WIDGET_CATALOG_PATH)
-MANUAL_CATALOG_PATHS = (CATALOG_PATH, MOBILE_CATALOG_PATH, WIDGET_CATALOG_PATH)
+CANONICAL_CATALOG_PATHS = (
+    CATALOG_PATH,
+    MOBILE_CATALOG_PATH,
+    MOBILE_INFO_CATALOG_PATH,
+    WIDGET_CATALOG_PATH,
+    BROADCAST_CATALOG_PATH,
+)
+MANUAL_CATALOG_PATHS = (CATALOG_PATH, MOBILE_CATALOG_PATH, WIDGET_CATALOG_PATH, BROADCAST_CATALOG_PATH)
 FORMAT_COMMAND = "python3 scripts/localization_boundary_lint.py . --format"
 REMOTE_CLIENT_ROOT = "Sources/Threading/Resources/RemoteClient"
 REMOTE_LOCALIZATION_SOURCES = (
@@ -667,6 +677,29 @@ def load_translated_catalog(
     return set(strings), findings
 
 
+BROADCAST_LOCALIZED_LITERAL = re.compile(r'String\(\s*localized:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def audit_broadcast(root: pathlib.Path) -> list[Finding]:
+    """Every sentence the broadcast extension says is in its own catalogue, translated.
+
+    The extension finishes a broadcast with a sentence ReplayKit shows in the system's alert, and a
+    key missing from the catalogue would show its English source to a Swedish reader there.
+    """
+    keys, findings = load_translated_catalog(root, BROADCAST_CATALOG_PATH)
+    for path in sorted((root / BROADCAST_SOURCE_ROOT).rglob("*.swift")):
+        source = path.read_text(encoding="utf-8")
+        relative = str(path.relative_to(root))
+        for match in BROADCAST_LOCALIZED_LITERAL.finditer(source):
+            if match.group(1) not in keys:
+                findings.append(Finding(
+                    relative,
+                    line_number(source, match.start()),
+                    f'missing broadcast key "{match.group(1)}" in {BROADCAST_CATALOG_PATH}',
+                ))
+    return findings
+
+
 MOBILE_LOCALIZING_CALLS: dict[str, tuple[str | int, ...]] = {
     "MobileRowSwipeAction": (0,),
     "ThemedDialogAction": (0,),
@@ -1063,6 +1096,7 @@ def main() -> int:
     findings.extend(audit_mobile(root))
     _, widget_findings = load_translated_catalog(root, WIDGET_CATALOG_PATH)
     findings.extend(widget_findings)
+    findings.extend(audit_broadcast(root))
     findings.extend(audit_remote_client(root))
     findings.extend(canonical_findings(root))
 

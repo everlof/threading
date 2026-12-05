@@ -121,6 +121,7 @@
 		A63100010000000000000101 /* MobileInvitationRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63100010000000000000102 /* MobileInvitationRouteTests.swift */; };
 		A6F0A0C10000000000000101 /* MobileWorkroomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F0A0C10000000000000102 /* MobileWorkroomTests.swift */; };
 		61A0CE010000000000000018 /* MobileUsageWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A0CE010000000000000019 /* MobileUsageWidgetTests.swift */; };
+		B40ADCA50000000000000010 /* MobileBroadcastExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40ADCA50000000000000011 /* MobileBroadcastExtensionTests.swift */; };
 		4D1220A00000000000000001 /* MobileMirrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1220A00000000000000002 /* MobileMirrorPolicyTests.swift */; };
 		5E1A0C000000000000000001 /* MobileSimulatorShareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A0C000000000000000002 /* MobileSimulatorShareTests.swift */; };
 		A63100010000000000000201 /* ShareChatFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63100010000000000000202 /* ShareChatFlowTests.swift */; };
@@ -197,6 +198,9 @@
 		61A0CE010000000000000003 /* ThreadingGlanceKit in Frameworks */ = {isa = PBXBuildFile; productRef = 61A0CE010000000000000002; };
 		61A0CE010000000000000004 /* ThreadingRemoteKit in Frameworks */ = {isa = PBXBuildFile; productRef = A20000010000000000000011; };
 		61A0CE010000000000000005 /* ThreadingGlance.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 61A0CE010000000000000006; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B40ADCA50000000000000001 /* ThreadingBroadcastKit in Frameworks */ = {isa = PBXBuildFile; productRef = B40ADCA50000000000000002; };
+		B40ADCA50000000000000003 /* ThreadingRemoteKit in Frameworks */ = {isa = PBXBuildFile; productRef = A20000010000000000000011; };
+		B40ADCA50000000000000004 /* ThreadingBroadcast.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B40ADCA50000000000000005; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C11B04010000000000000001 /* MobileClipboardWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B04010000000000000002 /* MobileClipboardWriterTests.swift */; };
 		C12A01010000000000000001 /* MobileSessionActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12A01010000000000000002 /* MobileSessionActionTests.swift */; };
 		4D4400010000000000000003 /* ThreadingMarkdownKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D4400010000000000000002; };
@@ -380,7 +384,7 @@
 			name = "Embed Launch Agents";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		61A0CE010000000000000008 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (61A0CE010000000000000005, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		61A0CE010000000000000008 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (61A0CE010000000000000005, B40ADCA50000000000000004, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 		4D4400010000000000000007 /* Embed Markdown Preview */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (4D4400010000000000000006, ); name = "Embed Markdown Preview"; runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXCopyFilesBuildPhase section */
 
@@ -478,6 +482,7 @@
 		A63100010000000000000102 /* MobileInvitationRouteTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileInvitationRouteTests.swift; sourceTree = "<group>"; };
 		A6F0A0C10000000000000102 /* MobileWorkroomTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileWorkroomTests.swift; sourceTree = "<group>"; };
 		61A0CE010000000000000019 /* MobileUsageWidgetTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileUsageWidgetTests.swift; sourceTree = "<group>"; };
+		B40ADCA50000000000000011 /* MobileBroadcastExtensionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileBroadcastExtensionTests.swift; sourceTree = "<group>"; };
 		4D1220A00000000000000002 /* MobileMirrorPolicyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileMirrorPolicyTests.swift; sourceTree = "<group>"; };
 		5E1A0C000000000000000002 /* MobileSimulatorShareTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileSimulatorShareTests.swift; sourceTree = "<group>"; };
 		A63100010000000000000202 /* ShareChatFlowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareChatFlowTests.swift; sourceTree = "<group>"; };
@@ -541,6 +546,7 @@
 		F2000001000000000000038 /* Threading.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Threading.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F446C4C52994905237C3BE9B /* threading-extension-helper-network.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = "threading-extension-helper-network.entitlements"; sourceTree = "<group>"; };
 		61A0CE010000000000000006 /* ThreadingGlance.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ThreadingGlance.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B40ADCA50000000000000005 /* ThreadingBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ThreadingBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C11B04010000000000000002 /* MobileClipboardWriterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileClipboardWriterTests.swift; sourceTree = "<group>"; };
 		C12A01010000000000000002 /* MobileSessionActionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileSessionActionTests.swift; sourceTree = "<group>"; };
 		4D4400010000000000000005 /* ThreadingMarkdownPreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = ThreadingMarkdownPreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -715,6 +721,7 @@
 		B1792448FB880E01F5D9086C /* Tests/ThreadingTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Tests/ThreadingTests; sourceTree = "<group>"; };
 		C0D100010000000000000003 /* Tests/ThreadingUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Tests/ThreadingUITests; sourceTree = "<group>"; };
 		61A0CE010000000000000007 /* Targets/ThreadingGlance */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Targets/ThreadingGlance; sourceTree = "<group>"; };
+		B40ADCA50000000000000006 /* Targets/ThreadingBroadcast */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Targets/ThreadingBroadcast; sourceTree = "<group>"; };
 		4D4400010000000000000008 /* Targets/ThreadingMarkdownPreview */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Targets/ThreadingMarkdownPreview; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -863,6 +870,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		61A0CE010000000000000009 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (61A0CE010000000000000003, 61A0CE010000000000000004, ); runOnlyForDeploymentPostprocessing = 0; };
+		B40ADCA50000000000000007 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B40ADCA50000000000000001, B40ADCA50000000000000003, ); runOnlyForDeploymentPostprocessing = 0; };
 		4D440001000000000000000A /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (4D4400010000000000000004, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
@@ -980,6 +988,7 @@
 				A63100010000000000000102 /* MobileInvitationRouteTests.swift */,
 				A6F0A0C10000000000000102 /* MobileWorkroomTests.swift */,
 				61A0CE010000000000000019 /* MobileUsageWidgetTests.swift */,
+				B40ADCA50000000000000011 /* MobileBroadcastExtensionTests.swift */,
 				4D1220A00000000000000002 /* MobileMirrorPolicyTests.swift */,
 				5E1A0C000000000000000002 /* MobileSimulatorShareTests.swift */,
 				A63100010000000000000202 /* ShareChatFlowTests.swift */,
@@ -1095,6 +1104,7 @@
 				5CC000010000000000000003 /* Bundled scc */,
 				A20000010000000000000014 /* Sources/ThreadingMobile */,
 				61A0CE010000000000000007 /* Targets/ThreadingGlance */,
+				B40ADCA50000000000000006 /* Targets/ThreadingBroadcast */,
 				A20000010000000000000015 /* Sources/Threading/AppIcon.icon */,
 				B70000010000000000000001 /* Sources/Threading/Resources/Fonts */,
 				F5000001000000000000020 /* Products */,
@@ -1119,6 +1129,7 @@
 				F2000001000000000000038 /* Threading.app */,
 				A20000010000000000000002 /* ThreadingMobile.app */,
 				61A0CE010000000000000006 /* ThreadingGlance.appex */,
+				B40ADCA50000000000000005 /* ThreadingBroadcast.appex */,
 				72E4FC8EDC79F143EA49545C /* ThreadingTests.xctest */,
 				D2E000010000000000000002 /* ThreadingNotificationE2ETests.xctest */,
 				B20000010000000000000005 /* ThreadingMobileTests.xctest */,
@@ -1383,6 +1394,7 @@
 			);
 			dependencies = (
 				61A0CE01000000000000000E /* ThreadingGlance */,
+				B40ADCA5000000000000000E /* ThreadingBroadcast */,
 			);
 			fileSystemSynchronizedGroups = (
 				A20000010000000000000014 /* Sources/ThreadingMobile */,
@@ -1563,6 +1575,19 @@
             productReference = 61A0CE010000000000000006;
             productType = "com.apple.product-type.app-extension";
         };
+		B40ADCA5000000000000000A /* ThreadingBroadcast */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = B40ADCA5000000000000000B;
+            buildPhases = (B40ADCA50000000000000008, B40ADCA50000000000000007, B40ADCA50000000000000009, );
+            buildRules = ();
+            dependencies = ();
+            fileSystemSynchronizedGroups = (B40ADCA50000000000000006, );
+            name = ThreadingBroadcast;
+            packageProductDependencies = (B40ADCA50000000000000002, A20000010000000000000011, );
+            productName = ThreadingBroadcast;
+            productReference = B40ADCA50000000000000005;
+            productType = "com.apple.product-type.app-extension";
+        };
 		4D440001000000000000000C /* ThreadingMarkdownPreview */ = {
             isa = PBXNativeTarget;
             buildConfigurationList = 4D440001000000000000000D;
@@ -1624,6 +1649,7 @@
 				4D4400010000000000000001 /* ThreadingMarkdownKit */,
 				E50000010000000000000020 /* XCRemoteSwiftPackageReference "sentry-cocoa" */,
 				61A0CE010000000000000011 /* ThreadingGlanceKit */,
+				B40ADCA5000000000000000F /* ThreadingBroadcastKit */,
 				F4000001000000000000002 /* XCLocalSwiftPackageReference "Packages/Vendor/SwiftTerm" */,
 				F4000001000000000000004 /* XCLocalSwiftPackageReference "Packages/Vendor/ThinkingOrbs" */,
 				F4000001000000000000006 /* XCLocalSwiftPackageReference "Packages/Vendor/LabelMorph" */,
@@ -1652,6 +1678,7 @@
 			targets = (
 				4D440001000000000000000C /* ThreadingMarkdownPreview */,
 				61A0CE01000000000000000C /* ThreadingGlance */,
+				B40ADCA5000000000000000A /* ThreadingBroadcast */,
 				F6000001000000000000001 /* Threading */,
 				7C000009000000000000E001 /* DeviceLogsPlugin */,
 				7C00000B000000000000E001 /* T3NavigatorPlugin */,
@@ -1720,6 +1747,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		61A0CE01000000000000000B /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B40ADCA50000000000000009 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		4D440001000000000000000B /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
@@ -2007,6 +2035,7 @@
 				A63100010000000000000101 /* MobileInvitationRouteTests.swift in Sources */,
 				A6F0A0C10000000000000101 /* MobileWorkroomTests.swift in Sources */,
 				61A0CE010000000000000018 /* MobileUsageWidgetTests.swift in Sources */,
+				B40ADCA50000000000000010 /* MobileBroadcastExtensionTests.swift in Sources */,
 				4D1220A00000000000000001 /* MobileMirrorPolicyTests.swift in Sources */,
 				5E1A0C000000000000000001 /* MobileSimulatorShareTests.swift in Sources */,
 				A63100010000000000000201 /* ShareChatFlowTests.swift in Sources */,
@@ -2116,6 +2145,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		61A0CE01000000000000000A /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B40ADCA50000000000000008 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		4D4400010000000000000009 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
@@ -2206,6 +2236,7 @@
 			targetProxy = D2E000010000000000000007 /* PBXContainerItemProxy */;
 		};
 		61A0CE01000000000000000E /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 61A0CE01000000000000000C /* ThreadingGlance */; };
+		B40ADCA5000000000000000E /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = B40ADCA5000000000000000A /* ThreadingBroadcast */; };
 		4D4400010000000000000010 /* Markdown Preview Dependency */ = {isa = PBXTargetDependency; target = 4D440001000000000000000C; };
 /* End PBXTargetDependency section */
 
@@ -3271,6 +3302,62 @@
             };
             name = Release;
         };
+		B40ADCA5000000000000000C /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_ENTITLEMENTS = Targets/ThreadingBroadcast.entitlements;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                DEVELOPMENT_TEAM = SMQ3E8Y57T;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = "Targets/ThreadingBroadcast-Info.plist";
+                INFOPLIST_KEY_CFBundleDisplayName = Threading;
+                INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Threading connects to your Mac over Wi-Fi to show and control your chats.";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = codes.threading.mobile.broadcast;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SKIP_INSTALL = YES;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SUPPORTS_MACCATALYST = NO;
+                SWIFT_EMIT_LOC_STRINGS = YES;
+                SWIFT_STRICT_CONCURRENCY = complete;
+                SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+		B40ADCA5000000000000000D /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_ENTITLEMENTS = Targets/ThreadingBroadcast.entitlements;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                DEVELOPMENT_TEAM = SMQ3E8Y57T;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = "Targets/ThreadingBroadcast-Info.plist";
+                INFOPLIST_KEY_CFBundleDisplayName = Threading;
+                INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Threading connects to your Mac over Wi-Fi to show and control your chats.";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = codes.threading.mobile.broadcast;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SKIP_INSTALL = YES;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SUPPORTS_MACCATALYST = NO;
+                SWIFT_EMIT_LOC_STRINGS = YES;
+                SWIFT_STRICT_CONCURRENCY = complete;
+                SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Release;
+        };
 		4D440001000000000000000E /* Debug */ = {
             isa = XCBuildConfiguration;
             buildSettings = {
@@ -3485,6 +3572,7 @@
 			defaultConfigurationName = Release;
 		};
 		61A0CE01000000000000000D = {isa = XCConfigurationList; buildConfigurations = (61A0CE01000000000000000F, 61A0CE010000000000000010, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		B40ADCA5000000000000000B = {isa = XCConfigurationList; buildConfigurations = (B40ADCA5000000000000000C, B40ADCA5000000000000000D, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		4D440001000000000000000D /* Preview configuration list */ = {isa = XCConfigurationList; buildConfigurations = (4D440001000000000000000E, 4D440001000000000000000F, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
@@ -3560,6 +3648,7 @@
 			relativePath = Packages/Vendor/BorderBeamKit;
 		};
 		61A0CE010000000000000011 /* ThreadingGlanceKit */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/ThreadingGlanceKit; };
+		B40ADCA5000000000000000F /* ThreadingBroadcastKit */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/ThreadingBroadcastKit; };
 		4D4400010000000000000001 /* ThreadingMarkdownKit */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/ThreadingMarkdownKit; };
 /* End XCLocalSwiftPackageReference section */
 
@@ -3748,6 +3837,7 @@
 			productName = BorderBeamKit;
 		};
 		61A0CE010000000000000002 /* ThreadingGlanceKit */ = {isa = XCSwiftPackageProductDependency; productName = ThreadingGlanceKit; };
+		B40ADCA50000000000000002 /* ThreadingBroadcastKit */ = {isa = XCSwiftPackageProductDependency; productName = ThreadingBroadcastKit; };
 		4D4400010000000000000002 /* ThreadingMarkdownKit */ = {isa = XCSwiftPackageProductDependency; productName = ThreadingMarkdownKit; };
 		4D44000100000000000000A2 /* ThreadingMarkdownModel */ = {isa = XCSwiftPackageProductDependency; productName = ThreadingMarkdownModel; };
 /* End XCSwiftPackageProductDependency section */

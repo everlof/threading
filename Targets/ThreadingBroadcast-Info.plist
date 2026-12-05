@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <!--
+        ReplayKit's broadcast upload extension, handed sample buffers. The display name the system
+        picker shows, and the Local Network wording, come from the target's INFOPLIST_KEY_ build
+        settings, which Xcode merges into this file. It sits beside the target's folder for the
+        reason Sources/ThreadingMobile-Info.plist gives.
+    -->
+    <key>NSExtension</key><dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.broadcast-services-upload</string>
+        <key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).SampleHandler</string>
+        <key>RPBroadcastProcessMode</key><string>RPBroadcastProcessModeSampleBuffer</string>
+    </dict>
+</dict></plist>

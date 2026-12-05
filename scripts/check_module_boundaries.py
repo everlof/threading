@@ -43,6 +43,13 @@ MODULE_BOUNDARIES = {
         {"Foundation", "Accelerate", "AVFoundation", "CoreGraphics", "CoreMedia", "CoreVideo", "ImageIO",
          "os", "ThreadingRemoteKit", "UniformTypeIdentifiers", "VideoToolbox"},
     ),
+    "ThreadingBroadcastKit": (
+        pathlib.Path("Packages/ThreadingBroadcastKit/Sources/ThreadingBroadcastKit"),
+        # The broadcast extension's tested half encodes and keeps the wire's rules. ReplayKit, UIKit
+        # and the Keychain stay in the extension's own target, and WebRTC stays out of a process
+        # with a memory limit of about 50 MB.
+        {"Foundation", "CoreMedia", "CoreVideo", "os", "ThreadingRemoteKit", "VideoToolbox"},
+    ),
     "Threading/Application": (
         pathlib.Path("Sources/Threading/Application"),
         {

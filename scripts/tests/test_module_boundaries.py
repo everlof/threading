@@ -22,6 +22,7 @@ class ModuleBoundaryTests(unittest.TestCase):
         self.controller_runtime = self.root / "Targets/Controller/Sources/ControllerRuntime"
         self.usage = self.root / "Packages/ThreadingUsage/Sources/ThreadingUsage"
         self.screen = self.root / "Packages/ThreadingScreenKit/Sources/ThreadingScreenKit"
+        self.broadcast = self.root / "Packages/ThreadingBroadcastKit/Sources/ThreadingBroadcastKit"
         self.domain.mkdir(parents=True)
         self.application.mkdir(parents=True)
         self.pty_host.mkdir(parents=True)
@@ -29,6 +30,7 @@ class ModuleBoundaryTests(unittest.TestCase):
         self.controller_runtime.mkdir(parents=True)
         self.usage.mkdir(parents=True)
         self.screen.mkdir(parents=True)
+        self.broadcast.mkdir(parents=True)
         (self.usage / "Ledger.swift").write_text("import Foundation\nimport Darwin\n", encoding="utf-8")
         (self.controller / "Store.swift").write_text(
             "import Foundation\nimport CControllerSQLite\n", encoding="utf-8"
@@ -107,6 +109,25 @@ class ModuleBoundaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Leak.swift imports AppKit", result.stderr)
         self.assertIn("Leak.swift imports Threading;", result.stderr)
+        self.assertNotIn("Encoder.swift", result.stderr)
+
+    def test_the_broadcast_kit_encodes_without_replaykit_or_uikit(self) -> None:
+        """The broadcast extension's tested half runs on a Mac with `swift test`; ReplayKit and
+        UIKit belong to the extension's own target, and WebRTC to no process with its memory
+        limit."""
+        (self.broadcast / "Encoder.swift").write_text(
+            "import CoreMedia\nimport VideoToolbox\nimport ThreadingRemoteKit\nimport os\n", encoding="utf-8"
+        )
+        (self.broadcast / "Leak.swift").write_text(
+            "import ReplayKit\nimport UIKit\nimport WebRTC\n", encoding="utf-8"
+        )
+
+        result = self.run_checker()
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Leak.swift imports ReplayKit", result.stderr)
+        self.assertIn("Leak.swift imports UIKit", result.stderr)
+        self.assertIn("Leak.swift imports WebRTC", result.stderr)
         self.assertNotIn("Encoder.swift", result.stderr)
 
     def test_controller_cannot_import_pty_or_app_services(self) -> None:

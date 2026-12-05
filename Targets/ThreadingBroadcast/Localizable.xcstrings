@@ -1,0 +1,295 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "A newer broadcast from this iPhone took this one’s place." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A newer broadcast from this iPhone took this one’s place."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En nyare sändning från den här iPhonen tog den här sändningens plats."
+          }
+        }
+      }
+    },
+    "Only an iPhone paired as one of your own devices can show its screen on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only an iPhone paired as one of your own devices can show its screen on the Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara en iPhone som är parkopplad som en av dina egna enheter kan visa sin skärm på Macen."
+          }
+        }
+      }
+    },
+    "Start showing this iPhone from a chat in Threading: open the chat’s Workspace and tap Show This iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start showing this iPhone from a chat in Threading: open the chat’s Workspace and tap Show This iPhone."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Börja visa den här iPhonen från en chatt i Threading: öppna chattens arbetsyta och tryck på Visa den här iPhonen."
+          }
+        }
+      }
+    },
+    "The Mac doesn’t know this iPhone yet. Connect it to the Mac with a cable once so Xcode can see it, then try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac doesn’t know this iPhone yet. Connect it to the Mac with a cable once so Xcode can see it, then try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen känner inte igen den här iPhonen ännu. Anslut den till Macen med en kabel en gång så att Xcode ser den, och försök sedan igen."
+          }
+        }
+      }
+    },
+    "The Mac hasn’t given this iPhone its address on your network yet. Open Threading on the Mac’s Wi-Fi, then try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac hasn’t given this iPhone its address on your network yet. Open Threading on the Mac’s Wi-Fi, then try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen har ännu inte gett den här iPhonen sin adress i ditt nätverk. Öppna Threading när du är på Macens Wi-Fi och försök sedan igen."
+          }
+        }
+      }
+    },
+    "The Mac knows more than one iPhone of this model on this iOS version, so it can’t tell which one this is." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac knows more than one iPhone of this model on this iOS version, so it can’t tell which one this is."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen känner till fler än en iPhone av den här modellen med den här iOS-versionen, så den kan inte avgöra vilken det här är."
+          }
+        }
+      }
+    },
+    "The Mac no longer accepts this iPhone. Pair it again in Threading." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac no longer accepts this iPhone. Pair it again in Threading."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen godtar inte längre den här iPhonen. Parkoppla den igen i Threading."
+          }
+        }
+      }
+    },
+    "The Mac no longer has this chat. Open the chat in Threading and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac no longer has this chat. Open the chat in Threading and try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen har inte längre den här chatten. Öppna chatten i Threading och försök igen."
+          }
+        }
+      }
+    },
+    "The Mac stopped answering, so the broadcast ended." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac stopped answering, so the broadcast ended."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen slutade svara, så sändningen avslutades."
+          }
+        }
+      }
+    },
+    "The Mac stopped the broadcast because something went wrong. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac stopped the broadcast because something went wrong. Try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen stoppade sändningen eftersom något gick fel. Försök igen."
+          }
+        }
+      }
+    },
+    "The Mac turned away too many attempts. Wait a minute, then try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac turned away too many attempts. Wait a minute, then try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macen avvisade för många försök. Vänta en minut och försök sedan igen."
+          }
+        }
+      }
+    },
+    "The broadcast was ended on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The broadcast was ended on the Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sändningen avslutades på Macen."
+          }
+        }
+      }
+    },
+    "The computer that answered isn’t the Mac this iPhone is paired with, so nothing was sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The computer that answered isn’t the Mac this iPhone is paired with, so nothing was sent."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datorn som svarade är inte den Mac som den här iPhonen är parkopplad med, så inget skickades."
+          }
+        }
+      }
+    },
+    "This iPhone isn’t paired with that Mac any more. Pair it again in Threading." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This iPhone isn’t paired with that Mac any more. Pair it again in Threading."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här iPhonen är inte längre parkopplad med den Macen. Parkoppla den igen i Threading."
+          }
+        }
+      }
+    },
+    "Threading couldn’t reach the Mac. Check that this iPhone is on the Mac’s Wi-Fi and that Threading is open on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading couldn’t reach the Mac. Check that this iPhone is on the Mac’s Wi-Fi and that Threading is open on the Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading kunde inte nå Macen. Kontrollera att den här iPhonen är på Macens Wi-Fi och att Threading är öppet på Macen."
+          }
+        }
+      }
+    },
+    "Threading couldn’t read this iPhone’s pairing. Open Threading, then try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading couldn’t read this iPhone’s pairing. Open Threading, then try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading kunde inte läsa den här iPhonens parkoppling. Öppna Threading och försök sedan igen."
+          }
+        }
+      }
+    },
+    "Update Threading on this iPhone and on the Mac to show this iPhone there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Threading on this iPhone and on the Mac to show this iPhone there."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdatera Threading på den här iPhonen och på Macen för att kunna visa den här iPhonen där."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
