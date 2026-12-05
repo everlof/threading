@@ -872,7 +872,12 @@ final class RemoteAppModel: ObservableObject {
         }
         let task = Task { @MainActor [weak self] () -> Bool in
             guard let self else { return false }
+            // The device id is settled beside the pairings, off the main actor and while the
+            // phone is unlocked: its first read may move it into the App Group's Keychain group,
+            // which is Keychain work a request building on the main actor should not wait for.
+            let identity = Task.detached(priority: .userInitiated) { _ = RemoteDeviceIdentity.current }
             let result = await store.reload()
+            await identity.value
             guard protectedDataAvailable() else {
                 store.suspendWrites()
                 return false

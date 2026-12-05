@@ -6,7 +6,7 @@ public enum UsageGlanceStoreError: Error { case unavailable, unsupportedVersion,
 /// The app is the only writer. WidgetKit and App Intent queries use read() exclusively.
 /// File and codec work is isolated here, never on the phone's main actor.
 public actor UsageGlanceStore {
-    public static let appGroup = "group.codes.threading.mobile"
+    public static let appGroup = RemoteAppGroup.identifier
     public static let widgetKind = "ThreadingUsage"
     public static let maximumBytes = 128 * 1024
     public static let shared = UsageGlanceStore()

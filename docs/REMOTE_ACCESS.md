@@ -250,6 +250,26 @@ A Keychain that cannot be read yet (before the first unlock) is never written ov
 uses the UserDefaults copy for now and asks again, so the id a reinstall depends on cannot be
 replaced by one minted while the phone was locked.
 
+**Both items live in the App Group's Keychain group** (`group.codes.threading.mobile`,
+`RemoteAppGroup` in ThreadingRemoteKit), so the broadcast extension reads the app's pairing and
+device id instead of holding a credential of its own, and the Mac's revocation ends a broadcast
+too. On iOS an App Group is a Keychain access group every target in it can read; the app's own
+group, where every build before 2026-12-05 wrote, is readable by the app alone. Each item moves on
+its first read (`MobileSharedKeychainItem`): the read asks the shared group first and, only when
+the item is not there, looks in the app's own, copies what it finds into the shared group, reads
+the copy back, and deletes the original only once the copy holds the same bytes. A step that
+fails leaves the original in place and in use, and the next launch tries again. An error from
+either group is never "not there", so a locked phone neither loses its pairings nor mints an id.
+Writes go to the shared group only, with the same accessibility as before. An older build still
+finds both items after the move, because a query that names no group searches every group the
+app is in. The paired Macs move
+inside the restoring read, which keeps writes closed until it validates; the device id moves under
+its own lock, settled beside that read and off the main actor. A copy that differs from the
+shared one is left where it is: it is older than the app's last write and nothing reads it. An
+extension decodes the paired Macs with `RemoteSharedPairing`, which reads the address, bearer,
+LAN doors and pins and ignores the hosted credential's WebRTC types, and it never writes either
+item.
+
 **The owner links a Mac from the iPhone** (Settings → Threading Account, signed in with
 Apple). Over their existing owner connection the iPhone asks the Mac for a link code
 (`POST /api/hosted-link-code`, owner devices only); the Mac's host credential gets a one-use,

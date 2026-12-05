@@ -23,6 +23,7 @@ enum MobileDiagnosticSurface: String {
     case browserTabs = "browser_tabs"
     case browserPreview = "browser_preview"
     case continuityStorage = "continuity_storage"
+    case deviceIdentityStorage = "device_identity_storage"
     case extensionPanelLoad = "extension_panel_load"
     case extensionPanelAction = "extension_panel_action"
     case gitReview = "git_review"

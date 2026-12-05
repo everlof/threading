@@ -435,11 +435,11 @@ own screen (phase 5).
   WebRTC stack's memory against the extension's limit. The app cannot relay for the extension,
   since iOS suspends it while the person is in another app.
 - **No credential of its own.** The extension reads the app's pairing, so the Mac's existing
-  revocation ends a broadcast too. Today the paired Macs and the device id are in the app's own
-  keychain group, which an extension cannot read; slice 5b moves both into the App Group's
+  revocation ends a broadcast too. The paired Macs and the device id were in the app's own
+  keychain group, which an extension cannot read; slice 5b moved both into the App Group's
   keychain group, `group.codes.threading.mobile`, with a migration that copies before it deletes.
   The extension decodes only the parts it needs (the Mac's address, token, pins and its own device
-  id), not the record that carries WebRTC types.
+  id) with `RemoteSharedPairing`, not the record that carries WebRTC types.
 - **Everything on the phone's screen is sent**, notifications included. The phone says so once,
   before the picker first opens, and the Mac's tab says **Live broadcast**.
 - **Watch-only.** ReplayKit carries no input, so a broadcasting phone cannot be driven from the Mac
@@ -457,7 +457,7 @@ itself, which is why a share can start from it (track E).
 | Slice | Where | What | State |
 |---|---|---|---|
 | **5a** | Mac | Receive a broadcast: the route and its authentication, credit as demand, decoding and turning upright off the main actor, the binding kept on the pairing record, the broadcast as the iPhone tab's second live route after the cable, its words in the tab, the chat's tab opened when needed, a phone never shown its own broadcast. Tested with a synthetic H.264 stream; no phone needed | Shipped 2026-12-05 on the Mac: [live broadcast from the phone](../architecture/physical-iphone-pane.md#live-broadcast-from-the-phone). Nothing sends one until 5c and 5d |
-| **5b** | Phone | The paired Macs and the device id moved into the App Group's keychain group, with a migration that copies before it deletes and reads that fall back | |
+| **5b** | Phone | The paired Macs and the device id moved into the App Group's keychain group, with a migration that copies before it deletes and reads that fall back | Built 2026-12-05: [both items in the App Group's group](../REMOTE_ACCESS.md#pair-an-iphone), and `RemoteSharedPairing` for the extension. Tested against a two-group fake Keychain and once against the simulator's |
 | **5c** | Phone | The extension, `ThreadingBroadcast` under `Targets/`: the sample handler, the encoder inside the memory limit, the socket with the pinned certificate, credit, keyframes, orientation and the words it ends with. A new App ID, `codes.threading.mobile.broadcast`, with the App Group; registering it is the owner's step | |
 | **5d** | Phone | **Show This iPhone** in the Workspace, behind a feature the Mac advertises, with the one-time notice and the picker | |
 | **5e** | Both | Forwarding: the Frames trait, the phone's own H.264 to video viewers and the ring, keyframe requests to the phone coalesced | |

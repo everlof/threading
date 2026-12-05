@@ -621,6 +621,7 @@
 				ThreadingMobile/MobileSettingsKit.swift,
 				ThreadingMobile/MobileSettingsView.swift,
 				ThreadingMobile/MobileSecretApprovals.swift,
+				ThreadingMobile/MobileSharedKeychain.swift,
 				ThreadingMobile/MobileSocketRecoveryBackoff.swift,
 				ThreadingMobile/MobileSystemShareSheet.swift,
 				ThreadingMobile/MobileTerminalFontSize.swift,

@@ -495,12 +495,10 @@ struct RemoteHostConnectionCandidate: Equatable, Sendable {
     }
 }
 
-/// Capability links are credentials, so paired Macs live in Keychain rather than UserDefaults.
+/// Capability links are credentials, so paired Macs live in Keychain rather than UserDefaults: in
+/// the App Group's group, where the broadcast extension reads them (`MobileSharedKeychainItem`).
 @MainActor
 final class RemoteHostStore {
-    private nonisolated static let service = "codes.threading.mobile.remote-hosts"
-    private nonisolated static let account = "paired-hosts-v1"
-
     enum StoreError: LocalizedError, Sendable {
         case keychain(OSStatus)
         case unreadable
@@ -526,15 +524,38 @@ final class RemoteHostStore {
     private(set) var writesAllowed = false
 
     init(
-        reader: @escaping Reader = { RemoteHostStore.readKeychain() },
-        writer: @escaping Writer = { try RemoteHostStore.writeKeychain($0) }
+        reader: @escaping Reader = { RemoteHostStore.readKeychain(RemoteHostStore.keychainItem()) },
+        writer: @escaping Writer = { try RemoteHostStore.writeKeychain($0, to: RemoteHostStore.keychainItem()) }
     ) {
         self.reader = reader
         self.writer = writer
     }
 
+    /// The same store over a Keychain a test controls, groups and failures included.
+    convenience init(keychain: any MobileKeychainAccessing) {
+        let item = Self.keychainItem(keychain)
+        self.init(reader: { Self.readKeychain(item) }, writer: { try Self.writeKeychain($0, to: item) })
+    }
+
+    private nonisolated static func keychainItem(
+        _ keychain: any MobileKeychainAccessing = SystemMobileKeychain()
+    ) -> MobileSharedKeychainItem {
+        MobileSharedKeychainItem(
+            item: .pairedHosts,
+            // The bearer grants interactive access to agent sessions and the app only needs it
+            // while the user is actively using the unlocked device.
+            accessibility: .whenUnlockedThisDeviceOnly,
+            surface: .hostStorage,
+            keychain: keychain
+        )
+    }
+
     /// One Keychain item, decoded off-main. Callers coalesce lifecycle recovery attempts.
+    ///
+    /// Writes stay closed until the read validates, so no save overlaps it or the move into the
+    /// App Group's group that a first read makes.
     func reload() async -> Result<[PairedRemoteHost], StoreError> {
+        writesAllowed = false
         let reader = reader
         let result = await Task.detached(priority: .userInitiated) {
             Self.decode(reader())
@@ -570,20 +591,14 @@ final class RemoteHostStore {
         }
     }
 
-    private nonisolated static func readKeychain() -> Result<Data?, StoreError> {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: Self.account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return .success(nil) }
-        guard status == errSecSuccess else { return .failure(.keychain(status)) }
-        guard let data = result as? Data else { return .failure(.unreadable) }
-        return .success(data)
+    /// Missing means no pairing in either group. An error from either is a failure, never an
+    /// empty list, so it cannot open writes over pairings it could not see.
+    private nonisolated static func readKeychain(_ item: MobileSharedKeychainItem) -> Result<Data?, StoreError> {
+        switch item.read() {
+        case let .found(data): return .success(data)
+        case .missing: return .success(nil)
+        case let .unavailable(status): return .failure(.keychain(status))
+        }
     }
 
     func suspendWrites() { writesAllowed = false }
@@ -600,39 +615,15 @@ final class RemoteHostStore {
         try writer(data)
     }
 
-    private static func writeKeychain(_ data: Data) throws {
-        let match: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: Self.account,
-        ]
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            // The bearer grants interactive access to agent sessions and the app only needs it
-            // while the user is actively using the unlocked device.
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        ]
-
-        let status = SecItemUpdate(match as CFDictionary, attributes as CFDictionary)
-        if status == errSecSuccess { return }
-        guard status == errSecItemNotFound else {
+    private static func writeKeychain(_ data: Data, to item: MobileSharedKeychainItem) throws {
+        let status = item.write(data)
+        guard status == errSecSuccess else {
             MobileDiagnostics.logFailure(
                 .hostStorage,
                 domain: .keychain,
                 code: Int(status)
             )
             throw StoreError.keychain(status)
-        }
-        var add = match
-        attributes.forEach { add[$0.key] = $0.value }
-        let addStatus = SecItemAdd(add as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            MobileDiagnostics.logFailure(
-                .hostStorage,
-                domain: .keychain,
-                code: Int(addStatus)
-            )
-            throw StoreError.keychain(addStatus)
         }
     }
 }

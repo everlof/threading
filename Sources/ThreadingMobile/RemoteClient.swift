@@ -20,42 +20,37 @@ enum RemoteDeviceIdentityRead: Equatable {
     case unavailable
 }
 
+/// The id's item is in the App Group's Keychain group, where the broadcast extension reads the id
+/// its grants are bound to. The first read moves it there from the app's own group, unchanged
+/// (`MobileSharedKeychainItem`).
 struct SystemRemoteDeviceIdentityKeychain: RemoteDeviceIdentityKeychain {
-    private static let service = "codes.threading.mobile.device-identity"
-    private static let account = "device-id-v1"
+    private let item: MobileSharedKeychainItem
+
+    init(keychain: any MobileKeychainAccessing = SystemMobileKeychain()) {
+        item = MobileSharedKeychainItem(
+            item: .deviceIdentity,
+            // Readable while locked after the first unlock: a notification handled in the
+            // background presents this id too. Never copied to another device.
+            accessibility: .afterFirstUnlockThisDeviceOnly,
+            surface: .deviceIdentityStorage,
+            keychain: keychain
+        )
+    }
 
     func read() -> RemoteDeviceIdentityRead {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: Self.account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecItemNotFound { return .missing }
-        guard status == errSecSuccess, let data = item as? Data,
-              let id = String(data: data, encoding: .utf8), !id.isEmpty else { return .unavailable }
-        return .found(id)
+        switch item.read() {
+        case let .found(data):
+            guard let id = String(data: data, encoding: .utf8), !id.isEmpty else { return .unavailable }
+            return .found(id)
+        case .missing:
+            return .missing
+        case .unavailable:
+            return .unavailable
+        }
     }
 
     func write(_ id: String) -> Bool {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: Self.account,
-        ]
-        let attributes: [String: Any] = [
-            kSecValueData as String: Data(id.utf8),
-            // Readable while locked after the first unlock: a notification handled in the
-            // background presents this id too. Never copied to another device.
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
-        return SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil) == errSecSuccess
+        item.write(Data(id.utf8)) == errSecSuccess
     }
 }
 
