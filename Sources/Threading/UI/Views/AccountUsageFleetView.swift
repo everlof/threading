@@ -97,8 +97,8 @@ struct AccountUsageFleetItem: Equatable {
 /// What one login's row says about its active windows.
 ///
 /// A window with room is a gauge. A spent one has nothing left to gauge: a full bar beside
-/// `100%` says only that it is full, and the one fact a reader still wants is when it ends, so
-/// the row prints that instead.
+/// `100%` says only that it is full, and the one fact a reader still wants is how long until it
+/// ends, so the row prints that wait instead. Either is followed by the moment the window resets.
 ///
 /// A login spent on an *account-wide* window is out altogether until that window resets, and
 /// every other window that resets by then is settled by it: how full they are cannot matter

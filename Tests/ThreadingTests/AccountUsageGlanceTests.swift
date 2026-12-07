@@ -3,15 +3,15 @@ import XCTest
 @testable import Threading
 
 /// The all-account fleet read as a glance: one line per login, one column per window, every
-/// column's bars in one place, and a spent window saying when it is back rather than how full
-/// it is.
+/// column's bars and resets in one place, and a spent window saying how long until it is back
+/// rather than how full it is.
 @MainActor
 final class AccountUsageGlanceTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     // MARK: - The window cell
 
-    func testACellReadsUsageAgainstTimeAndKeepsTheResetOneHoverAway() throws {
+    func testACellReadsUsageAgainstTimeAndSaysWhenItsWindowResets() throws {
         let resetsAt = now.addingTimeInterval(9_000)
         let cell = UsageWindowGlanceCell(
             window: fiveHour(0.10, resetsIn: 9_000),
@@ -20,8 +20,12 @@ final class AccountUsageGlanceTests: XCTestCase {
         )
 
         XCTAssertEqual(cell.valueTextForTesting, "10%")
-        XCTAssertEqual(cell.countdownTextForTesting, "", "a window with room prints no reset")
-        XCTAssertEqual(cell.momentTextForTesting, "")
+        XCTAssertEqual(
+            cell.momentTextForTesting,
+            UsageFormat.glanceMoment(resetsAt, from: now),
+            "a window with room says when it resets, not only a spent one"
+        )
+        XCTAssertEqual(cell.countdownTextForTesting, "", "the wait is a spent window's reading")
         // Two and a half hours of five are gone: the time mark stands half way along the bar,
         // well ahead of a tenth of the fill.
         let bar = try XCTUnwrap(cell.barForTesting)
@@ -30,8 +34,27 @@ final class AccountUsageGlanceTests: XCTestCase {
         XCTAssertEqual(
             cell.toolTip,
             "5-hour 10%\nResets in 2h 30m · \(UsageFormat.absolute(resetsAt, from: now))",
-            "the tooltip names the window its column heads and carries the reset the cell omits"
+            "the tooltip names the window its column heads and carries the reset in full"
         )
+    }
+
+    func testAWindowThatStatesNoResetLeavesItsMomentEmpty() {
+        let unstated = AccountUsage.Window(
+            id: UsageDefaults.weeklyWindowID,
+            label: UsageDefaults.weeklyLabel,
+            fraction: 0.40,
+            resetsAt: nil,
+            windowDuration: UsageDefaults.sevenDaySeconds
+        )
+        let cell = UsageWindowGlanceCell(
+            window: unstated,
+            now: now,
+            columns: .measured(for: [], now: now)
+        )
+
+        XCTAssertEqual(cell.valueTextForTesting, "40%")
+        XCTAssertEqual(cell.momentTextForTesting, "", "a reset nobody stated is not invented")
+        XCTAssertNil(cell.momentForTesting)
     }
 
     func testACellIsReadOutOnceAsOneSentence() {
@@ -84,6 +107,7 @@ final class AccountUsageGlanceTests: XCTestCase {
         XCTAssertNil(cell.barForTesting)
         XCTAssertEqual(cell.valueTextForTesting, "")
         XCTAssertEqual(cell.countdownTextForTesting, "")
+        XCTAssertEqual(cell.momentTextForTesting, "", "it is empty again before the login is back")
         XCTAssertEqual(cell.toolTip?.hasPrefix("Weekly · Fable 70%"), true)
     }
 
@@ -240,6 +264,51 @@ final class AccountUsageGlanceTests: XCTestCase {
         XCTAssertEqual(Set(starts).count, 3)
     }
 
+    func testEveryResetInAColumnStartsInOnePlaceAfterABarOrAWait() throws {
+        // Under the week: a login with room, one nearly spent, and one out until its week
+        // resets. Under the model's week: one with room beside one spent for that model.
+        let items = [
+            item("roomy", windows: [
+                weekly(0.12, resetsIn: 254_000), scoped("Fable", 0.30, resetsIn: 254_000)
+            ]),
+            item("tight", windows: [
+                weekly(0.97, resetsIn: 90_000), scoped("Fable", 1.0, resetsIn: 90_000)
+            ]),
+            item("out", windows: [weekly(1.0, resetsIn: 2 * 86_400 - 3_600)])
+        ]
+        let fleet = popoverFleet(items)
+        let cells = (0..<items.count).flatMap { fleet.glanceCellsForTesting(row: $0) }
+        fleet.layoutSubtreeIfNeeded()
+
+        var readingEnds: [String: [CGFloat]] = [:]
+        var momentStarts: [String: [CGFloat]] = [:]
+        for cell in cells {
+            let figure = try XCTUnwrap(cell.figureForTesting, "a \(cell.windowID) cell read nothing")
+            let moment = try XCTUnwrap(cell.momentForTesting, "a \(cell.windowID) cell left out its reset")
+            XCTAssertEqual(figure.alignment, .right, "a percentage and a wait end where the column's do")
+            XCTAssertGreaterThanOrEqual(
+                moment.frame.width,
+                moment.intrinsicContentSize.width - 0.5,
+                "\(moment.stringValue) was cut short"
+            )
+            let figureFrame = cell.convert(figure.frame, to: fleet)
+            let momentFrame = cell.convert(moment.frame, to: fleet)
+            XCTAssertLessThan(figureFrame.maxX, momentFrame.minX, "the reset ran into the reading")
+            readingEnds[cell.windowID, default: []].append(figureFrame.maxX)
+            momentStarts[cell.windowID, default: []].append(momentFrame.minX)
+        }
+        XCTAssertEqual(readingEnds[UsageDefaults.weeklyWindowID]?.count, 3)
+        XCTAssertEqual(readingEnds["Fable"]?.count, 2)
+        for window in [UsageDefaults.weeklyWindowID, "Fable"] {
+            let ends = try XCTUnwrap(readingEnds[window])
+            let starts = try XCTUnwrap(momentStarts[window])
+            for end in ends { XCTAssertEqual(end, ends[0], accuracy: 0.5, "\(window) readings end apart") }
+            for start in starts {
+                XCTAssertEqual(start, starts[0], accuracy: 0.5, "\(window) resets start apart")
+            }
+        }
+    }
+
     func testAWindowNoLoginHadBeforeAddsAColumnToEveryRowOnScreen() throws {
         let plain = [
             item("alpha", windows: [fiveHour(0.10, resetsIn: 9_000), weekly(0.40, resetsIn: 90_000)]),
@@ -304,6 +373,42 @@ final class AccountUsageGlanceTests: XCTestCase {
         fleet.frame = NSRect(x: 0, y: 0, width: fleet.preferredWidth, height: 200)
         fleet.layoutSubtreeIfNeeded()
         XCTAssertEqual(fleet.rowViewForTesting(row: 1)?.noteTextForTesting, "+2")
+    }
+
+    func testThreeWindowsAndTheirResetsFitThePopoverBesideTheLongestName() {
+        // The widest ordinary row: a name past the identity column's ceiling, the move beside
+        // it, a reading old enough to say its age, and the three windows a Claude login reports,
+        // one of them spent. Its resets name weekdays, the widest moment a week prints.
+        let longest = item(
+            "a login whose name runs past the column",
+            allowsHandoff: true,
+            observedAgo: 2 * 3_600,
+            windows: [
+                fiveHour(0.10, resetsIn: 9_000), weekly(0.62, resetsIn: 254_000),
+                scoped("Fable", 1.0, resetsIn: 6 * 86_400 + 82_800)
+            ]
+        )
+        let rowWidth = Design.AccountUsageFleet.popoverMaximumWidth - Design.Spacing.inset * 2
+        var columns = AccountUsageFleetColumns.measured(for: [longest], now: now)
+        columns.fit(rowWidth: rowWidth)
+        XCTAssertEqual(columns.visibleWindowNames, ["5h", "7d", "7d Fable"])
+        XCTAssertGreaterThan(columns.note, 0, "the fixture lost the age it is sized with")
+
+        // A project's default accounts edit the same rows, with controls at each one's end.
+        let fresh = item("a login whose name runs past the column", windows: [
+            fiveHour(0.10, resetsIn: 9_000), weekly(0.62, resetsIn: 254_000),
+            scoped("Fable", 0.40, resetsIn: 254_000)
+        ])
+        var edited = AccountUsageFleetColumns.measured(for: [fresh], now: now)
+        edited.controls = AccountUsageFleetColumns.controlColumnWidth(
+            holding: ProjectDefaultAccountsEditorDefaults.controlsPerRow
+        )
+        edited.fit(rowWidth: ProjectDefaultAccountsEditorDefaults.maximumRowWidth)
+        XCTAssertEqual(
+            edited.visibleWindowNames,
+            ["5h", "7d", "7d Fable"],
+            "an editor's controls pushed a window out of its rows"
+        )
     }
 
     func testASettingsPageShowsTheColumnsItsWidthHasRoomFor() {

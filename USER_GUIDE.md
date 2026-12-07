@@ -2623,10 +2623,10 @@ Add accounts from **Other accounts**, then choose how a new chat picks among the
   whose usage is not known yet come after those with room, in the order you added them.
 
 The popover is one table with the same rows as **All Accounts**: each account's icon and name,
-then its usage in one column per window (5h, 7d and any model's own week), or the time left and
-the moment a spent window is back. Your accounts come first, in your order, without numbers.
-**Other accounts** follows under a divider, sorted by name the way Finder sorts, with Claude and
-Codex accounts together.
+then its usage and the time it resets in one column per window (5h, 7d and any model's own week),
+or the time left and the moment a spent window is back. Your accounts come first, in your order,
+without numbers. **Other accounts** follows under a divider, sorted by name the way Finder sorts,
+with Claude and Codex accounts together.
 
 The account a new chat would start on now says **Next chat** after its name. Point at a row, or
 move to one of its buttons with Tab, to show them: move up, move down and remove, or only remove
@@ -2686,11 +2686,12 @@ reading is. The detail opens immediately and stays open while you move into it a
 button or scroll its windows. It closes shortly after you leave both the pill and the popup.
 Click the pill to pin it; Escape closes it. Option-click shows all accounts at a glance, as a
 table: one line per login under one heading per window (`5h`, `7d`, `7d Fable`). Each cell is
-that window's bar, with a tick for how much of its time has passed, beside the percentage used,
-so reading down a column shows which login has room. A window that is spent shows how long until
-it is back and when (`1d 23h  Tue 20:00`) instead of a full bar. A login that is out altogether,
-spent on a window that covers the whole account, shows only that, and its name dims so the logins
-that can take work stand out. The other windows' resets are in each bar's tooltip. The popover is
+that window's bar, with a tick for how much of its time has passed, beside the percentage used
+and the time the window resets (`62%  Thu 20:00`), so reading down a column shows which login
+has room and when each one starts again. A window that is spent shows how long until it is back
+instead of a full bar (`1d 23h  Tue 20:00`). A login that is out altogether, spent on a window
+that covers the whole account, shows only that, and its name dims so the logins that can take
+work stand out. Hover a cell for its reset in full, with the time left. The popover is
 as wide as its columns; windows it has no column for are counted at the end of the row (`+2`).
 
 Logins are listed by name whichever provider they belong to, with numbered names in sequence

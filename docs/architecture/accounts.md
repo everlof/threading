@@ -1342,8 +1342,9 @@ resolutions:
 
 `UsageWindowRow` and `UsageBarView` belong to the toolbar's popover and the usage settings page
 now. `AccountUsageFleetView` lays the same readings out as a table — `UsageWindowGlanceCell`
-puts a window's bar and value, or a spent window's return, under that window's heading — in one
-`AccountUsageFleetRowView` per login: a name-ordered, virtualized multi-account surface shared
+puts a window's bar and value, or a spent window's wait, and the moment it resets under that
+window's heading — in one `AccountUsageFleetRowView` per login: a name-ordered, virtualized
+multi-account surface shared
 by Settings and the toolbar's Option-click popover. A project's Default Accounts editor builds
 its table from the same row ([below](#the-editor-is-the-fleets-table)). Its aggregate reports account
 states and the out login that is back soonest, never an average across incompatible windows. A custom-limit mark is

@@ -81,46 +81,57 @@ waiting on its keychain item therefore still shows that its snapshot is days old
 beside it no longer each say `just now`. "Current" stands at the end of the identity column,
 where another login offers the move to it, and the current login's row takes a quiet plate.
 
-**A spent window says when it is back instead of how full it is** (`AccountUsageFleetRow`). A full
-bar beside `100%` states one fact twice, and loudest on the logins that matter least right now;
-the one thing still worth a glance is the reset, so the cell prints the wait and the moment
-(`1d 23h  Tue 20:00`) where the bar was. Spent is the *printed* figure reaching 100%, so a row
-never draws a full bar beside a reset it could have stated. A login spent on an *account-wide*
-window is out altogether until that window resets, and every other window that resets by then is
-settled by it: how full they are cannot matter before they are empty again. Such a row says one
-thing, in the column of the window that holds it out, and its name takes the quietest ink so the
-logins that can take work read first. A window spent for one model leaves the login usable and
-settles nothing; one that outlasts the holding window is still read, because the login comes back
-with whatever it has left; a spent window that states no reset keeps its gauge, because a return
-nobody stated is not invented. What a cell stops drawing is still its tooltip and what it is read
-out as.
+**Every window says when it resets** (`UsageWindowGlanceCell`): the moment follows the reading,
+`62%  Thu 20:00`. Which login to spend next turns on when its window starts again as much as on
+how full it is; a login at 84% whose week resets tonight is the one to use up. Resets of windows
+with room were first one hover away, the deliberate cost of the table, since the wait and moment
+of every window had been the card's two widest columns. In use, the room after each bar stood
+empty on most rows while that question went unanswered, so the moment alone is printed; the wait
+stays with the spent windows, where it is the reading.
 
-Resets of windows with room are one hover away rather than printed. That is the deliberate cost
-of the table: the wait and moment of every window were the two widest columns of the card and
-were read for the spent ones.
+**A spent window says how long until it is back instead of how full it is**
+(`AccountUsageFleetRow`). A full bar beside `100%` states one fact twice, and loudest on the
+logins that matter least right now; the one thing still worth a glance is the reset, so the cell
+prints the wait in the critical ink where the bar and percentage were, before the moment every
+cell ends on (`1d 23h  Tue 20:00`). A percentage and a wait end in one place down a column and
+the moment after either starts in one place, so the resets read down the column like the bars.
+Spent is the *printed* figure reaching 100%, so a row never draws a full bar beside a reset it
+could have stated. A login spent on an *account-wide* window is out altogether until that window
+resets, and every other window that resets by then is settled by it: how full they are cannot
+matter before they are empty again. Such a row says one thing, in the column of the window that
+holds it out, and its name takes the quietest ink so the logins that can take work read first. A
+window spent for one model leaves the login usable and settles nothing; one that outlasts the
+holding window is still read, because the login comes back with whatever it has left; a spent
+window that states no reset keeps its gauge, because a return nobody stated is not invented.
+What a cell stops drawing is still its tooltip and what it is read out as, and the tooltip keeps
+the full reset sentence with its countdown and "tomorrow".
 
 The rows line up because their columns are not theirs. `AccountUsageFleetColumns` holds which
 windows head a column (by the name each is glanced by, account-wide before model-scoped, shorter
 before longer, so two providers' weekly windows share one) and every width, measured from what
 the fleet will actually print. Every position is an offset from the row's leading edge, never a
 share of its width, so the headings stand over their columns by construction and a scroller that
-owns layout space cannot move them. **A cell is one width whatever the host's**: the wider of a
-bar beside its percentage and a wait beside its moment. The popover is therefore made as wide as
-its columns (`preferredWidth`, between `popoverMinimumWidth` and `popoverMaximumWidth`, with a
-legacy scroller's track added once the rows scroll), and a Settings page wider than the table
-leaves the readings near their names instead of stretching every bar across it. Only *how many*
-columns a host has room for depends on its width (`fit`): a login's windows past that count are
-counted at the end of its row (`+2`, named in the tooltip), and a page resize is a comparison
-except at the handful of widths where the count changes. The numeric columns use tabular figures,
-so they are measured once per string *shape*; opening the fleet costs one text measurement per
-account plus a handful, not one per printed value. A reading that needs more room, or reports a
-window no login had, widens the columns in O(that account) and reloads only the rows on screen; a
-theme or font switch measures again through `ThemeDerivedContent` and tells a host sized to the
-fleet (`onPreferredWidthChange`). Within one presentation the columns only grow, so a window that
-ends leaves its column standing empty until the fleet is next shown. The identity column is
-bounded (96–184 points) so one long name truncates rather than pushing every column along. Move
-to Account is an inline icon button in the identity column, and the keychain notice is a single
-row under the table for every waiting login.
+owns layout space cannot move them. **A cell is one width whatever the host's**: a reading, the
+wider of a bar beside its percentage and a spent window's wait, then the moment the window
+resets. The popover is therefore made as wide as its columns (`preferredWidth`, between
+`popoverMinimumWidth` and `popoverMaximumWidth`, with a legacy scroller's track added once the
+rows scroll). Printing every moment cost each column about fifty points, so the ceiling rose
+from 760 to 920: room for three windows beside the longest name and a reading's age, or beside a
+project editor's row controls. A Settings page wider than the table leaves the readings near
+their names instead of stretching every bar across it. Only *how many* columns a host has room
+for depends on its width (`fit`): a login's windows past that count are counted at the end of
+its row (`+2`, named in the tooltip), and a page resize is a comparison except at the handful of
+widths where the count changes. The numeric columns use tabular figures, so they are measured
+once per string *shape*; opening the fleet costs one text measurement per account plus a
+handful, not one per printed value (a reset moment is the time alone, after a weekday, or dated).
+A reading that needs more room, or reports a window no login had, widens the columns in O(that
+account) and reloads only the rows on screen; a theme or font switch measures again through
+`ThemeDerivedContent` and tells a host sized to the fleet (`onPreferredWidthChange`). Within one
+presentation the columns only grow, so a window that ends leaves its column standing empty until
+the fleet is next shown. The identity column is bounded (96–184 points) so one long name
+truncates rather than pushing every column along. Move to Account is an inline icon button in
+the identity column, and the keychain notice is a single row under the table for every waiting
+login.
 
 **The fleet is ordered by the name each row prints, and by nothing else.**
 `AccountUsageFleetView.stablyOrdered` compares printed names the way Finder compares file names,

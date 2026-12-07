@@ -3,7 +3,7 @@ import AppKit
 /// One login in the fleet, as one line of a table: who it is, then one cell per window column.
 ///
 /// The fleet is a table rather than a card per login because the question it exists for is asked
-/// across logins: which has room, and when does a spent one come back. A card repeated each
+/// across logins: which has room, and when does each window start again. A card repeated each
 /// window's name on its own line, so ten logins were twenty-four lines and the popover scrolled;
 /// here the names are the columns' headings, stated once, and ten logins are ten lines.
 ///
@@ -616,22 +616,22 @@ enum AccountUsageFleetTableStructure {
 
 /// The fleet's shared columns: which windows head one, and how wide everything is.
 ///
-/// A fleet is read across logins: the eye runs down a column of names and down a column of bars.
-/// That only works if every row puts each column in the same place, which no row can decide
-/// alone, so the fleet measures what it will actually print (the longest name, the widest
-/// percentage, wait and reset moment) and hands every row the same positions.
+/// A fleet is read across logins: the eye runs down a column of names, down a column of bars and
+/// down the resets beside them. That only works if every row puts each column in the same place,
+/// which no row can decide alone, so the fleet measures what it will actually print (the longest
+/// name, the widest percentage, wait and reset moment) and hands every row the same positions.
 ///
 /// **The columns are the fleet's windows, by the name each is glanced by** (`5h`, `7d`,
 /// `7d Fable`): account-wide before model-scoped, shorter before longer. Two providers' weekly
 /// windows share a column because they are the same question. A login with no such window
 /// leaves the cell empty.
 ///
-/// **A cell is one width whatever the host's.** It is the wider of the two things a cell prints,
-/// a bar beside its percentage or a wait beside its moment, so a row's width follows from its
-/// columns: the popover is made that wide, and a page wider than the table leaves the readings
-/// near their names instead of stretching every bar across it. Only *how many* columns a host
-/// has room for depends on its width (`fit`); a login's windows past that count are counted in
-/// the row's note.
+/// **A cell is one width whatever the host's.** It is a reading, the wider of a bar beside its
+/// percentage and a spent window's wait, then the moment the window resets, so a row's width
+/// follows from its columns: the popover is made that wide, and a page wider than the table
+/// leaves the readings near their names instead of stretching every bar across it. Only *how
+/// many* columns a host has room for depends on its width (`fit`); a login's windows past that
+/// count are counted in the row's note.
 ///
 /// The numeric columns use tabular figures, so their width depends on a string's *shape* rather
 /// than its digits; they are measured once per shape, which keeps opening a large fleet to a
@@ -653,12 +653,11 @@ struct AccountUsageFleetColumns: Equatable {
     /// How many of `windows` the host has room for.
     private(set) var windowLimit: Int
     var value: CGFloat
-    /// The widest wait and reset moment any spent window prints; zero while none is spent.
-    var countdown: CGFloat
-    var moment: CGFloat
-    /// What a wait beside its moment takes at their longest, whether or not one is printed yet,
+    /// The widest wait any spent window prints, and never less than the longest one can print,
     /// so a window running out mid-presentation does not move every column.
-    private var returnFloor: CGFloat
+    var countdown: CGFloat
+    /// The widest reset moment any cell prints, and never less than a moment later this week.
+    var moment: CGFloat
     /// The widest reading age any row prints after its cells; zero when none does.
     var age: CGFloat
     /// What a count of windows past the last column (`+2`) takes, with the gap before an age.
@@ -672,7 +671,7 @@ struct AccountUsageFleetColumns: Equatable {
 
     static let empty = Self(
         identity: 0, windows: [], windowLimit: 0, value: 0, countdown: 0, moment: 0,
-        returnFloor: 0, age: 0, overflowMark: 0, overflowGap: 0
+        age: 0, overflowMark: 0, overflowGap: 0
     )
 
     /// The face a host's word beside a name (`AccountUsageFleetItem.Marker`) is printed in: the
@@ -690,14 +689,18 @@ struct AccountUsageFleetColumns: Equatable {
     var visibleWindowNames: [String] { windows.prefix(windowLimit).map(\.name) }
     private var hidesWindows: Bool { windows.count > windowLimit }
 
-    /// The wider of the two things a cell prints.
-    var cell: CGFloat {
-        max(
-            Design.AccountUsageFleet.minimumBarWidth + Design.Spacing.small + value,
-            returnFloor,
-            countdown + Design.Spacing.small + moment
-        )
+    /// What a cell prints before its reset: the bar beside its percentage, or the wait a spent
+    /// window prints in their place, ending where every percentage ends.
+    var reading: CGFloat {
+        max(Design.AccountUsageFleet.minimumBarWidth + Design.Spacing.small + value, countdown)
     }
+
+    /// Where a cell's reset moment starts, from the cell's own leading edge: one place down a
+    /// column, after a bar or a wait alike.
+    var momentOffset: CGFloat { reading + Design.Spacing.small }
+
+    /// A reading, then the moment its window resets.
+    var cell: CGFloat { momentOffset + moment }
 
     /// The note column after the cells: an age, a count of hidden windows, or both.
     var note: CGFloat {
@@ -744,7 +747,8 @@ struct AccountUsageFleetColumns: Equatable {
         return windowLimit != before
     }
 
-    /// The narrowest each column may be: what a full window prints.
+    /// The narrowest each column may be: what a full window prints, the longest wait a spent one
+    /// prints, and a moment later this week in the user's own clock.
     @MainActor static func floor(now: Date) -> Self {
         var measure = Measure()
         return Self(
@@ -752,14 +756,11 @@ struct AccountUsageFleetColumns: Equatable {
             windows: [],
             windowLimit: 0,
             value: measure.numericWidth(ColumnTemplate.fullValue, .numericControl()),
-            countdown: 0,
-            moment: 0,
-            // The longest wait beside a moment later this week in the user's own clock: the
-            // widest a spent window prints.
-            returnFloor: max(
+            countdown: max(
                 measure.numericWidth(ColumnTemplate.longestHours, .numericControl()),
                 measure.numericWidth(ColumnTemplate.longestDays, .numericControl())
-            ) + Design.Spacing.small + measure.numericWidth(
+            ),
+            moment: measure.numericWidth(
                 UsageFormat.glanceMoment(now.addingTimeInterval(ColumnTemplate.laterThisWeek), from: now),
                 .numericDetail()
             ),
@@ -832,12 +833,15 @@ struct AccountUsageFleetColumns: Equatable {
                     UsageFormat.remaining(until: resetsAt, from: now),
                     .numericControl()
                 ))
+            case .settled:
+                continue
+            }
+            // A gauge and a wait alike are followed by the moment their window resets.
+            if let resetsAt = entry.window.resetsAt {
                 moment = max(moment, measure.numericWidth(
                     UsageFormat.glanceMoment(resetsAt, from: now),
                     .numericDetail()
                 ))
-            case .settled:
-                break
             }
         }
         return self != before
@@ -887,6 +891,8 @@ struct AccountUsageFleetColumns: Equatable {
         static let fullValue = "100%"
         static let longestHours = "23h 59m"
         static let longestDays = "6d 23h"
+        /// Three days ahead names a weekday in `UsageFormat.glanceMoment`, the form a weekly
+        /// window's reset takes for most of its week.
         static let laterThisWeek: TimeInterval = 3 * 86_400
         static let overflow = "+9"
     }

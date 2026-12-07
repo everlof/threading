@@ -1297,10 +1297,13 @@ public enum Design {
         public static let settingsMaximumHeight: CGFloat = 430
         public static let popoverMaximumHeight: CGFloat = 520
         /// The popover is as wide as its columns, between these bounds. The floor keeps the
-        /// summary's two ends apart over a fleet with a single short column; past the ceiling
-        /// the columns that do not fit are counted at the end of each row instead.
+        /// summary's two ends apart over a fleet with a single short column. The ceiling has
+        /// room for the three windows a login commonly reports (5h, 7d and a model's week),
+        /// each with its reset moment, beside the longest name and a reading's age, or beside
+        /// an editor's row controls; past it the columns that do not fit are counted at the end
+        /// of each row instead.
         public static let popoverMinimumWidth: CGFloat = 420
-        public static let popoverMaximumWidth: CGFloat = 760
+        public static let popoverMaximumWidth: CGFloat = 920
         /// A fleet heads at most this many window columns, however wide its host.
         public static let maximumWindowColumns = 6
         /// A detached embedded table may bind this many cheap rows before an enclosing page clip

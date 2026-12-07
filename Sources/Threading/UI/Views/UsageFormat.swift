@@ -115,10 +115,10 @@ public enum UsageFormat {
         return "\(dayFormatter.string(from: date)), \(time)"
     }
 
-    /// The reset moment for a line that prints the countdown beside it: the time alone within a
-    /// day, the weekday and time within the week, else a dated form. "Tomorrow" is left to the
-    /// countdown — `21h 3m` beside `09:15` already says which 09:15 — so a column of these keeps
-    /// one width.
+    /// The reset moment at a glance, for a column of them: the time alone within a day, the
+    /// weekday and time within the week, else a dated form. "Tomorrow" is left out: a reset is
+    /// always ahead, so `09:15` is the next 09:15, and a countdown beside it (`21h 3m`) says so
+    /// again. A column of these therefore keeps one width.
     public static func glanceMoment(_ date: Date, from now: Date = Date()) -> String {
         let time = timeFormatter.string(from: date)
         let ahead = date.timeIntervalSince(now)

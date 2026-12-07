@@ -1,19 +1,25 @@
 import AppKit
 
 /// One rate-limit window in one login's row of the all-account fleet: the bar with its time and
-/// limit marks beside the percentage, `▕██████│░░░▏ 62%`, or, once the window is spent, the wait
-/// and the moment it is back, `1d 23h  Tue 20:00`.
+/// limit marks beside the percentage, then the moment the window resets,
+/// `▕██████│░░░▏ 62%  Thu 20:00`, or, once the window is spent, the wait until then in the
+/// percentage's place, `1d 23h  Tue 20:00`.
 ///
 /// The fleet is read *down* a column: every login's weekly window stands under the same heading,
 /// so the question "who has room on this one" is one run of the eye. That only works if every
 /// cell puts its bar in the same place, which no cell can decide alone, so the widths are the
 /// fleet's (`AccountUsageFleetColumns`) and the window's name is the column's heading rather
-/// than something each cell repeats.
+/// than something each cell repeats. The resets are read down a column too: a percentage and a
+/// wait end in one place, and the moment after either starts in one place.
 ///
-/// **A spent window prints when it ends instead of how full it is.** A full bar beside `100%`
-/// says only that it is full, twice, and loudest on the logins that matter least right now. The
-/// one fact still worth a glance is the reset, so that takes the cell. A window settled by the
-/// one holding its login out draws nothing at all (see `AccountUsageFleetRow`).
+/// **Every window says when it resets.** Which login to spend next turns on when its window
+/// starts again as much as on how full it is, so the moment follows every reading rather than
+/// waiting in the tooltip.
+///
+/// **A spent window prints how long until it is back instead of how full it is.** A full bar
+/// beside `100%` says only that it is full, twice, and loudest on the logins that matter least
+/// right now, so the wait takes the bar and the percentage's place. A window settled by the one
+/// holding its login out draws nothing at all (see `AccountUsageFleetRow`).
 ///
 /// The reading is `UsageWindowRow`'s: the same printed percentage, the same severity against the
 /// user's own line, the same bar with the same marks. Only the arrangement differs, so the two
@@ -38,6 +44,15 @@ final class UsageWindowGlanceCell: NSView {
     var momentTextForTesting: String { momentLabel.isHidden ? "" : momentLabel.stringValue }
     /// The gauge, while the cell draws one.
     var barForTesting: UsageBarView? { bar.isHidden ? nil : bar }
+    /// The percentage, or the wait a spent window prints in its place, while the cell shows one.
+    var figureForTesting: NSTextField? {
+        if !valueLabel.isHidden { return valueLabel }
+        return countdownLabel.isHidden ? nil : countdownLabel
+    }
+    /// The reset moment, while the cell prints one.
+    var momentForTesting: NSTextField? {
+        momentLabel.isHidden || momentLabel.stringValue.isEmpty ? nil : momentLabel
+    }
 
     // MARK: - Initialization
 
@@ -66,8 +81,9 @@ final class UsageWindowGlanceCell: NSView {
         valueLabel.applyFont(.numericControl())
         valueLabel.alignment = .right
         // The wait takes the percentage's place and its weight: it is the cell's reading now.
-        // The moment is the same fact as a clock time, for whoever is planning around it.
+        // The moment is the reset as a clock time, for whoever is planning around it.
         countdownLabel.applyFont(.numericControl())
+        countdownLabel.alignment = .right
         countdownLabel.textColor = UsageSeverity.critical.glyphColor
         momentLabel.applyFont(.numericDetail())
         momentLabel.textColor = Design.Text.tertiary
@@ -91,7 +107,7 @@ final class UsageWindowGlanceCell: NSView {
         bar.isHidden = !showsGauge
         valueLabel.isHidden = !showsGauge
         countdownLabel.isHidden = !showsReturn
-        momentLabel.isHidden = !showsReturn
+        momentLabel.isHidden = !showsGauge && !showsReturn
 
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: columns.cell),
@@ -101,13 +117,13 @@ final class UsageWindowGlanceCell: NSView {
             bar.centerYAnchor.constraint(equalTo: centerYAnchor),
             valueLabel.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: Design.Spacing.small),
             valueLabel.widthAnchor.constraint(equalToConstant: columns.value),
-            valueLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
-
-            // The wait holds a column of its own inside the cell, so the moments beside it
-            // start in one place down the fleet whatever each wait measures.
-            countdownLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
+            // Offsets from the cell's own edge, so the percentages and the waits end in one place
+            // down the fleet and the moments after them start in one place, whatever each
+            // reading measures.
+            valueLabel.trailingAnchor.constraint(equalTo: leadingAnchor, constant: columns.reading),
+            countdownLabel.trailingAnchor.constraint(equalTo: leadingAnchor, constant: columns.reading),
             countdownLabel.widthAnchor.constraint(equalToConstant: columns.countdown),
-            momentLabel.leadingAnchor.constraint(equalTo: countdownLabel.trailingAnchor, constant: Design.Spacing.small),
+            momentLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: columns.momentOffset),
             momentLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor)
         ] + labels.map { $0.centerYAnchor.constraint(equalTo: centerYAnchor) })
     }
@@ -150,6 +166,11 @@ final class UsageWindowGlanceCell: NSView {
                 capMark: cap,
                 animated: false
             )
+            // A reset nobody stated, or one already past, leaves the place empty rather than
+            // inventing a moment.
+            if !expired, let resetsAt = window.resetsAt {
+                momentLabel.stringValue = UsageFormat.glanceMoment(resetsAt, from: now)
+            }
         case .returns(let resetsAt):
             countdownLabel.stringValue = UsageFormat.remaining(until: resetsAt, from: now)
             momentLabel.stringValue = UsageFormat.glanceMoment(resetsAt, from: now)
