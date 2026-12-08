@@ -116,7 +116,8 @@ extension SessionCoordinator {
                     "run": run.id.description,
                     "from": moved.from.description,
                     "to": moved.to.description,
-                    "resetsAt": moved.fromResetsAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""
+                    "resetsAt": moved.fromResetsAt.map { ISO8601DateFormatter().string(from: $0) } ?? "",
+                    "list": moved.source.recordValue
                 ])
             }
             let runtimeDeadline = Date().addingTimeInterval(
@@ -152,6 +153,18 @@ extension SessionCoordinator {
             // is therefore their stable run receipt rather than a second invented identity.
             run.managedWorkspaceID = session.managedWorkspace == nil ? nil : session.id.rawValue
             armCurfew(plan.curfew, forSessionID: session.id)
+            // Stop: the run's chat answers its usage limit for itself, so nothing moves it or waits
+            // for it and the run settles on the refusal (`companies.md` D7). Follow Company writes
+            // nothing: the chat follows its checkout, its login's company, then Settings.
+            if let policy = TriggerRunLimitHold.sessionPolicy(
+                for: dispatch.revision.effectiveWhenLimitReached
+            ) {
+                environment.projectStore.setLimitRecoveryPolicy(policy, forSessionID: session.id)
+                environment.eventLog.record(.limitRecovery, "Automation run stops at its limit", [
+                    "session": session.id.uuidString,
+                    "run": run.id.description
+                ])
+            }
             let prompt = TriggerPromptBuilder.assessment(
                 dispatch: dispatch,
                 triggerName: triggerName
@@ -272,10 +285,15 @@ extension SessionCoordinator {
         }
     }
 
-    private func settleUnreportedTriggerRun(sessionID: SessionID, promptReady: Bool) async {
+    private func settleUnreportedTriggerRun(
+        sessionID: SessionID,
+        promptReady: Bool,
+        force: Bool = false
+    ) async {
         guard var run = try? await TriggerStore.shared.run(sessionID: sessionID),
               run.state == .assessing || run.state == .fixing || run.state == .running || run.state == .finishing else { return }
         if run.state == .finishing, promptReady, let result = run.result {
+            TriggerRunLimitHolds.shared.release(sessionID)
             switch result.disposition {
             case .succeeded, .fixed, .noChangeNeeded: run.state = .completed
             case .failed: run.state = .failed
@@ -292,6 +310,25 @@ extension SessionCoordinator {
             try? await TriggerRuntime.shared.releaseQueue()
             return
         }
+        // Follow Company: while recovery carries the chat on (a move, or a wait for a reset), the
+        // run stays open and settles when the chat ends, recovery gives up or its maximum
+        // runtime passes (`TriggerRunLimitHold`).
+        if !force, let revision = try? await TriggerStore.shared.revision(id: run.triggerRevisionID) {
+            let deadline = TriggerRunLimitHold.deadline(
+                startedAt: run.startedAt,
+                maximumRuntimeMinutes: revision.limits.maximumRuntimeMinutes
+            )
+            if TriggerRunLimitHold.keepsOpen(
+                revision.effectiveWhenLimitReached,
+                recoveryCarriesChat: LimitRecoveryCoordinator.shared.isCarrying(sessionID),
+                deadline: deadline
+            ) {
+                holdTriggerRunForRecovery(run, sessionID: sessionID, until: deadline)
+                return
+            }
+        }
+        TriggerRunLimitHolds.shared.release(sessionID)
+
         // The provider's typed refusal names the real cause where it gave one — on 2026-10-03 a
         // scheduled run settled as "ended without reporting a result" when its login had
         // simply stopped signing in.
@@ -300,7 +337,8 @@ extension SessionCoordinator {
             state: run.state,
             failure: failure,
             login: environment.projectStore.session(withID: sessionID)
-                .map(TriggerRunDiagnostic.login(for:))
+                .map(TriggerRunDiagnostic.login(for:)),
+            listCompany: listCompanyName(forSessionID: sessionID)
         )
         run.state = .needsAttention
         run.settledAt = Date()
@@ -318,6 +356,51 @@ extension SessionCoordinator {
         }
         presentTriggerReceipt(for: run)
         try? await TriggerRuntime.shared.releaseQueue()
+    }
+
+    // MARK: - Runs Held For Recovery
+
+    private func holdTriggerRunForRecovery(_ run: TriggerRun, sessionID: SessionID, until deadline: Date) {
+        TriggerRunLimitHolds.shared.hold(sessionID)
+        environment.eventLog.record(.triggers, "Automation run kept open while its chat is recovered", [
+            "run": run.id.description,
+            "session": sessionID.uuidString,
+            "deadline": ISO8601DateFormatter().string(from: deadline)
+        ])
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+            self?.releaseHeldTriggerRun(sessionID: sessionID, because: "maximum runtime")
+        }
+    }
+
+    /// Settles a run held open while recovery carried its chat: recovery gave up, the chat
+    /// ended, or the run's maximum runtime passed. Nothing for a chat with no held run.
+    func releaseHeldTriggerRun(sessionID: SessionID, because edge: String) {
+        guard TriggerRunLimitHolds.shared.release(sessionID) else { return }
+        environment.eventLog.record(.triggers, "Held automation run settles", [
+            "session": sessionID.uuidString,
+            "edge": edge
+        ])
+        let promptReady = environment.agentRuntime.runtimeSnapshot(sessionID: sessionID).isPromptReady
+        Task { @MainActor [weak self] in
+            await self?.settleUnreportedTriggerRun(
+                sessionID: sessionID,
+                promptReady: promptReady,
+                force: true
+            )
+        }
+    }
+
+    /// The company whose logins a run starts among when its project has no list of its own,
+    /// for the out-of-usage advice; nil where the project's own list is the one to change.
+    private func listCompanyName(forSessionID sessionID: SessionID) -> String? {
+        guard let projectID = environment.projectStore.project(forSessionID: sessionID)?.id,
+              case .company(let company)? = ProjectDefaultAccounts.list(
+                  forProjectID: projectID,
+                  in: environment.projectStore
+              )?.source
+        else { return nil }
+        return company.name
     }
 
     private func startTriggerFix(_ original: TriggerRun, revision: TriggerRevision) async {

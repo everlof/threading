@@ -149,6 +149,16 @@ MINIMUM_REASON_LENGTH = 40
 # else.
 ALLOWLIST = {
     (
+        "Sources/Threading/Models/TriggerModels.swift",
+        "AutomationLimitChoice.init",
+    ): (
+        "Fails closed: `stop` is the refusing answer. A limit choice written by a newer build "
+        "that this one has no case for makes the run's chat answer its usage limit with "
+        "`flagOnly`, so unknown vocabulary can only keep the chat where it is and end the run, "
+        "never move it to another login. An absent value is nil, read as Follow Company, which "
+        "is a separate path that never reaches this fallback."
+    ),
+    (
         "Packages/ThreadingRemoteKit/Sources/ThreadingRemoteKit/RemoteWireDTO.swift",
         "RemoteHostConnectionPolicy.init",
     ): (

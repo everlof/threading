@@ -392,9 +392,13 @@ final class AgentSessionViewController: NSViewController {
         // A provider refusal first: it is the one the user cannot answer, and telling somebody
         // about their own bedtime while the provider has stopped them would be the smaller fact
         // on top of the larger one.
+        // What a company's recovery did comes last: it is news about the past, and a curfew
+        // holding the session now is the fact the reader can act on.
         let offer = LimitEscapeSuggestionStore.shared.offer(for: sessionID)
             .map(LimitEscapeStripView.Offer.init)
             ?? curfewOffer()
+            ?? LimitEscapeSuggestionStore.shared.receipt(for: sessionID)
+                .map { LimitEscapeStripView.Offer.receipt($0) }
         limitEscapeStrip.setOffer(offer)
 
         // The terminal gives up the rows the ribbon stands in rather than being drawn over, so

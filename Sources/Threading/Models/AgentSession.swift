@@ -836,6 +836,11 @@ struct AgentSession: Codable, Identifiable {
   /// the global switch could only ever be the broad one. See `LimitRecoveryResolution`.
   var limitRecoveryPolicy: LimitRecoveryPolicy?
 
+  /// The last time this conversation moved to another login because its own ran out, for the
+  /// row's hover card. Nil for one that never has. The last switch only, and bounded: see
+  /// `LimitSwitchRecord`.
+  var lastLimitSwitch: LimitSwitchRecord?
+
   /// When this conversation stops being spent on its own. Nil inherits the project's answer,
   /// which inherits the standing quiet hours in Settings — the same three scopes as the theme
   /// and the limit recovery above, and optional for the same reason: a chat inside a checkout
@@ -954,6 +959,7 @@ struct AgentSession: Codable, Identifiable {
     self.notificationsMuted = nil
     self.soundOverrides = nil
     self.limitRecoveryPolicy = nil
+    self.lastLimitSwitch = nil
     self.curfewRule = nil
     self.curfewState = nil
     self.managedWorkspace = nil
@@ -980,6 +986,7 @@ struct AgentSession: Codable, Identifiable {
     case handoff
     case themeID, themeName, notificationsMuted, soundOverrides, checkoutNoticesMuted
     case limitRecoveryPolicy
+    case lastLimitSwitch
     case curfewRule, curfewState
     case managedWorkspace
     case automationWorkspace
@@ -1350,6 +1357,12 @@ struct AgentSession: Codable, Identifiable {
       String.self,
       forKey: .limitRecoveryPolicy
     ).flatMap(LimitRecoveryPolicy.init(rawValue:))
+    // `try?` for the curfew state's reason below: a receipt of what already happened is worth
+    // losing on its own rather than taking the session with it.
+    lastLimitSwitch = try? container.decodeIfPresent(
+      LimitSwitchRecord.self,
+      forKey: .lastLimitSwitch
+    )
     // Through the stored form for the reason above: a rule kind a later build invented reads as
     // "never chose" — the answer then falls through to the project and the standing window —
     // rather than one unreadable setting costing the record its title and its resume state.
@@ -1437,6 +1450,7 @@ struct AgentSession: Codable, Identifiable {
     }
     try container.encodeIfPresent(soundOverrides, forKey: .soundOverrides)
     try container.encodeIfPresent(limitRecoveryPolicy, forKey: .limitRecoveryPolicy)
+    try container.encodeIfPresent(lastLimitSwitch, forKey: .lastLimitSwitch)
     try container.encodeIfPresent(curfewRule, forKey: .curfewRule)
     try container.encodeIfPresent(curfewState, forKey: .curfewState)
     try container.encodeIfPresent(managedWorkspace, forKey: .managedWorkspace)

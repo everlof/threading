@@ -106,9 +106,11 @@ final class ComponentGalleryViewController: NSViewController {
         "FactSheetView",
         "SettingsFeatureView",
         "SettingsFormSection",
+        "SettingsProposalCard",
         "SetupChecklistView",
         "ThemedIconTile",
         "ThemedStatusBadge",
+        "ThemedTokenFlowView",
         "AnnotationSendBar",
         "KeyEquivalentScopeView",
         "AgentActivityBeamView",
@@ -1028,6 +1030,18 @@ final class ComponentGalleryViewController: NSViewController {
                     "A small fixed editor section in the Settings vocabulary: a titled card whose "
                         + "fields share one label column, as the automation editor builds them.",
                     makeFormSectionSample()
+                ),
+                story(
+                    "ThemedTokenFlowView",
+                    "A company's projects as tokens: solid where one was chosen, dashed where it "
+                        + "follows its repository. Two lines, then a count whose menu lists the rest.",
+                    makeTokenFlowSample()
+                ),
+                story(
+                    "SettingsProposalCard",
+                    "Something the page can make in one press, on a dashed card that reads as an "
+                        + "offer beside the cards that are already yours.",
+                    makeProposalCardSample()
                 ),
                 story(
                     "SetupChecklistView",
@@ -3852,6 +3866,44 @@ final class ComponentGalleryViewController: NSViewController {
             self?.buttonPressed(checklist?.actionButton(forStep: stepID))
         }
         return checklist
+    }
+
+    /// Eight projects in a row too narrow for them: the chosen ones solid and pressable, the
+    /// followed ones dashed with their reason as a tooltip, and the rest behind +N.
+    private func makeTokenFlowSample() -> NSView {
+        let flow = ThemedTokenFlowView()
+        let names: [(String, ThemedToken.Outline)] = [
+            ("sonda", .solid), ("sonda-automations", .dashed), ("sonda-klart", .dashed),
+            ("sonda-review", .dashed), ("sonda-web", .solid), ("sonda-ios", .dashed),
+            ("sonda-docs", .dashed), ("sonda-infra", .dashed)
+        ]
+        flow.setTokens(names.map { name, outline in
+            ThemedToken(
+                title: name,
+                outline: outline,
+                toolTip: outline == .dashed ? L10n.string("Follows another checkout of its repository.") : nil,
+                menu: outline == .solid ? { [weak self] in
+                    [.item(ThemedMenuItem(title: L10n.format("Remove from %@", "Sonda"), onChoose: {
+                        self?.showReceipt(L10n.string("ThemedTokenFlowView removed the project."))
+                    }))]
+                } : nil
+            )
+        })
+        SettingsUI.preferControlWidth(flow, width: 300)
+        return flow
+    }
+
+    /// A suggested company as Settings ▸ Companies offers it.
+    private func makeProposalCardSample() -> NSView {
+        let create = SettingsUI.button("Create", target: self, action: #selector(buttonPressed(_:)))
+        let card = CompaniesSettingsStructure.suggestion(
+            caption: L10n.string("Suggested"),
+            name: "Rinda",
+            sentence: ListFormatter.localizedString(byJoining: ["rinda01", "rinda02", "Rinda Ventures"]),
+            action: create
+        )
+        SettingsUI.preferControlWidth(card, width: SettingsUIDefaults.wideSegmentedControlWidth + 140)
+        return card
     }
 
     private func makeIconTileSample() -> NSView {

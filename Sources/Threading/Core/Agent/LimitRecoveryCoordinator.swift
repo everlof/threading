@@ -305,17 +305,19 @@ final class LimitRecoveryCoordinator {
             return
         }
 
-        // The chat's answer, then its checkout's, then Settings'. Resolved per session rather
-        // than read globally because arming this is the narrow statement — see
-        // `LimitRecoveryResolution`.
+        // The chat's answer, then its checkout's, then its login's company, then Settings'.
+        // Resolved per session rather than read globally because arming this is the narrow
+        // statement — see `LimitRecoveryResolution`.
         let answer = LimitRecoveryResolution.answer(forSessionID: sessionID)
+        let answeringCompany = answer.company?.id.uuidString ?? ""
 
         switch answer.policy {
         case .flagOnly:
             terminal.noteLimitParked(recoveryArmed: false)
             EventLog.shared.record(.limitRecovery, "Session flagged, policy leaves it to the user", [
                 "session": sessionID.uuidString,
-                "scope": String(describing: answer.scope)
+                "scope": String(describing: answer.scope),
+                "company": answeringCompany
             ])
             offerEscape(for: sessionID)
             finishRecovery(attemptID, for: sessionID)
@@ -323,7 +325,8 @@ final class LimitRecoveryCoordinator {
         case .waitForReset:
             EventLog.shared.record(.limitRecovery, "Recovery armed by policy", [
                 "session": sessionID.uuidString,
-                "scope": String(describing: answer.scope)
+                "scope": String(describing: answer.scope),
+                "company": answeringCompany
             ])
             armWaitForReset(
                 sessionID,
@@ -336,7 +339,8 @@ final class LimitRecoveryCoordinator {
             EventLog.shared.record(.limitRecovery, "Account recovery armed by policy", [
                 "session": sessionID.uuidString,
                 "scope": String(describing: answer.scope),
-                "policy": answer.policy.rawValue
+                "policy": answer.policy.rawValue,
+                "company": answeringCompany
             ])
             armAccountResume(
                 sessionID,
@@ -558,6 +562,20 @@ final class LimitRecoveryCoordinator {
             .contains { $0.isOwedLimitRecoveryContinuation }
     }
 
+    /// Whether recovery is carrying this conversation on: a decision in flight, a move under way,
+    /// or a continuation owed — the wait for a reset, or the word filed after a move.
+    ///
+    /// What keeps an automation run open while its chat is moved or parked for a reset
+    /// (`companies.md` D7): the run settles when this turns false with the chat ended, or when
+    /// recovery says it gave up (`LimitRecoveryDidGiveUp`).
+    func isCarrying(_ sessionID: SessionID) -> Bool {
+        recovering[sessionID] != nil
+            || LimitEscapeSuggestionStore.shared.suggestion(for: sessionID)?.busy == .moveAccount
+            || ScheduledMessageStore.shared.messages(for: sessionID).contains {
+                $0.purpose == .limitRecovery && $0.state.isOwed
+            }
+    }
+
     /// Whether one refusal already owns a durable continuation.
     ///
     /// Kept pure so the identity contract is testable without touching the developer's shared
@@ -580,6 +598,12 @@ final class LimitRecoveryCoordinator {
         let windowID: String
         let windowName: String
         let dueAt: Date
+        /// The login to move to when the continuation fires, when it is not the session's own:
+        /// every login of the company was out and this one comes back first (`companies.md` D8).
+        var accountID: AccountID? = nil
+        /// What the ribbon says while the conversation waits across its company, in place of the
+        /// offer the wait answered. Nil for the plain wait, which the scheduled strip names.
+        var receipt: LimitRecoveryReceipt? = nil
     }
 
     private func continuationPlan(
@@ -655,7 +679,8 @@ final class LimitRecoveryCoordinator {
             text: LimitRecoveryDefaults.continuationText,
             anchor: .usageWindowReset(windowID: plan.windowID),
             purpose: .limitRecovery,
-            limitRecoveryRecordID: refusalRecordID
+            limitRecoveryRecordID: refusalRecordID,
+            limitRecoveryAccountID: plan.accountID
         )
 
         let result: Result<ScheduledMessage, ScheduledMessageStore.Refusal>
@@ -678,7 +703,8 @@ final class LimitRecoveryCoordinator {
                 "dueAt": ISO8601DateFormatter().string(from: plan.dueAt),
                 "previousWindow": previous?.anchor?.usageWindowID ?? "",
                 "previousRecord": previous?.limitRecoveryRecordID ?? "",
-                "record": refusalRecordID ?? ""
+                "record": refusalRecordID ?? "",
+                "login": plan.accountID?.description ?? ""
             ])
             ThreadingLogger.agent.info(
                 """
@@ -689,7 +715,14 @@ final class LimitRecoveryCoordinator {
             // The offer has been taken, so it stops standing there: from here the pending send
             // is the fact, and the composer's scheduled-message strip is what names it. Two
             // strips saying the same thing is the duplication this subsystem avoids by design.
-            LimitEscapeSuggestionStore.shared.clear(sessionID)
+            // A wait across a company is the one exception: the scheduled strip says "continue"
+            // and nothing about every login being out or which one it waits for, so the ribbon
+            // says that instead of the offer.
+            if let receipt = plan.receipt {
+                LimitEscapeSuggestionStore.shared.showReceipt(receipt)
+            } else {
+                LimitEscapeSuggestionStore.shared.clear(sessionID)
+            }
             finishRecovery(attemptID, for: sessionID)
 
         case .failure(let refusal):
@@ -728,7 +761,24 @@ final class LimitRecoveryCoordinator {
         guard ownsRecovery(attemptID, for: sessionID) else { return }
         offerEscape(for: sessionID)
 
+        // The logins an automatic move may try, decided once for this refusal and journalled
+        // before anything is read: a pinned login is the user's own choice and is not bounded.
+        let boundary: LimitRecoveryBoundary? = policy.pinnedAccountID == nil
+            ? ProjectStore.shared.session(withID: sessionID).map {
+                LimitRecoveryBoundary.live(for: $0, destinations: SessionMigration.destinations(for: $0))
+            }
+            : nil
+        var boundaryFields = boundary?.recordFields ?? [:]
+        boundaryFields["session"] = sessionID.uuidString
+        if let boundary {
+            var detail = boundaryFields
+            detail["candidates"] = String(boundary.accountIDs.count)
+            detail["pick"] = boundary.pick.rawValue
+            EventLog.shared.record(.limitRecovery, "Recovery boundary applied", detail)
+        }
+
         guard budget.admitMigration(for: sessionID) else {
+            EventLog.shared.record(.limitRecovery, "Automatic migration budget spent", boundaryFields)
             standDown(
                 sessionID,
                 terminal: terminal,
@@ -746,16 +796,15 @@ final class LimitRecoveryCoordinator {
         // down below lowers it, which is the state the triangle is for.
         terminal.noteLimitParked(recoveryArmed: true)
 
-        resolveResumeTarget(for: sessionID, policy: policy) { [weak self] result in
+        resolveResumeTarget(for: sessionID, policy: policy, boundary: boundary) { [weak self] result in
             guard let self, self.ownsRecovery(attemptID, for: sessionID) else { return }
 
             switch result {
             case .success(let account):
-                EventLog.shared.record(.limitRecovery, "Automatic migration chosen, requesting the move", [
-                    "session": sessionID.uuidString,
-                    "account": account.id.description,
-                    "policy": policy.rawValue
-                ])
+                var detail = boundaryFields
+                detail["account"] = account.id.description
+                detail["policy"] = policy.rawValue
+                EventLog.shared.record(.limitRecovery, "Automatic migration chosen, requesting the move", detail)
                 // Announced rather than called, for `LimitEscapeRequested`'s reason: migrating a
                 // conversation and putting its pane back is `SessionCoordinator`'s work, and Core
                 // holds no controller to ask. The same routine the press runs answers it.
@@ -767,6 +816,20 @@ final class LimitRecoveryCoordinator {
                 self.finishRecovery(attemptID, for: sessionID)
 
             case .failure(let refusal):
+                var detail = boundaryFields
+                detail["reason"] = refusal.reason
+                EventLog.shared.record(.limitRecovery, "No destination with room", detail)
+                // Inside a company a spent set of logins is not the end of it: the conversation
+                // waits for whichever of them comes back first (`companies.md` D8).
+                if let boundary, boundary.company != nil, refusal.waitsForFirstLoginBack {
+                    self.armWaitForFirstLoginBack(
+                        sessionID,
+                        terminal: terminal,
+                        boundary: boundary,
+                        attemptID: attemptID
+                    )
+                    return
+                }
                 self.standDown(
                     sessionID,
                     terminal: terminal,
@@ -776,6 +839,133 @@ final class LimitRecoveryCoordinator {
                     sentence: refusal.sentence
                 )
             }
+        }
+    }
+
+    // MARK: - Private Methods — Waiting For The First Login Back
+
+    /// Every login of the company is out for this model: wait for whichever comes back first,
+    /// the session's own included, and move there when it does (`companies.md` D8).
+    ///
+    /// The other logins' readings were forced a moment ago by `resolveResumeTarget`; the session's
+    /// own is forced here, so every login is compared on numbers fetched for this decision. Only a
+    /// settled reading counts (`settledUsageForRecovery`), the fail-closed rule the plain wait
+    /// keeps: a fetch that failed leaves that login unknown, and an unknown reset is never waited
+    /// on. Then the plain wait's own machinery runs unchanged — the chooser answered with
+    /// stop-and-wait, the continuation filed against the awaited window — carrying the login to
+    /// move to when it is not the session's own.
+    private func armWaitForFirstLoginBack(
+        _ sessionID: SessionID,
+        terminal: any AgentTerminalLimitRecoverySurface,
+        boundary: LimitRecoveryBoundary,
+        attemptID: UUID
+    ) {
+        guard ownsRecovery(attemptID, for: sessionID) else { return }
+        let refusalRecordID = parked[sessionID]?.recordID
+
+        guard let session = ProjectStore.shared.session(withID: sessionID),
+              let current = AgentAccountDiscovery.account(
+                  for: session.kind,
+                  handle: session.accountHandle
+              ),
+              let company = boundary.company else {
+            standDown(
+                sessionID,
+                terminal: terminal,
+                trigger: .policyAccountResume,
+                attemptID: attemptID,
+                because: ResumeTargetRefusal.sessionGone.reason,
+                sentence: ResumeTargetRefusal.sessionGone.sentence
+            )
+            return
+        }
+        let model = LimitEscapeSuggestion.effectiveModel(for: session)
+        let others = boundary.accounts(in: SessionMigration.destinations(for: session))
+        let waitReceipt: (AgentAccount, Date, String?) -> LimitRecoveryReceipt = { target, dueAt, window in
+            LimitRecoveryReceipt(
+                sessionID: sessionID,
+                kind: .waits(until: dueAt),
+                companyName: company.name,
+                fromName: AccountName.display(for: current),
+                toName: AccountName.display(for: target),
+                windowName: window
+            )
+        }
+
+        // A relaunch reading the same refusal again finds the wait it already filed, exactly as
+        // the plain wait does, and neither answers the chooser nor files a second send. The
+        // ribbon is put back to what that wait is, rather than left offering what it answered.
+        let existing = ScheduledMessageStore.shared.messages(for: sessionID)
+        if Self.recoveryContinuationAlreadyArmed(in: existing, forRefusalRecordID: refusalRecordID) {
+            terminal.noteLimitParked(recoveryArmed: true)
+            EventLog.shared.record(.limitRecovery, "Continuation for this refusal already scheduled", [
+                "session": sessionID.uuidString,
+                "record": refusalRecordID ?? ""
+            ])
+            if let owed = existing.first(where: { $0.isOwedLimitRecoveryContinuation }),
+               let dueAt = owed.dueAt {
+                let target = owed.limitRecoveryAccountID
+                    .flatMap { id in others.first { $0.id == id } } ?? current
+                LimitEscapeSuggestionStore.shared.showReceipt(waitReceipt(target, dueAt, nil))
+            }
+            finishRecovery(attemptID, for: sessionID)
+            return
+        }
+
+        AccountUsageService.shared.refresh(current, force: true) { [weak self] in
+            guard let self, self.ownsRecovery(attemptID, for: sessionID) else { return }
+
+            let candidate: (AgentAccount) -> LimitEscapeRanking.Candidate = {
+                LimitEscapeRanking.Candidate(
+                    accountID: $0.id,
+                    usage: Self.settledUsageForRecovery(
+                        from: AccountUsageService.shared.reading(for: $0)
+                    ),
+                    limits: CustomLimitSettings.shared.rules(for: $0.id)
+                )
+            }
+            var detail = boundary.recordFields
+            detail["session"] = sessionID.uuidString
+            guard let wait = LimitRecoveryWait.firstBack(
+                current: candidate(current),
+                others: others.map(candidate),
+                metering: model
+            ) else {
+                EventLog.shared.record(.limitRecovery, "No company login has a known reset", detail)
+                self.standDown(
+                    sessionID,
+                    terminal: terminal,
+                    trigger: .policyAccountResume,
+                    attemptID: attemptID,
+                    because: "no login of the company has a known reset to wait for",
+                    sentence: LimitRecoveryStrings.noKnownResetProblem(company: company.name)
+                )
+                return
+            }
+
+            let target = wait.accountID == current.id
+                ? current
+                : others.first { $0.id == wait.accountID } ?? current
+            let dueAt = wait.resetsAt.addingTimeInterval(PresetDefaults.resetPadding)
+            detail["login"] = target.id.description
+            detail["window"] = wait.windowName
+            detail["dueAt"] = ISO8601DateFormatter().string(from: dueAt)
+            EventLog.shared.record(.limitRecovery, "Waits for the first company login back", detail)
+
+            self.continueArmingWaitForReset(
+                sessionID,
+                terminal: terminal,
+                trigger: .policyAccountResume,
+                attemptID: attemptID,
+                refusalRecordID: refusalRecordID,
+                plan: ContinuationPlan(
+                    windowID: wait.windowID,
+                    windowName: wait.windowName,
+                    dueAt: dueAt,
+                    accountID: target.id == current.id ? nil : target.id,
+                    receipt: waitReceipt(target, dueAt, wait.windowName)
+                )
+            )
         }
     }
 
@@ -796,6 +986,15 @@ final class LimitRecoveryCoordinator {
         /// spent — that reads as the provider's doing and points the user at the wrong thing. It
         /// is the reason `LimitEscapeRanking.exclusions` exists.
         case noLoginWithRoom(heldByOwnLimit: CustomLimitHold?)
+
+        /// Whether a company may wait this out for its first login back rather than stop: nothing
+        /// had room, or there was nothing else to move to. A login gone or a pin is not that.
+        var waitsForFirstLoginBack: Bool {
+            switch self {
+            case .noOtherLogin, .noLoginWithRoom: return true
+            case .sessionGone, .pinnedLoginGone, .pinnedLoginHasNoRoom: return false
+            }
+        }
 
         var reason: String {
             switch self {
@@ -847,6 +1046,7 @@ final class LimitRecoveryCoordinator {
     private func resolveResumeTarget(
         for sessionID: SessionID,
         policy: LimitRecoveryPolicy,
+        boundary: LimitRecoveryBoundary?,
         completion: @escaping @MainActor (Result<AgentAccount, ResumeTargetRefusal>) -> Void
     ) {
         guard let session = ProjectStore.shared.session(withID: sessionID) else {
@@ -859,22 +1059,20 @@ final class LimitRecoveryCoordinator {
         let destinations = SessionMigration.destinations(for: session)
         guard !destinations.isEmpty else { return completion(.failure(.noOtherLogin)) }
 
-        // A project that lists its logins has said which ones may be spent next: an automatic
-        // move stays inside that list. In order it takes the first with room, rather than the
-        // login with the most headroom, which is reliably the one being saved; a project that
-        // reads its list as a pool asked for the most headroom among those it named.
-        let listed = policy.pinnedAccountID == nil
-            ? ProjectDefaultAccounts.listedDestinations(destinations, forSessionID: sessionID)
-            : nil
+        // The boundary says which logins an automatic move may try and how they are read
+        // (`LimitRecoveryBoundary`): inside the login's company only its logins, narrowed by the
+        // project's own list where that names some; else the project's own list; else every
+        // other login. In order takes the first with room rather than the login with the most
+        // headroom, which is reliably the one being saved; a pool asks for the most headroom.
         let candidates: [AgentAccount]
         if let pinned = policy.pinnedAccountID {
             guard let match = destinations.first(where: { $0.id == pinned }) else {
                 return completion(.failure(.pinnedLoginGone(pinned)))
             }
             candidates = [match]
-        } else if let listed {
-            guard !listed.accounts.isEmpty else { return completion(.failure(.noOtherLogin)) }
-            candidates = listed.accounts
+        } else if let boundary {
+            candidates = boundary.accounts(in: destinations)
+            guard !candidates.isEmpty else { return completion(.failure(.noOtherLogin)) }
         } else {
             candidates = destinations
         }
@@ -921,11 +1119,11 @@ final class LimitRecoveryCoordinator {
                     return completion(.success(account))
                 }
 
-                let chosen = if let listed {
-                    LimitEscapeRanking.listed(values, pick: listed.pick, metering: model)
-                } else {
-                    LimitEscapeRanking.best(among: values, metering: model)
-                }
+                let chosen = LimitEscapeRanking.listed(
+                    values,
+                    pick: boundary?.pick ?? .mostRoom,
+                    metering: model
+                )
                 guard let best = chosen,
                       let account = candidates.first(where: { $0.id == best.accountID })
                 else {
@@ -938,6 +1136,16 @@ final class LimitRecoveryCoordinator {
     }
 
     // MARK: - Public Methods — The Move Reporting Back
+
+    /// The wait for the first company login back could not end the way it was filed: the login
+    /// it waited for is gone, or is still out with no reset left to wait for. The standing
+    /// refusal's offer comes back with the reason, and the session is flagged.
+    func noteCompanyWaitFailed(for sessionID: SessionID, reason: String, sentence: String) {
+        LimitEscapeSuggestionStore.shared.clearReceipt(sessionID)
+        offerEscape(for: sessionID)
+        LimitEscapeSuggestionStore.shared.note(problem: sentence, for: sessionID)
+        noteAutomaticResumeFailed(for: sessionID, reason: reason)
+    }
 
     /// The migration a policy asked for did not go through.
     ///
@@ -957,6 +1165,7 @@ final class LimitRecoveryCoordinator {
             "session": sessionID.uuidString,
             "reason": reason
         ])
+        NotificationCenter.default.post(LimitRecoveryDidGiveUp(sessionID: sessionID, reason: reason))
         ThreadingLogger.agent.error(
             """
             Automatic limit migration failed for \(sessionID.uuidString, privacy: .public): \
@@ -1069,6 +1278,7 @@ final class LimitRecoveryCoordinator {
         if let screen { detail["screen"] = screen }
         detail["trigger"] = String(describing: trigger)
         EventLog.shared.record(.limitRecovery, "Recovery stood down, session flagged", detail)
+        NotificationCenter.default.post(LimitRecoveryDidGiveUp(sessionID: sessionID, reason: reason))
         ThreadingLogger.agent.error(
             """
             Limit recovery stood down for \(sessionID.uuidString, privacy: .public): \
@@ -1117,6 +1327,17 @@ final class LimitRecoveryCoordinator {
             .prefix(LimitRecoveryDefaults.screenSampleLimit)
             .description
     }
+}
+
+// MARK: - Giving Up
+
+/// Recovery stopped carrying a conversation on and left it flagged: a stand-down, or a move it
+/// asked for that did not go through. Announced for the owners that waited on it — an automation
+/// run held open while its chat was being recovered settles on this (`companies.md` D7).
+struct LimitRecoveryDidGiveUp: AppEvent {
+    static let name = Notification.Name("ThreadingLimitRecoveryDidGiveUp")
+    let sessionID: SessionID
+    let reason: String
 }
 
 // MARK: - Limit Recovery Defaults
@@ -1196,5 +1417,11 @@ enum LimitRecoveryStrings {
     /// There is no second login at all — one account, or a runtime that routes none.
     static var noOtherLoginProblem: String {
         L10n.string("There is no other login to move this conversation to.")
+    }
+
+    /// Every login of the company is out and none of them says when it comes back, so there is
+    /// nothing to wait for (`companies.md` D8). Unknown is never room, and never a reset either.
+    static func noKnownResetProblem(company: String) -> String {
+        L10n.format("Every %@ login is out, and none says when it resets.", company)
     }
 }

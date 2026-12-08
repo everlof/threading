@@ -222,6 +222,11 @@ extension SessionCoordinator {
             return
         }
 
+        // What the move leaves behind, read while the session still names the login it is on.
+        let departure = environment.projectStore.session(withID: sessionID).flatMap {
+            LimitSwitchDeparture.capture(for: $0, model: model)
+        }
+
         // **No modal for an unattended move.** The alert is right for a press — the person who
         // asked is looking at the pane — and wrong for a policy, where a sheet nobody dismisses
         // stops the app until somebody comes back to it. The failure is still news: it goes to the
@@ -250,7 +255,28 @@ extension SessionCoordinator {
             return
         }
 
-        scheduleContinuation(for: sessionID, account: account, trigger: trigger)
+        noteLimitSwitch(departure, to: account, sessionID: sessionID)
+        scheduleContinuation(for: sessionID, account: account, trigger: trigger, departure: departure)
+    }
+
+    // MARK: - The Switch Record
+
+    /// Keeps the last limit-driven move on the session for its row's hover card, which survives a
+    /// relaunch where the ribbon does not. Pressed or automatic alike: either way the login it ran
+    /// on changed because its own ran out, and the card is where that is asked about later.
+    func noteLimitSwitch(
+        _ departure: LimitSwitchDeparture?,
+        to account: AgentAccount,
+        sessionID: SessionID
+    ) {
+        guard let departure else { return }
+        environment.projectStore.setLastLimitSwitch(departure.record(to: account.id), forSessionID: sessionID)
+        environment.eventLog.record(.limitRecovery, "Limit switch recorded", [
+            "session": sessionID.uuidString,
+            "from": departure.from.description,
+            "account": account.id.description,
+            "company": departure.company?.id.uuidString ?? ""
+        ])
     }
 
     // MARK: - The Continuation
@@ -265,10 +291,11 @@ extension SessionCoordinator {
     /// whose pane was not showing has no process to type into, so the send waits visibly in the
     /// strip rather than being typed into a terminal nobody can see, and goes as soon as the
     /// session is opened.
-    private func scheduleContinuation(
+    func scheduleContinuation(
         for sessionID: SessionID,
         account: AgentAccount,
-        trigger: LimitEscapeTrigger
+        trigger: LimitEscapeTrigger,
+        departure: LimitSwitchDeparture? = nil
     ) {
         let store = LimitEscapeSuggestionStore.shared
         let message = ScheduledMessage(
@@ -281,6 +308,15 @@ extension SessionCoordinator {
         switch ScheduledMessageStore.shared.add(message) {
         case .success:
             store.clear(sessionID)
+            // An automatic move out of a company login leaves a receipt where the offer stood:
+            // nobody pressed anything, so the ribbon says what was done on their behalf.
+            if trigger == .policy,
+               let receipt = departure?.movedReceipt(
+                   sessionID: sessionID,
+                   toName: AccountName.display(for: account)
+               ) {
+                store.showReceipt(receipt)
+            }
             environment.eventLog.record(.limitRecovery, "Escape taken, continuation scheduled", [
                 "session": sessionID.uuidString,
                 "account": account.id.description,

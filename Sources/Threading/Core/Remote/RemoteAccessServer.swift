@@ -3387,14 +3387,17 @@ extension RemoteAccessServer: RemoteConnection.Delegate {
                 )))
                 return
             }
-            let inherited = LimitRecoveryResolution.inherited(
+            // The Mac menu's rule (`LimitRecoveryResolution.sessionRecord`): under a company, a
+            // concrete choice from the phone is the chat's own and is stored as itself.
+            let inherited = LimitRecoveryResolution.inheritedAnswer(
                 beyond: .session,
                 project: self.services.sessionQueries.project(forSessionID: sessionID)?
                     .limitRecoveryPolicy,
+                company: LimitRecoveryResolution.company(for: session),
                 app: LimitRecoverySettings.policy
             )
             let result = self.services.sessionMutations.setLimitRecoveryPolicy(
-                policy == inherited ? nil : policy,
+                LimitRecoveryResolution.sessionRecord(for: policy, inheriting: inherited),
                 forSessionID: sessionID
             )
             switch result {

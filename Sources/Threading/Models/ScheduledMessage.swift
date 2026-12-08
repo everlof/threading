@@ -345,6 +345,12 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
     /// structured runtime that has no transcript record identity.
     let limitRecoveryRecordID: String?
 
+    /// The login a limit-recovery continuation moves its conversation to before it continues,
+    /// when that is not the login the conversation is on (`companies.md` D8: every login of the
+    /// company was out, and this one comes back first). Nil for every other send, which
+    /// continues where it is. Never another runtime's login: the move is `SessionMigration`'s.
+    let limitRecoveryAccountID: AccountID?
+
     var target: Target
     var text: String
     var context: [ConversationContextAttachment]
@@ -379,7 +385,8 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
         state: State = .armed,
         resetRearmCount: Int = 0,
         purpose: Purpose = .userAuthored,
-        limitRecoveryRecordID: String? = nil
+        limitRecoveryRecordID: String? = nil,
+        limitRecoveryAccountID: AccountID? = nil
     ) {
         var wallClockCalendar = calendar
         wallClockCalendar.timeZone = timeZone
@@ -388,6 +395,7 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
         self.createdAt = createdAt
         self.purpose = purpose
         self.limitRecoveryRecordID = limitRecoveryRecordID
+        self.limitRecoveryAccountID = limitRecoveryAccountID
         self.attachments = attachments
         self.trigger = .time(TimeTrigger(
             dueAt: dueAt,
@@ -422,6 +430,7 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
         self.createdAt = createdAt
         self.purpose = purpose
         self.limitRecoveryRecordID = limitRecoveryRecordID
+        self.limitRecoveryAccountID = nil
         self.target = target
         self.text = text
         self.context = context
@@ -447,6 +456,7 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
         case resetRearmCount
         case purpose
         case limitRecoveryRecordID
+        case limitRecoveryAccountID
         case dueAt
         case intendedTimeZoneIdentifier
         case intendedWallClock
@@ -463,6 +473,12 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
             String.self,
             forKey: .limitRecoveryRecordID
         )
+        // Through the raw string, so a login this build cannot parse reads as "continue where it
+        // is" rather than costing the record: the wait still ends, on the conversation's own login.
+        limitRecoveryAccountID = try container.decodeIfPresent(
+            String.self,
+            forKey: .limitRecoveryAccountID
+        ).flatMap(AccountID.init(rawValue:))
         target = try container.decode(Target.self, forKey: .target)
         text = try container.decode(String.self, forKey: .text)
         context = try container.decodeIfPresent(
@@ -502,6 +518,7 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(purpose, forKey: .purpose)
         try container.encodeIfPresent(limitRecoveryRecordID, forKey: .limitRecoveryRecordID)
+        try container.encodeIfPresent(limitRecoveryAccountID?.rawValue, forKey: .limitRecoveryAccountID)
         try container.encode(target, forKey: .target)
         try container.encode(text, forKey: .text)
         try container.encode(context, forKey: .context)
@@ -584,7 +601,8 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
             state: .armed,
             resetRearmCount: countingRearm ? resetRearmCount + 1 : resetRearmCount,
             purpose: purpose,
-            limitRecoveryRecordID: limitRecoveryRecordID
+            limitRecoveryRecordID: limitRecoveryRecordID,
+            limitRecoveryAccountID: limitRecoveryAccountID
         )
     }
 }

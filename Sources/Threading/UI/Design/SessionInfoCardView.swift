@@ -63,6 +63,12 @@ final class SessionInfoCardView: NSView {
         /// the row's conduct mark is what appears only once a chat chose its own. Defaulted so a
         /// host that has no reading for it states nothing.
         var autoCompactLine: String? = nil
+
+        /// The last time this chat moved to another login because its own ran out, and when:
+        /// "Switched from Sonda01 at 14:32". Kept on the session (`LimitSwitchRecord`), so it is
+        /// still here after a relaunch, when the ribbon that said it at the time is long gone.
+        /// Defaulted so a host with no such record states nothing.
+        var switchLine: String? = nil
     }
 
     private let info: Info
@@ -214,6 +220,16 @@ final class SessionInfoCardView: NSView {
             ))
         }
 
+        // What happened to the chat rather than how it was set, so it sits last above the state.
+        if let switchLine = info.switchLine {
+            rows.append(row(
+                symbol: SessionPopoverDefaults.limitSwitchSymbol,
+                classicGlyph: .status,
+                text: switchLine,
+                emphasis: .secondary
+            ))
+        }
+
         rows.append(row(
             symbol: info.stateSymbol,
             classicGlyph: .status,
@@ -341,6 +357,8 @@ enum SessionPopoverDefaults {
     /// A frame being squeezed: the context shrinking into a summary. The session menu's
     /// Auto-Compact item wears the same mark.
     static let autoCompactSymbol = "arrow.down.right.and.arrow.up.left"
+    /// The last limit-driven move between logins: the recovery ribbon's own mark for one.
+    static let limitSwitchSymbol = "arrow.left.arrow.right"
     static let handoffSymbol = "arrow.left.arrow.right"
 
     /// One bounded provenance line for both desktop fact adapters. The session model keeps

@@ -941,6 +941,7 @@ actor TriggerStore {
         config.permissions = try ProjectAutomationFiles.resolvedPermissions(file.permissions, project: checkout,
             workspace: frozen.workspacePath, resources: frozen.resourcesPath)
         config.surface = file.surface
+        config.whenLimitReached = file.whenLimitReached
         let local = ProjectAutomationBinding(triggerID: triggerID, projectID: projectID, automationID: file.id,
             checkoutPath: checkout, repositoryIdentity: GitInfo.repositoryIdentity(for: checkout) ?? checkout,
             fingerprint: snapshot.fingerprint, account: config.account, sourceID: config.sourceID, sourceName: file.source, diagnostic: nil)
@@ -1352,6 +1353,7 @@ extension TriggerStore {
         revision.automation = config.options
         revision.permissions = config.permissions ?? .readOnly
         revision.surface = config.surface
+        revision.whenLimitReached = config.whenLimitReached
         revision.projectAutomation = projectAutomation
         guard config.checkoutPolicy != .automationWorkspace || (projectAutomation != nil && config.executionMode.isTask) else {
             throw StoreError.invalidRecord("automation workspace requires a project-owned direct task")

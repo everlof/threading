@@ -70,6 +70,7 @@ a security boundary, misrepresent an explicit user-owned choice or break an esse
 | WebExtension development workbench | — | host-only | checkout and target identity, browser/process lifecycle, diagnostic provenance, instrumentation, source confinement and test verdicts; themes customize shared controls | Host-only |
 | Remote hosts settings (machine list, state, setup) | — | host-only | ssh destination validity and trust (the person's own `known_hosts`), component digests and download, host preparation/upgrade truth, which projects a removal moves back to this Mac | Host-only |
 | One-year sign-in card (Agents & Accounts) | — | host-only | token custody in Threading's Keychain item, format validation, delivery to the one login's processes through their environment only, the always-asked store confirmation, the visible models-only caveat, expiry status and Reset Everything erasure | Host-only |
+| Settings ▸ Companies (the switch, a card per company built from the All Accounts fleet's rows, project tokens, suggestions, Other Accounts) and the project row's **Company** submenu | — | host-only; the settings kit, `AccountUsageFleetRowView`, `ThemedTokenFlowView` and `SettingsProposalCard` carry the theme | which logins are a payer's and in what order, the pick and the two switches (consent to automatic spending and switching), each project's choice and the automatic answer, name uniqueness, deletion without confirmation and what it returns, the Next chat marker, accessibility | Host-only |
 | Chat checkout move controls (session menu, Tools policy, agent approval) | — | host-only | canonical checkout identity, durable ownership transaction, turn/input fence, authority audit and runtime resume | Host-only |
 | Native project visibility and footer controls | — | host-only | hidden project identity and persistence, show-hidden filtering, human-input unhide policy, command routing and shortcut ownership; replacement navigators keep their own presentation | Host-only |
 | Command palette | — | host-only | command identity and availability, focus/dismissal, bounded search, shortcut ownership/conflicts, explicit target collection and last-moment invocation checks | Host-only |
@@ -999,6 +1000,17 @@ Themes style the native rows; no
 extension can read or write the list or its pick, replace the editor or grant itself a login. A
 reference to a login that is no longer discovered, switched off or removed from Threading renders
 as unavailable and is skipped.
+
+Settings ▸ Companies and the project row's **Company** submenu are host-only. A company's entity is
+an ordered set of `AccountID`s, how it is read (`In order` or `Most room`) and its two switches;
+a project's is its explicit choice (a company, none, or automatic). Both are consent to automatic
+spending and, from step 5 of the plan, to moving a running chat between logins, so Threading owns
+the store and its rules (a login in at most one company, a name no other company has), the
+automatic answer and its sources, the Next chat marker, deletion and what it returns, the
+suggestions and their adoption, accessibility and focus. Themes style the shared settings kit,
+the fleet's rows, the project tokens (`ThemedTokenFlowView`) and the dashed proposal card
+(`SettingsProposalCard`); no extension can read or write a company, replace the page or the
+submenu, or add a field to the page, which takes no `ExtensionHostSettingsPage` door.
 
 The **Keep Running** guide (`sidebar.session-keep-running`) is a host-only popover from a session
 row's **Keep Running…** and the `session.keepRunning` command. Its entity is one chat and the

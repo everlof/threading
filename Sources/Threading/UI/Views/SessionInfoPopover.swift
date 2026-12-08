@@ -124,6 +124,11 @@ extension SessionInfoCardView.Info {
                 .map(AutoCompactPresentation.summary)
             : nil
 
+        switchLine = session.lastLimitSwitch?.hoverLine { id in
+            AgentAccountDiscovery.account(for: id.provider, handle: id.handle)
+                .map(AccountName.display(for:)) ?? id.handle.name
+        }
+
         dormancyReason = activity == .dormant
             ? SessionRestorationLedger.shared.outcome(for: session.id)
                 .flatMap(SessionPopoverDefaults.dormancyReason(for:))

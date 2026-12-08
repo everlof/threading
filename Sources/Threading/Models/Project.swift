@@ -36,6 +36,39 @@ struct ProjectIcon: Codable, Equatable {
   let fileName: String
 }
 
+// MARK: - Project Company Choice
+
+/// What a project said about the company its work belongs to. A project that said nothing
+/// (`Project.company == nil`) is automatic, and `ProjectCompanyResolution` answers for it.
+enum ProjectCompanyChoice: Hashable, Sendable {
+  /// This company, by identity. One deleted since resolves to no company, never to a guess.
+  case company(CompanyID)
+  /// Explicitly no company, whatever the project would otherwise inherit.
+  case noCompany
+
+  /// The stored spelling of "no company", beside a company's bare UUID string.
+  private static let noCompanyStoredValue = "none"
+
+  /// The one string this is stored as, the way `defaultAccountsPick` stores its raw value.
+  var storedValue: String {
+    switch self {
+    case .company(let id): return id.uuidString
+    case .noCompany: return Self.noCompanyStoredValue
+    }
+  }
+
+  /// Nil for a string that is neither, which a project reads as no choice at all.
+  init?(storedValue: String) {
+    if storedValue == Self.noCompanyStoredValue {
+      self = .noCompany
+    } else if let id = CompanyID(uuidString: storedValue) {
+      self = .company(id)
+    } else {
+      return nil
+    }
+  }
+}
+
 // MARK: - Project
 
 /// A durable standalone shell shown beside chats in the project sidebar.
@@ -126,6 +159,15 @@ struct Project: Codable, Identifiable {
   /// purpose rather than any one login on it.
   var defaultAccountsPick: ProjectAccountPick?
 
+  /// The company this checkout's work belongs to, when the project said so: one company, or
+  /// explicitly none. Nil is automatic and follows `ProjectCompanyResolution` — another checkout
+  /// of the same repository, then the company holding this project's Default Accounts.
+  ///
+  /// Stored in the payload exactly like `defaultAccounts`, so it needs no schema migration, and
+  /// an older build that rewrites the row drops it, the same exposure that list has. Read only
+  /// while companies are switched on.
+  var company: ProjectCompanyChoice?
+
   /// Whether this checkout's chats are exempt from the standing quiet hours. Nil inherits the
   /// Settings answer; a chat with an answer of its own overrides it either way. See
   /// `CurfewResolution`.
@@ -184,6 +226,7 @@ struct Project: Codable, Identifiable {
     self.limitRecoveryPolicy = nil
     self.defaultAccounts = nil
     self.defaultAccountsPick = nil
+    self.company = nil
     self.curfewRule = nil
     self.isScratchpad = nil
     self.isAdoptedForCheckoutMove = nil
@@ -197,6 +240,7 @@ struct Project: Codable, Identifiable {
     case curfewRule, isAdoptedForCheckoutMove
     case executionHost, lastKnownRepositoryIdentity
     case defaultAccounts, defaultAccountsPick
+    case company
   }
 
   init(from decoder: Decoder) throws {
@@ -261,6 +305,11 @@ struct Project: Codable, Identifiable {
         .flatMap { $0 }
         .flatMap(ProjectAccountPick.init(rawValue:))
     )
+    // Leniently, as the pick is read: a value this build cannot read is no choice at all, which
+    // is automatic, rather than costing the checkout or naming a company nobody chose.
+    company = (try? container.decodeIfPresent(String.self, forKey: .company))
+      .flatMap { $0 }
+      .flatMap(ProjectCompanyChoice.init(storedValue:))
     // Through the stored form, leniently, for the reason `AgentSession` states: a rule kind
     // this build has never heard of reads as "never chose" instead of costing the checkout and
     // every session inside it.
@@ -303,6 +352,7 @@ struct Project: Codable, Identifiable {
     try container.encodeIfPresent(limitRecoveryPolicy, forKey: .limitRecoveryPolicy)
     try container.encodeIfPresent(defaultAccounts, forKey: .defaultAccounts)
     try container.encodeIfPresent(defaultAccountsPick?.rawValue, forKey: .defaultAccountsPick)
+    try container.encodeIfPresent(company?.storedValue, forKey: .company)
     try container.encodeIfPresent(curfewRule, forKey: .curfewRule)
     try container.encodeIfPresent(isScratchpad, forKey: .isScratchpad)
     try container.encodeIfPresent(isAdoptedForCheckoutMove, forKey: .isAdoptedForCheckoutMove)

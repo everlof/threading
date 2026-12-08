@@ -60,9 +60,17 @@ enum ProjectDefaultAccountsPresentation {
         case (true, nil):
             reason = L10n.format("%@ is at your limit.", from)
         }
-        let chosen = substitution.choseOnRoom
-            ? L10n.string("It has the most room of this project's default accounts.")
-            : L10n.string("It is next in this project's default accounts.")
+        let chosen: String
+        switch (substitution.source, substitution.choseOnRoom) {
+        case (.project, true):
+            chosen = L10n.string("It has the most room of this project's default accounts.")
+        case (.project, false):
+            chosen = L10n.string("It is next in this project's default accounts.")
+        case (.company(let company), true):
+            chosen = L10n.format("It has the most room of %@'s accounts.", company.name)
+        case (.company(let company), false):
+            chosen = L10n.format("It is next in %@'s accounts.", company.name)
+        }
         return ToastRequest(
             message: L10n.format("Started on %@", name(of: substitution.to)),
             detail: reason + " " + chosen,
@@ -71,7 +79,8 @@ enum ProjectDefaultAccountsPresentation {
     }
 
     /// The composer's provenance for a login the list chose, for its tooltip: "Project default",
-    /// plus the logins passed over, and a line of its own when a pool chose it on its numbers.
+    /// or "Sonda's accounts" when a company stood in for the list, plus the logins passed over,
+    /// and a line of its own when a pool chose it on its numbers.
     static func provenance(
         _ resolution: ProjectAccountOrder.Resolution?,
         at now: Date = Date()
@@ -80,14 +89,32 @@ enum ProjectDefaultAccountsPresentation {
         let skipped = resolution.skipped.map { entry in
             "\(name(of: entry.accountID)): \(stateLine(entry.state, at: now))"
         }
-        if resolution.isEverythingSpent {
-            return L10n.string("Project default · every listed account is out; this one returns first")
-        }
-        let source = skipped.isEmpty
-            ? L10n.string("Project default")
-            : L10n.format("Project default · skipped %@", skipped.joined(separator: ", "))
+        let words = ProvenanceWords(resolution.source)
+        if resolution.isEverythingSpent { return words.everythingSpent }
+        let source = skipped.isEmpty ? words.source : words.skipped(skipped.joined(separator: ", "))
         guard resolution.choseOnRoom else { return source }
-        return [source, L10n.string("The most room of the listed accounts")].joined(separator: "\n")
+        return [source, words.mostRoom].joined(separator: "\n")
+    }
+
+    /// The composer's provenance for a draft its company moved off the app rule's login when it
+    /// opened (`IdentitySource.companyDefault`): whose accounts chose it, and the login passed
+    /// over with why — the two logins the receipt will name.
+    static func provenance(
+        standIn substitution: ProjectDefaultAccounts.Substitution,
+        at now: Date = Date()
+    ) -> String? {
+        provenance(
+            ProjectAccountOrder.Resolution(
+                entries: [
+                    .init(accountID: substitution.from, state: substitution.fromState),
+                    .init(accountID: substitution.to, state: substitution.toState)
+                ],
+                chosen: substitution.to,
+                pick: substitution.pick,
+                source: substitution.source
+            ),
+            at: now
+        )
     }
 
     /// The editor's sentence for how a list is read.
@@ -105,6 +132,39 @@ enum ProjectDefaultAccountsPresentation {
         switch pick {
         case .inOrder: return L10n.string("In order")
         case .mostRoom: return L10n.string("Most room")
+        }
+    }
+
+    // MARK: - Private Types
+
+    /// The tooltip's sentences for whose logins chose: the project's own list, or a company's.
+    private struct ProvenanceWords {
+        let source: String
+        let everythingSpent: String
+        let mostRoom: String
+        let skipped: (String) -> String
+
+        init(_ listSource: ProjectAccountListSource) {
+            switch listSource {
+            case .project:
+                source = L10n.string("Project default")
+                everythingSpent = L10n.string(
+                    "Project default · every listed account is out; this one returns first"
+                )
+                mostRoom = L10n.string("The most room of the listed accounts")
+                skipped = { L10n.format("Project default · skipped %@", $0) }
+            case .company(let company):
+                // One fact per line: whose accounts chose, then what was passed over.
+                let name = company.name
+                let source = L10n.format("%@'s accounts", name)
+                self.source = source
+                everythingSpent = L10n.format(
+                    "Every one of %@'s accounts is out; this one returns first",
+                    name
+                )
+                mostRoom = L10n.format("The most room of %@'s accounts", name)
+                skipped = { [source, L10n.format("Skipped %@", $0)].joined(separator: "\n") }
+            }
         }
     }
 }

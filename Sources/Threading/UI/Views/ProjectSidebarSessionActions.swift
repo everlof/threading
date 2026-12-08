@@ -681,6 +681,25 @@ enum SessionActionMenuDefaults {
     /// one name across the two surfaces that offer it.
     static var limitRecoveryBestLoginTitle: String { L10n.string("Continue on the Best Login") }
 
+    /// The chat's Inherit row when a company answers for it: what it follows, by name.
+    static func limitRecoveryFollowTitle(_ companyName: String) -> String {
+        L10n.format("Follow %@", companyName)
+    }
+
+    static func limitRecoveryFollowHelp(_ companyName: String) -> String {
+        L10n.format("Continue on another %@ login when this one runs out.", companyName)
+    }
+
+    /// A checkout's Inherit row while companies switch. It cannot name one company: its chats
+    /// may run on logins of several, and on logins of none, which follow Settings.
+    static var limitRecoveryFollowCompaniesTitle: String {
+        L10n.string("Follow Company or Settings")
+    }
+
+    static var limitRecoveryFollowCompaniesHelp: String {
+        L10n.string("Each chat follows the company of its login, or Settings when its login is in none.")
+    }
+
     /// One named login. Deliberately the same phrasing as the strip's button, because it is the
     /// same act — the difference is only that this one is decided in advance.
     static func limitRecoveryLoginTitle(_ accountName: String) -> String {
@@ -1226,12 +1245,32 @@ extension ProjectSidebarViewController {
     ///
     /// Bounded by the user's logins — the same small set the Move to Account submenu already lists.
     private func limitRecoveryEntry(for session: AgentSession) -> ThemedMenuEntry {
-        let resolved = LimitRecoveryResolution
-            .answer(forSessionID: session.id, in: projectStore)
-            .policy
+        // A company holding this chat's login answers for it unless the chat says otherwise, and
+        // that is a choice the user makes, so it gets its own row ("Follow Sonda"). With one,
+        // the concrete rows below are checked by the chat's own answer alone: a resolved check
+        // would mark "Continue on the Best Login" too and leave two rows claiming one fact.
+        let inherited = LimitRecoveryResolution.inheritedAnswer(
+            beyondSessionID: session.id,
+            in: projectStore
+        )
+        let followed = inherited.scope == .company ? inherited.company : nil
+        let resolved: LimitRecoveryPolicy? = followed == nil
+            ? LimitRecoveryResolution.answer(forSessionID: session.id, in: projectStore).policy
+            : session.limitRecoveryPolicy
+
+        var submenu: [ThemedMenuEntry] = []
+        if let followed {
+            submenu.append(.item(ThemedMenuItem(
+                title: SessionActionMenuDefaults.limitRecoveryFollowTitle(followed.name),
+                help: SessionActionMenuDefaults.limitRecoveryFollowHelp(followed.name),
+                isSelected: session.limitRecoveryPolicy == nil,
+                onChoose: { [weak self] in self?.followLimitRecovery() }
+            )))
+            submenu.append(.separator)
+        }
 
         let stayPutChoices: [LimitRecoveryPolicy] = [.flagOnly, .waitForReset]
-        var submenu: [ThemedMenuEntry] = stayPutChoices.map { policy in
+        submenu += stayPutChoices.map { policy in
             limitRecoveryItem(
                 policy,
                 title: SessionActionMenuDefaults.limitRecoveryChoiceTitle(policy),
@@ -1272,7 +1311,7 @@ extension ProjectSidebarViewController {
     func limitRecoveryItem(
         _ policy: LimitRecoveryPolicy,
         title: String,
-        resolved: LimitRecoveryPolicy,
+        resolved: LimitRecoveryPolicy?,
         account: AgentAccount? = nil,
         model: String? = nil
     ) -> ThemedMenuEntry {
@@ -1286,6 +1325,18 @@ extension ProjectSidebarViewController {
             decorateAccountUsage(&item, account, model, nil)
         }
         return .item(item)
+    }
+
+    /// The chat stops answering for itself and follows its company again.
+    private func followLimitRecovery() {
+        guard let sessionID = actionSessionID else { return }
+        guard SessionLimitRecoveryChoice.follow(forSessionID: sessionID, in: projectStore)
+            .succeeded else {
+            reload()
+            presentProjectNotice(L10n.string("The project data could not be saved."))
+            return
+        }
+        reload()
     }
 
     private func chooseLimitRecovery(_ policy: LimitRecoveryPolicy) {

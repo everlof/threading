@@ -43,6 +43,10 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
             case provider
             case ownLimit
             case curfew
+            /// What a company's own rule did about a refusal while nobody was asked: the move it
+            /// made, or the login it waits for. A receipt, so it offers nothing but putting it
+            /// away, and it wears neither the provider's triangle nor the conduct mark.
+            case recovery
         }
 
         var source: Source = .provider
@@ -77,6 +81,13 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
         /// is a judgement, and the view would be making it. Read only under `.curfew`.
         let curfewLine: String?
 
+        /// What recovery did, already written by `LimitRecoveryReceipt`, for the reason
+        /// `curfewLine` arrives whole. Read only under `.recovery`.
+        let receiptLine: String?
+
+        /// Whether that receipt is a wait rather than a move, which decides its mark.
+        let receiptWaits: Bool
+
         /// Why the offer cannot be taken, when it cannot. It replaces the sentence and dims the
         /// buttons rather than naming a different login: another account is a *new* suggestion
         /// the user can press, not something to escalate to on their behalf.
@@ -97,6 +108,8 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
             bankedResetCount: Int? = nil,
             resetHint: String? = nil,
             curfewLine: String? = nil,
+            receiptLine: String? = nil,
+            receiptWaits: Bool = false,
             problem: String? = nil,
             busy: LimitEscapeAction? = nil
         ) {
@@ -107,6 +120,8 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
             self.bankedResetCount = bankedResetCount
             self.resetHint = resetHint
             self.curfewLine = curfewLine
+            self.receiptLine = receiptLine
+            self.receiptWaits = receiptWaits
             self.problem = problem
             self.busy = busy
         }
@@ -165,6 +180,10 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
     /// The park's mark: the same glyph the sidebar row wears for conduct, for the same reason —
     /// a line the user drew is not weather.
     private let conductMark = NSImageView()
+
+    /// A receipt's marks, one per kind so each holds its symbol once: a move, and a wait.
+    private let movedMark = NSImageView()
+    private let waitMark = NSImageView()
     private let messageLabel = NSTextField(labelWithString: "")
     private lazy var continueButton = ThemedButton(
         title: L10n.string("Continue"),
@@ -250,11 +269,14 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
         // The triangle is the provider's alone. Both of the user's own lines — a custom limit and
         // a curfew — wear the conduct mark instead.
         mark.isHidden = offer.source != .provider
-        conductMark.isHidden = offer.source == .provider
+        conductMark.isHidden = offer.source == .provider || offer.source == .recovery
+        movedMark.isHidden = offer.source != .recovery || offer.receiptWaits
+        waitMark.isHidden = offer.source != .recovery || !offer.receiptWaits
         messageLabel.stringValue = Self.sentence(for: offer)
         messageLabel.toolTip = messageLabel.stringValue
-        mark.setAccessibilityLabel(Self.sentence(for: offer))
-        conductMark.setAccessibilityLabel(Self.sentence(for: offer))
+        for marking in [mark, conductMark, movedMark, waitMark] as [NSView] {
+            marking.setAccessibilityLabel(Self.sentence(for: offer))
+        }
 
         // **A standing state has the lift, not a wave-away.** The ✕ means "put this away until it
         // happens again", which is the right answer to a refusal that already happened and cannot
@@ -276,7 +298,8 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
         // A park always offers its Continue Anyway, and a curfew always offers its Lift, with or
         // without a second login to move to: the rule is the user's own, so walking through it —
         // or ending it — needs no destination.
-        continueButton.isHidden = offer.source == .provider && !offer.offersAccountEscape
+        continueButton.isHidden = offer.source == .recovery
+            || (offer.source == .provider && !offer.offersAccountEscape)
         if !continueButton.isHidden {
             continueButton.title = Self.actionTitle(for: offer)
             continueButton.isEnabled = offer.offersContinuation && !offer.isBusy
@@ -381,6 +404,25 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
         addSubview(separator)
         addLayoutGuide(contentAreaGuide)
 
+        movedMark.holdSymbol(LimitEscapeStripDefaults.movedSymbol, slot: Design.Size.inlineButtonGlyph)
+        waitMark.holdSymbol(LimitEscapeStripDefaults.waitSymbol, slot: Design.Size.inlineButtonGlyph)
+        for receiptMark in [movedMark, waitMark] {
+            receiptMark.imageScaling = .scaleProportionallyDown
+            receiptMark.translatesAutoresizingMaskIntoConstraints = false
+            receiptMark.isHidden = true
+            receiptMark.setAccessibilityElement(true)
+            receiptMark.setAccessibilityRole(.image)
+            addSubview(receiptMark)
+            // On the warning mark's spot, like the conduct mark: one mark is ever visible, and
+            // the sentence beside it must not move between states.
+            NSLayoutConstraint.activate([
+                receiptMark.leadingAnchor.constraint(equalTo: mark.leadingAnchor),
+                receiptMark.centerYAnchor.constraint(equalTo: mark.centerYAnchor),
+                receiptMark.widthAnchor.constraint(equalToConstant: Design.Size.inlineButtonGlyph),
+                receiptMark.heightAnchor.constraint(equalToConstant: Design.Size.inlineButtonGlyph)
+            ])
+        }
+
         preferredHeightConstraint.priority = .defaultLow
 
         NSLayoutConstraint.activate([
@@ -482,6 +524,8 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
         // Inked here rather than at construction, like the sentence beside it: a theme switched
         // under a strip that is already standing has to reach the mark as well as the plate.
         conductMark.contentTintColor = Design.Text.secondary
+        movedMark.contentTintColor = Design.Text.secondary
+        waitMark.contentTintColor = Design.Text.secondary
     }
 
     // MARK: - Copy
@@ -499,6 +543,9 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
         // rather than leaving the plate blank.
         if offer.source == .curfew {
             return offer.curfewLine ?? L10n.string("Under a curfew")
+        }
+        if offer.source == .recovery {
+            return offer.receiptLine ?? L10n.string("Limit reached")
         }
         guard let hint = offer.resetHint, !hint.isEmpty else {
             return offer.source == .ownLimit
@@ -544,7 +591,8 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
         // drawn row cannot disagree about what there is to press. A park's Continue Anyway and a
         // curfew's Lift stand with no login to name, and a reader who cannot glance at the strip
         // is owed them.
-        if offer.offersAccountEscape || offer.source != .provider {
+        if offer.source != .recovery,
+           offer.offersAccountEscape || offer.source != .provider {
             parts.append(actionTitle(for: offer))
         }
         if offer.offersWaitForReset { parts.append(LimitEscapeStripStrings.waitToolTip) }
@@ -564,6 +612,9 @@ final class LimitEscapeStripView: NSView, ThemedComponent, PointerClaiming {
             onLiftCurfew?()
         case .ownLimit:
             onContinueAnyway?()
+        case .recovery:
+            // A receipt offers nothing to take; the button is not on its row.
+            return
         case .provider, nil:
             onContinue?()
         }
@@ -652,6 +703,10 @@ enum LimitEscapeStripDefaults {
     static let sentencePriority = NSLayoutConstraint.Priority(249)
 
     static let identifier = "composer.limit-escape"
+
+    /// A receipt's marks: a move between logins, and a wait for one to come back.
+    static let movedSymbol = "arrow.left.arrow.right"
+    static let waitSymbol = "clock"
     static let continueIdentifier = "composer.limit-escape.continue"
     static let waitIdentifier = "composer.limit-escape.wait"
     static let bankedResetIdentifier = "composer.limit-escape.banked-reset"

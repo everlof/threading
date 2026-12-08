@@ -384,6 +384,24 @@ holding a value that matches what it would have inherited anyway draws nothing â
 to differ while behaving identically is worse than no mark. It is materialized on the
 `pinnedIndicator` terms, so the ordinary row pays no image, constraints or stack slot for it.
 
+### A company is the fourth scope
+
+With companies on, the chain is the chat, its checkout, **the company holding the chat's current
+login**, then Settings (`LimitRecoveryScope.company`). The company answers only while its *Switch
+account when usage runs out* is on, and its answer is always `resumeOnBestAccount`; switched off,
+it answers nothing and Settings decides. With companies off, or the login in no company, nothing
+holds the login and the chain is the three scopes above, unchanged. It is the login's company,
+never the project's: the conversation's content stays with the payer whose login it ran on.
+
+The Inherit rows name it. A chat's fold reads **Follow Sonda** when its company would answer. A
+checkout's fold reads **Follow Company or Settings** once any company switches, because a
+checkout holds chats on several companies' logins and cannot name one. Under a company the
+writers keep a concrete row as the chat's or checkout's own answer even when it equals what the
+company says (`LimitRecoveryResolution.sessionRecord`, `projectRecord`): a company can switch
+itself off, and a chat that chose to continue on the best login in so many words should not stop
+with it. Only the Follow row stores nil. The Keep Running guide says "Chosen by Sonda for its
+logins."
+
 ## The interactive escape
 
 The same choice, offered as a strip over the refused session's composer and pressed by hand:
@@ -447,12 +465,15 @@ conversation goes is testable with no home directory to scan and no network to a
 
 A project with [default accounts](accounts.md#project-default-accounts) has said which logins may
 be spent next, and how to choose between them, so both readers of the ranking honour it when the
-list names logins of the session's runtime (`ProjectDefaultAccounts.listedDestinations`, which
-carries the project's `ProjectAccountPick` beside the destinations). `LimitEscapeRanking.listed`
+list names logins of the session's runtime (`LimitRecoveryBoundary`, which carries the project's
+`ProjectAccountPick` beside the logins). `LimitEscapeRanking.listed`
 reads the list the way the project does: **in order** it takes the first with headroom
 (`firstWithHeadroom`) rather than the best pace, which would reliably spend the login being saved;
 a project that reads its list as a **pool** asked for the best pace among the logins it named
-(`best`, restricted to them).
+(`best`, restricted to them). With companies on, the company of the chat's login comes first
+and the project's own list only narrows it ([Inside a company](#inside-a-company)). A company
+standing in for a project with no list chooses where new work starts and never moves a
+conversation. The rules below are otherwise unchanged.
 
 - **The automatic policy stays inside the list.** `resumeOnBestAccount` narrows its candidates to
   the listed destinations and chooses among them as above. Its eligibility is unchanged and still
@@ -633,6 +654,105 @@ no scheduled message for a chat that did not already owe one.
 This is deliberately host-only extension surface. The host retains refusal detection, suggestion
 ranking, migration, scheduling, the in-flight state and dismissal; the native presentation uses
 the shared design-system ribbon vocabulary and exposes no extension replacement seam.
+
+Inside a company, once the company's own rule has answered, the same ribbon carries a receipt
+instead of an offer ([What the ribbon and the row say](#what-the-ribbon-and-the-row-say)).
+
+## Inside a company
+
+Step 5 of the Companies draft (D6, D7, D8 and D10). Every rule here reads companies only while
+they are on; switched off, or with the chat's login in no company, recovery is exactly what the
+sections above describe. The account-side summary is
+[`accounts.md`](accounts.md#a-refused-chat-stays-inside-its-logins-company).
+
+### The boundary has one owner
+
+`LimitRecoveryBoundary.resolve` decides which logins an automatic move may try, and every
+automatic destination asks it: the policy's move (`resolveResumeTarget`), the wait for the first
+login back, the strip's one-press offer and the readings it warms (`LimitEscapeSuggestion.offered`
+and `warmed`), and the Keep Running guide (`KeepRunningReadiness.destinations`).
+
+- **The chat's login is in an active company.** Only that company's logins of the chat's runtime
+  that a move can reach. Where the project's own Default Accounts list names some of them, those
+  are tried in the list's order and pick; otherwise the company's order and pick.
+- **The company is the one holding the chat's login, never the project's.** A checkout filed
+  under Rinda whose chat runs on a Sonda login moves among Sonda's logins and follows Sonda's
+  switch (`CompanyLimitRecoveryLiveBoundaryTests`). A company whose switch is off answers nothing
+  in the chain but still bounds the move when Settings or the checkout asks for one.
+- **No company holds the login.** The project's own list when it names logins of this runtime,
+  else every other login by most room, as before.
+- **A named login** (`resumeVia`) is the user's own answer and is not bounded.
+
+Ranking stays `LimitEscapeRanking` on the chat's effective model, fail-closed. The budget is
+unchanged: three automatic moves per chat per rolling hour, spent at the attempt, and a spent
+budget flags the chat with that reason.
+
+Inside a company the strip offers the company's best login or none at all. It never falls back to
+a login outside the company, press or not, because the conversation's content stays with the
+payer whose login it ran on, and a refusal warms only the company's readings, so it spends no
+other payer's usage endpoint. Outside a company it still leads with the project's list and falls
+back to every login. **Move to Accountâ€¦** still lists every login: choosing a login by name is
+the person deciding.
+
+### When the whole company is out
+
+When no login of the company has room, `resumeOnBestAccount` waits for the **soonest known reset
+across the company's logins of the runtime, the chat's own included** (`LimitRecoveryWait.firstBack`,
+armed by `LimitRecoveryCoordinator.armWaitForFirstLoginBack`). Ties keep the chat's own login,
+then the boundary's order. The machinery is the plain wait's: the chooser answered with
+stop-and-wait, and the continuation a `.limitRecovery` scheduled message due at that reset plus
+the margin. The message carries the login to move to (`ScheduledMessage.limitRecoveryAccountID`)
+when it is not the chat's own, so a relaunch loses nothing, and the unreset-window and
+custom-limit stand-asides read that login rather than the chat's.
+
+When it comes due, `SessionCoordinator.moveBeforeLimitRecoveryContinuation` force-refreshes that
+login. With room, the send leaves the store, the chat moves through the escape's own move and
+the ordinary continuation follows. The move uses the hop spent when the wait was decided; a wait
+is hours long, so it cannot be the loop the budget exists to stop. Still out, it waits again for
+that login's next reset within `ScheduledResetPolicy`'s re-arm bound; otherwise the wait ends,
+the offer comes back and the chat flags (`LimitRecoveryWait.dueStep`, tabled in
+`CompanyLimitRecoveryWaitTests`).
+
+Fail-closed in the ranking's direction: a login with no settled reading, a window with no
+number, a reset that has passed, a spent window with no reset, or a login held by one of the
+user's own limits is left out of the comparison. When no login has a known reset the chat flags
+with "Every Sonda login is out, and none says when it resets."
+
+### What the ribbon and the row say
+
+Inside a company the ribbon keeps a receipt (`LimitRecoveryReceipt`, in memory only) where the
+offer stood, with a mark of its own and nothing to press but the dismissal:
+
+- "Moved to Sonda02 after Sonda01 ran out of Fable usage." for an automatic move out of a company
+  login, then "Continued on its own." once the continuation is delivered.
+- "Every Sonda login is out. Waits for Sonda02 at 18:40." while it waits, the login and the time
+  it waits for.
+
+The chat row's hover card keeps the last switch, which survives a relaunch: "Switched from
+Sonda01 at 14:32" (`AgentSession.lastLimitSwitch`, a `LimitSwitchRecord`: the last switch only,
+names capped). Every limit-driven move records it, pressed or automatic, inside a company or not.
+
+Each decision journals to `limitRecovery` with the list's kind and the company's id, never its
+name: "Recovery boundary applied" (candidates and pick), "Automatic migration chosen, requesting
+the move", "Waits for the first company login back" (login, window and due time), "No
+destination with room", "No company login has a known reset", "Automatic migration budget
+spent", "Limit switch recorded" and "Waited-for login is back, moving there".
+
+### Automations
+
+An automation's **When the limit is reached** chooses Follow Company, the default, or Stop
+([`triggers.md`](triggers.md#when-the-limit-is-reached)). Follow Company leaves a run's chat to
+the chain above and keeps the run open while recovery carries the chat; Stop gives the run's chat
+`flagOnly` as its own answer.
+
+### Not in this step
+
+- **Native conversations** (step 6, D9). A rendered conversation's refusal is recovered as
+  before, and the receipts are drawn only in terminal panes.
+- **A moved chat with no live surface** still waits for a surface before its continuation is
+  delivered, as every continuation does, until step 6.
+- **Parent mail and `watch_session` wording** about a moved child are step 6.
+- The manager's model change is step 7, grouping is step 8 and the iPhone is step 9.
 
 ## The chooser is answered by label, never by position
 

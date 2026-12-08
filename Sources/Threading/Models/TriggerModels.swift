@@ -319,6 +319,45 @@ enum AutomationSurface: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// What an automation's run does when its provider refuses it over a usage limit
+/// (`companies.md` D7).
+///
+/// **Follow Company** leaves the run's chat to the chain every chat follows: its checkout, then
+/// the company holding its login, then Settings. **Stop** writes `flagOnly` as the run chat's
+/// own answer, so nothing moves it or waits for it and the run settles on the refusal.
+///
+/// Stored as nil for Follow Company, so a revision or project file written before the choice
+/// existed reads as the default. Decoded leniently and **closed**: a value a newer build wrote
+/// that this one has no case for reads as Stop rather than costing the whole automation its
+/// record, so vocabulary this build does not know can only keep a run's chat where it is, never
+/// send it to another login.
+enum AutomationLimitChoice: String, CaseIterable, Sendable {
+    case followCompany
+    case stop
+}
+
+extension AutomationLimitChoice {
+    /// The editor's words for each choice.
+    var title: String {
+        switch self {
+        case .followCompany: L10n.string("Follow Company")
+        case .stop: L10n.string("Stop")
+        }
+    }
+}
+
+extension AutomationLimitChoice: Codable {
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = AutomationLimitChoice(rawValue: raw) ?? .stop
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 enum AutomationSurfaceError: LocalizedError, Equatable {
     case terminalUnavailable(agent: String)
     case terminalHasOneStage
@@ -412,8 +451,11 @@ struct TriggerRevision: Codable, Equatable, Sendable {
     var projectAutomation: ProjectAutomationRevision? = nil
     /// Nil only on revisions saved before the choice existed; `effectiveSurface` reads it as chat.
     var surface: AutomationSurface? = nil
+    /// Nil on revisions saved before the choice existed, and for Follow Company itself.
+    var whenLimitReached: AutomationLimitChoice? = nil
 
     var effectiveSurface: AutomationSurface { surface ?? .chat }
+    var effectiveWhenLimitReached: AutomationLimitChoice { whenLimitReached ?? .followCompany }
 }
 
 struct TriggerDefinition: Codable, Equatable, Sendable {

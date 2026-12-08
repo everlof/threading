@@ -358,8 +358,8 @@ final class KeepRunningGuideTests: XCTestCase {
         XCTAssertFalse(guide.isShown)
     }
 
-    /// The logins the guide names are the ones recovery would try: the same helper decides the
-    /// project's list for both.
+    /// The logins the guide names are the ones recovery would try: one rule
+    /// (`LimitRecoveryBoundary`) decides them for both.
     func testTheGuideNamesTheLoginsRecoveryWouldTry() throws {
         let fixture = try makeFixture()
         let sonda02 = AccountID(provider: .claude, handle: .named("sonda02"))
@@ -373,19 +373,20 @@ final class KeepRunningGuideTests: XCTestCase {
         // `SessionMigration.destinations`'s rule over the stated logins: every enabled login of
         // the runtime but the chat's own.
         let destinations = accounts.filter { $0.isEnabled && $0.handle != session.accountHandle }
-        let listed = try XCTUnwrap(ProjectDefaultAccounts.listedDestinations(
-            destinations,
-            forSessionID: fixture.sessionID,
+        let boundary = LimitRecoveryBoundary.live(
+            for: session,
+            destinations: destinations,
             in: fixture.store
-        ))
+        )
 
         let guide = KeepRunningReadiness.destinations(
             for: try XCTUnwrap(inputs(fixture)),
             policy: .resumeOnBestAccount
         )
-        XCTAssertEqual(guide.logins.map(\.id), listed.accounts.map(\.id))
+        XCTAssertEqual(guide.logins.map(\.id), boundary.accountIDs)
         XCTAssertEqual(guide.logins.map(\.id), [sonda03, sonda02])
-        XCTAssertEqual(guide.source, .projectList(listed.pick))
+        XCTAssertEqual(boundary.source, .projectList)
+        XCTAssertEqual(guide.source, .projectList(boundary.pick))
     }
 
     // MARK: - Rendered State

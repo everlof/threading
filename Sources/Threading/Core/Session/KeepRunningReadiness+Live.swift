@@ -19,12 +19,16 @@ extension KeepRunningReadiness.Inputs {
         settings: AppSettings,
         canSwitchSurface: (AgentKind) -> Bool,
         logins: (AgentKind) -> [AgentAccount] = { AgentAccountDiscovery.allAccounts(for: $0) },
+        companies: ProjectDefaultAccounts.Companies = .live,
         now: Date = Date()
     ) -> KeepRunningReadiness.Inputs? {
         guard let session = store.session(withID: sessionID) else { return nil }
         let project = store.project(forSessionID: sessionID)
         let kind = session.kind
         let runtimeLogins = kind.supportsAccounts ? logins(kind) : []
+        // What recovery reads (`LimitRecoveryBoundary`): the project's own list and the company
+        // holding the chat's login, so the guide names the logins a move would try. A company
+        // standing in for a missing list is not read here: it chooses where new work starts.
 
         return KeepRunningReadiness.Inputs(
             isPinned: session.isPinned,
@@ -34,7 +38,11 @@ extension KeepRunningReadiness.Inputs {
             runsOnRemoteHost: RemoteTranscriptMirror.host(for: session, in: project, store: store) != nil,
             usesNativeUI: session.usesNativeUI,
             canSwitchSurface: canSwitchSurface(kind),
-            limitRecovery: LimitRecoveryResolution.answer(forSessionID: sessionID, in: store),
+            limitRecovery: LimitRecoveryResolution.answer(
+                forSessionID: sessionID,
+                in: store,
+                companies: companies
+            ),
             currentLogin: session.accountHandle,
             logins: runtimeLogins.map {
                 KeepRunningReadiness.Login(
@@ -45,6 +53,7 @@ extension KeepRunningReadiness.Inputs {
             },
             projectAccounts: project?.defaultAccounts,
             projectPick: project?.defaultAccountsPick ?? .inOrder,
+            company: LimitRecoveryResolution.company(for: session, companies: companies),
             backgroundHostEnabled: settings.ptyHostEnabled,
             refusesBackgroundHost: session.backgroundHost == false,
             curfewHolds: CurfewHoldPolicy.isHeld(sessionID: sessionID, in: store, at: now),
@@ -62,6 +71,9 @@ extension KeepRunningReadiness.Inputs {
 /// chat keeps following its checkout and Settings and a later change there still reaches it
 /// (`limit-recovery.md`, "It is chosen at three scopes"). Two writers spelling that rule twice is
 /// how one of them would come to pin a value the other leaves inheriting.
+///
+/// Under a company the rule is `LimitRecoveryResolution.sessionRecord`'s: following the company
+/// is its own row (`follow`), so a concrete choice beside it is stored as itself.
 @MainActor
 enum SessionLimitRecoveryChoice {
 
@@ -69,12 +81,26 @@ enum SessionLimitRecoveryChoice {
     static func choose(
         _ policy: LimitRecoveryPolicy,
         forSessionID sessionID: SessionID,
-        in store: ProjectStore
+        in store: ProjectStore,
+        companies: ProjectDefaultAccounts.Companies = .live
     ) -> ProjectMutationResult {
-        let inherited = LimitRecoveryResolution.inherited(beyondSessionID: sessionID, in: store)
+        let inherited = LimitRecoveryResolution.inheritedAnswer(
+            beyondSessionID: sessionID,
+            in: store,
+            companies: companies
+        )
         return store.setLimitRecoveryPolicy(
-            policy == inherited ? nil : policy,
+            LimitRecoveryResolution.sessionRecord(for: policy, inheriting: inherited),
             forSessionID: sessionID
         )
+    }
+
+    /// Lets the chat follow what it inherits again: the checkout, the company or Settings.
+    @discardableResult
+    static func follow(
+        forSessionID sessionID: SessionID,
+        in store: ProjectStore
+    ) -> ProjectMutationResult {
+        store.setLimitRecoveryPolicy(nil, forSessionID: sessionID)
     }
 }

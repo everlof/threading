@@ -302,6 +302,8 @@ struct KeepRunningFixes {
     var chooseDefaultAccounts: (ProjectID) -> Void
     var openAccounts: () -> Void
     var saveFailed: () -> Void
+    /// Settings ▸ Companies. Defaulted, so a host with no Settings window to open does nothing.
+    var openCompanies: () -> Void = {}
 
     /// Carries out one fix. False when the store refused it or there was nothing to act on.
     @discardableResult
@@ -327,6 +329,9 @@ struct KeepRunningFixes {
             return true
         case .openAccounts:
             openAccounts()
+            return true
+        case .openCompanies:
+            openCompanies()
             return true
         case .turnOnBackgroundHost:
             settings.ptyHostEnabled = true

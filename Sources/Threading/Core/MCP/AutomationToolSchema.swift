@@ -30,6 +30,7 @@ enum AutomationToolSchema {
         "options": options, "sourceID": string("Event source UUID; omit for schedules"), "eventKind": string("Source event kind; omit for schedules"),
         "permissions": permissions,
         "surface": string("chat (default) or terminal: where runs are drawn. terminal uses the agent's own TUI; not with assessThenFix; codex only taskReadOnly or assessOnly"),
+        "whenLimitReached": string("followCompany (default) or stop: at a usage limit, the run's chat follows its checkout, its login's company, then Settings; stop ends the run there"),
         "conditions": .init(type: .array, description: "Event match conditions. Empty array for schedules.", items: .init(type: .object, properties: [
             "attribute": string("Attribute name"), "comparison": string("equals, notEquals, contains, exists, greaterThan, lessThan"),
             "value": .init(type: .object, description: "Typed event attribute; omit for exists", properties: [

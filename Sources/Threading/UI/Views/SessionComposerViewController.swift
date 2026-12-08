@@ -11,14 +11,18 @@ final class SessionComposerViewController: NSViewController {
 
     typealias NewSessionAccountHandle = @MainActor (AgentKind) -> AccountHandle
 
-    /// Where the draft's runtime and login came from. Only a login the project's list chose may
-    /// be changed at the send, and only a start the user did not route through that list
-    /// becomes the app-wide default runtime.
+    /// Where the draft's runtime and login came from. Only a login the project's list or a
+    /// company chose may be changed at the send, and only a start neither of them chose becomes
+    /// the app-wide default runtime.
     enum IdentitySource: Equatable {
         /// The app-wide rule: the default runtime and the login it used most recently.
         case appRule
-        /// The first login of the project's ordered list that is not out of usage.
+        /// The first login of the project's ordered list that is not out of usage, or its
+        /// company's when the project has no list of its own (`companies.md` D4).
         case projectDefault
+        /// The app rule's login was proven out when the draft opened, so the company it belongs
+        /// to, switching accounts, chose another of its logins of the same runtime (D4).
+        case companyDefault
         /// Picked in this draft.
         case explicit
     }
@@ -26,8 +30,13 @@ final class SessionComposerViewController: NSViewController {
     /// The project's ordered logins, as the composer asks about them. Injected so a composer test
     /// can state a list and its readings without a store, a home directory or a usage service.
     struct ProjectDefaults {
-        /// The project's list resolved against current readings, or nil when it has none.
-        var resolve: @MainActor (ProjectID) -> ProjectAccountOrder.Resolution?
+        /// The project's default accounts (its own list, or its company's) resolved against
+        /// current readings, or nil when it has none. `defaultRuntime` is the runtime the app's
+        /// own rule chose, which a company's logins keep (`companies.md` D12).
+        var resolve: @MainActor (
+            _ projectID: ProjectID,
+            _ defaultRuntime: AgentKind
+        ) -> ProjectAccountOrder.Resolution?
         /// The login a send should move to instead of the draft's, when that one is now out.
         var substitution: @MainActor (
             _ projectID: ProjectID,
@@ -40,10 +49,21 @@ final class SessionComposerViewController: NSViewController {
         var account: @MainActor (AccountID) -> AgentAccount? = { accountID in
             AgentAccountDiscovery.accounts(for: accountID.provider).first { $0.id == accountID }
         }
+        /// The app rule's login moved inside its own company, when that company switches accounts
+        /// and the login is proven out for the draft's model: asked when the draft opens and again
+        /// at its send. Nil keeps the login.
+        var companySubstitution: @MainActor (
+            _ current: AccountID,
+            _ model: String?
+        ) -> ProjectDefaultAccounts.Substitution? = { _, _ in nil }
+        /// Asks for fresh readings of the company logins such a send may still move to.
+        var warmCompany: @MainActor (AccountID) -> Void = { _ in }
 
         static var live: ProjectDefaults {
             ProjectDefaults(
-                resolve: { ProjectDefaultAccounts.resolve(projectID: $0) },
+                resolve: { projectID, runtime in
+                    ProjectDefaultAccounts.resolveDraft(projectID: projectID, defaultRuntime: runtime)
+                },
                 substitution: { projectID, current, model in
                     ProjectDefaultAccounts.substitution(
                         projectID: projectID,
@@ -51,7 +71,11 @@ final class SessionComposerViewController: NSViewController {
                         model: model
                     )
                 },
-                warm: { ProjectDefaultAccounts.warmReadings(forProjectID: $0) }
+                warm: { ProjectDefaultAccounts.warmReadings(forProjectID: $0) },
+                companySubstitution: { current, model in
+                    ProjectDefaultAccounts.companySubstitution(current: current, model: model)
+                },
+                warmCompany: { ProjectDefaultAccounts.warmCompanyReadings(around: $0) }
             )
         }
     }
@@ -61,6 +85,17 @@ final class SessionComposerViewController: NSViewController {
     /// See `IdentitySource`. Not private: editing a scheduled start puts back a frozen decision,
     /// which is the user's (`SessionComposerScheduling.adopt`).
     var identitySource: IdentitySource = .appRule
+
+    /// The project's default accounts as the draft resolved them when it opened
+    /// (`IdentitySource.projectDefault`): what the usage line's tooltip explains. Kept rather than
+    /// resolved again, because the tooltip restates on every usage reading and must describe the
+    /// choice the chip shows, not one the draft never made. Read only while the source is still that.
+    private var projectDefaultsChoice: ProjectAccountOrder.Resolution?
+
+    /// The move the draft opened with when its company stood in for the app rule's spent login
+    /// (`IdentitySource.companyDefault`): what the usage line's tooltip explains, and the receipt
+    /// a send that keeps that login leaves. Read only while the source is still that.
+    private var companyStandIn: ProjectDefaultAccounts.Substitution?
 
     /// Whether `show(projectID:)` has configured this composer at all yet.
     ///
@@ -1107,6 +1142,8 @@ final class SessionComposerViewController: NSViewController {
         shouldResolveNewSessionAccount = false
         restoreNewSessionRunChoice()
         selectedFastMode = nil
+        // After the run choice, because the company's rule meters the model the draft would run.
+        applyCompanyStandIn()
         selectedBranch = nil
         selectedPermissionMode = nil
         selectedManagedWorkspacePlan = nil
@@ -1161,9 +1198,13 @@ final class SessionComposerViewController: NSViewController {
     /// cannot safely cross with it. Restore what that exact login last launched instead. A
     /// matching account keeps the previous quick-repeat configuration.
     private func resolveNewSessionAccount() {
+        projectDefaultsChoice = nil
+        companyStandIn = nil
         // A project with a list decides again from the top, runtime included: the start that
         // consumed this form may have been the one that spent the first login.
-        if let projectID, let pick = projectDefaults.resolve(projectID)?.chosen {
+        if let projectID, let resolution = projectDefaults.resolve(projectID, appRuleRuntime()),
+           let pick = resolution.chosen {
+            projectDefaultsChoice = resolution
             identitySource = .projectDefault
             projectDefaults.warm(projectID)
             guard pick != AccountID(provider: selectedAgent, handle: selectedAccountHandle) else {
@@ -1177,32 +1218,35 @@ final class SessionComposerViewController: NSViewController {
         }
         identitySource = .appRule
         let resolved = newSessionAccountHandle(selectedAgent)
-        guard resolved != selectedAccountHandle else { return }
-        selectedAccountHandle = resolved
-        restoreNewSessionRunChoice()
-        selectedFastMode = nil
+        if resolved != selectedAccountHandle {
+            selectedAccountHandle = resolved
+            restoreNewSessionRunChoice()
+            selectedFastMode = nil
+        }
+        applyCompanyStandIn()
     }
 
-    /// The runtime and login a fresh draft opens on: the project's list when it has one, the
-    /// app-wide rule otherwise.
+    /// The runtime and login a fresh draft opens on: the project's default accounts when it has
+    /// some (its own list, or its company's), the app-wide rule otherwise.
     ///
     /// The list is resolved once, here, and not again while the draft is open — a chip that
     /// changed under someone typing would be the draft deciding for them. The readings it asks
     /// for are for the send, which decides again on whatever has arrived by then.
     private func applyFreshIdentity() {
-        if let projectID, let pick = projectDefaults.resolve(projectID)?.chosen {
+        projectDefaultsChoice = nil
+        companyStandIn = nil
+        // A company's logins keep the runtime this rule chose; a project's own list chooses its own.
+        let runtime = appRuleRuntime()
+        if let projectID, let resolution = projectDefaults.resolve(projectID, runtime),
+           let pick = resolution.chosen {
+            projectDefaultsChoice = resolution
             selectedAgent = pick.provider
             selectedAccountHandle = pick.handle
             identitySource = .projectDefault
             projectDefaults.warm(projectID)
             return
         }
-        // The app-wide choice stands unless the login shell proved it is not installed while
-        // another runtime is — a fresh Mac with only Codex must not open every draft on a
-        // Claude Code that cannot start.
-        selectedAgent = AgentCLIAvailability.shared.preferredRuntime(
-            given: appSettings.defaultAgentKind
-        )
+        selectedAgent = runtime
         // Follow the most recently used enabled login for this runtime. Besides matching the
         // user's last deliberate account choice, this carries a limit escape forward: moving a
         // session after its model runs out updates that same latest session record. The resolver
@@ -1211,22 +1255,74 @@ final class SessionComposerViewController: NSViewController {
         identitySource = .appRule
     }
 
-    /// Moves a send off a list-chosen login that is now proven out, onto the next listed login of
-    /// the same runtime. Returns what it did, for the receipt; nil when the send keeps its login.
+    /// The runtime the app-wide rule opens a draft on. The app-wide choice stands unless the
+    /// login shell proved it is not installed while another runtime is — a fresh Mac with only
+    /// Codex must not open every draft on a Claude Code that cannot start.
+    private func appRuleRuntime() -> AgentKind {
+        AgentCLIAvailability.shared.preferredRuntime(given: appSettings.defaultAgentKind)
+    }
+
+    /// Opens the draft on its company's pick instead of the app rule's login, when that login
+    /// belongs to a company that switches accounts and is proven out for the model the draft
+    /// would run while another login of the same company and runtime is not (`companies.md` D4).
+    /// Never another company, never another runtime, and nothing when the login is merely
+    /// unread: only positive evidence moves a draft, as it moves a send.
+    ///
+    /// Decided once, as the draft opens, like every other opening choice. The model and effort
+    /// travel the way a send's substitution carries them, and the send may move the draft again,
+    /// inside the same company, on whatever readings have arrived by then.
+    private func applyCompanyStandIn() {
+        guard identitySource == .appRule else { return }
+        let current = AccountID(provider: selectedAgent, handle: selectedAccountHandle)
+        guard let standIn = projectDefaults.companySubstitution(current, draftModel(on: current)),
+              moveDraft(onto: standIn) else { return }
+        companyStandIn = standIn
+        identitySource = .companyDefault
+        projectDefaults.warmCompany(standIn.to)
+    }
+
+    /// The model the draft would launch on `accountID`: its own choice, else that login's default.
+    private func draftModel(on accountID: AccountID) -> String? {
+        selectedModel ?? ProjectDefaultAccounts.defaultModel(for: projectDefaults.account(accountID))
+    }
+
+    /// The stand-in a draft opened on, when the send kept it: the start is still on a login
+    /// nobody picked, so it leaves the same receipt a send-time move does.
+    private var keptCompanyStandIn: ProjectDefaultAccounts.Substitution? {
+        guard identitySource == .companyDefault, let companyStandIn,
+              companyStandIn.to == AccountID(provider: selectedAgent, handle: selectedAccountHandle)
+        else { return nil }
+        return companyStandIn
+    }
+
+    /// Moves a send off a login the project's default accounts or a company chose, once it is
+    /// proven out, onto another of theirs of the same runtime. Returns what it did, for the
+    /// receipt; nil when the send keeps its login.
     ///
     /// The model and effort travel where the new login offers them and fall back to that login's
     /// own remembered choice where it does not — a send that had already been accepted is never
     /// refused for a substitute it did not ask for.
     private func applySendTimeSubstitution() -> ProjectDefaultAccounts.Substitution? {
-        guard identitySource == .projectDefault, let projectID else { return nil }
         let current = AccountID(provider: selectedAgent, handle: selectedAccountHandle)
-        let currentAccount = projectDefaults.account(current)
-        guard let substitution = projectDefaults.substitution(
-            projectID,
-            current,
-            selectedModel ?? ProjectDefaultAccounts.defaultModel(for: currentAccount)
-        ), let replacement = projectDefaults.account(substitution.to) else { return nil }
+        let found: ProjectDefaultAccounts.Substitution?
+        switch identitySource {
+        case .projectDefault:
+            guard let projectID else { return nil }
+            found = projectDefaults.substitution(projectID, current, draftModel(on: current))
+        case .companyDefault:
+            found = projectDefaults.companySubstitution(current, draftModel(on: current))
+        case .appRule, .explicit:
+            return nil
+        }
+        guard let substitution = found, moveDraft(onto: substitution) else { return nil }
+        refreshChips()
+        return substitution
+    }
 
+    /// Puts the draft on `substitution`'s login with the run choices that login can honour.
+    /// False, and nothing changed, when this Mac cannot offer that login.
+    private func moveDraft(onto substitution: ProjectDefaultAccounts.Substitution) -> Bool {
+        guard let replacement = projectDefaults.account(substitution.to) else { return false }
         let carried = ProjectDefaultAccounts.carriedRunChoice(
             model: selectedModel,
             reasoningEffort: selectedReasoningEffort,
@@ -1242,8 +1338,7 @@ final class SessionComposerViewController: NSViewController {
             restoreNewSessionRunChoice()
             selectedFastMode = nil
         }
-        refreshChips()
-        return substitution
+        return true
     }
 
     /// Applies only a choice today's exact login can still honour. Provider catalogues change;
@@ -1279,10 +1374,13 @@ final class SessionComposerViewController: NSViewController {
     /// abandoned. After it, this provider becomes the global new-session answer and the
     /// model-specific values belong to this exact login.
     func rememberSuccessfulNewSessionChoice() {
-        // A runtime the project's list chose is that project's answer, not the app's: writing it
-        // here would turn every other project's composer to it.
-        if identitySource != .projectDefault {
+        // A runtime the project's list or a company chose is that project's or that company's
+        // answer, not the app's: writing it here would turn every other project's composer to it.
+        switch identitySource {
+        case .appRule, .explicit:
             appSettings.defaultAgentKind = selectedAgent
+        case .projectDefault, .companyDefault:
+            break
         }
         accountPreferences.setNewSessionRunChoice(
             NewSessionRunChoice(
@@ -2046,13 +2144,19 @@ final class SessionComposerViewController: NSViewController {
             observedAt: usage.observedAt,
             at: now
         )
-        // Where this login came from, when the project's list chose it — the one fact about the
-        // choice the reading itself cannot say.
-        let provenance = identitySource == .projectDefault
-            ? projectID.flatMap {
-                ProjectDefaultAccountsPresentation.provenance(projectDefaults.resolve($0), at: now)
+        // Where this login came from, when the project's list or a company chose it — the one
+        // fact about the choice the reading itself cannot say.
+        let provenance: String?
+        switch identitySource {
+        case .projectDefault:
+            provenance = ProjectDefaultAccountsPresentation.provenance(projectDefaultsChoice, at: now)
+        case .companyDefault:
+            provenance = companyStandIn.flatMap {
+                ProjectDefaultAccountsPresentation.provenance(standIn: $0, at: now)
             }
-            : nil
+        case .appRule, .explicit:
+            provenance = nil
+        }
         usageLabel.toolTip = [provenance, detail].compactMap { $0 }.joined(separator: "\n")
         usageLabel.isHidden = false
     }
@@ -2202,9 +2306,15 @@ final class SessionComposerViewController: NSViewController {
     private func identityItems() -> [ThemedMenuEntry] {
         var grouped: [ThemedMenuEntry] = []
         var bare: [ThemedMenuEntry] = []
-        let projectOrder = projectID.flatMap {
-            ProjectStore.shared.project(withID: $0)?.defaultAccounts
-        } ?? []
+        // The list a new chat here starts from: the project's own, or its company standing in
+        // for one (`ProjectDefaultAccounts.list`), so the help names whose order it is.
+        let listing = projectID.flatMap { ProjectDefaultAccounts.list(forProjectID: $0) }
+        let projectOrder = listing?.accounts ?? []
+        let listCompany: String? = if case .company(let company)? = listing?.source {
+            company.name
+        } else {
+            nil
+        }
 
         for kind in AgentKind.allCases {
             let accounts = kind.supportsAccounts ? AgentAccountDiscovery.accounts(for: kind) : []
@@ -2216,7 +2326,12 @@ final class SessionComposerViewController: NSViewController {
                         ? L10n.format("%@ · Not installed", kind.displayName)
                         : kind.displayName
                 ))
-                grouped += accountItems(for: kind, accounts: accounts, projectOrder: projectOrder)
+                grouped += accountItems(
+                    for: kind,
+                    accounts: accounts,
+                    projectOrder: projectOrder,
+                    listCompany: listCompany
+                )
             }
         }
 
@@ -2290,7 +2405,8 @@ final class SessionComposerViewController: NSViewController {
     private func accountItems(
         for kind: AgentKind,
         accounts: [AgentAccount],
-        projectOrder: [AccountID] = []
+        projectOrder: [AccountID] = [],
+        listCompany: String? = nil
     ) -> [ThemedMenuEntry] {
         accounts.map { account in
             let name = account.presentation(in: .chooser).visibleName
@@ -2303,7 +2419,9 @@ final class SessionComposerViewController: NSViewController {
                 isSelected: kind == selectedAgent && account.handle == selectedAccountHandle
             )
             if let rank = projectOrder.firstIndex(of: account.id) {
-                item.help = L10n.format("Default account %lld for this project", Int64(rank + 1))
+                item.help = listCompany.map {
+                    L10n.format("Default account %lld in %@'s accounts", Int64(rank + 1), $0)
+                } ?? L10n.format("Default account %lld for this project", Int64(rank + 1))
             }
 
             // Which login to start on is decided here, so this is where what is left of each
@@ -2636,7 +2754,7 @@ final class SessionComposerViewController: NSViewController {
         // sentence is not a handoff anything downstream can recognise, so the images the user
         // attached have to cross this boundary as themselves or they are filed nowhere.
         let attachmentPaths = promptView.attachmentPaths
-        let substitution = applySendTimeSubstitution()
+        let substitution = applySendTimeSubstitution() ?? keptCompanyStandIn
         let started = delegate?.sessionComposer(
             self,
             startSessionIn: projectID,

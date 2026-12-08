@@ -22,6 +22,8 @@ final class AutomationEditorViewController: NSViewController {
     private let effort = ThemedPopUp()
     private let surfaceChoice = ThemedPopUp()
     private let surfaces = AutomationSurface.allCases
+    private let limitChoice = ThemedPopUp()
+    private let limitChoices = AutomationLimitChoice.allCases
     private let choices: AutomationAgentChoiceProvider
     private let events = AppEventObservations()
     private var accountValues: [String?] = [nil]
@@ -240,6 +242,15 @@ final class AutomationEditorViewController: NSViewController {
             surfaceChoice.setAccessibilityIdentifier("automation.surface")
             surfaceChoice.target = self; surfaceChoice.action = #selector(surfaceChanged)
             addRow("Runs in", surfaceChoice, width: Layout.choiceWidth, to: form)
+            // What a run's chat does when its login runs out (`companies.md` D7): the chain any
+            // chat follows, or a stop that leaves the run to settle on the refusal.
+            for choice in limitChoices { limitChoice.addItem(withTitle: choice.title) }
+            limitChoice.selectItem(at: limitChoices.firstIndex(of: configuration?.whenLimitReached ?? .followCompany) ?? 0)
+            limitChoice.setAccessibilityIdentifier("automation.limit")
+            limitChoice.toolTip = L10n.string(
+                "Follow Company: the run's chat follows its checkout, its login's company, then Settings. Stop: the run ends at the limit."
+            )
+            addRow("When the limit is reached", limitChoice, width: Layout.choiceWidth, to: form)
             terminalRow = addRow(nil, note(
                 "Runs in the agent’s own terminal. Threading still answers its permission questions from this automation’s rules. Some agents can run only read-only automations there.",
                 color: Design.Text.secondary), width: Layout.controlWidth, to: form)
@@ -598,6 +609,9 @@ final class AutomationEditorViewController: NSViewController {
         // did before the choice existed.
         config.surface = surfaces.indices.contains(surfaceChoice.indexOfSelectedItem)
             && surfaces[surfaceChoice.indexOfSelectedItem] == .terminal ? .terminal : nil
+        // Follow Company is saved as nil for the same reason.
+        config.whenLimitReached = limitChoices.indices.contains(limitChoice.indexOfSelectedItem)
+            && limitChoices[limitChoice.indexOfSelectedItem] == .stop ? .stop : nil
         config.permissions = unattended.indexOfSelectedItem == 1
             ? .full
             : try AutomationPermissionPolicy.allowList(parsing: rules.textView.string.components(separatedBy: .newlines))

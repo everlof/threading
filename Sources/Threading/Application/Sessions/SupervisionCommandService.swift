@@ -111,6 +111,9 @@ final class SupervisionCommandService {
     private let transcriptUsage: TranscriptUsageService
     private let actions: SupervisionActionRegistry
     private let discoverAccounts: (AgentKind) -> [AgentAccount]
+    /// The companies in force: none while companies are switched off (`CompanyStore.active`).
+    /// A child starts inside its parent's company (`companies.md` D5).
+    private let activeCompanies: @MainActor () -> [Company]
     /// Re-reads a chat's own record of the permission mode it is in, answering once, so a
     /// subagent's ceiling is the parent's posture at the moment it asks.
     private let refreshPosture: @MainActor @Sendable (SessionID, @escaping @MainActor @Sendable () -> Void) -> Void
@@ -129,6 +132,7 @@ final class SupervisionCommandService {
         transcriptUsage: TranscriptUsageService,
         actions: SupervisionActionRegistry,
         accounts: @escaping (AgentKind) -> [AgentAccount] = { AgentAccountDiscovery.accounts(for: $0) },
+        companies: @escaping @MainActor () -> [Company] = { CompanyStore.active() },
         refreshPosture: @escaping @MainActor @Sendable (SessionID, @escaping @MainActor @Sendable () -> Void) -> Void = {
             DelegationPosture.refresh(sessionID: $0, completion: $1)
         },
@@ -145,6 +149,7 @@ final class SupervisionCommandService {
         self.transcriptUsage = transcriptUsage
         self.actions = actions
         self.discoverAccounts = accounts
+        self.activeCompanies = companies
         self.refreshPosture = refreshPosture
         self.validateCheckout = validateCheckout
     }
@@ -175,8 +180,15 @@ final class SupervisionCommandService {
                 limits: CustomLimitSettings.shared.rules(for: $0.id)
             )
         }
+        // With companies on, every login names its company, so an agent routing work can see the
+        // boundary, and best ranks only inside the caller's company, as it chooses there.
+        let companies = activeCompanies()
+        let callerCompany = company(of: caller)
+        let rankable = callerCompany.map { company in
+            candidates.filter { company.members.contains($0.accountID) }
+        } ?? candidates
         let ranks = Dictionary(uniqueKeysWithValues: LimitEscapeRanking
-            .rank(candidates, metering: arguments.model ?? (provider == caller.kind ? caller.model : nil))
+            .rank(rankable, metering: arguments.model ?? (provider == caller.kind ? caller.model : nil))
             .enumerated().map { ($0.element.accountID, $0.offset + 1) })
         let exclusions = Dictionary(uniqueKeysWithValues: LimitEscapeRanking
             .exclusions(candidates).map { ($0.accountID, CustomLimitReceipt.holdReason($0.hold)) })
@@ -186,11 +198,20 @@ final class SupervisionCommandService {
                 "- \(account.displayName) — id \(account.id.rawValue)",
                 account.provider == caller.kind && account.handle == caller.accountHandle ? "caller's account" : "other login",
             ]
+            if !companies.isEmpty {
+                parts.append(companies.first { $0.members.contains(account.id) }
+                    .map { "company “\(WorkspaceControlPlane.safeHeaderTitle($0.name))”" } ?? "no company")
+            }
             if let grant = grants.delegationGrant(for: sessionID, provider: provider, handle: account.handle) {
                 parts.append("owner preapproved through \(grant.maximumPermissionMode.rawValue); "
                     + (grant.delegationAccount?.expiresAt.map { "expires " + Self.iso.string(from: $0) } ?? "until revoked"))
             } else if provider != caller.kind || account.handle != caller.accountHandle {
-                parts.append("owner consent required in this chat's Permissions pane")
+                if provider == caller.kind, let callerCompany, callerCompany.switchesOnLimit,
+                   callerCompany.members.contains(account.id) {
+                    parts.append("subagents start here without asking: this chat's company switches accounts")
+                } else {
+                    parts.append("owner consent required in this chat's Permissions pane")
+                }
             }
             switch usage.reading(for: account) {
             case .notFetched:
@@ -220,7 +241,12 @@ final class SupervisionCommandService {
             }
             return parts.joined(separator: " · ")
         }
-        return .success(rows.joined(separator: "\n"))
+        guard let callerCompany else { return .success(rows.joined(separator: "\n")) }
+        let name = WorkspaceControlPlane.safeHeaderTitle(callerCompany.name)
+        let header = callerCompany.switchesOnLimit
+            ? "This chat's login is in company “\(name)”, which switches accounts: best ranks only its logins, and a subagent on this chat's agent that names no account starts on the company's pick without asking."
+            : "This chat's login is in company “\(name)”: best ranks only its logins."
+        return .success(([header] + rows).joined(separator: "\n"))
     }
 
     func sessionCost(
@@ -383,7 +409,7 @@ final class SupervisionCommandService {
             let plan: ScheduledSessionPlan
             let accountName: String
             switch result {
-            case .success(let resolved): (plan, accountName) = resolved
+            case .success(let resolved): (plan, accountName) = (resolved.plan, resolved.accountName)
             case .failure(let failure): return completion(.failure(failure.words))
             }
             if let refusal = self.control.admitSpawn(plan, from: .agentSession(sessionID)) {
@@ -537,7 +563,8 @@ final class SupervisionCommandService {
             caller: parent,
             project: project,
             requiresFreshUsage: false,
-            inheritedPermissionMode: control.subagentPermissionCeiling(for: sessionID)
+            inheritedPermissionMode: control.subagentPermissionCeiling(for: sessionID),
+            companyChoosesLogins: true
         ) { [weak self] result in
             guard !lifetime.isCancelled else {
                 return completion(.failure("The parent turn ended before the subagent could start."))
@@ -545,17 +572,27 @@ final class SupervisionCommandService {
             guard let self else { return completion(.failure("The command ended before launch.")) }
             let plan: ScheduledSessionPlan
             let accountName: String
+            let companyChoice: SpawnChildChoices.CompanyChoice?
             switch result {
-            case .success(let resolved): (plan, accountName) = resolved
+            case .success(let resolved):
+                (plan, accountName, companyChoice) = (resolved.plan, resolved.accountName, resolved.companyChoice)
             case .failure(let failure): return completion(.failure(failure.words))
             }
+            // Admission first: the owner's block wins over a company's consent as over any other.
             if let refusal = self.control.admitSubagent(
                 plan, from: .agentSession(sessionID), recordStart: false
             ) {
                 return completion(.failure(refusal.toolWords))
             }
             let standingConsent = self.control.delegationGrant(for: plan, parentID: sessionID) != nil
-            let needsApproval = !standingConsent && SubagentAccountApproval.requiresApproval(plan: plan, parent: parent)
+            let choseOtherAgent = companyChoice == .otherAgent
+            let companyConsent = !standingConsent
+                && self.companyConsents(to: plan, parent: parent, choseOtherAgent: choseOtherAgent)
+            let needsApproval = !standingConsent && !companyConsent
+                && SubagentAccountApproval.requiresApproval(plan: plan, parent: parent)
+            let companyNote = companyConsent
+                ? companyChoice.flatMap { self.companyWords($0, parent: parent, child: plan) }
+                : nil
             let launch: (SubagentAccountApproval.Approval?) -> Void = { [weak self] approved in
                 guard let self else { return completion(.failure("The command ended before launch.")) }
                 guard let approved else {
@@ -563,7 +600,8 @@ final class SupervisionCommandService {
                 }
                 self.launchApprovedSubagent(approved.plan, brief: brief, parentID: sessionID,
                     accountName: approved.accountName, hasAccountApproval: needsApproval,
-                    usesStandingConsent: standingConsent, funding: approved.funding,
+                    usesStandingConsent: standingConsent, choseOtherAgent: choseOtherAgent,
+                    companyNote: companyNote, funding: approved.funding,
                     checkout: checkout, modeWasNamed: arguments.plan?.permissionMode != nil,
                     lifetime: lifetime, completion: completion)
             }
@@ -603,6 +641,7 @@ final class SupervisionCommandService {
     private func launchApprovedSubagent(
         _ plan: ScheduledSessionPlan, brief: String, parentID: SessionID, accountName: String,
         hasAccountApproval: Bool, usesStandingConsent: Bool = false,
+        choseOtherAgent: Bool = false, companyNote: String? = nil,
         funding: SubagentAccountApproval.Funding,
         checkout: ValidatedSessionCheckout? = nil,
         modeWasNamed: Bool = false,
@@ -624,7 +663,11 @@ final class SupervisionCommandService {
                     return completion(.failure("The saved account permission or fresh included usage is no longer available. No subagent was started."))
                 }
             }
-            guard hasAccountApproval || usesStandingConsent || !SubagentAccountApproval.requiresApproval(plan: plan, parent: parent) else {
+            // Asked of the parent as it is now: one that moved to another company's login since
+            // the plan was made no longer consents through this one.
+            guard hasAccountApproval || usesStandingConsent
+                    || !SubagentAccountApproval.requiresApproval(plan: plan, parent: parent)
+                    || self.companyConsents(to: plan, parent: parent, choseOtherAgent: choseOtherAgent) else {
                 return completion(.failure("The parent chat changed accounts before launch. Request the subagent again so its account can be reviewed."))
             }
             if let refusal = self.control.admitSubagent(plan, from: .agentSession(parentID)) {
@@ -641,7 +684,8 @@ final class SupervisionCommandService {
             }
             switch action.spawnSubagent(plan, brief, parentID, checkout?.path) {
             case .success(let child):
-                completion(.success(Self.startedWords(child, accountName: accountName, checkout: checkout)))
+                let started = Self.startedWords(child, accountName: accountName, checkout: checkout)
+                completion(.success(companyNote.map { started + " " + $0 } ?? started))
             case .failure(let failure):
                 completion(.failure(failure.words))
             }
@@ -704,21 +748,54 @@ final class SupervisionCommandService {
     /// `inheritedPermissionMode` is the mode a plan that names none starts in, ahead of the
     /// caller's launch record: a subagent passes its parent's running posture, which is what it
     /// is held to. A manager's spawn passes nothing and keeps the record, as before.
+    ///
+    /// `companyChoosesLogins` lets the company of the caller's login choose a child's login when
+    /// the plan names none (`companies.md` D5). Only a subagent passes it: its card, or the
+    /// company's switch, is its consent, whereas a manager's spawn has no card and its consent
+    /// is the owner's account grant alone. Either way `best` stays inside that company.
     private func resolveChildPlan(
         _ arguments: SpawnSessionPlanArguments?,
         caller: AgentSession,
         project: Project,
         requiresFreshUsage: Bool = true,
         inheritedPermissionMode: AgentPermissionMode? = nil,
-        completion: @escaping @MainActor (
-            Result<(plan: ScheduledSessionPlan, accountName: String), SupervisionActionFailure>
-        ) -> Void
+        companyChoosesLogins: Bool = false,
+        completion: @escaping @MainActor (Result<ChildPlan, SupervisionActionFailure>) -> Void
+    ) {
+        let company = self.company(of: caller)
+        let plan: @MainActor () -> Void = { [weak self] in
+            guard let self else { return completion(.failure(.init("The command ended before launch."))) }
+            self.planChild(arguments, caller: caller, project: project, company: company,
+                companyChoosesLogins: companyChoosesLogins, requiresFreshUsage: requiresFreshUsage,
+                inheritedPermissionMode: inheritedPermissionMode, completion: completion)
+        }
+        // An unattended choice is made on the newest numbers, as `best` and an automation run
+        // make theirs: the logins the company may choose among are read before it chooses. A
+        // child on another runtime the plan named goes to the owner's card, which reads its own.
+        guard companyChoosesLogins, arguments?.account == nil, let company, company.switchesOnLimit,
+              (arguments?.kind ?? caller.kind) == caller.kind else { return plan() }
+        let othersMayBeChosen = company.startsOtherAgent && arguments?.kind == nil
+        refreshReadings(of: company, parentID: caller.id,
+                        runtimes: { othersMayBeChosen || $0 == caller.kind }, then: plan)
+    }
+
+    /// The second half of `resolveChildPlan`, once any readings the company needs have settled.
+    private func planChild(
+        _ arguments: SpawnSessionPlanArguments?,
+        caller: AgentSession,
+        project: Project,
+        company: Company?,
+        companyChoosesLogins: Bool,
+        requiresFreshUsage: Bool,
+        inheritedPermissionMode: AgentPermissionMode?,
+        completion: @escaping @MainActor (Result<ChildPlan, SupervisionActionFailure>) -> Void
     ) {
         let choices: SpawnChildChoices
         switch SpawnChildChoices.resolve(
             plan: arguments,
             manager: caller,
-            defaultAccountName: { kind in Self.newChatAccountName(for: kind, in: project.id) }
+            defaultAccountName: { kind in Self.newChatAccountName(for: kind, in: project.id) },
+            company: companyChoosesLogins ? company.map { parentCompany($0, parentID: caller.id) } : nil
         ) {
         case .success(let resolved): choices = resolved
         case .failure(let failure): return completion(.failure(failure))
@@ -745,7 +822,11 @@ final class SupervisionCommandService {
         }
         switch choices.account {
         case .standard:
-            completion(.success((plan(.standard), choices.kind.displayName)))
+            completion(.success(ChildPlan(
+                plan: plan(.standard),
+                accountName: choices.kind.displayName,
+                companyChoice: nil
+            )))
         case .named(let requested):
             resolveAccount(
                 requested,
@@ -753,11 +834,16 @@ final class SupervisionCommandService {
                 parentID: caller.id,
                 model: choices.model,
                 excluding: nil,
-                requiresFreshUsage: requiresFreshUsage
+                requiresFreshUsage: requiresFreshUsage,
+                bestWithin: company
             ) { result in
                 switch result {
                 case .success(let resolved):
-                    completion(.success((plan(resolved.account.handle), resolved.account.displayName)))
+                    completion(.success(ChildPlan(
+                        plan: plan(resolved.account.handle),
+                        accountName: resolved.account.displayName,
+                        companyChoice: choices.companyChoice
+                    )))
                 case .failure(let failure):
                     completion(.failure(failure))
                 }
@@ -766,13 +852,155 @@ final class SupervisionCommandService {
     }
 
     /// The login a new chat on `kind` would start on in this project: the first of the project's
-    /// listed logins that is not out, else the provider's preferred login. Admission still checks
-    /// it against a fresh reading, as for any named account.
+    /// default accounts (its own list, or its company's) that is not out, else the provider's
+    /// preferred login. Admission still checks it against a fresh reading, as for any named
+    /// account.
     private static func newChatAccountName(for kind: AgentKind, in projectID: ProjectID) -> String {
         if let chosen = ProjectDefaultAccounts.resolve(projectID: projectID, runtime: kind)?.chosen {
             return chosen.handle.name
         }
         return AgentAccountDiscovery.preferredHandle(for: kind).name
+    }
+
+    // MARK: - Companies
+
+    /// A child's frozen plan, how to name its login, and whether the parent's company chose it.
+    private struct ChildPlan {
+        let plan: ScheduledSessionPlan
+        let accountName: String
+        let companyChoice: SpawnChildChoices.CompanyChoice?
+    }
+
+    /// The company of a chat's login, while companies are on.
+    private func company(of session: AgentSession) -> Company? {
+        guard session.kind.supportsAccounts else { return nil }
+        let login = AccountID(provider: session.kind, handle: session.accountHandle)
+        return activeCompanies().first { $0.members.contains(login) }
+    }
+
+    /// Whether the parent's company consents to a child's login without the owner's card
+    /// (`companies.md` D5): the parent's login is in a company that switches accounts, and the
+    /// child's login is in the same company, on the parent's agent, or on another agent the
+    /// company chose itself because it lets new work start there (D12). The company's switch is
+    /// the owner's consent to the automatic use of its logins. The owner's per-chat block is
+    /// admission's, and is asked before this.
+    private func companyConsents(
+        to plan: ScheduledSessionPlan,
+        parent: AgentSession,
+        choseOtherAgent: Bool
+    ) -> Bool {
+        guard plan.kind.supportsAccounts,
+              let company = self.company(of: parent), company.switchesOnLimit,
+              company.members.contains(AccountID(provider: plan.kind, handle: plan.accountHandle))
+        else { return false }
+        return plan.kind == parent.kind || (choseOtherAgent && company.startsOtherAgent)
+    }
+
+    /// The company of the parent's login as `SpawnChildChoices` asks it, answered from this
+    /// service's discovery and readings.
+    private func parentCompany(_ company: Company, parentID: SessionID) -> SpawnChildChoices.ParentCompany {
+        SpawnChildChoices.ParentCompany(
+            company: company,
+            resolve: { runtime, model, mayChangeRuntime in
+                self.companyResolution(company, runtime: runtime, model: model,
+                    mayChangeRuntime: mayChangeRuntime, parentID: parentID)
+            },
+            carry: { choice, login in
+                guard let account = self.discoverAccounts(login.provider).first(where: { $0.id == login }) else {
+                    return AgentRunChoice()
+                }
+                let carried = ProjectDefaultAccounts.carriedRunChoice(model: choice.model,
+                    reasoningEffort: choice.reasoningEffort, fastMode: choice.fastMode, to: account)
+                return AgentRunChoice(model: carried.model, reasoningEffort: carried.reasoningEffort,
+                    fastMode: carried.fastMode)
+            }
+        )
+    }
+
+    /// The company's pick among its own logins for a child: `ProjectAccountOrder`'s rule with the
+    /// company's pick, `runtime`'s logins metered on `model` (each login's own default when nil)
+    /// and another runtime's on their own defaults, since the child's choices do not cross with
+    /// it. The parent's blocked logins are left out, as `best` leaves them out.
+    private func companyResolution(
+        _ company: Company,
+        runtime: AgentKind,
+        model: String?,
+        mayChangeRuntime: Bool,
+        parentID: SessionID
+    ) -> ProjectAccountOrder.Resolution? {
+        let members = company.members.filter {
+            !control.delegationAccountBlocked(provider: $0.provider, handle: $0.handle, parentID: parentID)
+        }
+        var known: [AccountID: AgentAccount] = [:]
+        for provider in AgentKind.allCases
+        where provider.supportsAccounts && members.contains(where: { $0.provider == provider }) {
+            for account in discoverAccounts(provider) { known[account.id] = account }
+        }
+        let candidates = ProjectDefaultAccounts.candidates(
+            members,
+            accounts: known,
+            model: { account in
+                guard let account else { return nil }
+                return account.provider == runtime
+                    ? model ?? ProjectDefaultAccounts.defaultModel(for: account)
+                    : ProjectDefaultAccounts.defaultModel(for: account)
+            },
+            reading: { self.usage.reading(for: $0) }
+        )
+        var resolution = ProjectAccountOrder.resolve(
+            candidates,
+            runtime: runtime,
+            mayChangeRuntime: mayChangeRuntime,
+            pick: company.pick ?? .inOrder
+        )
+        resolution?.source = .company(company)
+        return resolution
+    }
+
+    /// Forced (still paced) readings of the company's logins of `runtimes` a child may start on,
+    /// settling before `then` runs. The parent's blocked logins are not read;
+    /// `AccountUsageService` times out its own requests, so a login that cannot be read costs at
+    /// most one request timeout.
+    private func refreshReadings(
+        of company: Company,
+        parentID: SessionID,
+        runtimes: (AgentKind) -> Bool,
+        then done: @escaping @MainActor () -> Void
+    ) {
+        var accounts: [AgentAccount] = []
+        for provider in AgentKind.allCases where provider.supportsAccounts && runtimes(provider) {
+            accounts += discoverAccounts(provider).filter { account in
+                company.members.contains(account.id)
+                    && !control.delegationAccountBlocked(provider: provider, handle: account.handle, parentID: parentID)
+            }
+        }
+        guard !accounts.isEmpty else { return done() }
+        var remaining = accounts.count
+        for account in accounts {
+            usage.refresh(account, force: true) {
+                remaining -= 1
+                if remaining == 0 { done() }
+            }
+        }
+    }
+
+    /// What a start the company decided says about it, so the parent knows why its subagent is
+    /// not on its own login, or not on its own agent.
+    private func companyWords(
+        _ choice: SpawnChildChoices.CompanyChoice,
+        parent: AgentSession,
+        child plan: ScheduledSessionPlan
+    ) -> String? {
+        guard let company = self.company(of: parent) else { return nil }
+        let name = WorkspaceControlPlane.safeHeaderTitle(company.name)
+        switch choice {
+        case .sameAgent:
+            return "Its login was chosen inside company “\(name)”, which switches accounts, instead of this chat's own."
+        case .otherAgent:
+            return "Every \(parent.kind.displayName) login of company “\(name)” is out, and the company lets new work start on another agent, so it runs on \(plan.kind.displayName)."
+        case .namedAgent:
+            return nil
+        }
     }
 
     /// Ends the turn one of this chat's own subagents has in flight. Whose turn may be stopped is
@@ -974,6 +1202,7 @@ final class SupervisionCommandService {
         model: String?,
         excluding handle: AccountHandle?,
         requiresFreshUsage: Bool = true,
+        bestWithin company: Company? = nil,
         completion: @escaping @MainActor (
             Result<ResolvedAccount, SupervisionActionFailure>
         ) -> Void
@@ -990,11 +1219,12 @@ final class SupervisionCommandService {
         let requested = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let candidates: [AgentAccount]
         if requested.caseInsensitiveCompare("best") == .orderedSame {
-            candidates = accounts.filter { !blocked($0) }
+            // Best is an automatic choice, and nothing automatic leaves the parent's company.
+            candidates = accounts.filter { !blocked($0) && company?.members.contains($0.id) != false }
             guard !candidates.isEmpty else {
-                return completion(.failure(.init(
-                    "No other enabled \(provider.displayName) account is available."
-                )))
+                return completion(.failure(.init(company.map {
+                    "Best stays inside company “\(WorkspaceControlPlane.safeHeaderTitle($0.name))”, which has no other enabled \(provider.displayName) login for this chat."
+                } ?? "No other enabled \(provider.displayName) account is available.")))
             }
         } else {
             guard let match = accounts.first(where: {

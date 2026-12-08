@@ -10,6 +10,10 @@ import Foundation
 enum LimitRecoveryScope: Equatable, Sendable {
     case session
     case project
+    /// The active company holding the chat's **current login**, when that company switches
+    /// accounts on its own (`Company.switchesOnLimit`). Never the project's company: the
+    /// conversation's content stays with the payer whose login it ran on (`companies.md` D6).
+    case company
     case app
 }
 
@@ -17,7 +21,10 @@ enum LimitRecoveryScope: Equatable, Sendable {
 
 /// Which policy governs one conversation, and who said so.
 ///
-/// Three scopes, narrowest first: the chat, its checkout, the Settings choice. Absent means
+/// Four scopes, narrowest first: the chat, its checkout, the company holding the chat's login,
+/// the Settings choice. The company answers only `resumeOnBestAccount`, and only while it
+/// switches; with companies off, or a login in no company, the chain is the three it always was.
+/// Absent means
 /// **inherit, not copy** — the rule every scoped setting here follows (`ThemeResolution`,
 /// `AttentionAlertScope`, `SoundResolution`) — so arming a checkout still reaches the chats
 /// inside it that never answered, and changing Settings still reaches the checkouts that never
@@ -33,19 +40,36 @@ enum LimitRecoveryResolution {
     struct Answer: Equatable, Sendable {
         let scope: LimitRecoveryScope
         let policy: LimitRecoveryPolicy
+        /// The company that answered, when `scope` is `.company`: what an Inherit row names.
+        var company: Company? = nil
     }
 
     // MARK: - The Chain
 
     /// Resolves narrowest-first. The app scope always answers, so this cannot fail.
+    ///
+    /// `company` is the active company holding the chat's current login, switching or not; it
+    /// answers only while it switches (`companyPolicy`). Nil keeps the chain exactly as it was
+    /// before companies existed.
     static func resolve(
         session: LimitRecoveryPolicy?,
         project: LimitRecoveryPolicy?,
+        company: Company? = nil,
         app: LimitRecoveryPolicy
     ) -> Answer {
         if let session { return Answer(scope: .session, policy: session) }
         if let project { return Answer(scope: .project, policy: project) }
+        if let policy = companyPolicy(company) {
+            return Answer(scope: .company, policy: policy, company: company)
+        }
         return Answer(scope: .app, policy: app)
+    }
+
+    /// What a company says when its login runs out: continue on the best of its logins while it
+    /// switches, nothing at all when it does not, so the Settings choice decides.
+    static func companyPolicy(_ company: Company?) -> LimitRecoveryPolicy? {
+        guard let company, company.switchesOnLimit else { return nil }
+        return .resumeOnBestAccount
     }
 
     /// What a record *would* follow if it said nothing — the answer a menu names beside its
@@ -57,14 +81,57 @@ enum LimitRecoveryResolution {
     static func inherited(
         beyond scope: LimitRecoveryScope,
         project: LimitRecoveryPolicy?,
+        company: Company? = nil,
         app: LimitRecoveryPolicy
     ) -> LimitRecoveryPolicy {
+        inheritedAnswer(beyond: scope, project: project, company: company, app: app).policy
+    }
+
+    /// The same, with the scope that would answer: what lets a chat's Inherit row say "Follow
+    /// Sonda" rather than only what Sonda would do.
+    static func inheritedAnswer(
+        beyond scope: LimitRecoveryScope,
+        project: LimitRecoveryPolicy?,
+        company: Company? = nil,
+        app: LimitRecoveryPolicy
+    ) -> Answer {
         switch scope {
         case .session:
-            return resolve(session: nil, project: project, app: app).policy
-        case .project, .app:
-            return app
+            return resolve(session: nil, project: project, company: company, app: app)
+        case .project:
+            return resolve(session: nil, project: nil, company: company, app: app)
+        case .company, .app:
+            return resolve(session: nil, project: nil, app: app)
         }
+    }
+
+    // MARK: - Writing A Choice
+
+    /// What a chat stores for a choice: nil where it equals what the chat would inherit, so the
+    /// chat keeps following and a later change still reaches it.
+    ///
+    /// **Except under a company.** A company's answer is followed through its own Inherit row
+    /// ("Follow Sonda"), so a concrete row chosen beside it is the chat's own answer and is kept
+    /// even when it is the same policy: the company can switch itself off, and a chat that said
+    /// "continue on the best login" in so many words should not stop with it.
+    static func sessionRecord(
+        for choice: LimitRecoveryPolicy,
+        inheriting inherited: Answer
+    ) -> LimitRecoveryPolicy? {
+        guard inherited.scope != .company else { return choice }
+        return choice == inherited.policy ? nil : choice
+    }
+
+    /// What a checkout stores for a choice. Nil where it equals Settings and no company could
+    /// answer in between; once one could, a checkout's chats on company logins would follow the
+    /// company instead, so a concrete choice is stored as itself and only the checkout's Follow
+    /// row stores nothing.
+    static func projectRecord(
+        for choice: LimitRecoveryPolicy,
+        app: LimitRecoveryPolicy,
+        companiesMayAnswer: Bool
+    ) -> LimitRecoveryPolicy? {
+        choice == app && !companiesMayAnswer ? nil : choice
     }
 
     // MARK: - Reading The Records
@@ -81,20 +148,24 @@ enum LimitRecoveryResolution {
     @MainActor
     static func policy(
         forSessionID sessionID: SessionID,
-        in store: ProjectStore = .shared
+        in store: ProjectStore = .shared,
+        companies: ProjectDefaultAccounts.Companies = .live
     ) -> LimitRecoveryPolicy {
-        answer(forSessionID: sessionID, in: store).policy
+        answer(forSessionID: sessionID, in: store, companies: companies).policy
     }
 
     /// The same, with the scope that decided it.
     @MainActor
     static func answer(
         forSessionID sessionID: SessionID,
-        in store: ProjectStore = .shared
+        in store: ProjectStore = .shared,
+        companies: ProjectDefaultAccounts.Companies = .live
     ) -> Answer {
-        resolve(
-            session: store.session(withID: sessionID)?.limitRecoveryPolicy,
+        let session = store.session(withID: sessionID)
+        return resolve(
+            session: session?.limitRecoveryPolicy,
             project: store.project(forSessionID: sessionID)?.limitRecoveryPolicy,
+            company: session.flatMap { company(for: $0, companies: companies) },
             app: LimitRecoverySettings.policy
         )
     }
@@ -103,13 +174,44 @@ enum LimitRecoveryResolution {
     @MainActor
     static func inherited(
         beyondSessionID sessionID: SessionID,
-        in store: ProjectStore = .shared
+        in store: ProjectStore = .shared,
+        companies: ProjectDefaultAccounts.Companies = .live
     ) -> LimitRecoveryPolicy {
-        inherited(
+        inheritedAnswer(beyondSessionID: sessionID, in: store, companies: companies).policy
+    }
+
+    /// The same, with the scope that would answer.
+    @MainActor
+    static func inheritedAnswer(
+        beyondSessionID sessionID: SessionID,
+        in store: ProjectStore = .shared,
+        companies: ProjectDefaultAccounts.Companies = .live
+    ) -> Answer {
+        inheritedAnswer(
             beyond: .session,
             project: store.project(forSessionID: sessionID)?.limitRecoveryPolicy,
+            company: store.session(withID: sessionID).flatMap { company(for: $0, companies: companies) },
             app: LimitRecoverySettings.policy
         )
+    }
+
+    /// The active company holding a chat's current login, switching or not. Its switch is the
+    /// chain's business (`companyPolicy`); the boundary keeps the chat among its logins either way.
+    @MainActor
+    static func company(
+        for session: AgentSession,
+        companies: ProjectDefaultAccounts.Companies = .live
+    ) -> Company? {
+        companies.holding(AccountID(provider: session.kind, handle: session.accountHandle))
+    }
+
+    /// Whether any company could answer for a checkout's chats: companies are on and one of them
+    /// switches. Asked by the checkout's menu and its writer, which cannot name one company.
+    @MainActor
+    static func companiesMayAnswer(
+        companies: ProjectDefaultAccounts.Companies = .live
+    ) -> Bool {
+        companies.active.contains { $0.switchesOnLimit }
     }
 
     /// The policy governing a checkout's chats that never answered for themselves.

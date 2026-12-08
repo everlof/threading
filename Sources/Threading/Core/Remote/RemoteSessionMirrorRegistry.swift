@@ -1011,6 +1011,7 @@ final class RemoteSessionMirrorRegistry {
         let resolvedLimitRecovery = LimitRecoveryResolution.resolve(
             session: session.limitRecoveryPolicy,
             project: projectLimitRecovery,
+            company: LimitRecoveryResolution.company(for: session),
             app: LimitRecoverySettings.policy
         ).policy
         return RemoteSessionSummaryDTO(

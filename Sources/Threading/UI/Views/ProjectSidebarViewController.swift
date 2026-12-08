@@ -4915,11 +4915,26 @@ extension ProjectSidebarViewController {
     /// continue on whichever of *that chat's* logins has room — which is why this list is
     /// `LimitRecoveryPolicy.runtimeNeutralChoices` rather than the session menu's.
     private func projectLimitRecoveryEntry(for projectID: ProjectID, row: Int) -> ThemedMenuEntry {
-        let resolved = LimitRecoveryResolution
-            .answer(forProjectID: projectID, in: projectStore)
-            .policy
+        // While a company switches, a checkout with no answer of its own lets each chat follow
+        // its login's company (`companies.md` D6), so following is a row of its own and the
+        // concrete rows are checked by the checkout's own answer alone.
+        let companiesMayAnswer = LimitRecoveryResolution.companiesMayAnswer()
+        let own = projectStore.project(withID: projectID)?.limitRecoveryPolicy
+        let resolved: LimitRecoveryPolicy? = companiesMayAnswer
+            ? own
+            : LimitRecoveryResolution.answer(forProjectID: projectID, in: projectStore).policy
 
-        let submenu: [ThemedMenuEntry] = LimitRecoveryPolicy.runtimeNeutralChoices.map { policy in
+        var submenu: [ThemedMenuEntry] = []
+        if companiesMayAnswer {
+            submenu.append(.item(ThemedMenuItem(
+                title: SessionActionMenuDefaults.limitRecoveryFollowCompaniesTitle,
+                help: SessionActionMenuDefaults.limitRecoveryFollowCompaniesHelp,
+                isSelected: own == nil,
+                onChoose: pinnedAction(row) { $0.chooseProjectLimitRecovery(nil) }
+            )))
+            submenu.append(.separator)
+        }
+        submenu += LimitRecoveryPolicy.runtimeNeutralChoices.map { policy in
             .item(ThemedMenuItem(
                 title: SessionActionMenuDefaults.limitRecoveryChoiceTitle(policy),
                 isSelected: resolved == policy,
@@ -4992,8 +5007,15 @@ extension ProjectSidebarViewController {
 
     /// Beside usage-limit recovery, because both answer what happens to this checkout's chats
     /// when an account runs out: one before the chat starts, the other after it is refused.
+    ///
+    /// While companies are switched on it is the **Company** submenu instead
+    /// (`ProjectCompanyMenu`), whose Custom List… is this same editor; off, it is exactly the
+    /// editor's item.
     private func projectDefaultAccountsEntry(for projectID: ProjectID, row: Int) -> ThemedMenuEntry {
-        .item(ThemedMenuItem(
+        if CompanySettings.isEnabled, let company = projectCompanyEntry(for: projectID, row: row) {
+            return company
+        }
+        return .item(ThemedMenuItem(
             title: L10n.string("Default Accounts…"),
             image: ThemedMenuIcon.symbol("person.2.badge.gearshape"),
             representedValue: AppCommands.ID.projectDefaultAccounts,
@@ -5001,6 +5023,51 @@ extension ProjectSidebarViewController {
                 self?.presentDefaultAccounts(for: projectID, atRow: row)
             }
         ))
+    }
+
+    /// The project's **Company** submenu: Automatic (naming what it follows), each company, No
+    /// Company, Custom List… and Edit Companies…. Nil for a project the store no longer has.
+    private func projectCompanyEntry(for projectID: ProjectID, row: Int) -> ThemedMenuEntry? {
+        guard let project = projectStore.project(withID: projectID) else { return nil }
+        let submenu = ProjectCompanyMenu.entries(
+            for: project,
+            companies: CompanyStore.shared.companies,
+            automatic: ProjectCompanyResolution.automaticAnswer(forProjectID: projectID, in: projectStore),
+            actions: ProjectCompanyMenu.Actions(
+                choose: { [weak self] choice in
+                    self?.pinnedAction(row) { $0.chooseProjectCompany(choice) }()
+                },
+                openCustomList: { [weak self] in
+                    self?.presentDefaultAccounts(for: projectID, atRow: row)
+                },
+                openCompanies: { [weak self] in
+                    guard let self else { return }
+                    delegate?.projectSidebar(self, didSelectSettingsPage: SettingsPages.companiesID)
+                }
+            )
+        )
+        return .item(ThemedMenuItem(
+            title: L10n.string("Company"),
+            image: ThemedMenuIcon.symbol("building.2"),
+            submenu: submenu
+        ))
+    }
+
+    /// Nil where the choice is what the project would follow anyway, so it keeps following its
+    /// repository or its list — the rule `chooseProjectCurfew` and `chooseProjectLimitRecovery`
+    /// follow (`ProjectCompanyMenu.storedChoice`).
+    private func chooseProjectCompany(_ choice: ProjectCompanyChoice?) {
+        guard let projectID = contextProjectID() else { return }
+
+        let automatic = ProjectCompanyResolution.automaticAnswer(forProjectID: projectID, in: projectStore)
+        let stored = ProjectCompanyMenu.storedChoice(choice, automatic: automatic)
+
+        guard projectStore.setCompany(stored, forProjectID: projectID).succeeded else {
+            reload()
+            presentProjectNotice(L10n.string("The project data could not be saved."))
+            return
+        }
+        reload()
     }
 
     /// Opens the default-accounts editor beside the project's row.
@@ -5026,13 +5093,22 @@ extension ProjectSidebarViewController {
         }
     }
 
-    private func chooseProjectLimitRecovery(_ policy: LimitRecoveryPolicy) {
+    /// Nil follows: each chat's company, or Settings. A concrete choice is stored as itself
+    /// whenever a company could answer in between (`LimitRecoveryResolution.projectRecord`).
+    private func chooseProjectLimitRecovery(_ policy: LimitRecoveryPolicy?) {
         guard let projectID = contextProjectID() else { return }
 
         let inherited = LimitRecoveryResolution.inherited(beyondProjectID: projectID)
+        let record = policy.flatMap {
+            LimitRecoveryResolution.projectRecord(
+                for: $0,
+                app: inherited,
+                companiesMayAnswer: LimitRecoveryResolution.companiesMayAnswer()
+            )
+        }
 
         guard projectStore.setLimitRecoveryPolicy(
-            policy == inherited ? nil : policy,
+            record,
             forProjectID: projectID
         ).succeeded else {
             reload()

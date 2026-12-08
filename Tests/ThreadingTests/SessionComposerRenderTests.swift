@@ -2377,14 +2377,20 @@ extension SessionComposerRenderTests {
     }
 
     /// A list whose first login is `pick`, and whose send moves to `substitute` when one is named.
+    /// `companyMoves` is the company's answer for the app rule's login: which login a spent one
+    /// moves to, keyed by the login it moves off.
     private func projectDefaults(
         pick: AccountID?,
         substitute: AccountID? = nil,
-        warmed: @escaping (ProjectID) -> Void = { _ in }
+        warmed: @escaping (ProjectID) -> Void = { _ in },
+        resolvedWith: @escaping (AgentKind) -> Void = { _ in },
+        companyMoves: [AccountID: AccountID] = [:],
+        warmedCompany: @escaping (AccountID) -> Void = { _ in }
     ) -> SessionComposerViewController.ProjectDefaults {
         SessionComposerViewController.ProjectDefaults(
-            resolve: { _ in
-                pick.map {
+            resolve: { _, runtime in
+                resolvedWith(runtime)
+                return pick.map {
                     ProjectAccountOrder.Resolution(
                         entries: [.init(accountID: $0, state: .unverified)],
                         chosen: $0
@@ -2401,7 +2407,18 @@ extension SessionComposerRenderTests {
                 }
             },
             warm: warmed,
-            account: { Self.listedAccount($0) }
+            account: { Self.listedAccount($0) },
+            companySubstitution: { current, _ in
+                companyMoves[current].map {
+                    ProjectDefaultAccounts.Substitution(
+                        from: current,
+                        to: $0,
+                        fromState: .spent(until: nil, cause: .provider),
+                        source: .company(Company(name: "Sonda", members: [current, $0]))
+                    )
+                }
+            },
+            warmCompany: warmedCompany
         )
     }
 
@@ -2493,6 +2510,140 @@ extension SessionComposerRenderTests {
         try startFromTheBox(composer, "Stay where I put you")
 
         XCTAssertEqual(recorder.accountHandles, [Self.listedWork.handle])
+        XCTAssertTrue(recorder.substitutions.isEmpty)
+    }
+
+    // MARK: - Companies
+
+    private static let appRuleLogin = AccountID(provider: .claude, handle: .named("sonda-01"))
+    private static let companyPick = AccountID(provider: .claude, handle: .named("sonda-02"))
+    private static let companyNext = AccountID(provider: .claude, handle: .named("sonda03"))
+
+    /// The project's default accounts are asked with the runtime the app's rule chose, which a
+    /// company's logins keep (`companies.md` D12); a project's own list still chooses its own.
+    func testTheDraftAsksTheProjectsDefaultsWithTheAppRulesRuntime() throws {
+        AppSettings.shared.defaultAgentKind = .claude
+        var runtimes: [AgentKind] = []
+        let composer = SessionComposerViewController(
+            newSessionAccountHandle: { _ in .standard },
+            projectDefaults: projectDefaults(pick: Self.listedWork, resolvedWith: { runtimes.append($0) })
+        )
+        _ = composer.view
+        let project = try XCTUnwrap(ProjectStore.shared.addProject(folderURL: fixtureFolder()))
+        defer { ProjectStore.shared.removeProject(id: project.id) }
+
+        composer.show(projectID: project.id)
+
+        XCTAssertEqual(runtimes.first, AgentCLIAvailability.shared.preferredRuntime(given: .claude))
+        XCTAssertEqual(composer.selectedAgent, .codex, "what the answer names is where the draft opens")
+    }
+
+    /// A project with no list and no company opens on the app rule's login, unless that login is
+    /// proven out and its company, switching accounts, has another of the same runtime with room.
+    func testASpentAppRuleLoginOpensOnItsCompanysPickAndTheSendLeavesAReceipt() throws {
+        AppSettings.shared.defaultAgentKind = .claude
+        var warmed: [AccountID] = []
+        let composer = SessionComposerViewController(
+            newSessionAccountHandle: { _ in Self.appRuleLogin.handle },
+            projectDefaults: projectDefaults(
+                pick: nil,
+                companyMoves: [Self.appRuleLogin: Self.companyPick],
+                warmedCompany: { warmed.append($0) }
+            )
+        )
+        _ = composer.view
+        let project = try XCTUnwrap(ProjectStore.shared.addProject(folderURL: fixtureFolder()))
+        defer {
+            ProjectStore.shared.removeProject(id: project.id)
+            DraftStore.shared.setDraft("", for: project.id)
+        }
+
+        composer.show(projectID: project.id)
+        guard composer.selectedAgent == .claude else {
+            throw XCTSkip("Claude Code is not the app rule's runtime on this Mac")
+        }
+        XCTAssertEqual(composer.selectedAccountHandle, Self.companyPick.handle)
+        XCTAssertEqual(composer.identitySource, .companyDefault)
+        XCTAssertEqual(warmed, [Self.companyPick])
+
+        // Changed after the draft opened, so a start that wrote the app-wide runtime would show.
+        AppSettings.shared.defaultAgentKind = .codex
+        defer { AppSettings.shared.defaultAgentKind = .claude }
+        let recorder = StartRecorder()
+        composer.delegate = recorder
+        try startFromTheBox(composer, "Pick up the review")
+
+        XCTAssertEqual(recorder.accountHandles, [Self.companyPick.handle])
+        XCTAssertEqual(recorder.substitutions.map(\.from), [Self.appRuleLogin], "the receipt names both logins")
+        XCTAssertEqual(recorder.substitutions.map(\.to), [Self.companyPick])
+        XCTAssertEqual(
+            AppSettings.shared.defaultAgentKind,
+            .codex,
+            "a start the company chose does not become the app's runtime"
+        )
+    }
+
+    func testTheSendMovesACompanyStandInAgainInsideTheCompany() throws {
+        AppSettings.shared.defaultAgentKind = .claude
+        let composer = SessionComposerViewController(
+            newSessionAccountHandle: { _ in Self.appRuleLogin.handle },
+            projectDefaults: projectDefaults(
+                pick: nil,
+                companyMoves: [Self.appRuleLogin: Self.companyPick, Self.companyPick: Self.companyNext]
+            )
+        )
+        _ = composer.view
+        let project = try XCTUnwrap(ProjectStore.shared.addProject(folderURL: fixtureFolder()))
+        defer {
+            ProjectStore.shared.removeProject(id: project.id)
+            DraftStore.shared.setDraft("", for: project.id)
+        }
+        composer.show(projectID: project.id)
+        guard composer.selectedAgent == .claude else {
+            throw XCTSkip("Claude Code is not the app rule's runtime on this Mac")
+        }
+
+        let recorder = StartRecorder()
+        composer.delegate = recorder
+        try startFromTheBox(composer, "Pick up the review")
+
+        XCTAssertEqual(recorder.accountHandles, [Self.companyNext.handle])
+        XCTAssertEqual(recorder.substitutions.map(\.from), [Self.companyPick])
+        XCTAssertEqual(recorder.substitutions.map(\.to), [Self.companyNext])
+    }
+
+    func testAnAppRuleLoginWithRoomOrAnExplicitPickIsNeverStoodIn() throws {
+        AppSettings.shared.defaultAgentKind = .claude
+        let composer = SessionComposerViewController(
+            newSessionAccountHandle: { _ in Self.appRuleLogin.handle },
+            projectDefaults: projectDefaults(pick: nil)
+        )
+        _ = composer.view
+        let project = try XCTUnwrap(ProjectStore.shared.addProject(folderURL: fixtureFolder()))
+        defer {
+            ProjectStore.shared.removeProject(id: project.id)
+            DraftStore.shared.setDraft("", for: project.id)
+        }
+        composer.show(projectID: project.id)
+        guard composer.selectedAgent == .claude else {
+            throw XCTSkip("Claude Code is not the app rule's runtime on this Mac")
+        }
+        XCTAssertEqual(composer.selectedAccountHandle, Self.appRuleLogin.handle)
+        XCTAssertEqual(composer.identitySource, .appRule)
+
+        let explicit = SessionComposerViewController(
+            newSessionAccountHandle: { _ in Self.appRuleLogin.handle },
+            projectDefaults: projectDefaults(pick: nil, companyMoves: [Self.companyPick: Self.companyNext])
+        )
+        _ = explicit.view
+        explicit.show(projectID: project.id)
+        explicit.selectedAccountHandle = Self.companyPick.handle
+        explicit.identitySource = .explicit
+        let recorder = StartRecorder()
+        explicit.delegate = recorder
+        try startFromTheBox(explicit, "Stay on the login I chose")
+
+        XCTAssertEqual(recorder.accountHandles, [Self.companyPick.handle])
         XCTAssertTrue(recorder.substitutions.isEmpty)
     }
 }

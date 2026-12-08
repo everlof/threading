@@ -3,6 +3,13 @@ import Foundation
 /// The live side of `ProjectAccountOrder`: a project's list, the logins it names as they are
 /// discovered now, their cached readings and the user's own lines.
 ///
+/// **A company stands in for a list the project does not have** (`companies.md` D4). With
+/// companies switched on, a project with no Default Accounts of its own reads its company's
+/// logins and pick (`ProjectCompanyResolution`), and every answer says which it read
+/// (`ProjectAccountListSource`). The project's own list always wins, and with companies off nothing
+/// here reads a company at all, so the composer, automations, the iPhone's start, a subagent on
+/// another runtime and limit recovery all behave exactly as they did before companies.
+///
 /// Every input is an in-memory value — discovery is cached, readings are the usage service's
 /// cache, and limits are preferences — so a resolution is O(listed logins) and safe to run when a
 /// draft opens or is sent. The only work that leaves the process is `warmReadings`, through the
@@ -11,6 +18,38 @@ import Foundation
 enum ProjectDefaultAccounts {
 
     // MARK: - Types
+
+    /// The logins a project's new work starts on, how it reads them, and whose they are.
+    struct Listing: Equatable {
+        /// In the order they are read: the project's own list, or its company's logins.
+        let accounts: [AccountID]
+        let pick: ProjectAccountPick
+        let source: ProjectAccountListSource
+    }
+
+    /// The companies an answer may read: the user's, or a test's own. Switched off, the store is
+    /// never read, as nothing else reads it then either.
+    struct Companies {
+        var isEnabled: Bool
+        /// Every stored company, asked for only while `isEnabled`.
+        var stored: @MainActor () -> [Company]
+
+        /// The user's switch and companies.
+        @MainActor static var live: Companies {
+            Companies(isEnabled: CompanySettings.isEnabled, stored: { CompanyStore.shared.companies })
+        }
+
+        /// The companies consumers act on: none while switched off.
+        @MainActor var active: [Company] { isEnabled ? stored() : [] }
+
+        /// The active company holding a login, when that company moves its logins' work on its
+        /// own (`Company.switchesOnLimit`). A login is in at most one company.
+        @MainActor func switching(holding accountID: AccountID) -> Company? {
+            guard let company = active.first(where: { $0.members.contains(accountID) }),
+                  company.switchesOnLimit else { return nil }
+            return company
+        }
+    }
 
     /// A send that moved off the login its draft showed, and why.
     struct Substitution: Equatable {
@@ -22,6 +61,8 @@ enum ProjectDefaultAccounts {
         var toState: ProjectAccountOrder.State = .unverified
         /// How the project reads its list, which is why `to` was the one chosen.
         var pick: ProjectAccountPick = .inOrder
+        /// Whose logins the move stayed inside: the project's list, or a company's.
+        var source: ProjectAccountListSource = .project
 
         /// Whether `to` won on known room in a pool rather than on its place in the list.
         var choseOnRoom: Bool {
@@ -41,15 +82,6 @@ enum ProjectDefaultAccounts {
         }
     }
 
-    /// The logins of a session's runtime that its project lists, as destinations for a move, and
-    /// how the project reads them.
-    struct ListedDestinations: Equatable {
-        /// In the list's order. Empty means the list names this runtime but none of its logins
-        /// is a destination.
-        let accounts: [AgentAccount]
-        let pick: ProjectAccountPick
-    }
-
     /// The draft's run choices as they cross to another login of the same runtime: each one is
     /// kept where the new login offers it and dropped to that login's own default where it does
     /// not. Never refused — a send that had already been accepted does not fail on a substitute.
@@ -61,42 +93,114 @@ enum ProjectDefaultAccounts {
 
     // MARK: - Public Methods
 
-    /// The project's list, or nil when it has none.
+    /// The logins new work in the project starts on: its own list, else, with companies on, its
+    /// company's logins read by the company's pick. Nil when it has neither, or its company holds
+    /// no login.
     static func list(
         forProjectID projectID: ProjectID,
-        in store: ProjectStore = .shared
-    ) -> [AccountID]? {
-        store.project(withID: projectID)?.defaultAccounts
+        in store: ProjectStore = .shared,
+        companies: Companies = .live
+    ) -> Listing? {
+        guard let project = store.project(withID: projectID) else { return nil }
+        if let own = project.defaultAccounts {
+            return Listing(
+                accounts: own,
+                pick: project.defaultAccountsPick ?? .inOrder,
+                source: .project
+            )
+        }
+        guard companies.isEnabled,
+              let company = ProjectCompanyResolution.answer(
+                  forProjectID: projectID,
+                  in: store,
+                  isEnabled: true,
+                  companies: companies.stored()
+              ).company,
+              !company.members.isEmpty else { return nil }
+        return Listing(
+            accounts: company.members,
+            pick: company.pick ?? .inOrder,
+            source: .company(company)
+        )
     }
 
-    /// How the project reads its list. In order when it never said.
-    static func pick(
-        forProjectID projectID: ProjectID,
-        in store: ProjectStore = .shared
-    ) -> ProjectAccountPick {
-        store.project(withID: projectID)?.defaultAccountsPick ?? .inOrder
-    }
-
-    /// Which of the project's listed logins a new chat starts on, considering only `runtime`'s
-    /// when one is named. Nil when the project has no list, or none for that runtime.
+    /// Which of the project's logins of `runtime` a new chat on that runtime starts on: work whose
+    /// runtime is already decided, such as a subagent on another agent. Nil when the project's
+    /// listing names none of that runtime's logins.
     static func resolve(
         projectID: ProjectID,
-        runtime: AgentKind? = nil,
+        runtime: AgentKind,
         in store: ProjectStore = .shared,
+        companies: Companies = .live,
         at now: Date = Date()
     ) -> ProjectAccountOrder.Resolution? {
-        guard let list = list(forProjectID: projectID, in: store) else { return nil }
-        let entries = ProjectAccountOrder.entries(list, for: runtime)
+        guard let listing = list(forProjectID: projectID, in: store, companies: companies) else {
+            return nil
+        }
+        let entries = ProjectAccountOrder.entries(listing.accounts, for: runtime)
         guard !entries.isEmpty else { return nil }
-        return ProjectAccountOrder.resolve(
-            candidates(entries),
-            pick: pick(forProjectID: projectID, in: store),
+        var resolution = ProjectAccountOrder.resolve(candidates(entries), pick: listing.pick, at: now)
+        resolution.source = listing.source
+        return resolution
+    }
+
+    /// The login a fresh draft opens on, runtime included, or nil when the project has no
+    /// listing. `defaultRuntime` is the one the app's own rule chose; see `draftResolution`.
+    ///
+    /// `accounts` and `reading` stand in for discovery and the usage service, as in `candidates`.
+    static func resolveDraft(
+        projectID: ProjectID,
+        defaultRuntime: AgentKind,
+        in store: ProjectStore = .shared,
+        companies: Companies = .live,
+        accounts: [AccountID: AgentAccount]? = nil,
+        reading: (AccountID) -> AccountUsageReading = { AccountUsageService.shared.reading(for: $0) },
+        at now: Date = Date()
+    ) -> ProjectAccountOrder.Resolution? {
+        guard let listing = list(forProjectID: projectID, in: store, companies: companies) else {
+            return nil
+        }
+        return draftResolution(
+            listing,
+            candidates: candidates(listing.accounts, accounts: accounts, reading: reading),
+            defaultRuntime: defaultRuntime,
             at: now
         )
     }
 
-    /// The login a send should move to, when the draft's came from the list and is now proven
-    /// out. Same runtime only — see `ProjectAccountOrder.substitute`.
+    /// A fresh draft's answer from a listing, on stated candidates for `listing.accounts`.
+    ///
+    /// The project's own list chooses the runtime by its order, as it always has. A company does
+    /// not (`companies.md` D12): the draft keeps `defaultRuntime` and reads only that runtime's
+    /// company logins, and moves to another runtime's only when the company lets new work start
+    /// on another agent and every available login of `defaultRuntime` is proven spent
+    /// (`ProjectAccountOrder.resolve(_:runtime:mayChangeRuntime:pick:at:)`). Nil when a company
+    /// holds no login of `defaultRuntime`, so the app's own rule decides.
+    static func draftResolution(
+        _ listing: Listing,
+        candidates: [ProjectAccountOrder.Candidate],
+        defaultRuntime: AgentKind,
+        at now: Date = Date()
+    ) -> ProjectAccountOrder.Resolution? {
+        var resolution: ProjectAccountOrder.Resolution?
+        switch listing.source {
+        case .project:
+            resolution = ProjectAccountOrder.resolve(candidates, pick: listing.pick, at: now)
+        case .company(let company):
+            resolution = ProjectAccountOrder.resolve(
+                candidates,
+                runtime: defaultRuntime,
+                mayChangeRuntime: company.startsOtherAgent,
+                pick: listing.pick,
+                at: now
+            )
+        }
+        resolution?.source = listing.source
+        return resolution
+    }
+
+    /// The login a send should move to, when the draft's came from the project's listing and is
+    /// now proven out. Same runtime only — see `ProjectAccountOrder.substitute`.
     ///
     /// `model` is the model the draft would launch on; every candidate is metered against it,
     /// since a send keeps its model wherever the substitute offers it.
@@ -105,28 +209,49 @@ enum ProjectDefaultAccounts {
         current: AccountID,
         model: String?,
         in store: ProjectStore = .shared,
+        companies: Companies = .live,
+        accounts: [AccountID: AgentAccount]? = nil,
+        reading: (AccountID) -> AccountUsageReading = { AccountUsageService.shared.reading(for: $0) },
         at now: Date = Date()
     ) -> Substitution? {
-        guard let list = list(forProjectID: projectID, in: store) else { return nil }
-        let sameRuntime = ProjectAccountOrder.entries(list, for: current.provider)
-        guard !sameRuntime.isEmpty else { return nil }
-
-        let metered: (AgentAccount?) -> String? = { _ in model }
-        guard let currentCandidate = candidates([current], model: metered).first else { return nil }
-        let fromState = ProjectAccountOrder.state(of: currentCandidate, at: now)
-        let pick = Self.pick(forProjectID: projectID, in: store)
-        guard let replacement = ProjectAccountOrder.substitute(
-            for: currentCandidate,
-            among: candidates(sameRuntime, model: metered),
-            pick: pick,
+        guard let listing = list(forProjectID: projectID, in: store, companies: companies) else {
+            return nil
+        }
+        return substitution(
+            current: current,
+            model: model,
+            within: listing,
+            accounts: accounts,
+            reading: reading,
             at: now
-        ) else { return nil }
-        return Substitution(
-            from: current,
-            to: replacement.accountID,
-            fromState: fromState,
-            toState: replacement.state,
-            pick: pick
+        )
+    }
+
+    /// The app rule's login moved inside its own company (`companies.md` D4): when the company it
+    /// belongs to switches accounts and the login is proven out for `model`, another login of
+    /// that company and runtime that is not — the next in its order, or the roomiest in a pool.
+    /// Nil keeps the login: no company, companies off, switching off, nothing proven, or nowhere
+    /// with room. Never another company and never another runtime.
+    static func companySubstitution(
+        current: AccountID,
+        model: String?,
+        companies: Companies = .live,
+        accounts: [AccountID: AgentAccount]? = nil,
+        reading: (AccountID) -> AccountUsageReading = { AccountUsageService.shared.reading(for: $0) },
+        at now: Date = Date()
+    ) -> Substitution? {
+        guard let company = companies.switching(holding: current) else { return nil }
+        return substitution(
+            current: current,
+            model: model,
+            within: Listing(
+                accounts: company.members,
+                pick: company.pick ?? .inOrder,
+                source: .company(company)
+            ),
+            accounts: accounts,
+            reading: reading,
+            at: now
         )
     }
 
@@ -157,35 +282,30 @@ enum ProjectDefaultAccounts {
             .contains { $0.handle == accountID.handle }
     }
 
-    /// The logins a conversation could move to, narrowed to those its project lists and put in
-    /// the list's order — or nil when the project lists no login of the session's runtime, so the
-    /// caller keeps its own ranking.
-    static func listedDestinations(
-        _ destinations: [AgentAccount],
-        forSessionID sessionID: SessionID,
-        in store: ProjectStore = .shared
-    ) -> ListedDestinations? {
-        guard let session = store.session(withID: sessionID),
-              let project = store.project(forSessionID: sessionID),
-              let list = project.defaultAccounts else { return nil }
-        let sameRuntime = ProjectAccountOrder.entries(list, for: session.kind)
-        guard !sameRuntime.isEmpty else { return nil }
-        return ListedDestinations(
-            accounts: sameRuntime.compactMap { accountID in
-                destinations.first { $0.id == accountID }
-            },
-            pick: project.defaultAccountsPick ?? .inOrder
-        )
-    }
-
-    /// Asks for fresh readings of every enabled listed login, so the decision at the send is
-    /// made on the newest numbers pacing allows. Never waited on.
+    /// Asks for fresh readings of every enabled login of the project's listing, so the decision
+    /// at the send is made on the newest numbers pacing allows. Never waited on.
     static func warmReadings(
         forProjectID projectID: ProjectID,
-        in store: ProjectStore = .shared
+        in store: ProjectStore = .shared,
+        companies: Companies = .live
     ) {
-        guard let list = list(forProjectID: projectID, in: store) else { return }
-        for account in discovered(list).values where account.isEnabled {
+        guard let listing = list(forProjectID: projectID, in: store, companies: companies) else {
+            return
+        }
+        for account in discovered(listing.accounts).values where account.isEnabled {
+            AccountUsageService.shared.refresh(account, force: true)
+        }
+    }
+
+    /// Asks for fresh readings of the logins a send that `companySubstitution` chose may still
+    /// move to: the switching company's enabled logins of that runtime. Never waited on.
+    static func warmCompanyReadings(
+        around accountID: AccountID,
+        companies: Companies = .live
+    ) {
+        guard let company = companies.switching(holding: accountID) else { return }
+        let sameRuntime = ProjectAccountOrder.entries(company.members, for: accountID.provider)
+        for account in discovered(sameRuntime).values where account.isEnabled {
             AccountUsageService.shared.refresh(account, force: true)
         }
     }
@@ -231,6 +351,43 @@ enum ProjectDefaultAccounts {
     }
 
     // MARK: - Private Methods
+
+    /// The move a send makes inside `listing`, off a `current` login proven out, onto another of
+    /// its runtime: the rule `substitution` and `companySubstitution` share.
+    private static func substitution(
+        current: AccountID,
+        model: String?,
+        within listing: Listing,
+        accounts: [AccountID: AgentAccount]?,
+        reading: (AccountID) -> AccountUsageReading,
+        at now: Date
+    ) -> Substitution? {
+        let sameRuntime = ProjectAccountOrder.entries(listing.accounts, for: current.provider)
+        guard !sameRuntime.isEmpty else { return nil }
+
+        let metered: (AgentAccount?) -> String? = { _ in model }
+        guard let currentCandidate = candidates(
+            [current],
+            accounts: accounts,
+            model: metered,
+            reading: reading
+        ).first else { return nil }
+        let fromState = ProjectAccountOrder.state(of: currentCandidate, at: now)
+        guard let replacement = ProjectAccountOrder.substitute(
+            for: currentCandidate,
+            among: candidates(sameRuntime, accounts: accounts, model: metered, reading: reading),
+            pick: listing.pick,
+            at: now
+        ) else { return nil }
+        return Substitution(
+            from: current,
+            to: replacement.accountID,
+            fromState: fromState,
+            toState: replacement.state,
+            pick: listing.pick,
+            source: listing.source
+        )
+    }
 
     /// The discovered logins a list names, switched off or removed or not, read once per runtime.
     private static func discovered(_ list: [AccountID]) -> [AccountID: AgentAccount] {

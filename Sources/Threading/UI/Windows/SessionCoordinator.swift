@@ -173,6 +173,14 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
         appEvents.observe(SessionRuntimeDidChange.self) { [weak self] event in
             self?.triggerRuntimeDidChange(event)
         }
+        // A run held open while recovery carried its chat settles when recovery gives up or the
+        // chat ends (`TriggerRunLimitHold`).
+        appEvents.observe(LimitRecoveryDidGiveUp.self) { [weak self] event in
+            self?.releaseHeldTriggerRun(sessionID: event.sessionID, because: "recovery gave up")
+        }
+        appEvents.observe(TerminalSessionDidEnd.self) { [weak self] event in
+            self?.releaseHeldTriggerRun(sessionID: event.sessionID, because: "the chat ended")
+        }
 
         // And once more: the strip offering a way past a spent usage limit lives inside a
         // session's own pane and knows nothing about migrating, reopening or scheduling. See
@@ -1622,7 +1630,8 @@ final class SessionCoordinator: SessionComposerViewControllerDelegate {
         environment.eventLog.record(.composer, "Session started on the next default account", [
             "from": substitution.from.rawValue,
             "to": substitution.to.rawValue,
-            "cause": substitution.wasOwnLimit ? "ownLimit" : "spent"
+            "cause": substitution.wasOwnLimit ? "ownLimit" : "spent",
+            "list": substitution.source.recordValue
         ])
     }
 

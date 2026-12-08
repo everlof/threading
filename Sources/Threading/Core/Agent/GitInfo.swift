@@ -242,6 +242,22 @@ enum GitInfo {
                 == URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
+    /// The same question answered from stored facts alone, for code that must not touch the
+    /// disk: whether `repositoryIdentity` (as `repositoryIdentity(for:)` once recorded it) is the
+    /// git directory inside `folderPath` itself.
+    ///
+    /// A repository's own working tree keeps its git directory at `<folder>/.git`, which is
+    /// exactly the identity recorded for it; a linked worktree's identity is that same directory
+    /// seen from elsewhere, and a folder inside a checkout records its enclosing checkout's. Pure
+    /// string work, so it is cheap on the main actor and cannot change under a warm or cold memo.
+    /// It answers false for the two layouts whose git directory lives elsewhere, a submodule and
+    /// a `--separate-git-dir` checkout: from stored facts those have no main working tree.
+    static func isMainWorkingTree(folderPath: String, repositoryIdentity: String?) -> Bool {
+        guard let repositoryIdentity else { return false }
+        return repositoryIdentity
+            == (folderPath as NSString).appendingPathComponent(GitDefaults.gitEntry)
+    }
+
     /// The URL of the repository's `origin` remote, or nil when there is none.
     ///
     /// Read from the *shared* git directory's config — remotes belong to the repository,

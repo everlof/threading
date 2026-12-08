@@ -15,10 +15,14 @@ enum TriggerRunDiagnostic {
         let name: String
     }
 
+    /// - Parameter listCompany: the company whose logins a run starts among when the project has
+    ///   no list of its own (`ProjectDefaultAccounts.list`), so the advice names where a login
+    ///   with room has to be added. Nil names the project's Default Accounts, as before.
     static func unreported(
         state: TriggerRunState,
         failure: AgentTurnFailure?,
         login: Login?,
+        listCompany: String? = nil,
         now: Date = Date()
     ) -> String {
         if let failure, let login {
@@ -26,7 +30,7 @@ enum TriggerRunDiagnostic {
             case .authenticationFailed:
                 return signedOut(login)
             case .usageLimit(let resetsAt, _):
-                return outOfUsage(login, resetsAt: resetsAt, now: now)
+                return outOfUsage(login, resetsAt: resetsAt, listCompany: listCompany, now: now)
             }
         }
         switch state {
@@ -58,7 +62,15 @@ enum TriggerRunDiagnostic {
     /// A run starts on another login only when the project’s Default Accounts name one with room
     /// (`TriggerLaunchLogin`), so a refusal that still arrives means the list offered none — or
     /// there is no list. Adding a login with room is the answer either way.
-    private static func outOfUsage(_ login: Login, resetsAt: Date?, now: Date) -> String {
+    private static func outOfUsage(
+        _ login: Login,
+        resetsAt: Date?,
+        listCompany: String?,
+        now: Date
+    ) -> String {
+        if let listCompany {
+            return companyOutOfUsage(login, resetsAt: resetsAt, company: listCompany, now: now)
+        }
         guard let resetsAt, resetsAt > now else {
             return L10n.format(
                 "The %@ login “%@” is out of usage. Add a login with room to the project’s Default Accounts so its automation runs can start there.",
@@ -71,6 +83,30 @@ enum TriggerRunDiagnostic {
             login.provider.displayName,
             login.name,
             UsageFormat.absolute(resetsAt, from: now)
+        )
+    }
+
+    /// The same advice where a company's logins are the list: "Sonda's accounts".
+    private static func companyOutOfUsage(
+        _ login: Login,
+        resetsAt: Date?,
+        company: String,
+        now: Date
+    ) -> String {
+        guard let resetsAt, resetsAt > now else {
+            return L10n.format(
+                "The %@ login “%@” is out of usage. Add a login with room to %@’s accounts so its automation runs can start there.",
+                login.provider.displayName,
+                login.name,
+                company
+            )
+        }
+        return L10n.format(
+            "The %@ login “%@” is out of usage until %@. Add a login with room to %@’s accounts so its automation runs can start there.",
+            login.provider.displayName,
+            login.name,
+            UsageFormat.absolute(resetsAt, from: now),
+            company
         )
     }
 

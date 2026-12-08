@@ -57,6 +57,8 @@ struct KeepRunningReadiness: Equatable {
             case moveToBestLogin
             case chooseDefaultAccounts
             case openAccounts
+            /// Settings ▸ Companies, where a company's logins are chosen.
+            case openCompanies
             case turnOnBackgroundHost
         }
 
@@ -95,6 +97,9 @@ struct KeepRunningReadiness: Equatable {
             case pinned(AccountID)
             /// The project lists logins of this runtime, read in this order or by most room.
             case projectList(ProjectAccountPick)
+            /// The chat's login is in a company, and only that company's logins are tried, read
+            /// the way the company (or the project's list, where it names some) reads them.
+            case company(name: String, pick: ProjectAccountPick)
             /// Nothing narrows it: every other enabled login of the runtime, by most room.
             case everyOtherLogin
         }
@@ -124,8 +129,13 @@ struct KeepRunningReadiness: Equatable {
         /// The runtime's logins as discovery lists them, switched off ones included and removed
         /// ones not, in discovery order.
         var logins: [Login] = []
+        /// The project's **own** Default Accounts. Never a company standing in for a missing
+        /// list: that chooses where new work starts, not where a refused chat moves.
         var projectAccounts: [AccountID]? = nil
         var projectPick: ProjectAccountPick = .inOrder
+        /// The active company holding the chat's current login, switching or not. It bounds the
+        /// logins a move tries (`LimitRecoveryBoundary`).
+        var company: Company? = nil
         /// Whether the background host is on for this chat: the app setting, and the chat not
         /// refusing it.
         var backgroundHostEnabled: Bool = false
@@ -189,10 +199,11 @@ struct KeepRunningReadiness: Equatable {
         }
     }
 
-    /// The logins recovery would try under `policy`, chosen the way `LimitRecoveryCoordinator`
-    /// chooses its candidates: a named login alone, whatever the project lists; else the
-    /// project's listed logins of this runtime, when it lists any; else every other enabled login
-    /// of the runtime. The chat's own login is never a destination.
+    /// The logins recovery would try under `policy`, chosen by the one rule
+    /// `LimitRecoveryCoordinator` chooses its candidates by (`LimitRecoveryBoundary`): a named
+    /// login alone, whatever the project lists; else the company holding the chat's login, when
+    /// one does; else the project's listed logins of this runtime, when it lists any; else every
+    /// other enabled login of the runtime. The chat's own login is never a destination.
     static func destinations(for inputs: Inputs, policy: LimitRecoveryPolicy) -> Destinations {
         let others = inputs.logins.filter { $0.isEnabled && $0.id.handle != inputs.currentLogin }
         if let pinned = policy.pinnedAccountID {
@@ -201,16 +212,22 @@ struct KeepRunningReadiness: Equatable {
                 logins: others.filter { $0.id == pinned }.prefix(1).map { $0 }
             )
         }
-        if let list = inputs.projectAccounts {
-            let listed = ProjectAccountOrder.entries(list, for: inputs.runtime)
-            if !listed.isEmpty {
-                return Destinations(
-                    source: .projectList(inputs.projectPick),
-                    logins: listed.compactMap { id in others.first { $0.id == id } }
-                )
-            }
+        let boundary = LimitRecoveryBoundary.resolve(
+            current: AccountID(provider: inputs.runtime, handle: inputs.currentLogin),
+            destinations: others.map(\.id),
+            projectList: inputs.projectAccounts,
+            projectPick: inputs.projectPick,
+            company: inputs.company
+        )
+        let logins = boundary.accountIDs.compactMap { id in others.first { $0.id == id } }
+        switch boundary.source {
+        case .company(let company, _):
+            return Destinations(source: .company(name: company.name, pick: boundary.pick), logins: logins)
+        case .projectList:
+            return Destinations(source: .projectList(boundary.pick), logins: logins)
+        case .everyOtherLogin:
+            return Destinations(source: .everyOtherLogin, logins: logins)
         }
-        return Destinations(source: .everyOtherLogin, logins: others)
     }
 
     // MARK: - Private Methods — Kept Awake
@@ -331,6 +348,9 @@ struct KeepRunningReadiness: Equatable {
         switch answer.scope {
         case .session: detail = L10n.string("Chosen for this chat.")
         case .project: detail = L10n.string("Chosen for this project.")
+        case .company:
+            detail = answer.company.map { L10n.format("Chosen by %@ for its logins.", $0.name) }
+                ?? L10n.string("Chosen for this company's logins.")
         case .app: detail = L10n.string("Chosen in Settings for every chat.")
         }
         return Item(check: .movesAtLimit, state: .done, title: title, detail: detail, fix: nil)
@@ -351,11 +371,11 @@ struct KeepRunningReadiness: Equatable {
             switch destinations.source {
             case .pinned:
                 detail = L10n.format("Only %@", names[0])
-            case .projectList(.inOrder):
+            case .projectList(.inOrder), .company(_, .inOrder):
                 detail = names.dropFirst().reduce(names[0]) {
                     L10n.format("%@, then %@", $0, $1)
                 }
-            case .projectList(.mostRoom), .everyOtherLogin:
+            case .projectList(.mostRoom), .company(_, .mostRoom), .everyOtherLogin:
                 detail = names.count == 1
                     ? names[0]
                     : L10n.format("%@, whichever has the most room", eitherOf(names))
@@ -382,6 +402,20 @@ struct KeepRunningReadiness: Equatable {
                 title: title,
                 detail: L10n.string("The project's list has no other login."),
                 fix: Fix(action: .chooseDefaultAccounts, title: L10n.string("Default Accounts…"))
+            )
+        case .company(let name, _):
+            // The company's logins are the whole of where it may go, so the answer is in the
+            // company, not in the project's list or among every login.
+            return Item(
+                check: .anotherLogin,
+                state: .toDo,
+                title: title,
+                detail: L10n.format(
+                    "%@'s accounts have no other %@ login.",
+                    name,
+                    inputs.runtime.displayName
+                ),
+                fix: Fix(action: .openCompanies, title: L10n.string("Companies…"))
             )
         case .everyOtherLogin:
             let runtime = inputs.runtime.displayName

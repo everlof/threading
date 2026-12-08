@@ -17,6 +17,35 @@ typealias AccountHandle = ThreadingDomain.AccountHandle
 public typealias TerminalThemeID = ThreadingDomain.TerminalThemeID
 public typealias TerminalThemeNames = ThreadingDomain.TerminalThemeNames
 
+/// A company's stable identity: the name can change, and projects and logins refer to this.
+///
+/// Encoded as the bare UUID string, the same single-value shape as `ProjectID`, so a project
+/// payload that names a company stays one readable string.
+struct CompanyID: Hashable, Sendable, Codable, CustomStringConvertible {
+    let rawValue: UUID
+
+    init(_ rawValue: UUID = UUID()) {
+        self.rawValue = rawValue
+    }
+
+    init?(uuidString: String) {
+        guard let value = UUID(uuidString: uuidString) else { return nil }
+        self.rawValue = value
+    }
+
+    var uuidString: String { rawValue.uuidString }
+    var description: String { uuidString }
+
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(UUID.self)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 /// A provider-qualified account identity.
 struct AccountID: Hashable, Sendable, Codable, CustomStringConvertible {
     let provider: AgentKind

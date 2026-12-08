@@ -179,6 +179,32 @@ availability, usage and current parent authority before creating a session. Pref
 rate budget; only final admission does. If the parent changes accounts while an inherited start
 is being checked, that start refuses rather than silently gaining another-account authority.
 
+**A company's switch is consent too** ([`companies.md`](../feature-drafts/companies.md) D5, D12).
+With companies on and the parent's login in a company that switches accounts
+(`Company.switchesOnLimit`), a child's login in the same company needs no card on the parent's
+agent, and neither does another agent's company login the company chose itself under *Start new
+work on another agent*: the switch is the owner's consent to the automatic use of its logins.
+
+- **A plan that names no login starts on the company's pick**, not the parent's own login, which
+  may be the one that is spent (`SpawnChildChoices` with the service's `ParentCompany`):
+  `ProjectAccountOrder`'s rule with the company's pick over its logins of the child's runtime,
+  metered on the child's model and decided after forced (paced) readings of exactly those logins,
+  unknown keeping its place and the soonest back winning when all are spent. Admission's
+  fresh-usage check still refuses a spent one, as for an inherited login.
+- **Another agent only by the company's leave.** With `startsOtherAgent` on, a plan that named no
+  runtime moves to another runtime's company login once every login of its own is proven spent;
+  its model, effort and speed are offered to that login and dropped where it has none of them.
+  A plan that names its runtime, its login or a terminal surface is never moved.
+- **Another runtime the plan named still asks**, proposing the company's login of it, because
+  the provider changes. `best` ranks only the parent's company logins, for a manager's spawn
+  too, and `list_accounts` names each login's company and ranks `best` inside the caller's.
+- **Asked again at launch**, of the parent as it is then (`companyConsents`): a parent that moved
+  to another company's login while the start was checked refuses rather than starting.
+- **The owner's block still wins.** Admission refuses a blocked login before consent is asked,
+  and the company's pick and its readings leave blocked logins out, as `best` does.
+- A manager's `spawn_session` keeps the manager's login when its plan names none: it has no card,
+  and its only consent is the owner's account grant.
+
 This is owner authority, outside `PermissionBroker`, auto approval and manager permission
 resolution. `ConversationSubagentApprovals` retains at most four requests and mounts one card;
 the same pending state drives the parent's waiting marker. Usage refresh respects the shared
@@ -270,7 +296,8 @@ needs no grant. The draft that designed it is
 
   Choices left out follow `SpawnChildChoices`, exactly as for `spawn_session`, except for the
   mode: a plan that names none starts in the account grant's maximum when one applies, otherwise
-  in the parent's running posture. The command service always freezes an explicit mode for a
+  in the parent's running posture; and the login, which the parent's company chooses when it
+  switches accounts ([above](#account-choice-requires-owner-approval)). The command service always freezes an explicit mode for a
   runtime that supports it, never one a repository or CLI configuration later chooses.
 - **The parent's posture is what it is running in, not what it was launched with**
   (`DelegationPosture`). The ceiling first read `AgentSession.permissionMode ?? .manual`. That
@@ -886,6 +913,7 @@ removing either returns the login to the ordinary rule. A block has no expiry, m
 disabled login because it only narrows, and holds while Supervision is off, like consent.
 
 A block hides the login rather than marking it. `list_accounts` omits it, `best` never ranks it,
+a company's pick for a subagent never lands on it (a company's consent never outranks a block),
 and the one-start approval card's chooser does not offer it. Naming it is refused with
 `ControlRefusal.accountBlocked` during account resolution, before any usage is fetched for it;
 `admitSubagent` and `delegationAccountRefusal` (spawn, resume, move) refuse it again for the ways

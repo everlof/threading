@@ -24,6 +24,8 @@ struct ProjectAutomation: Codable, Equatable, Sendable {
     var permissions: ProjectAutomationPermissions
     /// Omitted means chat, so a file written before the choice existed reads as it always did.
     var surface: AutomationSurface?
+    /// Omitted means Follow Company, for the same reason.
+    var whenLimitReached: AutomationLimitChoice?
 
     init(id: String, configuration: AutomationConfiguration, source: String?) {
         self.id = id
@@ -40,6 +42,7 @@ struct ProjectAutomation: Codable, Equatable, Sendable {
         conditions = configuration.conditions
         permissions = ProjectAutomationPermissions(configuration.permissions ?? .readOnly)
         surface = configuration.surface
+        whenLimitReached = configuration.whenLimitReached
     }
 }
 

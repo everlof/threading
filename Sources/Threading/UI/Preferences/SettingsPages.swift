@@ -153,6 +153,9 @@ enum SettingsPages {
     static let githubID = "github"
     static let workroomsID = "workrooms"
     static let accountsID = ExtensionHostSettingsPage.accounts.rawValue
+    /// No `hostPage`: which logins a payer's work may run on, and switch between on its own, is
+    /// consent to spending, and an extension contributing a field to it is a door nothing needs.
+    static let companiesID = "companies"
     static let profilesID = ExtensionHostSettingsPage.profiles.rawValue
     static let themesID = ExtensionHostSettingsPage.themes.rawValue
     static let motionID = ExtensionHostSettingsPage.motion.rawValue
@@ -337,6 +340,21 @@ enum SettingsPages {
                 "models", "refresh models", "missing models", "model list"
             )
         ) { AccountsPreferencesViewController() },
+        // Beside the logins it groups: who pays for which, and so where work may start and
+        // which logins a chat may switch to on its own when one runs out.
+        Page(
+            id: companiesID,
+            hostPage: nil,
+            title: L10n.string("Companies"),
+            symbol: "building.2",
+            group: agentsGroup,
+            searchTerms: terms(
+                "company", "companies", "organisation", "organization", "payer", "group accounts",
+                "switch account", "usage runs out", "out of usage", "next chat", "suggested",
+                "other accounts", "new company"
+            ),
+            // The switch is the one standing row; the company cards are the user's own data.
+        ) { CompaniesPreferencesViewController() },
         // How Threading plugs into each CLI's own configuration. Beside the logins rather than
         // under App, because every row is about an agent rather than about Threading.
         Page(

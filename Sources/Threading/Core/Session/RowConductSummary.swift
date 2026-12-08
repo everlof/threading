@@ -222,11 +222,14 @@ struct RowConductSummary: Equatable, Sendable {
             muted: session.notificationsMuted,
             inheritedMuted: project?.notificationsMuted ?? false,
             limitRecovery: session.limitRecoveryPolicy,
-            inheritedLimitRecovery: LimitRecoveryResolution.resolve(
-                session: nil,
+            // Its checkout, then its login's company, then Settings: a chat whose own answer is
+            // what the company would say anyway carries no mark.
+            inheritedLimitRecovery: LimitRecoveryResolution.inherited(
+                beyond: .session,
                 project: project?.limitRecoveryPolicy,
+                company: LimitRecoveryResolution.company(for: session),
                 app: LimitRecoverySettings.policy
-            ).policy,
+            ),
             curfew: curfewStatement(for: session, project: project, now: now),
             parkedByOwnLimit: park.rule.map {
                 RowConductStrings.parkedByOwnLimit(

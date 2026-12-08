@@ -204,6 +204,13 @@ straightforward**; Codex only for **Read-only task** and **Assess only**, becaus
 answer its edit approvals only in Chat. Once a run has finished, its terminal asks you its own
 permission questions again.
 
+**When the limit is reached** (beside **Runs in**) chooses what a run does if its account runs out
+of usage partway. **Follow Company**, the default, lets the run's chat do what any chat on that
+account does: its checkout's choice, then its account's company, then Settings. The run stays open
+while the chat is moved to another account or waits for a reset, and it ends when the chat ends,
+when Threading gives up, or at the run's maximum runtime. **Stop** ends the run at the limit and
+leaves its chat where it is.
+
 Tasks can be read-only or permit local edits and tests. Event rules also retain **Assess only**
 and **Assess, then fix if straightforward**. Tasks changing product files use a clean project
 checkout or an isolated worktree. A run's isolated worktree is kept afterwards for you to review,
@@ -334,12 +341,22 @@ cannot be approved by another agent or by the provider's automatic permission mo
 requests expire after five minutes and are cancelled when the parent's turn or session ends.
 A terminal parent shows the same controls in a confirmation naming the parent.
 
+With companies switched on, a subagent starts inside its parent's company. When the parent's
+account belongs to a company that switches accounts, a subagent that names no account starts on
+the company's account with room for the subagent's model (the next one in the company's order,
+or the one with the most room), not on the parent's own account, which may be the one that ran
+out. It needs no **Approve and Start**: switching accounts on a company is your consent for
+Threading to use its accounts. **Best** only chooses among the company's accounts. A subagent on
+another agent still asks, proposing the company's account for that agent. With the company's
+**Start new work on another agent** on, a subagent that named no agent starts on another of the
+company's agents once every account of its own agent is out.
+
 A chat's **Permissions** tab (the panel's **+** menu, or the command palette) decides each login
 ahead of time under **Accounts for child chats**. **Allow this account** lets that chat's future
 subagents start on it without the card, up to the permission ceiling you choose, until revoked or
 for 24 hours. **Block this account** does the opposite: the chat's subagents and managed chats are
 never offered that login, never get it as “best”, and cannot ask you for it — a start naming it is
-refused without a card. You can block the chat's own login too. **Unblock this account** returns
+refused without a card. A block wins over a company too: its subagents never start on that login. You can block the chat's own login too. **Unblock this account** returns
 the login to the ordinary rule. Every decision belongs to that one chat.
 
 When a turn its parent started finishes, Threading sends the subagent's final reply back to the
@@ -1489,9 +1506,10 @@ answers arrive as mail to a chat that is running.
 needs to run all the time and move to another login when its own runs out: pinned, **Keep pinned
 sessions running** on, an agent that can move between logins (Claude Code today), the terminal rather
 than Chat, **When the Limit Is Reached** set to move to another login, and another login to move to.
-That last row names the logins it would use, in order. Each missing step has a button that fixes it
-at once (**Pin**, **Turn On**, **Use Terminal**, **Default Accounts…** or **Accounts…**), and the
-list updates as you go. The heading says **Ready** when everything is in place. A curfew that holds
+That last row names the logins it would use, in order. With [companies](#companies) on and the chat's
+account in a company, it names only that company's accounts for the chat's agent. Each missing step
+has a button that fixes it at once (**Pin**, **Turn On**, **Use Terminal**, **Default Accounts…**,
+**Companies…** or **Accounts…**), and the list updates as you go. The heading says **Ready** when everything is in place. A curfew that holds
 the chat, a failed start or archiving shows as **Blocked**, because each one leaves the chat stopped.
 **Runs while Threading is closed** (the background host) is optional. The **?** beside the heading
 explains the rest: sign in to websites in the project's own browser, where sign-ins survive restarts
@@ -2290,6 +2308,19 @@ A chat's menu lists your logins by name, because a chat runs exactly one agent. 
 Settings speak for chats of several agents at once, so they offer **Continue on the Best Login**
 instead — the version that means "whichever of *that* chat's logins has room".
 
+**With [companies](#companies) on**, a chat whose account belongs to a company that switches
+accounts follows that company unless the chat or its checkout chose otherwise. The chat's menu
+then shows **Follow Sonda** (with your company's name), and a checkout's shows **Follow Company or
+Settings**. It is always the company of the account the chat is on, whichever company the project
+belongs to. Inside a company a chat only ever moves to another of that company's accounts for the
+same agent, and the strip only offers those; **Move to Account…** still lists every account.
+When every account of the company is out, the chat waits for whichever comes back first, its own
+included, moves there if it has to and continues. The strip says what happened, for example
+"Moved to Sonda02 after Sonda01 ran out of Fable usage. Continued on its own." or "Every Sonda
+login is out. Waits for Sonda02 at 18:40." Hover the chat's row to see where it last switched
+from and when, even after a relaunch. Chats drawn in Threading's own Chat view get this in a later
+version; for now it is the terminal's.
+
 The narrower setting wins, and a chat you have not touched keeps *following* its project and
 Settings — so arming a checkout later still reaches it. A chat inside an armed checkout can still
 opt out, and the tick always shows what will actually happen rather than only what that one
@@ -2611,6 +2642,8 @@ Two things are deliberately *not* treated as accounts:
 ### Default accounts for a project
 A project can name the accounts its new chats start on. Right-click the project (or use its **⋯**
 button) and choose **Default Accounts…**; the same command is in **View** and the command palette.
+With [companies](#companies) on, the menu item is **Company ▸ Custom List…**, beside the
+project's company.
 Add accounts from **Other accounts**, then choose how a new chat picks among them:
 
 - **In order** — move them up or down; the first one with usage left is where a new chat starts.
@@ -2652,6 +2685,70 @@ to the app's usual choice.
 - On the **iPhone**, the project heading's **⋯** menu offers the same list and the same choice,
   and a new chat there follows it the same way; the Mac makes the final choice when the chat
   starts.
+
+**With companies.** When **Settings ▸ Companies ▸ Group accounts by company** is on, a project
+that has no default accounts of its own uses its company's accounts instead, read the way the
+company reads them (in order, or most room). A project's own list always wins. The company never
+changes the agent: a new chat that would start in Claude Code starts on the company's Claude
+account with room. Only when the company's **Start new work on another agent** is on, and every
+one of its accounts for that agent is out, does a new chat start on another of the company's
+agents. The usage line's tooltip and the notice after you send say which company chose, for
+example *Started on Sonda02 · Sonda01 is out until 18:40. It is next in Sonda's accounts.*
+Automations keep the agent they were set up with and move only to another of the company's
+accounts for that agent.
+
+A project with no company and no list still starts on the account you used most recently. When
+that account belongs to a company that switches accounts and is out of usage for the chat's
+model, the composer opens on another account of the same company and agent that has room
+instead, and the notice after you send names both accounts.
+
+### Companies
+A **company** is the accounts one payer pays for: Sonda's Claude and Codex logins, Rinda's, your
+own. Companies are off until you turn on **Settings ▸ Companies ▸ Group accounts by company**, and
+turning that off again forgets nothing: every list goes back to how it was and your companies are
+kept for next time. An account is in at most one company, so adding it to one takes it out of
+another.
+
+**Settings ▸ Companies** shows one card per company, sorted by name:
+
+- **Its name** is edited where it stands: click it, or choose **Rename** in the card's **⋯** menu,
+  type and press Return. Escape puts the old name back. An empty name, or one another company
+  already has (case and accents aside), is refused with a short line under the name.
+- Under the name, how many accounts and projects the company has; beside it, **In order** or
+  **Most room**, the same choice a project's default accounts offer, and the **⋯** menu with
+  **Rename** and **Delete Company**. Deleting asks nothing: the company's accounts go back to
+  **Other Accounts**, and every project that had chosen it goes back to automatic.
+- **Its accounts** are the same rows as **All Accounts**: icon and name, then each window's usage
+  and the moment it resets, or the time left and when a spent window is back. The bars stand in one
+  column from card to card. Point at a row, or move to its buttons with Tab, to move it up or down
+  or remove it (only remove with **Most room**). For an agent with two or more accounts in the
+  company, the account new work would start on says **Next chat**.
+- **Switch account when usage runs out** (on for a new company) is the company's consent for a chat
+  that runs out to move to another of its accounts, with the same agent and model; it never moves
+  to another company's account. **Start new work on another agent** (off) lets new work that named
+  no agent start on another of the company's agents once every account of the usual one is out.
+- **Projects** are the projects whose work is the company's. A solid one was chosen for it: choose
+  it and **Remove from …** to set it back to automatic. A dashed one follows another checkout of its
+  repository, or its own default accounts, and its tooltip says which. Past two lines the rest are
+  behind **+N**, whose menu lists them. **Add Project…** chooses another project for the company.
+
+Below the cards, **Suggested** cards propose a company from the names your accounts share, such as
+*rinda01, rinda02 and Rinda Ventures*, and **Create** makes it in place. **Other Accounts** lists
+the accounts in no company: point at one and use **Add to** to put it in a company, or choose
+**New Company with This Account**. **New Company** at the top makes a company named *New Company*
+(or *New Company 2*, and so on) and opens its name for typing.
+
+**A project's company.** With companies on, a project's right-click menu (or its **⋯** button)
+shows **Company** where **Default Accounts…** was:
+
+- **Automatic** follows another checkout of the same repository, so a worktree belongs to its main
+  checkout's company, or else the company that holds all of the project's default accounts. The
+  company it follows is named beside it, and pointing at it says where that comes from.
+- A company by name, or **No Company**, decides for this project alone. Choosing the company it
+  would follow anyway keeps it on **Automatic**, so it goes on following its repository.
+- **Custom List…** opens the project's own default accounts, which new chats there start on
+  instead of the company's; it is checked while the project has a list.
+- **Edit Companies…** opens Settings ▸ Companies.
 
 ### Why the account sticks
 Conversations are stored per account, so a session resumes under the account it started on.
@@ -6953,7 +7050,7 @@ starts a new run.
 
 The page list is grouped under five quiet captions — **App** (General, Sidebar, Chats,
 Notifications, Keyboard), **Appearance** (Themes, Terminal, Motion), **Agents** (Agents &
-Accounts, Integration, Tools, Usage, Usage Windows), **Access** (Remote Access, Remote Hosts,
+Accounts, Companies, Integration, Tools, Usage, Usage Windows), **Access** (Remote Access, Remote Hosts,
 GitHub, Workrooms, Privacy), and **System** (Storage, Archived, Advanced, Extensions, then any
 page an extension contributes). The Markdown file associations are under **General ▸ Files**.
 While a search is typed the captions stand down: a result's geography is the page row above it,
@@ -7347,6 +7444,12 @@ your shell is not a terminal, and that is the trade the app makes.
 ### Accounts
 Per-account icons and names, and the limits you draw on your own quota. See
 [Accounts](#accounts) and [Your own limits](#your-own-limits).
+
+### Companies
+Which accounts share a payer, in what order new work reads them, and whether a chat may switch
+between them when one runs out; the projects each company's work comes from, suggestions made
+from your accounts' names, and the accounts in no company. Off by default. See
+[Companies](#companies).
 
 ### GitHub
 

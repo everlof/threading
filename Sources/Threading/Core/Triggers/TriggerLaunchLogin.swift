@@ -10,6 +10,12 @@ import Foundation
 /// instead of a person: only positive evidence moves a run, so a login with no reading starts as
 /// configured, and a project with no list keeps every run on the login its approval named.
 ///
+/// With companies on, a project with no list of its own reads its company's logins instead
+/// (`ProjectDefaultAccounts.list`, `companies.md` D4), so a spent run moves to another of the
+/// company's logins of the same runtime. The runtime itself is never the company's to change: an
+/// automation names its agent in every revision, so the company's *Start new work on another
+/// agent* (D12) does not apply to a run.
+///
 /// Before this, a run whose login was spent was refused within a second, settled as needing
 /// attention and left an empty chat behind — 72 of one hourly triage automation's runs between
 /// 2026-11-15 and 2026-11-29, while the escape strip named a login with three quarters of its
@@ -108,7 +114,8 @@ enum TriggerLaunchLogin {
             provider: revision.agentKind,
             handle: AccountHandle(storedName: revision.accountHandleName)
         )
-        let listed = ProjectDefaultAccounts.list(forProjectID: revision.projectID, in: store) ?? []
+        // The project's own list, or its company standing in for one: whatever `substitution` reads.
+        let listed = ProjectDefaultAccounts.list(forProjectID: revision.projectID, in: store)?.accounts ?? []
         // Without a list of this runtime's logins there is nothing to move to, so nothing to read.
         let sameRuntime = ProjectAccountOrder.entries(listed, for: revision.agentKind)
         guard !sameRuntime.isEmpty else { return }

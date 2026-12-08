@@ -78,6 +78,14 @@ It widens nothing the approval sheet granted. Unattended permissions are registe
 reserved session in `claimDispatch`, not against a login, and the substitute is one the project
 already lists for its own chats.
 
+**A company stands in for a missing list.** With companies on, a project with no Default
+Accounts of its own reads its company's logins and pick instead (`ProjectDefaultAccounts.list`,
+[`accounts.md`](accounts.md#new-work-starts-on-a-company-login-with-room)), so a spent run moves
+to another of the company's logins of the same runtime; the journal record says which list
+moved it (`list: project` or `company`). The runtime is never the company's to change: every
+revision names its agent (`TriggerRevision.agentKind`, chosen in the editor or by the proposing
+agent and approved on the sheet), so *Start new work on another agent* never applies to a run.
+
 **Why it exists.** Between 2026-11-15 and 2026-11-29 one hourly triage automation had 72 runs
 refused for a usage limit within a second of starting — its login was at its five-hour or weekly
 limit — while the escape strip drawn over each refused chat named a listed login with three
@@ -88,7 +96,35 @@ A refusal that still arrives — every listed login spent, or a reading that wen
 choice and the turn — is read from Claude's typed field (`AgentTurnFailure.usageLimit`, measured
 against CLI 2.1.312) and settles with a diagnostic that names the login and its reset. Whether the
 refused turn had asked for any tool is part of that fact; see the archive rule under
-[Recurring automations](#recurring-automations-and-controller-ownership).
+[Recurring automations](#recurring-automations-and-controller-ownership). Where a company stands in
+for the project's list, the advice names it: "Add a login with room to Sonda's accounts".
+
+### When the limit is reached
+
+A refusal *during* a run is limit recovery's, and each automation says what its runs do with it
+(`TriggerRevision.whenLimitReached`, the editor's **When the limit is reached** row beside **Runs
+in**, `manage_automation`'s `whenLimitReached`):
+
+- **Follow Company**, the default and stored as nothing. The run's chat follows the chain every
+  chat follows: its checkout, the company of its login, then Settings
+  ([`limit-recovery.md`](limit-recovery.md#inside-a-company)). While recovery carries the chat (a
+  move in flight, or a `.limitRecovery` continuation owed: `LimitRecoveryCoordinator.isCarrying`)
+  the run stays open instead of settling as "ended without reporting a result"
+  (`TriggerRunLimitHold`). It settles when the continued turn ends, when the chat ends
+  (`TerminalSessionDidEnd`), when recovery gives up (`LimitRecoveryDidGiveUp`) or at the run's
+  maximum runtime, whichever comes first, and the run's curfew at that same deadline still stops
+  the chat. The hold is in memory: a relaunch settles a held run for attention like any other
+  interrupted stage, while the chat's own scheduled continuation survives it.
+- **Stop.** The run's chat is given `flagOnly` as its own answer when the run starts (journaled as
+  "Automation run stops at its limit"), so nothing moves it or waits for it, and the run settles
+  on the refusal as it always did.
+
+Decoding is forward-compatible and closed: a revision or project file written before the choice
+existed reads as Follow Company, and a value this build has no case for reads as Stop, so unknown
+vocabulary can only keep a run's chat where it is. Before this, runs wrote no session-scope
+policy at all (`ScheduledSessionPlan` has no such field), so a run's chat followed its checkout
+and Settings, and a terminal run settled as soon as its refused turn ended whatever recovery then
+did. Native runs still settle on the refusal until step 6 brings native recovery.
 
 ### Unattended permissions
 

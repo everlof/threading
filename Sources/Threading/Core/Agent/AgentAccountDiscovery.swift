@@ -142,7 +142,8 @@ enum AgentAccountDiscovery {
     }
 
     private static func resolvingPresentation(_ discovered: [AgentAccount], provider: AgentKind) -> [AgentAccount] {
-        let accounts = discovered.map(applyingPreferences)
+        let membership = CompanyStore.activeMembership()
+        let accounts = discovered.map { applyingPreferences(to: $0, membership: membership) }
         // A removed login no longer competes for a name with the logins still listed, so taking
         // one of two same-named logins away gives the other its plain name back. It still needs
         // a name of its own for the sessions it carries, resolved against everything.
@@ -161,7 +162,8 @@ enum AgentAccountDiscovery {
                 discoveredName: account.discoveredName,
                 displayNameOverride: account.displayNameOverride, emoji: account.emoji,
                 isEnabled: account.isEnabled, isRemoved: account.isRemoved,
-                presentationNameIsResolved: true
+                presentationNameIsResolved: true,
+                companyID: account.companyID
             )
         }
     }
@@ -268,6 +270,29 @@ enum AgentAccountDiscovery {
         cache.invalidate()
     }
 
+    // MARK: - Every Provider
+
+    /// Every provider's logins in one roster: providers in `AgentKind` order, each provider's
+    /// logins in discovery's order, only runtimes that route accounts at all.
+    ///
+    /// The one spelling of what several call sites still write inline as
+    /// `AgentKind.allCases.flatMap { … }`, with the list they mean named by `scope` and any
+    /// capability they need as `includes`.
+    static func roster(
+        _ scope: AccountRosterScope = .offered,
+        includes: (AgentKind) -> Bool = { _ in true }
+    ) -> [AgentAccount] {
+        AgentKind.allCases
+            .filter { $0.supportsAccounts && includes($0) }
+            .flatMap { provider -> [AgentAccount] in
+                switch scope {
+                case .offered: return accounts(for: provider)
+                case .listed: return allAccounts(for: provider)
+                case .discovered: return everyAccount(for: provider)
+                }
+            }
+    }
+
     // MARK: - Claude
 
     /// The standard `~/.claude` directory plus any `~/.claude-*` directory holding a config
@@ -351,7 +376,10 @@ enum AgentAccountDiscovery {
         // Preference reads are scalar and actor-owned. File-based email discovery is primed
         // separately before the existing name resolver reads its cache.
         let candidates = discovered.prefix(128)
-        let admitted = candidates.map(applyingPreferences).filter(\.isEnabled)
+        let membership = CompanyStore.activeMembership()
+        let admitted = candidates
+            .map { applyingPreferences(to: $0, membership: membership) }
+            .filter(\.isEnabled)
         await AccountAvatarStore.primeEmails(for: admitted)
         let names = AccountName.names(for: admitted)
         let resolved = admitted.map { account in
@@ -361,7 +389,8 @@ enum AgentAccountDiscovery {
                 discoveredName: account.discoveredName,
                 displayNameOverride: account.displayNameOverride, emoji: account.emoji,
                 isEnabled: account.isEnabled, isRemoved: account.isRemoved,
-                presentationNameIsResolved: true
+                presentationNameIsResolved: true,
+                companyID: account.companyID
             )
         }
         return (resolved, max(0, discovered.count - candidates.count))
@@ -433,8 +462,18 @@ enum AgentAccountDiscovery {
         )
     }
 
-    private static func applyingPreferences(to account: AgentAccount) -> AgentAccount {
-        let preferences = AccountPreferencesStore.shared
+    /// Layers the user's choices over a discovered login: its name, icon and switches, and the
+    /// company it is in. `membership` is `CompanyStore.activeMembership()`, read once per roster
+    /// and empty while companies are switched off, so the switch is read once and no company is
+    /// stamped on anything then.
+    ///
+    /// Internal rather than private for its tests: the rule has to be assertable without a home
+    /// directory to scan.
+    static func applyingPreferences(
+        to account: AgentAccount,
+        preferences: AccountPreferencesStore = .shared,
+        membership: [AccountID: CompanyID]
+    ) -> AgentAccount {
         let displayNameOverride = preferences.displayNameOverride(for: account.id)
         return AgentAccount(
             provider: account.provider,
@@ -444,7 +483,8 @@ enum AgentAccountDiscovery {
             displayNameOverride: displayNameOverride,
             emoji: preferences.emoji(for: account.id),
             isEnabled: preferences.isEnabled(account.id),
-            isRemoved: preferences.isRemoved(account.id)
+            isRemoved: preferences.isRemoved(account.id),
+            companyID: membership[account.id]
         )
     }
 
@@ -457,4 +497,14 @@ enum AgentAccountDiscovery {
 
 enum AgentAccountDiscoveryDefaults {
     static let cacheLifetime: TimeInterval = 7
+}
+
+/// Which of discovery's three per-provider lists a roster across every provider is made of.
+enum AccountRosterScope: Sendable {
+    /// Switched on and listed: what a login is offered from (`accounts(for:)`).
+    case offered
+    /// Listed, switched on or off (`allAccounts(for:)`).
+    case listed
+    /// Everything discovered, removed from Threading or not (`everyAccount(for:)`).
+    case discovered
 }

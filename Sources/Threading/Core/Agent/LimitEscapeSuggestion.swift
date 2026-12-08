@@ -391,16 +391,19 @@ extension LimitEscapeSuggestion {
             )
         }
 
-        // The project's own list first, when it names logins of this runtime, read the way the
-        // project reads it: the offer is the login a new chat here would have started on. Only
-        // when none of those has room does it fall back to the pace ranking over every login —
-        // this is an offer for a press, not a move made on the user's behalf, so it may name a
-        // login the list leaves out.
-        let listed = ProjectDefaultAccounts.listedDestinations(destinations, forSessionID: sessionID)
-        let chosen = listed.flatMap {
-            LimitEscapeRanking.listed($0.accounts.map(candidate), pick: $0.pick, metering: model)
-        } ?? LimitEscapeRanking.best(among: destinations.map(candidate), metering: model)
-        guard let best = chosen,
+        // The boundary decides which logins the offer may name (`LimitRecoveryBoundary`). Inside
+        // a company it names the company's best login or none at all: the conversation's content
+        // stays with the payer whose login it ran on, press or not. Outside one, the project's own
+        // list comes first, read the way the project reads it, and only when none of those has
+        // room does the offer fall back to the pace ranking over every login: this is an offer
+        // for a press, not a move made on the user's behalf, so it may name a login the list
+        // leaves out.
+        let boundary = LimitRecoveryBoundary.live(for: session, destinations: destinations)
+        guard let best = offered(
+                  within: boundary,
+                  candidates: destinations.map(candidate),
+                  metering: model
+              ),
               let account = destinations.first(where: { $0.id == best.accountID })
         else { return refusalAlone }
 
@@ -435,9 +438,40 @@ extension LimitEscapeSuggestion {
            ) {
             AccountUsageService.shared.refresh(account)
         }
-        for account in SessionMigration.destinations(for: session) {
+        // Only the logins the offer may name: inside a company, its own logins of this runtime,
+        // so a refusal never spends another payer's usage endpoint on a login it cannot offer.
+        let destinations = SessionMigration.destinations(for: session)
+        let boundary = LimitRecoveryBoundary.live(for: session, destinations: destinations)
+        for account in warmed(within: boundary, destinations: destinations) {
             AccountUsageService.shared.refresh(account)
         }
+    }
+
+    /// The login the one-press offer names, bounded the way recovery is. Pure, so the rule is
+    /// asserted with no discovery and no readings behind it.
+    static func offered(
+        within boundary: LimitRecoveryBoundary,
+        candidates: [LimitEscapeRanking.Candidate],
+        metering model: String?,
+        at now: Date = Date()
+    ) -> LimitEscapeRanking.Ranked? {
+        let bounded = LimitEscapeRanking.listed(
+            boundary.accountIDs.compactMap { id in candidates.first { $0.accountID == id } },
+            pick: boundary.pick,
+            metering: model,
+            at: now
+        )
+        guard boundary.company == nil else { return bounded }
+        return bounded ?? LimitEscapeRanking.best(among: candidates, metering: model, at: now)
+    }
+
+    /// The logins a refusal warms readings for: the company's own inside one, every destination
+    /// outside it.
+    static func warmed(
+        within boundary: LimitRecoveryBoundary,
+        destinations: [AgentAccount]
+    ) -> [AgentAccount] {
+        boundary.company == nil ? destinations : boundary.accounts(in: destinations)
     }
 
     /// What the next turn would run on: the session's own choice, else what its account is
@@ -522,6 +556,10 @@ final class LimitEscapeSuggestionStore {
     static let shared = LimitEscapeSuggestionStore()
 
     private var entries: [SessionID: LimitEscapeSuggestion] = [:]
+
+    /// What a company's own rule did about a refusal, once it answered it: the move, or the wait
+    /// for the first login back. Drawn where no refusal stands (`receipt(for:)`).
+    private var receipts: [SessionID: LimitRecoveryReceipt] = [:]
 
     /// The refusal currently standing over each session.
     ///
@@ -615,6 +653,7 @@ final class LimitEscapeSuggestionStore {
     /// The refusal is over: the conversation spoke again, or the session stopped being one.
     func refusalCleared(for sessionID: SessionID) {
         standingRefusals.removeValue(forKey: sessionID)
+        clearReceipt(sessionID)
         clear(sessionID)
     }
 
@@ -627,6 +666,9 @@ final class LimitEscapeSuggestionStore {
     /// an offer to leave Viktor for David.
     func accountWasMigrated(for sessionID: SessionID) {
         standingRefusals.removeValue(forKey: sessionID)
+        // A wait for another login ends with any move: the move cancels the continuation the
+        // receipt describes. The move recovery made itself files its own receipt after this.
+        clearReceipt(sessionID)
         guard entries[sessionID]?.busy == .moveAccount else {
             clear(sessionID)
             return
@@ -658,6 +700,8 @@ final class LimitEscapeSuggestionStore {
         var fresh = suggestion
         fresh.isDismissed = false
         entries[suggestion.sessionID] = fresh
+        // A new refusal is the news now; what recovery did about the last one is not.
+        receipts.removeValue(forKey: suggestion.sessionID)
         announce(suggestion.sessionID)
     }
 
@@ -706,8 +750,15 @@ final class LimitEscapeSuggestionStore {
         announce(sessionID)
     }
 
-    /// Waves this refusal's offer away until a new one is computed.
+    /// Waves this refusal's offer away until a new one is computed, or puts a receipt away.
     func dismiss(_ sessionID: SessionID) {
+        if entries[sessionID] == nil, receipts.removeValue(forKey: sessionID) != nil {
+            EventLog.shared.record(.limitRecovery, "Recovery receipt dismissed", [
+                "session": sessionID.uuidString
+            ])
+            announce(sessionID)
+            return
+        }
         guard var suggestion = entries[sessionID], !suggestion.isDismissed else { return }
         suggestion.isDismissed = true
         entries[sessionID] = suggestion
@@ -750,7 +801,39 @@ final class LimitEscapeSuggestionStore {
         announce(sessionID)
     }
 
+    // MARK: - Public Methods — Receipts
+
+    /// What recovery did about this session's last refusal, while no refusal stands over it.
+    func receipt(for sessionID: SessionID) -> LimitRecoveryReceipt? {
+        guard entries[sessionID] == nil else { return nil }
+        return receipts[sessionID]
+    }
+
+    /// Replaces the standing offer with what a company's rule did about it: the offer has been
+    /// answered, so from here the ribbon says how rather than offering it again.
+    func showReceipt(_ receipt: LimitRecoveryReceipt) {
+        entries.removeValue(forKey: receipt.sessionID)
+        receipts[receipt.sessionID] = receipt
+        announce(receipt.sessionID)
+    }
+
+    /// Puts a receipt away because what it described is no longer so.
+    func clearReceipt(_ sessionID: SessionID) {
+        guard receipts.removeValue(forKey: sessionID) != nil else { return }
+        announce(sessionID)
+    }
+
+    /// The word that carries a moved conversation on was delivered: its receipt can say so.
+    func noteContinued(for sessionID: SessionID) {
+        guard var receipt = receipts[sessionID],
+              receipt.kind == .moved(continued: false) else { return }
+        receipt.kind = .moved(continued: true)
+        receipts[sessionID] = receipt
+        announce(sessionID)
+    }
+
     // MARK: - Private Methods
+
 
     /// Re-ranks every standing refusal against readings that have since arrived.
     ///

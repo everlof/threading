@@ -710,26 +710,13 @@ final class AccountUsageFleetView: NSView, NSTableViewDataSource, NSTableViewDel
     }
 
     /// `printedName` is asked once per login rather than once per comparison: the name a row
-    /// prints resolves through the login's appearance.
+    /// prints resolves through the login's appearance. The comparison itself is
+    /// `AccountGrouping.ordered`, shared with every grouped account list.
     static func stablyOrdered(
         _ items: [AccountUsageFleetItem],
         printedName: (AccountUsageFleetItem) -> String
     ) -> [AccountUsageFleetItem] {
-        items
-            .map { item -> (item: AccountUsageFleetItem, name: String) in
-                let name = printedName(item)
-                // A login whose appearance hides its name still has a place among the rest.
-                return (item, name.isEmpty ? item.account.displayName : name)
-            }
-            .sorted { lhs, rhs in
-                let nameOrder = lhs.name.localizedStandardCompare(rhs.name)
-                if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
-                let providerOrder = lhs.item.account.provider.displayName
-                    .localizedStandardCompare(rhs.item.account.provider.displayName)
-                if providerOrder != .orderedSame { return providerOrder == .orderedAscending }
-                return lhs.item.account.id.rawValue < rhs.item.account.id.rawValue
-            }
-            .map(\.item)
+        AccountGrouping.ordered(items, account: { $0.account }, printedName: printedName)
     }
 
     private func setupViews() {

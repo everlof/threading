@@ -1191,6 +1191,17 @@
         }
       }
     },
+    "%@ is still out of usage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ har fortfarande slut på användning."
+          }
+        }
+      }
+    },
     "%@ isn’t installed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2100,6 +2111,28 @@
         }
       }
     },
+    "%@'s accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konton i %@"
+          }
+        }
+      }
+    },
+    "%@'s accounts have no other %@ login." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontona i %1$@ har ingen annan %2$@-inloggning."
+          }
+        }
+      }
+    },
     "%@, %d of %d files touched" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2564,6 +2597,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld Aktiva testvillkor · Webbläsaralternativ"
+          }
+        }
+      }
+    },
+    "%lld accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld accounts"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld konton"
           }
         }
       }
@@ -3048,6 +3098,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld minuter före"
+          }
+        }
+      }
+    },
+    "%lld more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld till"
           }
         }
       }
@@ -3934,6 +4001,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 aktiv testvillkor"
+          }
+        }
+      }
+    },
+    "1 account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 account"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 konto"
           }
         }
       }
@@ -4906,6 +4990,23 @@
         }
       }
     },
+    "A chat or an automation can still choose otherwise for itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chat or an automation can still choose otherwise for itself."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En chatt eller en automation kan fortfarande välja annat för egen del."
+          }
+        }
+      }
+    },
     "A chat that created or asked in an open workroom must not stop on a question in its terminal. Questions for you go to this person through the workroom, like any other person's, and the answer comes back to the chat as mail." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4957,6 +5058,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En kompakt tillgänglig trend för ett kort; byt ut aggregatet med fast storlek på plats."
+          }
+        }
+      }
+    },
+    "A company is the accounts one payer pays for. Every account list groups its accounts by company, new work in a company's projects starts on one of its accounts, and a chat that runs out of usage switches only to another account of the same company." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A company is the accounts one payer pays for. Every account list groups its accounts by company, new work in a company's projects starts on one of its accounts, and a chat that runs out of usage switches only to another account of the same company."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett företag är de konton som en och samma betalare står för. Varje kontolista grupperar sina konton per företag, nytt arbete i ett företags projekt startar på ett av dess konton, och en chatt som får slut på användning byter bara till ett annat konto i samma företag."
+          }
+        }
+      }
+    },
+    "A company needs a name." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A company needs a name."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett företag behöver ett namn."
+          }
+        }
+      }
+    },
+    "A company's projects as tokens: solid where one was chosen, dashed where it follows its repository. Two lines, then a count whose menu lists the rest." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A company's projects as tokens: solid where one was chosen, dashed where it follows its repository. Two lines, then a count whose menu lists the rest."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett företags projekt som etiketter: heldragna där ett valts, streckade där det följer sitt repo. Två rader, sedan ett antal vars meny listar resten."
           }
         }
       }
@@ -5732,6 +5884,23 @@
         }
       }
     },
+    "A running chat never changes agent, and an agent someone chose is always kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A running chat never changes agent, and an agent someone chose is always kept."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En chatt som är igång byter aldrig agent, och en agent som någon valt behålls alltid."
+          }
+        }
+      }
+    },
     "A running recording over the device it records, and its stop control; saving refuses a second stop." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5915,6 +6084,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En liten, fast redigeringssektion i inställningarnas vokabulär: ett kort med rubrik vars fält delar en etikettkolumn, så som automatiseringsredigeraren bygger dem."
+          }
+        }
+      }
+    },
+    "A solid project was chosen for this company. A dashed one follows another checkout of its repository, or its own default accounts, and its tooltip says which." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A solid project was chosen for this company. A dashed one follows another checkout of its repository, or its own default accounts, and its tooltip says which."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett heldraget projekt har valts för det här företaget. Ett streckat följer en annan utcheckning av sitt repo, eller sina egna standardkonton, och dess hjälptext säger vilket."
           }
         }
       }
@@ -6684,6 +6870,23 @@
         }
       }
     },
+    "Accounts in no company. Add one to a company, or make a new company with it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts in no company. Add one to a company, or make a new company with it."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konton som inte hör till något företag. Lägg till ett i ett företag, eller skapa ett nytt företag med det."
+          }
+        }
+      }
+    },
     "Accounts refreshed: %lld of %lld." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6697,6 +6900,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uppdaterade konton: %lld av %lld."
+          }
+        }
+      }
+    },
+    "Accounts that share a payer, kept together." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts that share a payer, kept together."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konton som har samma betalare, samlade."
           }
         }
       }
@@ -6758,6 +6978,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åtgärder"
+          }
+        }
+      }
+    },
+    "Actions for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions for %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åtgärder för %@"
           }
         }
       }
@@ -6971,6 +7208,23 @@
         }
       }
     },
+    "Add %@ to a company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %@ to a company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till %@ i ett företag"
+          }
+        }
+      }
+    },
     "Add %@ to the order" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7137,6 +7391,23 @@
         }
       }
     },
+    "Add Project…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Project…"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till projekt…"
+          }
+        }
+      }
+    },
     "Add Reserve" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7271,6 +7542,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lägg till ett projekt först."
+          }
+        }
+      }
+    },
+    "Add a project to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a project to %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till ett projekt i %@"
           }
         }
       }
@@ -7458,6 +7746,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lägg till det här byggets repo som ett projekt, eller öppna ett först."
+          }
+        }
+      }
+    },
+    "Add to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till i"
+          }
+        }
+      }
+    },
+    "Add to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till i %@"
           }
         }
       }
@@ -9231,6 +9553,23 @@
         }
       }
     },
+    "An account is in at most one company, so adding it to one takes it out of any other." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An account is in at most one company, so adding it to one takes it out of any other."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett konto hör till högst ett företag, så att lägga till det i ett tar bort det från ett annat."
+          }
+        }
+      }
+    },
     "An account that is not in the order is never chosen for this project on your behalf. You can still pick it for one chat in the composer." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9796,6 +10135,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En annan utseendeändring pågår. Försök igen när den är klar."
+          }
+        }
+      }
+    },
+    "Another company has that name." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another company has that name."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett annat företag har det namnet."
           }
         }
       }
@@ -16158,6 +16514,17 @@
         }
       }
     },
+    "Chosen by %@ for its logins." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valt av %@ för dess inloggningar."
+          }
+        }
+      }
+    },
     "Chosen for this chat" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16176,6 +16543,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valt för den här chatten."
+          }
+        }
+      }
+    },
+    "Chosen for this company's logins." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valt för företagets inloggningar."
           }
         }
       }
@@ -18362,6 +18740,34 @@
         }
       }
     },
+    "Companies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Companies"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Företag"
+          }
+        }
+      }
+    },
+    "Companies…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Företag…"
+          }
+        }
+      }
+    },
     "Companion %@ does not declare operation %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18369,6 +18775,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kompanjon %@ deklarerar inte operation %@."
+          }
+        }
+      }
+    },
+    "Company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Företag"
+          }
+        }
+      }
+    },
+    "Company name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Company name"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Företagets namn"
           }
         }
       }
@@ -19366,6 +19806,17 @@
         }
       }
     },
+    "Continue on another %@ login when this one runs out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsätt på en annan inloggning i %@ när den här tar slut."
+          }
+        }
+      }
+    },
     "Continue on the Best Login" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19428,6 +19879,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fortsätt “%@” med %@?"
+          }
+        }
+      }
+    },
+    "Continued on its own." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsatte av sig själv."
           }
         }
       }
@@ -22046,6 +22508,23 @@
         }
       }
     },
+    "Custom List…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom List…"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egen lista…"
+          }
+        }
+      }
+    },
     "Custom Sounds" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22758,6 +23237,17 @@
         }
       }
     },
+    "Default account %lld in %@'s accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardkonto %1$lld bland kontona i %2$@"
+          }
+        }
+      }
+    },
     "Default branch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22886,6 +23376,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Radera apptema"
+          }
+        }
+      }
+    },
+    "Delete Company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radera företag"
           }
         }
       }
@@ -24690,6 +25197,17 @@
         }
       }
     },
+    "Each chat follows the company of its login, or Settings when its login is in none." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varje chatt följer företaget för sin inloggning, eller Inställningar när inloggningen inte hör till något."
+          }
+        }
+      }
+    },
     "Each chat shows its own beside it: choose Workroom from the + menu of its side panel." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24785,6 +25303,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Redigera automatisering"
+          }
+        }
+      }
+    },
+    "Edit Companies…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Companies…"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redigera företag…"
           }
         }
       }
@@ -25894,6 +26429,28 @@
         }
       }
     },
+    "Every %@ login is out, and none says when it resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla inloggningar i %@ är slut, och ingen anger när den återställs."
+          }
+        }
+      }
+    },
+    "Every %@ login is out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla inloggningar i %@ är slut."
+          }
+        }
+      }
+    },
     "Every %lld h" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26011,6 +26568,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Varje manager förlorar omedelbart sina extra verktyg och varje övervakad chatt frisläpps. Du kan göra enskilda chattar till managers igen senare."
+          }
+        }
+      }
+    },
+    "Every one of %@'s accounts is out; this one returns first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla konton i %@ är slut; det här kommer tillbaka först"
           }
         }
       }
@@ -28572,6 +29140,17 @@
         }
       }
     },
+    "Follow %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Följ %@"
+          }
+        }
+      }
+    },
     "Follow Agent Setting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28601,6 +29180,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Följ Claudes inställning"
+          }
+        }
+      }
+    },
+    "Follow Company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Följ företaget"
+          }
+        }
+      }
+    },
+    "Follow Company or Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Följ företaget eller Inställningar"
+          }
+        }
+      }
+    },
+    "Follow Company: the run's chat follows its checkout, its login's company, then Settings. Stop: the run ends at the limit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Följ företaget: körningens chatt följer sin utcheckning, sin inloggnings företag och sedan Inställningar. Stoppa: körningen slutar vid gränsen."
           }
         }
       }
@@ -28667,6 +29279,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Följ lämnar valet till Claude, som använder sin egen inställning som standard. En enskild chatt kan fortfarande ställas in från menyn ⋯, och valet gäller från chattens nästa start."
+          }
+        }
+      }
+    },
+    "Follows another checkout of its repository." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follows another checkout of its repository."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Följer en annan utcheckning av sitt repo."
+          }
+        }
+      }
+    },
+    "Follows its default accounts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follows its default accounts."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Följer sina standardkonton."
           }
         }
       }
@@ -30089,6 +30735,23 @@
         }
       }
     },
+    "Group accounts by company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group accounts by company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppera konton i företag"
+          }
+        }
+      }
+    },
     "Group by" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31145,6 +31808,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hur nya chattar väljer konto"
+          }
+        }
+      }
+    },
+    "How new work in %@ chooses an account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How new work in %@ chooses an account"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hur nytt arbete i %@ väljer konto"
           }
         }
       }
@@ -33084,6 +33764,17 @@
         }
       }
     },
+    "It has the most room of %@'s accounts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det har mest utrymme av kontona i %@."
+          }
+        }
+      }
+    },
     "It has the most room of this project's default accounts." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33119,6 +33810,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Den är redan på %@."
+          }
+        }
+      }
+    },
+    "It is next in %@'s accounts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det är nästa bland kontona i %@."
           }
         }
       }
@@ -36638,6 +37340,23 @@
         }
       }
     },
+    "Make one with New Company, or from a suggestion." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make one with New Company, or from a suggestion."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skapa ett med Nytt företag, eller från ett förslag."
+          }
+        }
+      }
+    },
     "Make “%@” a manager?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38402,6 +39121,28 @@
         }
       }
     },
+    "Moved to %@ after %@ ran out of %@ usage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flyttad till %1$@ efter att %2$@ fick slut på användning för %3$@."
+          }
+        }
+      }
+    },
+    "Moved to %@ after %@ ran out of usage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flyttad till %1$@ efter att %2$@ fick slut på användning."
+          }
+        }
+      }
+    },
     "Moved with the session" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39305,6 +40046,57 @@
         }
       }
     },
+    "New Company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nytt företag"
+          }
+        }
+      }
+    },
+    "New Company %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Company %lld"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nytt företag %lld"
+          }
+        }
+      }
+    },
+    "New Company with This Account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Company with This Account"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nytt företag med det här kontot"
+          }
+        }
+      }
+    },
     "New Drawer Tab" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39902,6 +40694,23 @@
         }
       }
     },
+    "No Company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inget företag"
+          }
+        }
+      }
+    },
     "No Downloads Yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40014,6 +40823,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga konton tillgängliga"
+          }
+        }
+      }
+    },
+    "No accounts yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No accounts yet."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga konton än."
           }
         }
       }
@@ -40284,6 +41110,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga commit än."
+          }
+        }
+      }
+    },
+    "No companies yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No companies yet"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga företag än"
           }
         }
       }
@@ -41485,6 +42328,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingen av projektets automatiseringar väntar på en händelsekälla."
+          }
+        }
+      }
+    },
+    "None yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None yet."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga än."
           }
         }
       }
@@ -43657,6 +44517,23 @@
         }
       }
     },
+    "Only for new work where no agent was chosen: a new chat that follows its project, a subagent started without one, or an automation on the project's default. Once every account of the usual agent in this company is spent, it starts on another agent's account here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only for new work where no agent was chosen: a new chat that follows its project, a subagent started without one, or an automation on the project's default. Once every account of the usual agent in this company is spent, it starts on another agent's account here."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara för nytt arbete där ingen agent valts: en ny chatt som följer sitt projekt, en subagent som startats utan agent, eller en automation på projektets standard. När alla konton för den vanliga agenten i det här företaget är slut startar den på en annan agents konto här."
+          }
+        }
+      }
+    },
     "Only for the approval alert, which is the one that waits." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43686,6 +44563,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meddela bara om perioder som nått den här användningen."
+          }
+        }
+      }
+    },
+    "Only once every account of the usual agent here is spent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only once every account of the usual agent here is spent."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bara när alla konton för den vanliga agenten här är slut."
           }
         }
       }
@@ -45193,6 +46087,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andra %@-inloggningar är avstängda."
+          }
+        }
+      }
+    },
+    "Other Accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Accounts"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Övriga konton"
           }
         }
       }
@@ -51217,6 +52128,23 @@
         }
       }
     },
+    "Remove %@ from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta bort %@ från %@"
+          }
+        }
+      }
+    },
     "Remove %@ from Workrooms?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -51356,6 +52284,23 @@
         }
       }
     },
+    "Remove a chosen project to let it follow again, or add one to choose it here. A project with its own default accounts starts new chats on that list." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove a chosen project to let it follow again, or add one to choose it here. A project with its own default accounts starts new chats on that list."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta bort ett valt projekt för att låta det följa igen, eller lägg till ett för att välja det här. Ett projekt med egna standardkonton startar nya chattar på den listan."
+          }
+        }
+      }
+    },
     "Remove all notes on this device" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -51374,6 +52319,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ta bort bilaga"
+          }
+        }
+      }
+    },
+    "Remove from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta bort från %@"
           }
         }
       }
@@ -58274,6 +59236,23 @@
         }
       }
     },
+    "SettingsProposalCard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SettingsProposalCard"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SettingsProposalCard"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -60954,6 +61933,17 @@
         }
       }
     },
+    "Skipped %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoppade över %@"
+          }
+        }
+      }
+    },
     "Skipping is fine. Threading will ask the first time there is something to say." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -61331,6 +62321,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det finns redan något som inte är en mapp på %@."
+          }
+        }
+      }
+    },
+    "Something the page can make in one press, on a dashed card that reads as an offer beside the cards that are already yours." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something the page can make in one press, on a dashed card that reads as an offer beside the cards that are already yours."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Något sidan kan skapa med ett tryck, på ett streckat kort som läses som ett erbjudande bredvid korten som redan är dina."
           }
         }
       }
@@ -62075,6 +63082,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Starta manager"
+          }
+        }
+      }
+    },
+    "Start new work on another agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start new work on another agent"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starta nytt arbete hos en annan agent"
           }
         }
       }
@@ -63391,6 +64415,23 @@
         }
       }
     },
+    "Suggested" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggested"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Föreslaget"
+          }
+        }
+      }
+    },
     "Suggestions for “%@”" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -63578,6 +64619,23 @@
         }
       }
     },
+    "Switch account when usage runs out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch account when usage runs out"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Byt konto när användningen tar slut"
+          }
+        }
+      }
+    },
     "Switch between this session's subagents" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -63662,6 +64720,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Växla till enhetlig diff"
+          }
+        }
+      }
+    },
+    "Switched from %@ at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytte från %1$@ kl. %2$@"
+          }
+        }
+      }
+    },
+    "Switched from %@ on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytte från %1$@ den %2$@"
           }
         }
       }
@@ -64801,6 +65881,17 @@
         }
       }
     },
+    "The %@ login “%@” is out of usage until %@. Add a login with room to %@’s accounts so its automation runs can start there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@-kontot ”%2$@” har slut på användning till %3$@. Lägg till ett konto med utrymme bland kontona i %4$@ så att dess automatiseringskörningar kan starta där."
+          }
+        }
+      }
+    },
     "The %@ login “%@” is out of usage until %@. Add a login with room to the project’s Default Accounts so its automation runs can start there." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -64808,6 +65899,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@-kontot ”%2$@” har slut på användning till %3$@. Lägg till ett konto med utrymme i projektets Standardkonton så att dess automatiseringskörningar kan starta där."
+          }
+        }
+      }
+    },
+    "The %@ login “%@” is out of usage. Add a login with room to %@’s accounts so its automation runs can start there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@-kontot ”%2$@” har slut på användning. Lägg till ett konto med utrymme bland kontona i %3$@ så att dess automatiseringskörningar kan starta där."
           }
         }
       }
@@ -68119,6 +69221,17 @@
         }
       }
     },
+    "The login it waited for is no longer available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggningen den väntade på finns inte längre."
+          }
+        }
+      }
+    },
     "The login this chat was set to continue on is not available." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -68298,6 +69411,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De senast använda fortsätter köras."
+          }
+        }
+      }
+    },
+    "The most room of %@'s accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mest utrymme av kontona i %@"
           }
         }
       }
@@ -71728,6 +72852,40 @@
         }
       }
     },
+    "ThemedTokenFlowView" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThemedTokenFlowView"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThemedTokenFlowView"
+          }
+        }
+      }
+    },
+    "ThemedTokenFlowView removed the project." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThemedTokenFlowView removed the project."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThemedTokenFlowView tog bort projektet."
+          }
+        }
+      }
+    },
     "ThemedWarningMark" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -73518,6 +74676,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det här projektet körs på %@.\nBara dess ändringar som inte är incheckade kan granskas härifrån än så länge."
+          }
+        }
+      }
+    },
+    "This project's own default accounts, which new chats here start on instead of its company's." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This project's own default accounts, which new chats here start on instead of its company's."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projektets egna standardkonton, som nya chattar här startar på i stället för företagets."
           }
         }
       }
@@ -76612,6 +77787,23 @@
         }
       }
     },
+    "Turning this off forgets nothing. Every list goes back to how it was, and your companies are kept for when you turn it on again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning this off forgets nothing. Every list goes back to how it was, and your companies are kept for when you turn it on again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Att stänga av glömmer ingenting. Alla listor blir som förut, och dina företag sparas tills du slår på det igen."
+          }
+        }
+      }
+    },
     "Turning this on does not put Threading on any other network. Each way in is separate." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -79634,6 +80826,17 @@
         }
       }
     },
+    "Waits for %@ at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väntar på %1$@ till %2$@."
+          }
+        }
+      }
+    },
     "Waits out a dwell, then closes the instant the pointer leaves." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -80311,6 +81514,23 @@
         }
       }
     },
+    "When a chat on one of these accounts runs out of usage, it moves to another of them that has room, on the same agent and with the same model, and carries on by itself. It never moves to an account of another company." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a chat on one of these accounts runs out of usage, it moves to another of them that has room, on the same agent and with the same model, and carries on by itself. It never moves to an account of another company."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När en chatt på ett av de här kontona får slut på användning flyttar den till ett annat av dem som har utrymme, med samma agent och samma modell, och fortsätter av sig själv. Den flyttar aldrig till ett konto i ett annat företag."
+          }
+        }
+      }
+    },
     "When a conversation finishes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -80483,6 +81703,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "När agenten avslutas av sig själv startar Threading den igen och väntar längre varje gång, från 2 sekunder upp till 5 minuter. Efter fem omstarter som alla tar slut snabbt slutar den försöka."
+          }
+        }
+      }
+    },
+    "When the limit is reached" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När gränsen nås"
           }
         }
       }
@@ -80890,6 +82121,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tillbakadragen"
+          }
+        }
+      }
+    },
+    "Within %@, on the same agent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Within %@, on the same agent."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inom %@, med samma agent."
           }
         }
       }
@@ -83037,6 +84285,40 @@
         }
       }
     },
+    "companies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "companies"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "företag"
+          }
+        }
+      }
+    },
+    "company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "företag"
+          }
+        }
+      }
+    },
     "composer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -83814,6 +85096,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "toning"
+          }
+        }
+      }
+    },
+    "group accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "group accounts"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gruppera konton"
           }
         }
       }
@@ -85124,6 +86423,23 @@
         }
       }
     },
+    "new company" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "new company"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nytt företag"
+          }
+        }
+      }
+    },
     "new conversation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85164,6 +86480,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ny, föreslagen av agenten"
+          }
+        }
+      }
+    },
+    "next chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "next chat"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nästa chatt"
           }
         }
       }
@@ -85674,6 +87007,40 @@
         }
       }
     },
+    "organisation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "organisation"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "organisation"
+          }
+        }
+      }
+    },
+    "organization" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "organization"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "organisation"
+          }
+        }
+      }
+    },
     "origin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85692,6 +87059,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "övriga"
+          }
+        }
+      }
+    },
+    "other accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "other accounts"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "övriga konton"
+          }
+        }
+      }
+    },
+    "out of usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "out of usage"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "slut på användning"
           }
         }
       }
@@ -85747,6 +87148,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "godkänd"
+          }
+        }
+      }
+    },
+    "payer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "payer"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "betalare"
           }
         }
       }
@@ -87138,6 +88556,23 @@
         }
       }
     },
+    "suggested" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "suggested"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "föreslaget"
+          }
+        }
+      }
+    },
     "summary incomplete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -87145,6 +88580,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ofullständig sammanfattning"
+          }
+        }
+      }
+    },
+    "switch account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "switch account"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "byt konto"
           }
         }
       }
@@ -87695,6 +89147,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "uppdateringar"
+          }
+        }
+      }
+    },
+    "usage runs out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usage runs out"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "användningen tar slut"
           }
         }
       }

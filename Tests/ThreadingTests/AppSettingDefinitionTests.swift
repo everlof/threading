@@ -566,9 +566,9 @@ final class AppSettingDefinitionTests: XCTestCase {
     func testNavigationAndRemoteCatalogueRowsProjectFromDefinitions() {
         let authoredRows = AppSettingDefinitions.all.flatMap(\.presentations)
 #if DEBUG || THREADING_INTERNAL
-        XCTAssertEqual(authoredRows.count, 120)
+        XCTAssertEqual(authoredRows.count, 121)
 #else
-        XCTAssertEqual(authoredRows.count, 119)
+        XCTAssertEqual(authoredRows.count, 120)
 #endif
         // Markdown associations are OS-owned actions, not persisted AppSettings: General states
         // them after its projected rows, and they are the only rows not projected.
@@ -659,6 +659,7 @@ final class AppSettingDefinitionTests: XCTestCase {
             "Agents may move chats between checkouts", "Mail chain message limit", "Proxy client access", "Capture request headers",
             "Capture response headers", "Capture request bodies", "Capture response bodies"
         ])
+        XCTAssertEqual(actual["companies"], ["Group accounts by company"])
         XCTAssertEqual(actual["usage-windows"], [
             "Open a window before I start", "I start at", "I stop at", "Days",
             "If the window has not reset", "When a session hits its usage limit"

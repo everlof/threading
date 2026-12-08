@@ -1446,6 +1446,25 @@ final class ProjectStore: Sendable {
         return .applied
     }
 
+    /// Records the last time a conversation moved to another login because its own ran out,
+    /// replacing the one before it (`LimitSwitchRecord`). The row's hover card reads it.
+    @discardableResult
+    func setLastLimitSwitch(
+        _ record: LimitSwitchRecord?,
+        forSessionID sessionID: SessionID
+    ) -> ProjectMutationResult {
+        guard let location = locate(sessionID: sessionID) else { return .targetNotFound }
+        guard projects[location.projectIndex].sessions[location.sessionIndex].lastLimitSwitch
+            != record else { return .unchanged }
+        projects[location.projectIndex].sessions[location.sessionIndex].lastLimitSwitch = record
+        guard saveSessionRecord(at: location) else {
+            notifyChanged(sidebarImpact: .sessionRow(sessionID))
+            return .persistenceRefused
+        }
+        notifyChanged(sidebarImpact: .sessionRow(sessionID))
+        return .applied
+    }
+
     /// Sets or clears the Linux host a project's agent sessions run on.
     ///
     /// An invalid host is refused rather than stored, so a record on disk is either absent or one
@@ -1577,6 +1596,27 @@ final class ProjectStore: Sendable {
             || projects[index].defaultAccountsPick != normalizedPick else { return .unchanged }
         projects[index].defaultAccounts = normalized
         projects[index].defaultAccountsPick = normalizedPick
+        guard saveProjectRecord(at: index) else {
+            notifyChanged(sidebarImpact: .projectStructure(projectID))
+            return .persistenceRefused
+        }
+        notifyChanged(sidebarImpact: .projectStructure(projectID))
+        return .applied
+    }
+
+    /// Records the company a checkout's work belongs to: one company, explicitly none, or nil to
+    /// return the checkout to the automatic answer (`ProjectCompanyResolution`).
+    ///
+    /// Stored as given, even naming a company that no longer exists: that resolves to no company
+    /// on its own, and refusing it here would only make the choice the user just made disappear.
+    @discardableResult
+    func setCompany(
+        _ choice: ProjectCompanyChoice?,
+        forProjectID projectID: ProjectID
+    ) -> ProjectMutationResult {
+        guard let index = index(ofProject: projectID) else { return .targetNotFound }
+        guard projects[index].company != choice else { return .unchanged }
+        projects[index].company = choice
         guard saveProjectRecord(at: index) else {
             notifyChanged(sidebarImpact: .projectStructure(projectID))
             return .persistenceRefused

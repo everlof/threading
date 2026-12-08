@@ -42,4 +42,20 @@ extension LimitEscapeStripView.Offer {
     static func curfew(line: String) -> Self {
         LimitEscapeStripView.Offer(source: .curfew, curfewLine: line)
     }
+
+    /// What a surface should draw once a company's own rule has answered a refusal: the move it
+    /// made, or the login it waits for (`LimitRecoveryReceipt`). Written here at the moment it is
+    /// drawn, so a wait's time is read against the clock the reader is looking at.
+    static func receipt(_ receipt: LimitRecoveryReceipt, now: Date = Date()) -> Self {
+        let waits: Bool
+        switch receipt.kind {
+        case .waits: waits = true
+        case .moved: waits = false
+        }
+        return LimitEscapeStripView.Offer(
+            source: .recovery,
+            receiptLine: receipt.line(at: now),
+            receiptWaits: waits
+        )
+    }
 }

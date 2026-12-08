@@ -23,6 +23,8 @@ extension SessionCoordinator {
         guard !standAsideForUnresetWindow(message) else { return }
         guard !standAsideForCustomLimit(message) else { return }
         guard !standAsideForCurfew(message) else { return }
+        // A wait across a company moves to the login it waited for before it continues.
+        guard !moveBeforeLimitRecoveryContinuation(message) else { return }
 
         switch message.target {
         case .session(let sessionID):
@@ -77,7 +79,8 @@ extension SessionCoordinator {
     /// asking. Answers whether the send was postponed.
     private func standAsideForUnresetWindow(_ message: ScheduledMessage) -> Bool {
         guard let windowID = message.anchor?.usageWindowID,
-              let account = accountFor(message.target),
+              // The login a company wait will continue on, when it is not the session's own.
+              let account = limitRecoveryDestination(of: message) ?? accountFor(message.target),
               let window = AccountUsageService.shared.usage(for: account)?
                 .allWindows.first(where: { $0.id == windowID })
         else { return false }
@@ -135,7 +138,8 @@ extension SessionCoordinator {
     /// this message to go, and a limit is a "not yet", not a "no". `ScheduledResetPolicy` owns how
     /// many times that may happen, so a rule cannot silently defer a message forever.
     private func standAsideForCustomLimit(_ message: ScheduledMessage) -> Bool {
-        guard let account = accountFor(message.target) else { return false }
+        guard let account = limitRecoveryDestination(of: message) ?? accountFor(message.target)
+        else { return false }
 
         let usage = AccountUsageService.shared.usage(for: account)
         let hold = CustomLimitBounds.hold(
@@ -524,6 +528,9 @@ extension SessionCoordinator {
         // wrap-up's fate survives — it is what the strip reads back the next morning.
         if message.purpose == .curfewWindDown {
             SessionCurfewCenter.shared.noteWindDownDelivered(sessionID: sessionID)
+        }
+        if message.purpose == .limitRecovery {
+            LimitEscapeSuggestionStore.shared.noteContinued(for: sessionID)
         }
         ScheduledMessageNotifier.shared.report(.delivered(message, sessionID: sessionID))
     }

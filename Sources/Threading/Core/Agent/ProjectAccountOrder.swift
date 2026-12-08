@@ -109,6 +109,8 @@ enum ProjectAccountOrder {
         let chosen: AccountID?
         /// How the list was read to reach `chosen`.
         var pick: ProjectAccountPick = .inOrder
+        /// Whose logins these are. Set by whoever gathered the list; the order itself never reads it.
+        var source: ProjectAccountListSource = .project
 
         /// The chosen login's state.
         var chosenState: State? {
@@ -247,6 +249,40 @@ enum ProjectAccountOrder {
             soonest = (entry.accountID, comesBack)
         }
         return Resolution(entries: entries, chosen: soonest?.accountID, pick: pick)
+    }
+
+    /// A list that may name several runtimes, read for new work that named no runtime of its own:
+    /// a company's logins standing in for a project's list, or chosen for a subagent
+    /// (`companies.md` D12).
+    ///
+    /// Unlike a project's own mixed list, which chooses the runtime by its order, this keeps
+    /// `runtime` (the one the app's rule, or the parent, already chose) and reads only its logins.
+    /// With `mayChangeRuntime` (the company's *Start new work on another agent*) it reads the
+    /// other runtimes' logins too, but only once every available login of `runtime` is proven
+    /// spent: unknown keeps its place here as everywhere in this type, so an unread login never
+    /// hands the work to another agent. When none of theirs can start a chat either, the work
+    /// stays on `runtime`'s login that comes back first, since another agent would gain nothing.
+    ///
+    /// Moving on lists `runtime`'s entries first, so `skipped` names the spent logins the work
+    /// moved away from. Nil when the list names no login of `runtime`: nothing proves that runtime
+    /// spent, so the caller keeps its own rule.
+    static func resolve(
+        _ candidates: [Candidate],
+        runtime: AgentKind,
+        mayChangeRuntime: Bool,
+        pick: ProjectAccountPick = .inOrder,
+        at now: Date = Date()
+    ) -> Resolution? {
+        let own = candidates.filter { $0.accountID.provider == runtime }
+        guard !own.isEmpty else { return nil }
+        let first = resolve(own, pick: pick, at: now)
+        guard mayChangeRuntime, first.isEverythingSpent else { return first }
+
+        let others = candidates.filter { $0.accountID.provider != runtime }
+        guard !others.isEmpty else { return first }
+        let second = resolve(others, pick: pick, at: now)
+        guard second.chosenState?.isPickable == true else { return first }
+        return Resolution(entries: first.entries + second.entries, chosen: second.chosen, pick: pick)
     }
 
     /// The login a send should move to instead of `current`, or nil to keep it.

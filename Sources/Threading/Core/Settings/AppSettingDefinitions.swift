@@ -1862,6 +1862,10 @@ enum AppSettingDefinitions {
         surfaced("usageWindows.scheduledSendPolicy", pageID: "usage-windows", order: 4,
                   section: "Scheduled sends", title: "If the window has not reset",
                   "reset", "scheduled"),
+        // Stored in `PreferenceStore` by `CompanySettings` (a user's choice a hosted test must not
+        // write), so it is surfaced for search rather than persisted here, as limit recovery is.
+        surfaced("companies.groupAccounts", pageID: "companies", order: 0, section: nil,
+                  title: "Group accounts by company", "company", "payer", "group accounts"),
         surfaced("usageWindows.limitRecovery", pageID: "usage-windows", order: 5,
                   section: "Limit recovery", title: "When a session hits its usage limit",
                   "rate limit", "session limit"),

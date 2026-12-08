@@ -1889,6 +1889,195 @@ Two defects the render caught and no assertion would have, both now asserted dir
   `Claude Code` truncated to `Clau`.
 
 
+## Companies
+
+A **company** is a named, ordered group of logins that share a payer and a data boundary:
+`Company { id, name, members, pick, switchesOnLimit, startsOtherAgent }`, keyed by `CompanyID`.
+The plan and its decisions are the feature draft
+[`companies.md`](../feature-drafts/companies.md); what has landed is the model and its rules,
+and new work starting on a company login with room
+([below](#new-work-starts-on-a-company-login-with-room)).
+
+- **Off by default, and off means as before.** `CompanySettings.isEnabled` (`PreferenceStore`
+  key `companiesEnabled`) is read before any company is: while it is off no list groups, no
+  project resolves a company, `AgentAccount.companyID` is nil on every login and the store is not
+  even loaded. The companies are kept for when it is switched back on.
+- **Stored once, as configuration.** `CompanyStore` keeps every company in one
+  `RecoverableDefaultsStore` record (`companies`) in `PreferenceStore`, as
+  `AccountPreferencesStore` keeps per-login choices, so a hosted test never writes the
+  developer's own and an unreadable record is kept aside rather than overwritten. Every write is
+  normalized: unique ids, one-line trimmed non-empty names, logins de-duplicated and capped at
+  `ProjectAccountDefaults.maximumEntries`, at most that many companies. Each change posts
+  `CompaniesDidChange` and `AccountPreferencesDidChange`, which every account surface already
+  rebuilds on. A company decodes forward and backward: an absent field takes a new company's
+  default (switching on, another agent off, in order), an unreadable value costs that value.
+- **A login is in at most one company.** Adding it to a company, or making one with it, takes
+  it out of any other. A login switched off or removed keeps its place, as in a Default Accounts
+  list. Discovery stamps `AgentAccount.companyID` in `applyingPreferences` from
+  `CompanyStore.activeMembership()`, read once per roster, and every rebuild of an account
+  carries it.
+- **A project's company is explicit or inherited.** `Project.company` rides in the project
+  payload like `defaultAccounts` (no migration): nil is automatic, otherwise a company or
+  `.noCompany`. `ProjectCompanyResolution` answers narrowest first and names the fact that
+  decided: the project's own choice, where a deleted company resolves to none rather than
+  falling through; then another checkout of the same repository (`lastKnownRepositoryIdentity`),
+  inheriting only what a checkout answers for itself, never what it inherited, with the main
+  working tree deciding when they differ; then the one company holding every company login of
+  the project's own Default Accounts; else none.
+- **Stored facts only.** The main working tree is the checkout whose recorded repository
+  identity is its own `<folder>/.git` (`GitInfo.isMainWorkingTree(folderPath:repositoryIdentity:)`),
+  so resolution runs no git process and reads no file on the main actor, and its answer cannot
+  change with a warm or cold memo. By that rule a submodule or a `--separate-git-dir` checkout
+  has no main working tree.
+- **Grouping is one rule.** `AccountGrouping` lists companies by name in Finder's order; inside
+  each, logins in the order every list already reads (`AccountGrouping.ordered`, which
+  `AccountUsageFleetView.stablyOrdered` now calls), providers mixed; logins in no company last,
+  in one section without a company; empty sections left out. Switched off, it is one section in
+  today's order. Membership comes from the companies, not from the stamp on a login.
+- **Suggestions.** `CompanySuggestions` proposes a company for each family of two or more logins
+  in no company, by the leading word of the printed name (the handle only when the name gives
+  none), runtime and maker words dropped, an address read by its domain and an address at a
+  public mailbox read as nobody's company.
+
+The scaling contract is small and fixed: at most 32 logins and 32 companies, grouped in
+O(logins) and resolved in O(projects) over values in memory when a list is built or a draft
+resolves, never on layout, scrolling or a usage tick.
+
+### Settings ▸ Companies and the project's Company menu
+
+The page (`CompaniesPreferencesViewController`, in the Agents group right after Agents &
+Accounts) keeps its decisions in `CompaniesPageModel` and its layout in
+`CompaniesSettingsStructure`, so the controller adds no constraint of its own.
+
+- **Off, the page is its switch.** *Group accounts by company* is the page's one standing row;
+  the catalogue surfaces it unpersisted (`companies.groupAccounts`) so Settings search and the
+  palette find it, while the value stays `CompanySettings`' in `PreferenceStore`. Off, nothing
+  below it is read or built, the **New Company** header action hides, and the companies are kept.
+- **A card per company, by name.** Its header is the name, edited where it stands — a
+  `ThemedTextField` in its `.onInteraction` presentation placed by its ink, so at rest it is text
+  on the card's label column — a count line ("4 accounts and 15 projects", list-formatted, never
+  "·"), the In order / Most room control and wording of the Default Accounts editor, and `⋯` with
+  Rename and Delete Company. Return keeps a good name and Escape puts the old one back; an empty
+  name or another company's (case, accents and width aside, `CompanyStore.nameProblem`, which
+  `create` and `rename` now enforce) is refused with a line under the field, never an alert.
+  Leaving the field any other way keeps a good name and quietly restores a refused one.
+- **A company's logins are the fleet's rows**, built as the Default Accounts editor builds its
+  table, in the company's order, with Move up, Move down and Remove on hover and keyboard focus
+  (Remove alone for Most room). The columns are measured over every login on the page, members
+  as if marked, so bars stand in one place from card to card; the page refits the count of
+  window columns to its width after layout and rebuilds only when that count changes. **Next
+  chat** marks, for each agent with two or more logins in the company, what
+  `ProjectAccountOrder.resolve` picks over that agent's members with the company's pick, the
+  rule a project's list is read by.
+- **The two switches only store in this step.** *Switch account when usage runs out* (on for a
+  new company) and *Start new work on another agent* (off) are written to the company; their
+  "?" says what they will do.
+- **Projects come from one resolution per build.** `ProjectCompanyResolution.resolveAll`
+  indexes each checkout's own answer by repository identity and gives every project exactly what
+  `resolve` gives it alone (asserted over a fixture of every source), in one pass rather than
+  quadratically. A chosen project is a solid token whose menu offers *Remove from Sonda* (back to
+  automatic); an inherited one is a dashed token whose tooltip says what it follows.
+  `ThemedTokenFlowView` keeps them to two lines and folds the rest behind **+N**, measuring from
+  titles and building only the tokens it shows. **Add Project…** lists every other project and
+  makes the choice explicit.
+- **Suggestions are offers.** Each `CompanySuggestion` stands on a `SettingsProposalCard` (a
+  dashed outline on no fill), its logins in a list-formatted sentence; **Create** makes it in
+  place (`CompanyEditing.adopt`), or adds the logins to the company of the same family, since a
+  second company of that name would be refused.
+- **Other Accounts** are the enabled logins in no company, as fleet rows whose control is an
+  **Add to** pull-down: each company, then *New Company with This Account*.
+- **New Company** makes a company under the first free localized name ("New Company", "New
+  Company 2", …, `CompanyEditing.defaultName`), scrolls to it and opens its name for typing.
+- **Deleting asks nothing** and is one operation outside the view, `CompanyEditing.delete`:
+  every project whose own choice named the company returns to automatic first, then the company
+  goes and its logins return to Other Accounts.
+- **Rebuilds** come from `CompaniesDidChange`, `AccountPreferencesDidChange`, the theme,
+  `AccountUsageDidChange` for a login on the page, and `ProjectsDidChange` only when a project
+  fact the page reads (name, choice, list, repository, folder) changed; a session's title or
+  activity rebuilds nothing. A rebuild waits while a name is being edited. Readings are asked for
+  as the page appears, forced and still paced; nothing polls. The page is a retained stack
+  rebuilt whole: at most 32 logins and their companies, a small fixed form.
+
+The project row's menu swaps **Default Accounts…** for **Company ▸** while companies are on
+(`ProjectCompanyMenu`), and is exactly as before while they are off:
+
+- **Automatic** names what the project follows as the row's quiet `titleDetail` (one fact per
+  label) and where it comes from as its help; then each company by name; **No Company**, checked
+  for an explicit none and for a choice naming a company deleted since, which resolves to none;
+  **Custom List…**, the Default Accounts editor, checked while the project has its own list
+  because that list overrides the company for new chats, and carrying `project.defaultAccounts`
+  so the command's shortcut shows; and **Edit Companies…**, which opens this page through the
+  same `showSettingsPage` route its palette destination takes.
+- **A choice the project would follow anyway is stored as nothing** (`storedChoice`), as the
+  curfew and limit recovery writers store nothing they would inherit, so a worktree keeps
+  following its repository as that changes.
+- **No new command.** The page is a palette destination like every Settings page
+  ([`control-plane.md`](control-plane.md#settings-are-destinations-not-commands)), the company
+  choices are a submenu like the project's curfew and limit recovery, and `project.defaultAccounts`
+  still opens the editor.
+
+### New work starts on a company login with room
+
+The draft's D4, D5 and D12. Every rule here reads a company only while companies are on;
+switched off, each answer is the one it was before companies existed.
+
+- **A company is the project's default accounts when the project has none.**
+  `ProjectDefaultAccounts.list` answers the project's own list first and, only when it has
+  none, the members and pick of the company `ProjectCompanyResolution` gives the project, as a
+  `Listing` whose `source` (`ProjectAccountListSource`) says which. What the seam returns carries
+  it (`ProjectAccountOrder.Resolution.source`, `Substitution.source`), so the composer's
+  tooltip and the receipt say "Sonda's accounts" rather than "this project's default accounts",
+  and the journal records `list: company`. The composer, automations (`TriggerLaunchLogin`), the
+  iPhone's start (`RemoteProjectDefaultLaunch`) and a subagent's default on another runtime all
+  read it through that seam, so a company list counts wherever a project's list did for new
+  work. A refused conversation is the exception: the stand-in never moves one (below).
+- **A company does not choose the runtime** (D12). A project's own mixed list still chooses it
+  by its order. A company's logins keep the runtime the app's rule chose
+  (`ProjectDefaultAccounts.draftResolution` over
+  `ProjectAccountOrder.resolve(_:runtime:mayChangeRuntime:pick:at:)`): only that runtime's
+  company logins are read, and with *Start new work on another agent* (`startsOtherAgent`) the
+  draft moves to another runtime's company login only once every available login of the default
+  runtime is proven spent. Unknown keeps its place, so an unread login never hands the work to
+  another agent; when the other runtime is spent too, the draft stays on the default runtime's
+  login that is back first, and `skipped` names the spent logins it moved away from. A company
+  with no login of the default runtime leaves the draft to the app's rule. A runtime picked in
+  the draft is never changed, and a send never changes runtime.
+- **The app rule's login never starts spent while its company has room.** A project with no
+  list and no company still opens on the app rule's login. When that login is in a company that
+  switches accounts and is proven spent for the draft's model, while another login of the same
+  company and runtime is usable or unread, the draft opens on the company's pick instead
+  (`ProjectDefaultAccounts.companySubstitution`, identity source `.companyDefault`), carrying the
+  model, effort and speed the way a send's substitution does. Never another company, never
+  another runtime, and never on a login that is merely unread. The send may move it again inside
+  the company on whatever readings have arrived (`warmCompanyReadings`); only these drafts move
+  that way, so an app-rule draft that opened on a login with room is never moved at its send. A
+  start the company chose does not write `defaultAgentKind`, and it leaves the receipt a
+  send-time move leaves, naming both logins ("Started on Sonda02 · Sonda01 is out until 18:40.
+  It is next in Sonda's accounts."), whether or not the send moved it again.
+- **Subagents start inside the parent's company** (D5). With the parent's login in a company
+  that switches accounts and a plan that names no login, a child on the parent's runtime starts
+  on the company's pick of that runtime, metered on the child's model, with no card; a child on
+  another runtime starts on the company's login of it, behind the card as before; `best` ranks
+  only the company's logins. With `startsOtherAgent` on, a child that named no runtime moves to
+  another runtime's company login once every login of its own is proven spent. The consent rule
+  and its refusals are [`control-plane.md`](control-plane.md#account-choice-requires-owner-approval)'s.
+- **Automations name their runtime.** Every `TriggerRevision` carries an explicit `agentKind`,
+  so D12 never applies to a run; a spent run moves only within its runtime, now through the
+  company's logins when the project lists none ([`triggers.md`](triggers.md#the-login-a-run-starts-on)).
+
+### A refused chat stays inside its login's company
+
+The draft's D6, D7, D8 and D10. When a chat's login runs out, the company holding **that login**
+(never the project's company) is a scope of its own between the checkout and Settings, and every
+automatic destination is that company's logins of the chat's runtime: the policy's move, the
+wait for the first login back when all of them are out, the ribbon's one-press offer and the
+Keep Running guide. `LimitRecoveryBoundary` is the one owner of that rule. A company whose
+*Switch account when usage runs out* is off answers nothing, but still keeps its chats among its
+own logins. An automation chooses **Follow Company** or **Stop** for its runs. The rules, the
+receipts and what is left for later steps are
+[`limit-recovery.md`](limit-recovery.md#inside-a-company)'s, and the automation half is
+[`triggers.md`](triggers.md#when-the-limit-is-reached)'s.
+
 ## Project default accounts
 
 A project may carry an ordered list of logins, `Project.defaultAccounts: [AccountID]?` — nil,
@@ -1905,7 +2094,10 @@ needs no schema migration; an older build that rewrites the row drops it, the sa
 
 **The list is the consent.** A login not on it is never chosen for that project on the user's
 behalf — not when a draft opens, not at the send, not by limit recovery — though the user can still
-pick any login for one chat. A project without a list behaves exactly as before.
+pick any login for one chat. A project without a list behaves exactly as before, except that with
+companies on its company's logins stand in for the list, read by the company's pick and never
+choosing the runtime ([Companies](#new-work-starts-on-a-company-login-with-room)). The project's
+own list always wins.
 
 ### What "out of usage" means
 
@@ -2003,7 +2195,9 @@ row's note), and past the fleet popover's height the rows scroll under the headi
 
 The draft resolves the list once, when it opens, and asks for forced (still paced) refreshes of
 every listed login. It does **not** switch its login while open — the rule above that readings do
-not silently change an unfinished draft. The send resolves again on whatever has arrived. When
+not silently change an unfinished draft. The usage line's tooltip explains that opening decision
+rather than resolving again on each reading, so it never names a login the chip does not show and
+a usage tick costs no company resolution. The send resolves again on whatever has arrived. When
 the draft's login came from the list (`IdentitySource.projectDefault`) and is now proven spent, the
 send moves to another pickable listed login **of the same runtime** — the next in order, or the
 roomiest in a pool; a different runtime would strand the draft's model, effort, permission mode and
@@ -2011,7 +2205,9 @@ surface. Model, effort and speed travel where the new login offers them
 (`ProjectDefaultAccounts.carriedRunChoice`). A receipt names both logins and an `EventLog` record
 keeps it. An explicit pick, an adopted scheduled start and any start
 without a list are never moved. A start the list chose does not write `defaultAgentKind`, which
-would otherwise turn every other project's composer to that runtime.
+would otherwise turn every other project's composer to that runtime. A company standing in for
+the list keeps the same two moments, and so does the app rule's login that its company moved
+when the draft opened (`IdentitySource.companyDefault`).
 
 The iPhone draft predicts the same pick from the catalogue's `defaultAccounts` and the capacity
 feed, sends `accountSelection: project-default`, and the Mac makes the same send-time decision

@@ -47,6 +47,8 @@ struct AutomationConfiguration: Codable, Equatable, Sendable {
     var permissions: AutomationPermissionPolicy?
     /// Where runs are drawn. Omitted means chat.
     var surface: AutomationSurface?
+    /// What a run does at a usage limit. Omitted means Follow Company.
+    var whenLimitReached: AutomationLimitChoice?
 
     init(projectID: ProjectID) {
         self.projectID = projectID; name = ""; instructions = ""; agent = .codex
@@ -72,5 +74,6 @@ struct AutomationConfiguration: Codable, Equatable, Sendable {
         conditions = revision.conditions
         permissions = revision.permissions
         surface = revision.surface
+        whenLimitReached = revision.whenLimitReached
     }
 }

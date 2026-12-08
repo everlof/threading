@@ -68,6 +68,11 @@ extension ProjectSidebarViewController {
             },
             saveFailed: { [weak self] in
                 self?.presentProjectNotice(L10n.string("The project data could not be saved."))
+            },
+            openCompanies: { [weak self] in
+                guard let self else { return }
+                self.keepRunningGuide?.close()
+                self.delegate?.projectSidebar(self, didSelectSettingsPage: SettingsPages.companiesID)
             }
         )
         guard fixes.perform(action, for: sessionID) else {

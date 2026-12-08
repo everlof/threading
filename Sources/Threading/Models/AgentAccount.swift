@@ -45,6 +45,14 @@ struct AgentAccount: Equatable, Identifiable, Sendable {
     /// through `account(for:handle:)` for the sessions already on it, for the reason above.
     let isRemoved: Bool
 
+    /// The company this login belongs to, or nil when it is in none — and nil for every login
+    /// while companies are switched off, so no consumer can act on one then.
+    ///
+    /// Stamped by discovery from `CompanyStore` whenever it layers the user's preferences over a
+    /// login, so it is as fresh as the login's name; anything that rebuilds an account from
+    /// another carries it across.
+    let companyID: CompanyID?
+
     var id: AccountID { AccountID(provider: provider, handle: handle) }
 
     /// Whether this is the CLI's standard config location rather than an alternate home.
@@ -62,7 +70,8 @@ struct AgentAccount: Equatable, Identifiable, Sendable {
         emoji: String? = nil,
         isEnabled: Bool = true,
         isRemoved: Bool = false,
-        presentationNameIsResolved: Bool = false
+        presentationNameIsResolved: Bool = false,
+        companyID: CompanyID? = nil
     ) {
         self.presentationNameIsResolved = presentationNameIsResolved
         self.provider = provider
@@ -74,6 +83,7 @@ struct AgentAccount: Equatable, Identifiable, Sendable {
         self.emoji = emoji
         self.isEnabled = isEnabled && !isRemoved
         self.isRemoved = isRemoved
+        self.companyID = companyID
     }
 
 }
