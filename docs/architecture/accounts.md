@@ -915,6 +915,30 @@ Sources, per provider:
   window is not carried onto a fresher status-line reading: its percentage describes the prior
   window and would otherwise make the whole login fail the control plane's fresh-headroom check.
 
+  **A backfilled number keeps the age of its evidence** (`AccountUsage.Window.observedAt`,
+  `Window.carried`). Stamped with the feed's moment, a snapshot days older read as a fresh
+  measurement. `claude-sonda03`: the API read its Fable week at 100% until 2026-11-30 00:19, the
+  keychain read fell through to the feed at 00:28, and the login read 0% for the rest of the
+  week, the CLI's copy from 26 November (38 `claudeAPI` Fable samples that week, all 100%; 255
+  `claudeLocalCache` ones, all 0%). The same backfill had the limit strip offer
+  `claude-everlof-gmail-com` to refused Fable chats on 2026-11-25 as `7d 54% · 7d Fable 0%`, a
+  week the API had read at 84% that morning. Usage only rises inside a window, so an older number
+  is a floor: at or past the spent line (`UsageDefaults.criticalFraction`) it keeps its number and
+  still proves exhaustion; below it the window stays on screen as `—`, which `LimitEscapeRanking`
+  refuses and `ProjectAccountOrder` reads as unverified, never usable. Evidence no older than
+  `UsageDefaults.evidenceTolerance` (the age a fetched reading is served at as current) is the
+  reading's own. A dropped floor cannot prove a user's own lower line crossed either; that login
+  is unverified until a reading states the window again.
+
+  **The service never trades newer evidence for older.** It replaces its reading wholesale on
+  every fetch, so `AccountUsageReading.recording` reconciles each success with the reading it
+  replaces (`AccountUsage.reconciled`) before the fleet, the strip, recovery and the project pick
+  read it: a scoped window keeps the newest evidence for it, restated by `carried` when older than
+  the reading, and one the feed cannot state is carried forward that way, until its own reset,
+  rather than dropped as if the login had no such limit. A source that states scoped windows
+  itself (the API, a winning snapshot) is believed when it names none. History files only windows
+  observed with their reading. The account's own windows are not reconciled.
+
   Scoped windows land in `modelWindows`, kept out of `windows` so the *account's* peak stays the
   account's — the rule Codex's per-model limits already follow.
 

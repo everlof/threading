@@ -151,6 +151,14 @@ enum ClaudeUsageFetcher {
     /// any — the status-line feed's case, which has the account's own windows and nothing
     /// scoped. A reading that brought its own scoped windows keeps them: it is fresher than
     /// the cache by construction.
+    ///
+    /// **Each carried window keeps the profile's own stamp** (`Window.carried`). The CLI writes
+    /// that snapshot on its own schedule, so a scoped number on it is routinely days older than
+    /// the feed it lands on, and stamped with the feed's moment it read as a fresh one. That is
+    /// how a Fable week saved at 0% on its first day, and reported at 100% by the API days
+    /// later, came back as a measured 0% every time the keychain read fell through to the feed,
+    /// and the limit strip offered `7d Fable 0%` on a spent login. An older number is a floor:
+    /// it still proves a window spent, and it no longer proves room.
     static func withModelWindows(
         from profile: AccountUsage?,
         on usage: AccountUsage,
@@ -163,7 +171,9 @@ enum ClaudeUsageFetcher {
         // Carrying an already-reset scoped value onto it makes that previous window look like
         // a current refusal to every fail-closed eligibility check. The account-wide windows
         // are fresh; only scoped windows whose own reset is still ahead belong to that reading.
-        let currentModelWindows = profile.modelWindows.filter { !$0.isExpired(at: now) }
+        let currentModelWindows = profile.modelWindows
+            .filter { !$0.isExpired(at: now) }
+            .map { $0.carried(from: profile.evidenceTime(of: $0), into: usage.observedAt) }
         guard !currentModelWindows.isEmpty else { return usage }
 
         var merged = usage

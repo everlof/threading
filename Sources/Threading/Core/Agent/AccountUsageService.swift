@@ -65,12 +65,16 @@ enum AccountUsageReading: Equatable {
         return true
     }
 
+    /// The reading after one fetch. A success is reconciled with the reading it replaces
+    /// (`AccountUsage.reconciled`), so a model-scoped window never trades newer evidence for
+    /// older: every surface, ranking and pick reads this one value, which is why the rule lives
+    /// here rather than in any of them.
     func recording(
         _ result: Result<AccountUsage, UsageFetchError>
     ) -> AccountUsageReading {
         switch result {
         case .success(let usage):
-            return .current(usage)
+            return .current(usage.reconciled(after: self.usage))
         case .failure(let error):
             guard let usage else { return .failed(error) }
             return .stale(usage, error: error)
@@ -391,8 +395,9 @@ final class AccountUsageService {
             entry.consecutiveRateLimits = 0
 
             // Every reading joins the history, which is the only place a *rate* can come
-            // from — a snapshot can say 85% and never say how fast it got there.
-            UsageHistoryStore.shared.record(usage, for: account)
+            // from — a snapshot can say 85% and never say how fast it got there. The reading
+            // as held, so a window carried from older evidence is not filed as a new sample.
+            UsageHistoryStore.shared.record(entry.reading.usage ?? usage, for: account)
             seedHistoryIfThin(account, usage: usage)
         case .failure(let error):
             if case .rateLimited(let retryAfter) = error {

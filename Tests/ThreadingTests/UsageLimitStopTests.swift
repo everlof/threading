@@ -343,7 +343,7 @@ final class UsageLimitStopTests: XCTestCase {
     /// and immediately offered Viktor. A migration carries the copied byte boundary, but not the
     /// account-scoped stop, and still notices genuinely appended output afterwards.
     @MainActor
-    func testAMigratedRefusalIsNotAnnouncedAgainOnTheDestinationAccount() throws {
+    func testAMigratedRefusalIsNotAnnouncedAgainOnTheDestinationAccount() async throws {
         let source = try transcript([refusal()])
         let destination = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("migrated-usage-limit-\(UUID().uuidString).jsonl")
@@ -358,12 +358,12 @@ final class UsageLimitStopTests: XCTestCase {
             XCTAssertNotNil(stop)
             sourceRead.fulfill()
         }
-        wait(for: [sourceRead], timeout: 5)
+        await fulfillment(of: [sourceRead], timeout: 5)
 
         let copiedByteCount = try XCTUnwrap(
             destination.resourceValues(forKeys: [.fileSizeKey]).fileSize
         )
-        ClaudeTranscriptUsageLimit.acknowledgeAccountMigration(
+        await ClaudeTranscriptUsageLimit.acknowledgeAccountMigration(
             to: destination,
             copiedByteCount: copiedByteCount
         )
@@ -377,7 +377,7 @@ final class UsageLimitStopTests: XCTestCase {
         ClaudeTranscriptUsageLimit.revalidate(at: destination) { _ in
             copiedRefusal.fulfill()
         }
-        wait(for: [copiedRefusal], timeout: 0.5)
+        await fulfillment(of: [copiedRefusal], timeout: 0.5)
 
         let handle = try FileHandle(forWritingTo: destination)
         try handle.seekToEnd()
@@ -389,7 +389,7 @@ final class UsageLimitStopTests: XCTestCase {
             XCTAssertEqual(stop?.message, "Nova reached a new limit")
             destinationRefusal.fulfill()
         }
-        wait(for: [destinationRefusal], timeout: 5)
+        await fulfillment(of: [destinationRefusal], timeout: 5)
     }
 
     // MARK: - The table and its contract

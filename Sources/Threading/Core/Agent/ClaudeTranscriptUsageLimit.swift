@@ -46,8 +46,18 @@ enum ClaudeTranscriptUsageLimit {
     // MARK: - Properties
 
     private static let reader = TranscriptFactReader<UsageLimitObservation> { url in
-        newestObservation(at: url)
+        standingObservation(at: url)
     }
+
+    /// The refusals account moves have already observed, oldest first, by conversation and record.
+    ///
+    /// Not keyed by path, because the path is what cannot be relied on after a move: the copy is
+    /// installed at one spelling and the relaunched CLI's hook may report another, and either way
+    /// the CLI appends to the file before it has answered anything. Read by the background scan,
+    /// so behind a lock rather than on the main actor.
+    private nonisolated static let migratedRefusals = LockedState(
+        initialState: [MigratedUsageLimit]()
+    )
 
     // MARK: - Public Methods
 
@@ -79,18 +89,46 @@ enum ClaudeTranscriptUsageLimit {
         reader.revalidate(at: url, completion: completion)
     }
 
-    /// Carries the reader's size boundary across an account migration without carrying the stop.
+    /// Marks the refusal an account move copied as already observed, wherever the conversation's
+    /// file is read from next, without carrying the stop to the destination.
     ///
     /// The destination is an exact copy, so its old tail is already observed. The refusal itself
     /// belonged to the account the conversation left, though: treating it as a live refusal on the
     /// destination immediately offers a second migration before that account has attempted a turn.
-    static func acknowledgeAccountMigration(to destination: URL, copiedByteCount: Int) {
+    ///
+    /// **The byte boundary alone did not hold.** Seeding the reader with the copied size keeps the
+    /// first poll quiet only until the file changes, and the relaunched CLI changes it before it
+    /// answers anything: on `--resume`, CLI 2.1.304's `reAppendSessionMetadata` appends the
+    /// conversation's metadata again (`last-prompt`, `custom-title`, `ai-title`, `permission-mode`).
+    /// None of those is an assistant record, so the next scan finds the copied 429 still the newest
+    /// outcome and, the seeded answer being nil, announced it as the destination's own refusal —
+    /// 2 to 22 seconds after 19 moves between 2026-11-25 and 2026-12-06, from the Mac and the
+    /// iPhone alike, none with a prompt in between. So the copied tail's own refusal is also
+    /// remembered by its record, and the scan reports it as history until the conversation speaks
+    /// again. The copy is read once here, off the main actor, before the move returns and so before
+    /// anything can relaunch the session.
+    static func acknowledgeAccountMigration(to destination: URL, copiedByteCount: Int) async {
         reader.seedCopiedTranscript(at: destination, byteCount: copiedByteCount, value: nil)
+
+        let copied = await Task.detached(priority: .utility) {
+            ClaudeTranscriptUsageLimit.newestObservation(at: destination)
+        }.value
+        guard let refusal = copied.flatMap({ MigratedUsageLimit(observation: $0, at: destination) })
+        else { return }
+
+        migratedRefusals.withLock { remembered in
+            remembered.removeAll { $0 == refusal }
+            remembered.append(refusal)
+            let excess = remembered.count - UsageLimitDefaults.migratedRefusalMemory
+            if excess > 0 { remembered.removeFirst(excess) }
+        }
     }
 
-    /// Forgets what has been read. For tests, and for a reset that should re-ask.
+    /// Forgets what has been read, the refusals account moves observed included. For tests, and
+    /// for a reset that should re-ask.
     static func forgetAll() {
         reader.forgetAll()
+        migratedRefusals.withLock { $0.removeAll() }
     }
 
     /// The refusal the transcript ends on, or nil when the conversation has said anything since.
@@ -100,6 +138,16 @@ enum ClaudeTranscriptUsageLimit {
     /// `known`/`revalidate` instead; this touches the disk.
     nonisolated static func newestStop(at url: URL) -> UsageLimitStop? {
         newestObservation(at: url)?.stop
+    }
+
+    /// What the reader reports: the newest observation, unless an account move already observed
+    /// it (`acknowledgeAccountMigration`), in which case nothing new stands over the conversation.
+    nonisolated static func standingObservation(at url: URL) -> UsageLimitObservation? {
+        guard let observation = newestObservation(at: url) else { return nil }
+        guard let migrated = MigratedUsageLimit(observation: observation, at: url) else {
+            return observation
+        }
+        return migratedRefusals.withLock { $0.contains(migrated) } ? nil : observation
     }
 
     /// The newest root refusal, or a background-task limit candidate following a completed root
@@ -167,6 +215,32 @@ enum ClaudeTranscriptUsageLimit {
             return false
         }
         return message["stop_reason"] as? String == "end_turn"
+    }
+}
+
+// MARK: - Migrated Usage Limit
+
+/// A refusal an account move carried into a conversation's new home: the conversation it is
+/// history in, and the record that stated it.
+///
+/// The conversation is the transcript's file name, which every copy of it shares whichever
+/// account directory, project slug or spelling it is read under, and which no other conversation
+/// has. The record is the provider's own identity for the line, so a genuinely new refusal by the
+/// destination, a new record, is never mistaken for it.
+struct MigratedUsageLimit: Equatable, Sendable {
+    let conversation: String
+    let recordID: String
+
+    /// Nil for an observation whose record cannot be told apart from another one: the reader's
+    /// stand-in identity for a line that named neither a uuid nor a timestamp. Remembering that
+    /// would hide every later unnamed refusal in the conversation, and a missed refusal strands a
+    /// session where a repeated one only flags it.
+    init?(observation: UsageLimitObservation, at url: URL) {
+        guard let recordID = observation.stop.recordID,
+              !recordID.hasSuffix(ClaudeAPIErrorDefaults.unidentifiedRecord)
+        else { return nil }
+        conversation = url.deletingPathExtension().lastPathComponent.lowercased()
+        self.recordID = recordID
     }
 }
 

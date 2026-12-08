@@ -566,6 +566,26 @@ being refused.
    destination reader nil-to-nil intentionally raises no changed-value callback, so without the
    explicit in-memory invalidation a delayed account-usage reading can re-rank the source refusal
    after the move and offer the login the conversation just left.
+
+   **The byte boundary alone did not hold; the copied refusal is history by its record.** The
+   relaunched CLI writes before it answers anything: Claude Code 2.1.304's `--resume` re-appends
+   the conversation's metadata (`last-prompt`, `custom-title`, `ai-title`, `permission-mode`, from
+   its `reAppendSessionMetadata`). The first poll after the relaunch therefore found the file
+   changed, rescanned, met the copied 429 as the newest assistant outcome and announced it over the
+   seeded nil as the destination's own refusal. Session `67F2EEF0`, moved from the iPhone on
+   2026-12-05 at 19:47:08, was flagged again at 19:47:11.59, 0.27 s after its hook reported the
+   copy, and offered another move. Between 2026-11-25 and 2026-12-06 the journal holds 19 such
+   re-reads 2–22 s after a move with no prompt in between, 7 from the iPhone and 12 from the Mac
+   (Move to Account or the manager tool; no strip press or policy move appears). The iPhone was
+   never special: every path reaches `SessionMigration.move`. `transcriptWasMigrated` now also
+   reads the installed copy's newest observation once, off the main actor and before the move
+   returns, so before anything can relaunch, and remembers it by conversation (the transcript's
+   file name) and record (`MigratedUsageLimit`). The reader reports that record as nothing
+   standing until the conversation produces a newer outcome, at whichever path or spelling the
+   relaunched hook reports. A record with no identity of its own is not remembered, since it
+   could not be told from the destination's next unnamed refusal. The memory keeps the latest
+   `UsageLimitDefaults.migratedRefusalMemory` moves and is not persisted: after a relaunch of the
+   app, a copy still ending on the copied refusal is announced again.
 5. The continuation is a `ScheduledMessage` — `LimitRecoveryDefaults.continuationText`, due
    `LimitEscapeDefaults.continuationDelay` from now, wall-clock anchored. **Not typed**: everything
    hard about typing into a just-relaunched TUI is already solved in

@@ -91,15 +91,17 @@ enum ObservedUsageLimit {
 
     /// A transcript moved between accounts is byte-for-byte old output at a new path, not a new
     /// refusal by the destination account. Transfer that observation through the capability seam
-    /// so the first poll after relaunch waits for genuinely appended output.
+    /// so no poll after the relaunch reports the copied refusal, whatever the relaunched CLI
+    /// appends first and whichever spelling of the file its hook reports; only a genuinely newer
+    /// outcome does. Awaited by the move, so it is in place before anything can relaunch.
     static func transcriptWasMigrated(
         for kind: AgentKind,
         to destination: URL,
         copiedByteCount: Int
-    ) {
+    ) async {
         switch record(for: kind) {
         case .claudeTranscript:
-            ClaudeTranscriptUsageLimit.acknowledgeAccountMigration(
+            await ClaudeTranscriptUsageLimit.acknowledgeAccountMigration(
                 to: destination,
                 copiedByteCount: copiedByteCount
             )

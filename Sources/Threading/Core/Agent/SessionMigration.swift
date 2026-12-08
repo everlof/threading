@@ -563,9 +563,10 @@ enum SessionMigration {
         // The file at `destination` is new only by path. In particular, a usage-limit record at
         // its tail belongs to the account this move just left; letting the destination reader
         // discover that copied record afresh immediately offers another account migration before
-        // the destination account has attempted anything. Record the installed copy's exact byte
-        // boundary while invalidating that account-scoped fact.
-        ObservedUsageLimit.transcriptWasMigrated(
+        // the destination account has attempted anything. Record the installed copy's byte
+        // boundary and its refusal as already observed, before returning: every caller relaunches
+        // the session only after this, and the relaunched CLI appends to the file at once.
+        await ObservedUsageLimit.transcriptWasMigrated(
             for: session.kind,
             to: destination,
             copiedByteCount: copiedByteCount

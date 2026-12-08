@@ -57,7 +57,13 @@ final class UsageHistoryStore {
         let source = sampleSource(for: account.provider, usageSource: usage.source)
 
         for window in usage.allWindows {
-            guard let fraction = window.fraction, !window.isExpired(at: usage.observedAt) else {
+            // A window carrying a stamp of its own is evidence from another moment, not an
+            // observation at this one: filing it under this reading's time and source is how a
+            // saved snapshot's Fable 0% became a fresh `claudeLocalCache` sample every half
+            // minute, days after the API had reported that week at 100%.
+            guard window.observedAt == nil,
+                  let fraction = window.fraction,
+                  !window.isExpired(at: usage.observedAt) else {
                 continue
             }
 

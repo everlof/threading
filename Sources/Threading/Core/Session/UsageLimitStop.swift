@@ -152,4 +152,11 @@ enum UsageLimitDefaults {
     /// How far back a transcript scan looks for the newest message record. One chunk: the
     /// refusal is written *as* the last message, and everything after it is bookkeeping.
     static let scanBytes = 64 * 1024
+
+    /// How many refusals copied by account moves stay remembered as already observed
+    /// (`ClaudeTranscriptUsageLimit.acknowledgeAccountMigration`), the oldest forgotten first.
+    /// One short entry per move whose copy ended on a refusal, and an entry matters only until its
+    /// conversation speaks again; this outlasts the moves of a long app run, which are made by
+    /// hand or by a policy held to a few per chat per hour (`LimitRecoveryBudget`).
+    static let migratedRefusalMemory = 256
 }

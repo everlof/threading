@@ -78,13 +78,24 @@ public struct AccountUsage: Equatable, Sendable {
         /// the identity stays the model, and this says what the identity means.
         public let scopeName: String?
 
+        /// When this window's number was observed, where that is not the moment of the reading
+        /// that carries it: a model-scoped window backfilled from the Claude CLI's saved snapshot
+        /// onto a fresher status-line reading, or one carried forward from another reading that
+        /// stated it. Nil means the reading's own `observedAt`.
+        ///
+        /// Per window because one reading can hold evidence of very different ages, and a single
+        /// stamp on the reading is how a snapshot taken at the start of a week came to be read as
+        /// a fresh 0% on a login whose Fable week the API had reported spent minutes before.
+        public let observedAt: Date?
+
         public init(
             id: String,
             label: String,
             fraction: Double?,
             resetsAt: Date?,
             windowDuration: TimeInterval?,
-            scopeName: String? = nil
+            scopeName: String? = nil,
+            observedAt: Date? = nil
         ) {
             self.id = id
             self.label = label
@@ -92,6 +103,7 @@ public struct AccountUsage: Equatable, Sendable {
             self.resetsAt = resetsAt
             self.windowDuration = windowDuration
             self.scopeName = scopeName
+            self.observedAt = observedAt
         }
 
         /// Percent for display, or nil when the fraction is unknown.
@@ -147,6 +159,36 @@ public struct AccountUsage: Equatable, Sendable {
             guard let elapsed = elapsedFraction(at: now) else { return 0 }
             return bound * elapsed - fraction
         }
+
+        /// This window as a reading observed at `readingTime` may state it, when its number was
+        /// observed at `evidenceTime`.
+        ///
+        /// Usage only rises inside a window, so an older number is a floor under the current one:
+        /// it can prove the window is spent and can never prove room. A floor at the spent line
+        /// (`UsageDefaults.criticalFraction`, where `ProjectAccountOrder` counts a login out)
+        /// keeps its number. A lower one keeps the window and drops the number, which every
+        /// reader already treats as unknown: `LimitEscapeRanking` refuses the login,
+        /// `ProjectAccountOrder` calls it unverified rather than usable, and a surface writes `—`
+        /// where it used to write a 0% nobody had measured. Evidence no older than
+        /// `UsageDefaults.evidenceTolerance` counts as the reading's own.
+        ///
+        /// A user's own line below the spent line cannot be proven crossed by a dropped floor;
+        /// that login reads as unverified until a reading states the window again, which is the
+        /// conservative direction for every reader.
+        public func carried(from evidenceTime: Date, into readingTime: Date) -> Window {
+            let isOwnEvidence = readingTime.timeIntervalSince(evidenceTime)
+                <= UsageDefaults.evidenceTolerance
+            let provesSpent = (fraction ?? 0) >= UsageDefaults.criticalFraction
+            return Window(
+                id: id,
+                label: label,
+                fraction: isOwnEvidence || provesSpent ? fraction : nil,
+                resetsAt: resetsAt,
+                windowDuration: windowDuration,
+                scopeName: scopeName,
+                observedAt: evidenceTime == readingTime ? nil : evidenceTime
+            )
+        }
     }
 
     // MARK: - Source
@@ -168,6 +210,16 @@ public struct AccountUsage: Equatable, Sendable {
             switch self {
             case .api: return false
             case .localCache, .profileSnapshot: return true
+            }
+        }
+
+        /// Whether a reading from here states the account's model-scoped windows itself, so a
+        /// window it does not name is not there. The status-line feed carries none at all, so
+        /// its silence about a window says nothing about whether the window exists.
+        public var statesModelWindows: Bool {
+            switch self {
+            case .api, .profileSnapshot: return true
+            case .localCache: return false
             }
         }
     }
@@ -231,6 +283,71 @@ public struct AccountUsage: Equatable, Sendable {
     /// send re-reading the reset it was aimed at. The two lists stay separate everywhere the
     /// distinction matters (see `modelWindows`); this is only for lookup by id.
     public var allWindows: [Window] { windows + modelWindows }
+
+    /// When `window`'s number was observed: its own stamp, else this reading's.
+    public func evidenceTime(of window: Window) -> Date {
+        window.observedAt ?? observedAt
+    }
+
+    // MARK: - Reconciling Successive Readings
+
+    /// This reading's model-scoped windows, each holding the newest evidence anybody has for it,
+    /// given the reading it replaces.
+    ///
+    /// The service replaces a cached reading wholesale, and a Claude reading that fell back to the
+    /// status-line feed has no scoped window of its own: whatever it shows was backfilled from the
+    /// CLI's saved snapshot, which can be days older than an API read taken minutes before. So a
+    /// scoped window keeps the newer of the two pieces of evidence for it, and evidence older than
+    /// this reading is restated by `Window.carried` as the floor it is. A window this reading's
+    /// source cannot state at all is carried forward the same way rather than dropped, which would
+    /// read as a login with no such limit; a source that states scoped windows itself is believed
+    /// when it names none. A carried window must still have a reset ahead of this reading, since a
+    /// floor means nothing past the end of the window it was measured in.
+    ///
+    /// The account's own windows are left as this reading states them. Their number never came
+    /// from a second source of another age, and they are not what this rule exists for.
+    public func reconciled(after previous: AccountUsage?) -> AccountUsage {
+        guard let previous, !previous.modelWindows.isEmpty else { return self }
+
+        let earlier = Dictionary(
+            previous.modelWindows.map { ($0.id.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var stated: Set<String> = []
+        var merged: [Window] = []
+
+        for window in modelWindows {
+            let key = window.id.lowercased()
+            stated.insert(key)
+            guard let prior = earlier[key],
+                  outlasts(prior),
+                  previous.evidenceTime(of: prior) > evidenceTime(of: window)
+            else {
+                merged.append(window)
+                continue
+            }
+            merged.append(prior.carried(from: previous.evidenceTime(of: prior), into: observedAt))
+        }
+
+        if !source.statesModelWindows {
+            for prior in previous.modelWindows
+            where !stated.contains(prior.id.lowercased()) && outlasts(prior) {
+                merged.append(prior.carried(from: previous.evidenceTime(of: prior), into: observedAt))
+            }
+        }
+
+        guard merged != modelWindows else { return self }
+        var reconciled = self
+        reconciled.modelWindows = merged
+        return reconciled
+    }
+
+    /// Whether a window from an earlier reading still describes the window instance this reading
+    /// is in: its reset is known and still ahead of this reading.
+    private func outlasts(_ prior: Window) -> Bool {
+        guard let resetsAt = prior.resetsAt else { return false }
+        return resetsAt > observedAt
+    }
 
     /// The window closest to its limit, which is the one worth a glance in the toolbar.
     ///
@@ -439,6 +556,11 @@ public enum UsageDefaults {
 
     /// A fetched value is served from cache this long before another fetch is worthwhile.
     public static let refreshInterval: TimeInterval = 300
+
+    /// How much older than its reading a window's number may be and still count as the
+    /// reading's own (`AccountUsage.Window.carried`). The age a fetched reading is already served
+    /// at as current: younger is as fresh as every other number beside it, older is a floor.
+    public static let evidenceTolerance: TimeInterval = refreshInterval
 
     /// Re-read interval when the reading came from a local file rather than the network.
     public static let localCacheRefreshInterval: TimeInterval = 30
