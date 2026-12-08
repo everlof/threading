@@ -606,13 +606,20 @@ being refused.
    relaunched hook reports. A record with no identity of its own is not remembered, since it
    could not be told from the destination's next unnamed refusal. The memory keeps the latest
    `UsageLimitDefaults.migratedRefusalMemory` moves and is not persisted: after a relaunch of the
-   app, a copy still ending on the copied refusal is announced again.
+   app, a copy still ending on the copied refusal was announced again, and a policy would move the
+   conversation once more. **So the move keeps the acknowledgement on the session**
+   (`AgentSession.copiedRefusals`, `CopiedRefusalRecord`: the latest
+   `CopiedRefusalRecordDefaults.memory`, each field capped, bounded again when decoded), and
+   `ObservedUsageLimit.source` hands it back to the reader (`rememberCopiedRefusals(of:)`) before
+   anything reads that session's transcript (`CompanyLimitRecoveryAcknowledgementTests`).
 5. The continuation is a `ScheduledMessage` — `LimitRecoveryDefaults.continuationText`, due
    `LimitEscapeDefaults.continuationDelay` from now, wall-clock anchored. **Not typed**: everything
    hard about typing into a just-relaunched TUI is already solved in
    [`scheduled-messages.md`](scheduled-messages.md) and is inherited rather than restated — a send
    arriving mid-turn parks `.waiting` and is retried on the activity edge, and a send whose process
-   is gone waits visibly rather than being typed into a woken terminal. The delay is not the
+   is gone waits visibly rather than being typed into a woken terminal. Recovery's own continuation
+   is the one exception ([Continuing with nobody watching](#continuing-with-nobody-watching)).
+   The delay is not the
    safety; it only spares the store an attempt that could not have landed. The anchor is
    deliberately `wallClock` and not the window's reset: the window this send is aimed past belongs
    to the account it is *leaving*.
@@ -718,6 +725,17 @@ number, a reset that has passed, a spent window with no reset, or a login held b
 user's own limits is left out of the comparison. When no login has a known reset the chat flags
 with "Every Sonda login is out, and none says when it resets."
 
+**At the due time the whole boundary is decided again** (step 6). Hours later another login of
+the company may have room, or come back sooner than the one first chosen, so a waited-for login
+still out is not the end of the decision: `SessionCoordinator.redecideCompanyWait` forces every
+reading again and `LimitRecoveryWait.redecide` answers in the order every automatic move keeps.
+The chat's own login with room continues in place (the wait becomes a send due now); another
+company login with room is moved to, then continued; everyone still out files the wait again for
+whichever comes back first, which may be another login now. Waiting again spends the plain
+wait's re-arm allowance, counted across logins, so a company that never comes back ends the wait
+and flags the chat (`CompanyLimitRecoveryDueTests`). A chat whose answer is no longer its
+company's, or whose login has left the company, keeps the wait it has.
+
 ### What the ribbon and the row say
 
 Inside a company the ribbon keeps a receipt (`LimitRecoveryReceipt`, in memory only) where the
@@ -731,6 +749,10 @@ offer stood, with a mark of its own and nothing to press but the dismissal:
 The chat row's hover card keeps the last switch, which survives a relaunch: "Switched from
 Sonda01 at 14:32" (`AgentSession.lastLimitSwitch`, a `LimitSwitchRecord`: the last switch only,
 names capped). Every limit-driven move records it, pressed or automatic, inside a company or not.
+While a wait across the company is owed, the card's state line is that wait, as the ribbon says
+it: "Waits for Sonda02 at 18:40" (`LimitRecoveryWaitLine`, read from the continuation's
+`limitRecoveryAccountID`). A wait on the chat's own login, plain or across the company, files no
+login and keeps the card's own wording.
 
 Each decision journals to `limitRecovery` with the list's kind and the company's id, never its
 name: "Recovery boundary applied" (candidates and pick), "Automatic migration chosen, requesting
@@ -745,14 +767,107 @@ An automation's **When the limit is reached** chooses Follow Company, the defaul
 the chain above and keeps the run open while recovery carries the chat; Stop gives the run's chat
 `flagOnly` as its own answer.
 
+### A rendered conversation's refusal
+
+Step 6 (D9). A rendered conversation's refusal gets the terminal's decision, through one entry
+point: `LimitRecoveryCoordinator.conversationTurnRefused`. The conversation hands in the refusal
+its own stream typed for the live turn, before that turn's closing edge is drawn, and from there
+it is the routine a transcript refusal runs: the chain, the boundary, the budget, the wait for
+the first login back, the receipts and the journal ("Rendered conversation handed its refusal to
+recovery"). Only the terminal's own steps are skipped: there is no chooser to answer, and no
+screen to confirm a background-task refusal against. A live turn opening
+(`conversationRefusalCleared`) is the refusal lifting, as a newer transcript outcome is to a
+terminal.
+
+- **The refusal counts wherever a runtime states it** (`NativeUsageLimitRefusal`): the
+  provider's words where they are recognised, else the class the stream typed for the turn
+  (`AgentTurnFailure.usageLimit`), so a native Codex refusal counts where it is typed.
+- **Each live refusal has an identity of its own** (`native:` and a UUID, where a transcript's
+  record id would be), so two refusals in the same words are two stops, and the turn's edge plus
+  an owner asking about the same one are one decision.
+- **Replay never decides.** A refusal restored from history only stands on its surface as the
+  offer it was, and the coordinator's own reader of a conversation's stop
+  (`Dependencies.conversationStop`) takes live stops only (`NativeUsageLimitRefusal.isLive`).
+- The receipts are drawn on the conversation's own strip, as on a terminal pane.
+
+The CLI chooser and the screen confirmation stay terminal only (`CompanyLimitRecoveryNativeTests`).
+
+### Continuing with nobody watching
+
+A moved or parked chat is carried on whether or not anybody has it open. Before step 6 a
+continuation due on a dormant chat waited for a surface and failed after the scheduler's retry
+window as `.noLiveSurface`; recovery's own continuation now wakes what it needs
+(`SessionCoordinator.wakeForLimitRecovery`), and every other scheduled send keeps the old rule.
+
+- **A terminal is started in the background, then typed into at its prompt.** The continuation
+  posts `LimitRecoveryRelaunchRequested` and waits ("Starting its agent again to continue");
+  `SessionKeepAwakeCoordinator` starts the agent, paced like its other starts, and the scheduler
+  types the continuation on the session's own activity edge after `SessionStart`, as any send to
+  a busy terminal. A move nobody keeps awake is started the same way while recovery carries it
+  (`SessionAgentWasReplaced`). The rule against typing into a terminal nobody sees is given up
+  for recovery's word alone, which the user asked for in advance. A wait that comes due on a
+  dormant chat is the shape most likely to meet Claude's resume questions
+  ([above](#where-the-move-lands-and-why-it-is-not-typed-into)), since its last turn is hours
+  old: the Return then answers the first with *Resume from summary*, no turn start confirms the
+  send, and the continuation fails visibly with the chat flagged.
+- **A rendered conversation is launched and handed the word** (`wakeAndDeliver`'s native path),
+  as recovery's own row (`ConversationOutbox.Item.Origin.limitRecovery`); one already on its way
+  up is handed it without a second launch.
+- **At most one background relaunch per chat, never a second try.** A start that is refused,
+  held by a curfew or a failed launch, or whose agent exits before it comes up is reported once
+  (`recoveryRelaunchFailed`). So is one that comes up and stops again before a turn opens while
+  the continuation is still owed, which the scheduler would otherwise start a second time: the
+  coordinator remembers a relaunch that came up until a turn opens. A relaunched TUI that stays up
+  but never takes the turn ends the scheduler's patience instead
+  (`ScheduledMessageScheduler.gaveUp`). Either way recovery gives the chat up
+  (`continuationFailed`): the continuation fails with the reason, the chat flags with the offer
+  standing, and `LimitRecoveryDidGiveUp` tells whoever waits (`CompanyLimitRecoveryRelaunchTests`).
+
+### Whose word the continuation is
+
+The continuation is the host's word on the agent's behalf, never a person's turn
+(`MailHumanTurn`). A rendered conversation reads that off the row's origin. A terminal reports
+only the words its `UserPromptSubmit` hook saw, so the words are marked where the host types
+them (`HostTypedTurns`): the next turn opening with exactly those words, within
+`HostTypedTurnDefaults.lifetime`, is the host's, and the mark is spent by it. So the
+continuation neither resets a mail bound nor keeps a subagent's reply from its parent: the reply
+a child gives after recovery is mailed to its parent like any other
+(`CompanyLimitRecoveryProvenanceTests`).
+
+A subagent's parent is told what recovery did with its child
+([`control-plane.md`](control-plane.md#subagents-delegation-without-a-grant)): one mail when it is
+parked, naming the child, the login and the time; none when it is moved, since the child carries
+on and its report comes as usual; one when recovery gives it up. `watch_session` reads a child
+recovery carries as paused at its usage limit, never finished or idle
+([`control-plane.md`](control-plane.md#watch-as-one-activity-edge-instead-of-polling)).
+
+### The order settling waits on
+
+D7's worry was that a turn ends a beat before recovery has read its refusal, so an owner that
+settles on the turn's end (a held automation run, a watch) would settle a chat recovery is about
+to carry. **For a terminal's foreground refusal it does not happen**: no `Stop` fires on a
+refused turn, so the turn ends on recovery's own park, after recovery holds the chat. **It does
+for a hookless terminal** (its turn ends on the quiet timer), for a CLI that fires `Stop` on a
+refusal, and for a rendered conversation before step 6. The order is now explicit, with no sleep
+or grace period standing in for it:
+
+- A rendered conversation hands its refusal in before its closing edge is drawn.
+- An owner about to act on a turn that ended without a result asks recovery to look now
+  (`examineStopNow`): a rendered conversation's own stop, or the terminal's transcript read once,
+  then decides on the answer. A stop already carried answers at once and is never decided twice.
+- `flagOnly` finishes before it raises its park, so the park, which is the turn's end, never finds
+  recovery still holding the chat. A stand-down parks while it holds the chat and then announces
+  the give-up, which answers a watch held for it.
+
+The automation run's half is in [`triggers.md`](triggers.md#when-the-limit-is-reached)
+(`CompanyLimitRecoveryOrderTests`).
+
 ### Not in this step
 
-- **Native conversations** (step 6, D9). A rendered conversation's refusal is recovered as
-  before, and the receipts are drawn only in terminal panes.
-- **A moved chat with no live surface** still waits for a surface before its continuation is
-  delivered, as every continuation does, until step 6.
-- **Parent mail and `watch_session` wording** about a moved child are step 6.
-- The manager's model change is step 7, grouping is step 8 and the iPhone is step 9.
+- The manager's model change (D11) is step 7; grouping, and the automation review sheet showing
+  the limit choice, are step 8; the iPhone is step 9.
+- Codex terminal refusals are still not detected, and nothing moves a chat back when its first
+  login resets: both are out of the draft's scope.
 
 ## The chooser is answered by label, never by position
 

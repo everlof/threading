@@ -2621,6 +2621,19 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
             now: Date.init,
             journal: { message, fields in
                 environment.eventLog.record(.session, message, fields)
+            },
+            // A terminal recovery carries on is started off screen to continue (`companies.md`
+            // D9). A rendered conversation is woken by its continuation's own delivery instead.
+            carriedByRecovery: { sessionID in
+                environment.projectStore.session(withID: sessionID)?.usesNativeUI == false
+                    && LimitRecoveryCoordinator.shared.isCarrying(sessionID)
+            },
+            recoveryRelaunchFailed: { sessionID, reason in
+                LimitRecoveryCoordinator.shared.continuationFailed(
+                    for: sessionID,
+                    reason: reason,
+                    sentence: LimitRecoveryStrings.relaunchFailedProblem
+                )
             }
         ))
         keepAwake = coordinator

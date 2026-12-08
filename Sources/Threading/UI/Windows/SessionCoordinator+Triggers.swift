@@ -312,16 +312,17 @@ extension SessionCoordinator {
         }
         // Follow Company: while recovery carries the chat on (a move, or a wait for a reset), the
         // run stays open and settles when the chat ends, recovery gives up or its maximum
-        // runtime passes (`TriggerRunLimitHold`).
+        // runtime passes (`TriggerRunLimitHold`). Recovery is asked to examine this stop now and
+        // the run is decided on its answer: the turn can end before recovery has noticed.
         if !force, let revision = try? await TriggerStore.shared.revision(id: run.triggerRevisionID) {
             let deadline = TriggerRunLimitHold.deadline(
                 startedAt: run.startedAt,
                 maximumRuntimeMinutes: revision.limits.maximumRuntimeMinutes
             )
-            if TriggerRunLimitHold.keepsOpen(
+            if await TriggerRunLimitHold.holdsOpen(
                 revision.effectiveWhenLimitReached,
-                recoveryCarriesChat: LimitRecoveryCoordinator.shared.isCarrying(sessionID),
-                deadline: deadline
+                deadline: deadline,
+                examineStop: { await LimitRecoveryCoordinator.shared.examineStopNow(sessionID) }
             ) {
                 holdTriggerRunForRecovery(run, sessionID: sessionID, until: deadline)
                 return
@@ -349,9 +350,14 @@ extension SessionCoordinator {
         // files its routine chats away files this one too, rather than leaving one empty chat per
         // poll in the sidebar until the login resets. The archive is marked as the host's own,
         // like a successful run's, so an untouched managed checkout goes with it.
-        if case .usageLimit(_, ranTools: false) = failure, promptReady,
-           let revision = try? await TriggerStore.shared.revision(id: run.triggerRevisionID),
-           revision.automation?.archiveOnSuccess == true {
+        // Never a chat recovery is carrying on: that one still has work ahead of it.
+        if let revision = try? await TriggerStore.shared.revision(id: run.triggerRevisionID),
+           await TriggerRunLimitHold.archivesRefusedChat(
+               failure: failure,
+               promptReady: promptReady,
+               archivesOnSuccess: revision.automation?.archiveOnSuccess == true,
+               examineStop: { await LimitRecoveryCoordinator.shared.examineStopNow(sessionID) }
+           ) {
             _ = SessionArchiveScheduler.shared.request(sessionID: sessionID, reason: diagnostic, successfulAutomation: true)
         }
         presentTriggerReceipt(for: run)

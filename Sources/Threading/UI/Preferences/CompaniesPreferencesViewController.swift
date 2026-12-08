@@ -454,6 +454,7 @@ final class CompaniesPreferencesViewController: NSViewController {
                 help: SettingsUI.help(
                     "Switch account when usage runs out",
                     "When a chat on one of these accounts runs out of usage, it moves to another of them that has room, on the same agent and with the same model, and carries on by itself. It never moves to an account of another company.",
+                    "When every one of them is out, the chat waits for whichever comes back first and carries on there by itself.",
                     "A chat or an automation can still choose otherwise for itself."
                 ),
                 control: switches,

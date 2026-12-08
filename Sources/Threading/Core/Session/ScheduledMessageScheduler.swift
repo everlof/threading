@@ -24,7 +24,16 @@ final class ScheduledMessageScheduler {
 
     // MARK: - Singleton
 
-    static let shared = ScheduledMessageScheduler()
+    static let shared = ScheduledMessageScheduler(gaveUp: { message, sentence in
+        // Limit recovery's own continuation, unsent after its whole wait: recovery gave the
+        // conversation up, which flags it and tells a subagent's parent (`companies.md` D9).
+        guard message.purpose == .limitRecovery, let sessionID = message.target.sessionID else { return }
+        LimitRecoveryCoordinator.shared.continuationFailed(
+            for: sessionID,
+            reason: "its continuation waited its whole retry window for the session to be free",
+            sentence: sentence
+        )
+    })
 
     // MARK: - Properties
 
@@ -34,6 +43,9 @@ final class ScheduledMessageScheduler {
     private let now: @MainActor () -> Date
     private let runtime: @MainActor (SessionID) -> SessionRuntimeSnapshot
     private let sessionExists: @MainActor (SessionID) -> Bool
+    /// Told about a send given up on after its whole retry window, with the sentence it failed
+    /// with, after the store has recorded it.
+    private let gaveUp: @MainActor (ScheduledMessage, String) -> Void
 
     private var observations: AppEventObservations?
     private var workspaceObservations: AppEventObservations?
@@ -65,7 +77,8 @@ final class ScheduledMessageScheduler {
         },
         sessionExists: @escaping @MainActor (SessionID) -> Bool = {
             ProjectStore.shared.session(withID: $0) != nil
-        }
+        },
+        gaveUp: @escaping @MainActor (ScheduledMessage, String) -> Void = { _, _ in }
     ) {
         self.store = store
         self.center = center
@@ -73,6 +86,7 @@ final class ScheduledMessageScheduler {
         self.now = now
         self.runtime = runtime
         self.sessionExists = sessionExists
+        self.gaveUp = gaveUp
     }
 
     // MARK: - Public Methods
@@ -240,11 +254,10 @@ final class ScheduledMessageScheduler {
         guard let since = waitingSince[message.id] else { return true }
 
         guard moment.timeIntervalSince(since) < ScheduledMessageDefaults.waitingRetryWindow else {
-            store.fail(
-                message.id,
-                reason: L10n.string("Its session stayed busy, so this was never sent.")
-            )
+            let sentence = L10n.string("Its session stayed busy, so this was never sent.")
+            store.fail(message.id, reason: sentence)
             waitingSince.removeValue(forKey: message.id)
+            gaveUp(message, sentence)
             return false
         }
 

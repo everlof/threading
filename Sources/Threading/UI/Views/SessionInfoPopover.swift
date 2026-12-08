@@ -30,6 +30,11 @@ extension SessionInfoCardView.Info {
     /// Built from the session, so the row does not have to know how to read git or
     /// resolve accounts.
     init(session: AgentSession, activity: SessionActivity) {
+        self.init(session: session, activity: activity, scheduled: .shared)
+    }
+
+    /// The same, reading a wait from `scheduled`; a test passes its own store.
+    init(session: AgentSession, activity: SessionActivity, scheduled: ScheduledMessageStore) {
         title = session.displayTitle
 
         let account = AgentAccountDiscovery.account(
@@ -133,6 +138,25 @@ extension SessionInfoCardView.Info {
             ? SessionRestorationLedger.shared.outcome(for: session.id)
                 .flatMap(SessionPopoverDefaults.dormancyReason(for:))
             : nil
+
+        // A wait across the company names the login it waits for and when, as the ribbon does
+        // (`companies.md` D8), in place of the session's own reset: the conversation continues
+        // on that login, not on its own. One fact on the line, nothing appended.
+        if activity == .idle || activity == .limitReached || activity == .dormant,
+           let waitLine = LimitRecoveryWaitLine.text(
+               for: scheduled.messages(for: session.id),
+               loginName: { id in
+                   // Matched exactly: `account(for:handle:)` answers the default login for one
+                   // it cannot find, which would name the wrong login here.
+                   AgentAccountDiscovery.allAccounts(for: id.provider)
+                       .first { $0.id == id }
+                       .map(AccountName.display(for:)) ?? id.handle.name
+               }
+           ) {
+            stateText = waitLine
+            stateSymbol = SessionPopoverDefaults.limitWaitSymbol
+            return
+        }
 
         switch activity {
         case .dormant:

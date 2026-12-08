@@ -347,6 +347,18 @@ needs no grant. The draft that designed it is
     hand-over, and the terminal's `UserPromptSubmit`. The test is
     `MailHumanTurn.isAgentOriginated`.
   - A turn that ends without a reply mails nothing; `watch_session` reports that edge.
+  - **What limit recovery did with the child is told once** (`companies.md` D9). Parked for a
+    reset, the parent gets one mail naming the child, the login it waits for and the time it
+    continues, in ISO 8601 (`LimitRecoveryParentMail.parked`). A move is not mailed: the child
+    carries on and its report comes as usual. Given up (`LimitRecoveryDidGiveUp`: a spent
+    budget, no known reset, a relaunch that did not come up, a continuation that could not be
+    delivered), one mail with the reason. One mail per kind per stop: a wait filed again is no
+    second mail, and a new turn makes the next stop news again. It travels as the child's
+    reports do, from the subagent's mailbox to the parent's, so it says first and last that
+    Threading is speaking, not the subagent.
+  - Recovery's continuation is the host's word, not a person's turn (`HostTypedTurns` on a
+    terminal, the row's origin on a native chat), so the reply the child gives after it is mailed
+    like any other (`CompanyLimitRecoveryParentMailTests`, `CompanyLimitRecoveryProvenanceTests`).
   - Only a reply captured *during* the turn is sent. The store keeps one value per session, so
     a turn that captured nothing still shows the previous turn's reply. Report-back therefore
     compares the capture at the turn's start with the one at its end.
@@ -506,6 +518,17 @@ settles on the two endings that are not a finished answer and are just as final 
 waiting on it: `.dormant` (the agent exited) and `.limitReached` (nothing runs there until the
 window resets). A watch that ignored those would leave an agent waiting on a session that will
 never speak again.
+
+**A target limit recovery carries is paused, not finished** (`companies.md` D9). A chat recovery
+parked for a reset, or is moving to another login, reads idle on its row because something is
+carrying it on; to a watcher waiting on its result that is the wrong fact. At the settle edge the
+centre asks recovery (`Dependencies.limitPause`, `LimitRecoveryCoordinator.pause(of:)`). Parked,
+the notice says the target "is paused at its usage limit" and names the login it waits for and
+when it continues, in ISO 8601, when they are known. Still being decided, the watch is held for
+recovery's answer: spent by the park (`LimitRecoveryDidPark`) or the give-up, or, after a move,
+by the continuation's own turn settling. Arming on a target already paused says when it
+continues rather than when a settled session next starts (`ControlSessionOverview.limitPause`,
+`CompanyLimitRecoveryWatchTests`).
 
 **Arming is the fail-closed seam.** The centre is main-actor isolated; it reads the target's
 `hasPendingOutcome` value and inserts a watch for the opposite edge without an `await` or queue hop

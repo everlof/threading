@@ -39,6 +39,41 @@ enum TriggerRunLimitHold {
         choice == .followCompany && recoveryCarriesChat && now < deadline
     }
 
+    /// The same answer with its order made explicit. A turn can end a beat before recovery has
+    /// read its refusal (a terminal is read on a poll, and a hookless one's turn ends on a quiet
+    /// timer), so a Follow Company run asks recovery to examine the stop now and decides after it
+    /// answers: held if recovery took it, settled if it did not. No sleep and no grace period
+    /// stands in for the question. A Stop run, or one past its deadline, never asks.
+    @MainActor
+    static func holdsOpen(
+        _ choice: AutomationLimitChoice,
+        deadline: Date,
+        examineStop: @MainActor () async -> Bool,
+        now: Date = Date()
+    ) async -> Bool {
+        guard choice == .followCompany, now < deadline else { return false }
+        let carried = await examineStop()
+        return keepsOpen(choice, recoveryCarriesChat: carried, deadline: deadline, now: now)
+    }
+
+    /// Whether a run its login refused before it ran any tool files its chat away with the
+    /// automation's routine chats. Never a chat recovery carries on, which still has work ahead
+    /// of it: recovery is asked to look now, last, and only when everything else says archive,
+    /// because the turn can end before recovery has read the refusal (the same order as
+    /// `holdsOpen`).
+    @MainActor
+    static func archivesRefusedChat(
+        failure: AgentTurnFailure?,
+        promptReady: Bool,
+        archivesOnSuccess: Bool,
+        examineStop: @MainActor () async -> Bool
+    ) async -> Bool {
+        guard case .usageLimit(_, ranTools: false) = failure, promptReady, archivesOnSuccess else {
+            return false
+        }
+        return !(await examineStop())
+    }
+
     /// When a held run settles anyway: its maximum runtime, counted from when it started.
     static func deadline(startedAt: Date?, maximumRuntimeMinutes: Int, now: Date = Date()) -> Date {
         (startedAt ?? now).addingTimeInterval(TimeInterval(maximumRuntimeMinutes) * 60)

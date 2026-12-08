@@ -89,6 +89,29 @@ enum ClaudeTranscriptUsageLimit {
         reader.revalidate(at: url, completion: completion)
     }
 
+    /// Answers once with the refusal the transcript stands on now, moved or not: for a caller that
+    /// must not act before recovery has looked (`LimitRecoveryCoordinator.examineStopNow`).
+    static func currentObservation(
+        at url: URL,
+        completion: @escaping @MainActor @Sendable (UsageLimitObservation?) -> Void
+    ) {
+        reader.current(at: url, completion: completion)
+    }
+
+    /// Puts refusals an earlier run's moves copied back into the memory the reader consults,
+    /// from the session's own record (`CopiedRefusalRecord`). Idempotent and bounded by the
+    /// memory's own cap, so asking on every read costs a lock and a short scan.
+    nonisolated static func rememberMigratedRefusals(_ refusals: [MigratedUsageLimit]) {
+        guard !refusals.isEmpty else { return }
+        migratedRefusals.withLock { remembered in
+            for refusal in refusals where !remembered.contains(refusal) {
+                remembered.append(refusal)
+            }
+            let excess = remembered.count - UsageLimitDefaults.migratedRefusalMemory
+            if excess > 0 { remembered.removeFirst(excess) }
+        }
+    }
+
     /// Marks the refusal an account move copied as already observed, wherever the conversation's
     /// file is read from next, without carrying the stop to the destination.
     ///
@@ -107,14 +130,21 @@ enum ClaudeTranscriptUsageLimit {
     /// remembered by its record, and the scan reports it as history until the conversation speaks
     /// again. The copy is read once here, off the main actor, before the move returns and so before
     /// anything can relaunch the session.
-    static func acknowledgeAccountMigration(to destination: URL, copiedByteCount: Int) async {
+    ///
+    /// Answers the refusal it remembered, so the move can keep it on the session's record too: the
+    /// memory here dies with the app, and the copied transcript's newest outcome does not.
+    @discardableResult
+    static func acknowledgeAccountMigration(
+        to destination: URL,
+        copiedByteCount: Int
+    ) async -> MigratedUsageLimit? {
         reader.seedCopiedTranscript(at: destination, byteCount: copiedByteCount, value: nil)
 
         let copied = await Task.detached(priority: .utility) {
             ClaudeTranscriptUsageLimit.newestObservation(at: destination)
         }.value
         guard let refusal = copied.flatMap({ MigratedUsageLimit(observation: $0, at: destination) })
-        else { return }
+        else { return nil }
 
         migratedRefusals.withLock { remembered in
             remembered.removeAll { $0 == refusal }
@@ -122,6 +152,7 @@ enum ClaudeTranscriptUsageLimit {
             let excess = remembered.count - UsageLimitDefaults.migratedRefusalMemory
             if excess > 0 { remembered.removeFirst(excess) }
         }
+        return refusal
     }
 
     /// Forgets what has been read, the refusals account moves observed included. For tests, and
@@ -230,6 +261,12 @@ enum ClaudeTranscriptUsageLimit {
 struct MigratedUsageLimit: Equatable, Sendable {
     let conversation: String
     let recordID: String
+
+    /// One remembered on a session's record by an earlier run (`CopiedRefusalRecord`).
+    init(conversation: String, recordID: String) {
+        self.conversation = conversation
+        self.recordID = recordID
+    }
 
     /// Nil for an observation whose record cannot be told apart from another one: the reader's
     /// stand-in identity for a line that named neither a uuid nor a timestamp. Remembering that

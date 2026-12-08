@@ -605,6 +605,68 @@ struct ScheduledMessage: Codable, Sendable, Equatable, Identifiable {
             limitRecoveryAccountID: limitRecoveryAccountID
         )
     }
+
+    /// A limit-recovery wait filed again for another login's return, when the one it waited for
+    /// was still out and the company's next first back is a different login (`companies.md` D8).
+    /// Counts a re-arm, so the bound on waiting again holds across logins. `login` is nil when the
+    /// conversation's own login comes back first, which continues in place like a plain wait.
+    func rewaited(
+        for login: AccountID?,
+        windowID: String,
+        until newDueAt: Date,
+        timeZone: TimeZone = .current,
+        calendar: Calendar = .current
+    ) -> ScheduledMessage {
+        guard case .time = trigger else { return self }
+
+        return ScheduledMessage(
+            id: id,
+            createdAt: createdAt,
+            dueAt: newDueAt,
+            timeZone: timeZone,
+            calendar: calendar,
+            target: target,
+            text: text,
+            context: context,
+            attachments: attachments,
+            anchor: .usageWindowReset(windowID: windowID),
+            state: .armed,
+            resetRearmCount: resetRearmCount + 1,
+            purpose: purpose,
+            limitRecoveryRecordID: limitRecoveryRecordID,
+            limitRecoveryAccountID: login
+        )
+    }
+
+    /// A limit-recovery wait taken where it is, at its due time, because the conversation's own
+    /// login has room again although the login it waited for does not (`companies.md` D8). Due
+    /// at `moment` on the wall clock and naming no login, so it is delivered as any due send is
+    /// rather than read against a window again.
+    func continuingInPlace(
+        at moment: Date,
+        timeZone: TimeZone = .current,
+        calendar: Calendar = .current
+    ) -> ScheduledMessage {
+        guard case .time = trigger else { return self }
+
+        return ScheduledMessage(
+            id: id,
+            createdAt: createdAt,
+            dueAt: moment,
+            timeZone: timeZone,
+            calendar: calendar,
+            target: target,
+            text: text,
+            context: context,
+            attachments: attachments,
+            anchor: .wallClock,
+            state: .armed,
+            resetRearmCount: resetRearmCount,
+            purpose: purpose,
+            limitRecoveryRecordID: limitRecoveryRecordID,
+            limitRecoveryAccountID: nil
+        )
+    }
 }
 
 // MARK: - Defaults

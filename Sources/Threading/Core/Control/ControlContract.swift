@@ -33,6 +33,9 @@ struct ControlSessionOverview: Equatable, Sendable {
     let forkedFrom: SessionID?
     var subagentParentID: SessionID? = nil
     let supervision: ControlSupervisionOverview
+    /// Set where a caller needs it (arming a watch): limit recovery has paused this session to
+    /// continue by itself, which its idle activity does not say (`companies.md` D9).
+    var limitPause: LimitRecoveryPause? = nil
 }
 
 /// One line of bounded edit evidence attached to a pending permission request.

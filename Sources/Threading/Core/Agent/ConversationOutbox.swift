@@ -42,6 +42,10 @@ struct ConversationOutbox: Equatable, Sendable {
         enum Origin: Equatable, Sendable {
             case user
             case curfewWindDown
+            /// Limit recovery's own continuation, sent by the host on the agent's behalf after a
+            /// move or a wait (`companies.md` D9). Not a person's turn: a subagent's reply to
+            /// it reports to its parent as if the refusal had never happened.
+            case limitRecovery
         }
 
         let id: ConversationMessageID

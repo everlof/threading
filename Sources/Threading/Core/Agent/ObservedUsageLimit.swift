@@ -89,25 +89,45 @@ enum ObservedUsageLimit {
         source.revalidate(source.url, completion)
     }
 
+    /// What the session's record says now, read once off the main actor whether or not the answer
+    /// moved: for a caller that must not act before recovery has looked
+    /// (`LimitRecoveryCoordinator.examineStopNow`). Nil for a runtime that records nothing.
+    static func readObservationNow(
+        for session: AgentSession,
+        in project: Project
+    ) async -> UsageLimitObservation? {
+        guard let source = source(for: session, in: project) else { return nil }
+        return await withCheckedContinuation { continuation in
+            source.current(source.url) { continuation.resume(returning: $0) }
+        }
+    }
+
     /// A transcript moved between accounts is byte-for-byte old output at a new path, not a new
     /// refusal by the destination account. Transfer that observation through the capability seam
     /// so no poll after the relaunch reports the copied refusal, whatever the relaunched CLI
     /// appends first and whichever spelling of the file its hook reports; only a genuinely newer
     /// outcome does. Awaited by the move, so it is in place before anything can relaunch.
+    ///
+    /// Answers the copied refusal it acknowledged, which the move keeps on the session's record
+    /// (`CopiedRefusalRecord`) so a relaunch of the app knows it too.
+    @discardableResult
     static func transcriptWasMigrated(
         for kind: AgentKind,
         to destination: URL,
         copiedByteCount: Int
-    ) async {
+    ) async -> CopiedRefusalRecord? {
         switch record(for: kind) {
         case .claudeTranscript:
-            await ClaudeTranscriptUsageLimit.acknowledgeAccountMigration(
+            let acknowledged = await ClaudeTranscriptUsageLimit.acknowledgeAccountMigration(
                 to: destination,
                 copiedByteCount: copiedByteCount
             )
+            return acknowledged.map {
+                CopiedRefusalRecord(conversation: $0.conversation, recordID: $0.recordID)
+            }
 
         case nil:
-            break
+            return nil
         }
     }
 
@@ -122,6 +142,20 @@ enum ObservedUsageLimit {
                 URL,
                 @escaping @MainActor @Sendable (UsageLimitObservation?) -> Void
             ) -> Void
+        let current:
+            @MainActor (
+                URL,
+                @escaping @MainActor @Sendable (UsageLimitObservation?) -> Void
+            ) -> Void
+    }
+
+    /// What earlier runs' moves copied into a conversation, handed to the reader before anything
+    /// reads it: the in-memory acknowledgement did not survive the relaunch, the session's record
+    /// did (`AgentSession.copiedRefusals`).
+    static func rememberCopiedRefusals(of session: AgentSession) {
+        ClaudeTranscriptUsageLimit.rememberMigratedRefusals(session.copiedRefusals.map {
+            MigratedUsageLimit(conversation: $0.conversation, recordID: $0.recordID)
+        })
     }
 
     private static func source(for session: AgentSession, in project: Project) -> Source? {
@@ -131,11 +165,15 @@ enum ObservedUsageLimit {
                   let url = ClaudeTranscript.url(sessionID: transcriptID, for: session, in: project)
             else { return nil }
 
+            rememberCopiedRefusals(of: session)
             return Source(
                 url: url,
                 known: { ClaudeTranscriptUsageLimit.knownObservation(at: $0) },
                 revalidate: {
                     ClaudeTranscriptUsageLimit.revalidateObservation(at: $0, completion: $1)
+                },
+                current: {
+                    ClaudeTranscriptUsageLimit.currentObservation(at: $0, completion: $1)
                 }
             )
 

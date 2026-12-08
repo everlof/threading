@@ -107,7 +107,12 @@ extension ConversationViewController {
         }
         guard let item = outbox.handOverNext() else { return }
         preparingOutboxMessageID = item.id
-        SubagentReportBack.shared.turnStarted(sessionID: sessionID, prompt: item.prompt.text)
+        // Recovery's continuation is the host's word on the agent's behalf, so it opens no
+        // person's turn: the subagent's reply to it still reports (`companies.md` D9).
+        SubagentReportBack.shared.turnStarted(
+            sessionID: sessionID,
+            prompt: item.origin == .limitRecovery ? nil : item.prompt.text
+        )
 
         refreshOutboxRail()
 

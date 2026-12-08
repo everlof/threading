@@ -44,6 +44,10 @@ final class SessionWatchCenter {
             String, SessionID, @escaping @MainActor (SessionMessageDelivery.Outcome) -> Void
         ) -> Void
         var dependencyChanged: (SessionID) -> Void = { _ in }
+        /// What limit recovery is doing with a target it carries (`LimitRecoveryCoordinator`),
+        /// read at the settle edge: a target it parked or is moving reads idle on its row, and a
+        /// watcher waiting on its result must hear "paused", never "finished".
+        var limitPause: (SessionID) -> LimitRecoveryPause? = { _ in nil }
     }
 
     // MARK: - Arming
@@ -73,7 +77,8 @@ final class SessionWatchCenter {
             runtime: { AgentRuntime.shared.runtimeSnapshot(sessionID: $0) },
             sessionTitle: { ProjectStore.shared.session(withID: $0)?.displayTitle },
             deliverNotice: { SessionMessageDelivery.deliver($0, to: $1, completion: $2) },
-            dependencyChanged: { AgentRuntime.shared.sessionDependencyChanged(sessionID: $0) }
+            dependencyChanged: { AgentRuntime.shared.sessionDependencyChanged(sessionID: $0) },
+            limitPause: { LimitRecoveryCoordinator.shared.pause(of: $0) }
         )
     )
 
@@ -132,6 +137,11 @@ final class SessionWatchCenter {
     private var heldNotices: [SessionID: [Notice]] = [:]
     private var pendingResults: [SessionID: [UUID: ResultPhase]] = [:]
 
+    /// Watches whose target settled while limit recovery was still deciding what to do with it.
+    /// Spent when recovery says (`LimitRecoveryDidPark`, `LimitRecoveryDidGiveUp`); released to
+    /// wait for the next turn's settling when the target carries on. A subset of `watches`.
+    private var heldForRecovery: Set<WatchKey> = []
+
     /// O(1) for runtime, receipt and notification hot paths; never scans other sessions.
     func dependencyState(for watcher: SessionID) -> SessionDependencyState {
         pendingResults[watcher]?.isEmpty == false ? .awaitingSessionResult : .none
@@ -169,6 +179,14 @@ final class SessionWatchCenter {
 
         observations.observe(SessionRuntimeDidChange.self) { [weak self] event in
             self?.runtimeChanged(event)
+        }
+        observations.observe(LimitRecoveryDidPark.self) { [weak self] event in
+            self?.recoveryAnswered(event.sessionID, with: .limitPaused(
+                .waits(loginName: event.loginName, until: event.dueAt)
+            ))
+        }
+        observations.observe(LimitRecoveryDidGiveUp.self) { [weak self] event in
+            self?.recoveryAnswered(event.sessionID, with: .usageLimit)
         }
     }
 
@@ -301,10 +319,18 @@ final class SessionWatchCenter {
             if let expiresAfter = watch.expiresAfter,
                now().timeIntervalSince(watch.armedAt) >= expiresAfter {
                 expire(key)
-            } else if let transition = Self.transition(
+            } else if heldForRecovery.contains(key) {
+                // Recovery carried the target on: the turn under way is its continuation, and
+                // the watch waits for that turn to settle like any other.
+                if event.transition.beganPendingOutcome { heldForRecovery.remove(key) }
+            } else if let settled = Self.transition(
                 awaitedBy: watch,
                 after: event.transition
             ) {
+                guard let transition = recoveryReading(of: settled, target: target) else {
+                    heldForRecovery.insert(key)
+                    continue
+                }
                 fire(
                     key,
                     notice: Self.notice(
@@ -317,10 +343,31 @@ final class SessionWatchCenter {
         }
     }
 
+    /// A settled target limit recovery carries reads as what it is (`companies.md` D9): parked,
+    /// or nil while recovery is still deciding, which holds the watch for its answer.
+    private func recoveryReading(of transition: Transition, target: SessionID) -> Transition? {
+        switch transition {
+        case .turnFinished, .usageLimit:
+            guard let pause = dependencies.limitPause(target) else { return transition }
+            if case .recovering = pause { return nil }
+            return .limitPaused(pause)
+        case .turnStarted, .agentExited, .limitPaused:
+            return transition
+        }
+    }
+
+    /// Recovery parked a held target, or gave it up: the watch is spent on that answer.
+    private func recoveryAnswered(_ target: SessionID, with transition: Transition) {
+        for key in keysByTarget[target] ?? [] where heldForRecovery.contains(key) {
+            fire(key, notice: Self.notice(for: transition, title: title(of: target), target: target))
+        }
+    }
+
     /// Delivers a notice and spends the watch. The watch is removed *before* the delivery: a
     /// delivery that synchronously moves the watcher's own activity must not re-enter here and
     /// find the same watch still armed.
     private func fire(_ key: WatchKey, notice: String) {
+        heldForRecovery.remove(key)
         guard let watch = watches.removeValue(forKey: key) else { return }
         watch.timer?.invalidate()
         keysByWatcher[key.watcher]?.remove(key)
@@ -416,6 +463,8 @@ final class SessionWatchCenter {
         case turnFinished
         case agentExited
         case usageLimit
+        /// Stopped at its usage limit and parked by recovery to continue by itself.
+        case limitPaused(LimitRecoveryPause)
     }
 
     private static func transition(
@@ -469,6 +518,8 @@ final class SessionWatchCenter {
                 stopped at its usage limit; nothing runs there until the window resets or the \
                 user moves the conversation.
                 """
+        case .limitPaused(let pause):
+            body = pause.watchNoticeBody
         }
 
         return """

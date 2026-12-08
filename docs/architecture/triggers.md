@@ -124,7 +124,18 @@ existed reads as Follow Company, and a value this build has no case for reads as
 vocabulary can only keep a run's chat where it is. Before this, runs wrote no session-scope
 policy at all (`ScheduledSessionPlan` has no such field), so a run's chat followed its checkout
 and Settings, and a terminal run settled as soon as its refused turn ended whatever recovery then
-did. Native runs still settle on the refusal until step 6 brings native recovery.
+did. Since step 6 a native run's refusal gets the same decision, so its run is held the same way.
+
+**The hold asks recovery, and only then decides.** A refused turn can end a beat before recovery
+has read the refusal: a hookless terminal ends its turn on a quiet timer, and a CLI may fire
+`Stop` on a refusal. So a Follow Company run whose turn ended without a result asks recovery to
+look now (`TriggerRunLimitHold.holdsOpen`, through `LimitRecoveryCoordinator.examineStopNow`)
+and is held if recovery took the chat, settled if it did not. No sleep or grace period stands in
+for the question; a Stop run, or one past its maximum runtime, never asks. The archive-on-refusal
+path keeps the same order (`TriggerRunLimitHold.archivesRefusedChat`): recovery is asked last,
+only when everything else says archive, and a chat recovery carries is never filed away
+(`CompanyLimitRecoveryOrderTests`). The rest of the order is in
+[`limit-recovery.md`](limit-recovery.md#the-order-settling-waits-on).
 
 ### Unattended permissions
 

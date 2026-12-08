@@ -446,12 +446,16 @@ enum HookLifecycleRelay {
 
         if report.event == .turnStarted {
             MailStopContinuationLedger.recordTurnStarted(report.sessionID)
-            MailHumanTurn.turnStarted(report.sessionID, prompt: report.prompt)
+            // Limit recovery's continuation is the host's word on the agent's behalf
+            // (`companies.md` D9): no person's turn, so it neither resets a mail bound nor keeps
+            // a subagent's next reply from its parent.
+            let prompt = HostTypedTurns.personsPrompt(report.sessionID, reported: report.prompt)
+            MailHumanTurn.turnStarted(report.sessionID, prompt: prompt)
             WorkroomQuestionGuard.turnStarted(
                 report.sessionID,
-                byPerson: report.prompt.map { !$0.isEmpty && !MailHumanTurn.isAgentOriginated($0) } ?? false
+                byPerson: prompt.map { !$0.isEmpty && !MailHumanTurn.isAgentOriginated($0) } ?? false
             )
-            SubagentReportBack.shared.turnStarted(sessionID: report.sessionID, prompt: report.prompt)
+            SubagentReportBack.shared.turnStarted(sessionID: report.sessionID, prompt: prompt)
         }
 
         // A mail notice that blocked this `Stop` continued the turn; the finish it reports is

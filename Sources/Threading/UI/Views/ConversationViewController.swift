@@ -630,6 +630,11 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
     /// which is why `ObservedUsageLimit` names no source for a rendered conversation.
     private(set) var usageLimit: UsageLimitStop?
 
+    /// Whether limit recovery took the refusal above and is carrying the conversation on: parked
+    /// for a reset or being moved (`companies.md` D9). The row then reads idle, the terminal's
+    /// recovering park, because something is doing something about it.
+    private var limitRecoveryArmed = false
+
     /// A turn opened or closed, which is the only moment the in-flight list is read.
     ///
     /// Called from the status edge in `ConversationRendering` rather than as the list arrives,
@@ -649,7 +654,14 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
         // would wipe the state one event after setting it.
         if isTurnInFlight {
             usageLimit = nil
-            LimitEscapeSuggestionStore.shared.refusalCleared(for: sessionID)
+            limitRecoveryArmed = false
+            if isReplaying {
+                LimitEscapeSuggestionStore.shared.refusalCleared(for: sessionID)
+            } else {
+                // Recovery's own record of the refusal lifts with it, and with it any wait the
+                // turn made obsolete: what a newer transcript outcome is to a terminal.
+                LimitRecoveryCoordinator.shared.conversationRefusalCleared(sessionID)
+            }
             refreshLimitEscapeStrip()
         }
         declareExecution()
@@ -779,7 +791,10 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             return
         }
 
-        applyLimitEscapeOffer(curfewOffer())
+        // What a company's recovery did comes last, as on the terminal: news about the past.
+        applyLimitEscapeOffer(curfewOffer()
+            ?? LimitEscapeSuggestionStore.shared.receipt(for: sessionID)
+                .map { LimitEscapeStripView.Offer.receipt($0) })
     }
 
     /// The strip's curfew state, or nil while nothing is holding this conversation.
@@ -1005,7 +1020,7 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
         }
         if isTurnInFlight { return .working }
         guard stream.isRunning else { return .dormant }
-        if usageLimit != nil { return .limitReached }
+        if usageLimit != nil, !limitRecoveryArmed { return .limitReached }
         return pausedOnOwnWork ? .readyWithBackgroundWork : .idle
     }
 
@@ -1017,7 +1032,7 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
         }
         let blocker: SessionRuntimeBlocker = if hasPendingUserDecision {
             .awaitingUser
-        } else if usageLimit != nil {
+        } else if usageLimit != nil, !limitRecoveryArmed {
             .usageLimit
         } else {
             .none
@@ -3228,17 +3243,28 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
                 }
                 // Replay still restores the existing usage-limit state; it just must not turn
                 // that historical failure into a fresh Snooze wake edge.
-                usageLimit = UsageLimitStop.recognised(in: text)
+                usageLimit = isReplaying
+                    ? UsageLimitStop.recognised(in: text)
+                    : NativeUsageLimitRefusal.stop(text: text, typed: lastTurnFailure)
+                limitRecoveryArmed = false
                 if let usageLimit {
                     EventLog.shared.record(.limitRecovery, "Native turn refused for a usage limit", [
                         "session": sessionID.uuidString,
                         "message": usageLimit.message,
                         "resetHint": usageLimit.resetHint ?? ""
                     ])
-                    // The offer over the composer. Nothing recovers a rendered conversation
-                    // automatically — `LimitRecoveryPolicy` acts on terminal sessions only — so
-                    // this surface is exactly the `flagOnly` case the escape is written for.
-                    LimitEscapeSuggestionStore.shared.refusalStands(usageLimit, for: sessionID)
+                    if isReplaying {
+                        // History: restored as the offer it was, and never decided on again.
+                        LimitEscapeSuggestionStore.shared.refusalStands(usageLimit, for: sessionID)
+                    } else {
+                        // The decision a terminal's refusal gets, through the same routine
+                        // (`companies.md` D9). Made before this turn's closing edge is drawn
+                        // below, so whoever settles on that edge finds recovery holding it.
+                        LimitRecoveryCoordinator.shared.conversationTurnRefused(
+                            sessionID,
+                            stop: usageLimit
+                        )
+                    }
                 }
             } else if !isReplaying {
                 SessionSnoozeCenter.shared.record(.turnCompleted, for: sessionID)
@@ -4266,6 +4292,32 @@ private enum ConversationControlDefaults {
         case .reportedByRuntime: return runningModelSuffix
         case .rememberedFromEarlierRun: return lastUsedSuffix
         }
+    }
+}
+
+// MARK: - Limit Recovery Park
+
+/// The park limit recovery raises on a rendered conversation (`companies.md` D9): armed reads
+/// idle while recovery carries the conversation on, unarmed reads stopped at the limit. Published
+/// only between turns: inside the refused turn's own closing edge, that edge publishes it.
+extension ConversationViewController: AgentConversationLimitSurface {
+    func noteLimitParked(recoveryArmed: Bool) {
+        guard limitRecoveryArmed != recoveryArmed else { return }
+        limitRecoveryArmed = recoveryArmed
+        publishLimitParkChange()
+    }
+
+    func noteLimitCleared() {
+        guard usageLimit != nil || limitRecoveryArmed else { return }
+        usageLimit = nil
+        limitRecoveryArmed = false
+        refreshLimitEscapeStrip()
+        publishLimitParkChange()
+    }
+
+    private func publishLimitParkChange() {
+        guard !isTurnInFlight else { return }
+        delegate?.conversationDidChangeActivity(self)
     }
 }
 

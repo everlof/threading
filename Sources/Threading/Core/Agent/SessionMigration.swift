@@ -566,11 +566,17 @@ enum SessionMigration {
         // the destination account has attempted anything. Record the installed copy's byte
         // boundary and its refusal as already observed, before returning: every caller relaunches
         // the session only after this, and the relaunched CLI appends to the file at once.
-        await ObservedUsageLimit.transcriptWasMigrated(
+        let copiedRefusal = await ObservedUsageLimit.transcriptWasMigrated(
             for: session.kind,
             to: destination,
             copiedByteCount: copiedByteCount
         )
+        // Kept on the session's record as well: the acknowledgement above is memory, and a
+        // relaunch of the app before the conversation speaks again would otherwise read the
+        // copied refusal as the new login's own and move it again.
+        if let copiedRefusal {
+            ProjectStore.shared.rememberCopiedRefusal(copiedRefusal, forSessionID: sessionID)
+        }
         LimitRecoveryCoordinator.shared.accountWasMigrated(for: sessionID)
 
         ThreadingLogger.agent.info(

@@ -312,6 +312,45 @@ enum LimitRecoveryWait {
         }
         return .waitAgain(again)
     }
+
+    // MARK: Deciding Again Across The Company
+
+    /// What a due wait does when the login it waited for is still out: the whole boundary is
+    /// tried again before the wait is filed again or ends, because hours later another login of
+    /// the company may have room, or come back sooner than the one first chosen.
+    enum Redecision: Equatable, Sendable {
+        /// The conversation's own login has room again: continue where it is.
+        case continueInPlace
+        /// Another login of the company has room now: move there, then continue.
+        case moveTo(AccountID)
+        /// Everyone is still out: wait for whichever comes back first, the re-arm bound allowing.
+        case waitAgain(Plan)
+        /// Nothing has room and nothing known to wait for, or no re-arm is left.
+        case end
+    }
+
+    /// The same order every automatic move keeps: the conversation's own login before a move,
+    /// the boundary's pick among the others, then the first known return. Fail-closed on
+    /// readings like the rest: a login with no settled reading has neither room nor a return.
+    static func redecide(
+        current: LimitEscapeRanking.Candidate,
+        others: [LimitEscapeRanking.Candidate],
+        pick: ProjectAccountPick,
+        metering model: String?,
+        mayWaitAgain: Bool,
+        at now: Date = Date()
+    ) -> Redecision {
+        if LimitEscapeRanking.hasHeadroom(current, metering: model, at: now) {
+            return .continueInPlace
+        }
+        if let best = LimitEscapeRanking.listed(others, pick: pick, metering: model, at: now) {
+            return .moveTo(best.accountID)
+        }
+        guard mayWaitAgain,
+              let plan = firstBack(current: current, others: others, metering: model, at: now)
+        else { return .end }
+        return .waitAgain(plan)
+    }
 }
 
 // MARK: - Defaults

@@ -74,7 +74,180 @@ extension SessionCoordinator {
         return true
     }
 
+    // MARK: - Deciding Again When The Wait Comes Due
+
+    /// Takes a company's wait as it comes due and decides it again across the company. Answers
+    /// whether it took the send; one it did not take goes through the stand-asides as before.
+    ///
+    /// **The login the wait was for is read first, as filed.** Back, the conversation moves there
+    /// and continues, or continues in place when that login is its own. **Still out, the whole
+    /// boundary is tried again** before the wait is filed again or ends
+    /// (`LimitRecoveryWait.redecide`): hours later another login of the company may have room, or
+    /// come back sooner than the one first chosen. Every reading is forced for this decision and
+    /// only a settled one counts, the fail-closed rule the wait was filed under. Waiting again
+    /// spends the plain wait's re-arm allowance (`ScheduledResetPolicy`), counted across logins,
+    /// so a company that never comes back ends the wait rather than filing it forever.
+    ///
+    /// **Only a chat its company still carries on.** A wait whose chat now answers wait, or stop,
+    /// or whose login has left its company, keeps the wait it has and is read as before.
+    func redecideCompanyWait(_ message: ScheduledMessage) -> Bool {
+        guard message.isOwedLimitRecoveryContinuation,
+              let sessionID = message.target.sessionID,
+              let session = environment.projectStore.session(withID: sessionID),
+              !session.isArchived,
+              let current = AgentAccountDiscovery.account(
+                  for: session.kind,
+                  handle: session.accountHandle
+              ),
+              LimitRecoveryResolution.policy(
+                  forSessionID: sessionID,
+                  in: environment.projectStore
+              ) == .resumeOnBestAccount
+        else { return false }
+        let destinations = SessionMigration.destinations(for: session)
+        let boundary = LimitRecoveryBoundary.live(
+            for: session,
+            destinations: destinations,
+            in: environment.projectStore
+        )
+        guard let company = boundary.company else { return false }
+
+        let others = boundary.accounts(in: destinations)
+        let model = LimitEscapeSuggestion.effectiveModel(for: session)
+        let accounts = [current] + others
+        var remaining = accounts.count
+        for account in accounts {
+            AccountUsageService.shared.refresh(account, force: true) { [weak self] in
+                remaining -= 1
+                guard remaining == 0 else { return }
+                self?.decideCompanyWait(
+                    message,
+                    sessionID: sessionID,
+                    current: current,
+                    others: others,
+                    pick: boundary.pick,
+                    companyName: company.name,
+                    model: model
+                )
+            }
+        }
+        return true
+    }
+
     // MARK: - Private Methods
+
+    private func decideCompanyWait(
+        _ message: ScheduledMessage,
+        sessionID: SessionID,
+        current: AgentAccount,
+        others: [AgentAccount],
+        pick: ProjectAccountPick,
+        companyName: String,
+        model: String?
+    ) {
+        // Answered meanwhile: the user moved the chat, or the wait was cancelled under it.
+        guard ScheduledMessageStore.shared[message.id] != nil,
+              environment.projectStore.session(withID: sessionID)?.accountHandle == current.handle
+        else {
+            ScheduledMessageStore.shared.relinquish(message.id)
+            return
+        }
+
+        let candidate: (AgentAccount) -> LimitEscapeRanking.Candidate = {
+            LimitEscapeRanking.Candidate(
+                accountID: $0.id,
+                usage: LimitRecoveryCoordinator.settledUsageForRecovery(
+                    from: AccountUsageService.shared.reading(for: $0)
+                ),
+                limits: CustomLimitSettings.shared.rules(for: $0.id)
+            )
+        }
+        // The login it waited for, as filed: its own when it names none, nil when the one it
+        // names is no longer a login this chat may move to.
+        let waitedFor: AgentAccount? = message.limitRecoveryAccountID
+            .map { id in others.first { $0.id == id } } ?? current
+        if let waitedFor, LimitEscapeRanking.hasHeadroom(candidate(waitedFor), metering: model) {
+            guard waitedFor.id != current.id else {
+                return continueWaitInPlace(message, sessionID: sessionID)
+            }
+            Task { [weak self] in
+                await self?.moveThenContinue(message, sessionID: sessionID, to: waitedFor, model: model)
+            }
+            return
+        }
+
+        let mayWaitAgain = ScheduledResetPolicy.current.shouldStandAside(
+            alreadyRearmed: message.resetRearmCount,
+            windowHasReset: false
+        )
+        let decision = LimitRecoveryWait.redecide(
+            current: candidate(current),
+            others: others.map(candidate),
+            pick: pick,
+            metering: model,
+            mayWaitAgain: mayWaitAgain
+        )
+        environment.eventLog.record(.limitRecovery, "Company wait decided again", [
+            "session": sessionID.uuidString,
+            "waitedFor": message.limitRecoveryAccountID?.description ?? current.id.description,
+            "decision": String(describing: decision)
+        ])
+        switch decision {
+        case .continueInPlace:
+            continueWaitInPlace(message, sessionID: sessionID)
+
+        case .moveTo(let accountID):
+            guard let target = others.first(where: { $0.id == accountID }) else {
+                ScheduledMessageStore.shared.relinquish(message.id)
+                return
+            }
+            Task { [weak self] in
+                await self?.moveThenContinue(message, sessionID: sessionID, to: target, model: model)
+            }
+
+        case .waitAgain(let plan):
+            let target = others.first { $0.id == plan.accountID } ?? current
+            let dueAt = plan.resetsAt.addingTimeInterval(PresetDefaults.resetPadding)
+            ScheduledMessageStore.shared.replace(message.id, with: message.rewaited(
+                for: target.id == current.id ? nil : target.id,
+                windowID: plan.windowID,
+                until: dueAt
+            ))
+            ScheduledMessageStore.shared.relinquish(message.id)
+            LimitEscapeSuggestionStore.shared.showReceipt(LimitRecoveryReceipt(
+                sessionID: sessionID,
+                kind: .waits(until: dueAt),
+                companyName: companyName,
+                fromName: AccountName.display(for: current),
+                toName: AccountName.display(for: target),
+                windowName: plan.windowName
+            ))
+
+        case .end:
+            endWait(
+                message,
+                sessionID: sessionID,
+                because: mayWaitAgain
+                    ? "no login of the company has room or a known reset to wait for"
+                    : "every login of the company is still out and the wait was filed again too often",
+                sentence: L10n.format("Every %@ login is out.", companyName)
+            )
+        }
+    }
+
+    /// The conversation's own login has room again: the wait becomes a send due now, delivered
+    /// as any due send is, the stand-asides for the user's own limits and a curfew included.
+    private func continueWaitInPlace(_ message: ScheduledMessage, sessionID: SessionID) {
+        let inPlace = message.continuingInPlace(at: Date())
+        guard ScheduledMessageStore.shared.replace(message.id, with: inPlace) else {
+            ScheduledMessageStore.shared.relinquish(message.id)
+            return
+        }
+        environment.eventLog.record(.limitRecovery, "Company wait continues on its own login", [
+            "session": sessionID.uuidString
+        ])
+        sendClaimedScheduledMessage(inPlace)
+    }
 
     private func continueWaitMove(
         _ message: ScheduledMessage,
@@ -108,7 +281,17 @@ extension SessionCoordinator {
             )
             return
         }
+        await moveThenContinue(message, sessionID: sessionID, to: target, model: model)
+    }
 
+    /// Moves to the login a due wait settled on, then continues: the escape's own move and the
+    /// ordinary continuation after it.
+    private func moveThenContinue(
+        _ message: ScheduledMessage,
+        sessionID: SessionID,
+        to target: AgentAccount,
+        model: String?
+    ) async {
         // The send leaves the store before the move, never after: a move cancels every owed
         // continuation of the login it leaves, and a wait still standing when a move failed
         // would come due again at once and try the same move in a loop.

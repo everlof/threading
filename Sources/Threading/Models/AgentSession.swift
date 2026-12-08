@@ -844,6 +844,11 @@ struct AgentSession: Codable, Identifiable {
   /// `LimitSwitchRecord`.
   var lastLimitSwitch: LimitSwitchRecord?
 
+  /// The provider refusals account moves carried with this conversation, so that after a
+  /// relaunch of the app the copied refusal is still known to be the login it left's, not a new
+  /// one by the login it moved to (`CopiedRefusalRecord`). Bounded; empty for most sessions.
+  var copiedRefusals: [CopiedRefusalRecord] = []
+
   /// When this conversation stops being spent on its own. Nil inherits the project's answer,
   /// which inherits the standing quiet hours in Settings — the same three scopes as the theme
   /// and the limit recovery above, and optional for the same reason: a chat inside a checkout
@@ -990,6 +995,7 @@ struct AgentSession: Codable, Identifiable {
     case themeID, themeName, notificationsMuted, soundOverrides, checkoutNoticesMuted
     case limitRecoveryPolicy
     case lastLimitSwitch
+    case copiedRefusals
     case curfewRule, curfewState
     case managedWorkspace
     case automationWorkspace
@@ -1403,6 +1409,11 @@ struct AgentSession: Codable, Identifiable {
       LimitSwitchRecord.self,
       forKey: .lastLimitSwitch
     )
+    // `try?` for the same reason: a memory of what a move copied is worth losing on its own.
+    copiedRefusals = ((try? container.decodeIfPresent(
+      [CopiedRefusalRecord].self,
+      forKey: .copiedRefusals
+    )) ?? nil).map { Array($0.suffix(CopiedRefusalRecordDefaults.memory)) } ?? []
     // Through the stored form for the reason above: a rule kind a later build invented reads as
     // "never chose" — the answer then falls through to the project and the standing window —
     // rather than one unreadable setting costing the record its title and its resume state.
@@ -1491,6 +1502,9 @@ struct AgentSession: Codable, Identifiable {
     try container.encodeIfPresent(soundOverrides, forKey: .soundOverrides)
     try container.encodeIfPresent(limitRecoveryPolicy, forKey: .limitRecoveryPolicy)
     try container.encodeIfPresent(lastLimitSwitch, forKey: .lastLimitSwitch)
+    if !copiedRefusals.isEmpty {
+      try container.encode(copiedRefusals, forKey: .copiedRefusals)
+    }
     try container.encodeIfPresent(curfewRule, forKey: .curfewRule)
     try container.encodeIfPresent(curfewState, forKey: .curfewState)
     try container.encodeIfPresent(managedWorkspace, forKey: .managedWorkspace)

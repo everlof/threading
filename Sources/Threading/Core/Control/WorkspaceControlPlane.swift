@@ -116,6 +116,9 @@ final class WorkspaceControlPlane {
             _ caller: SessionID,
             _ completion: @escaping @MainActor (Bool) -> Void
         ) -> Void = { _, _, _, completion in completion(false) }
+        /// What limit recovery is doing with a session it carries, so a watch armed on a child
+        /// it parked says the child is paused rather than settled (`companies.md` D9).
+        var limitPause: (SessionID) -> LimitRecoveryPause? = { _ in nil }
     }
 
     private let dependencies: Dependencies
@@ -216,7 +219,8 @@ final class WorkspaceControlPlane {
                 MacMailDelivery.shared.storeUndeliverable(
                     text, to: targetID, from: callerID, completion: completion
                 )
-            }
+            },
+            limitPause: { LimitRecoveryCoordinator.shared.pause(of: $0) }
         )
     )
 
@@ -492,7 +496,8 @@ final class WorkspaceControlPlane {
         }
         guard !target.isArchived else { return .refused(.targetArchived) }
 
-        let overview = overview(of: target, caller: callerID)
+        var overview = overview(of: target, caller: callerID)
+        overview.limitPause = dependencies.limitPause(targetID)
         switch dependencies.armWatch(callerID, targetID, timeout) {
         case .armed(let awaiting, let expiresAfter):
             return .armed(on: overview, awaiting: awaiting, expiresAfter: expiresAfter)

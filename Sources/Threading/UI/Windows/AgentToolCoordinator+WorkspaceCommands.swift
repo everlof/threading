@@ -169,7 +169,7 @@ extension AgentToolCoordinator {
             }
             let boundary = switch awaiting {
             case .turnStarted:
-                "It is currently settled; when its next turn starts"
+                target.limitPause?.watchArmLead ?? "It is currently settled; when its next turn starts"
             case .turnSettled:
                 "It has a turn in flight; when that turn settles — or it exits or stops at its usage limit"
             }

@@ -119,6 +119,16 @@ enum SessionKeepAwakePolicy {
 /// several pinned sessions spreads their CLI boots exactly as the restore does. The launch edge
 /// gives the first a full interval's wait as well: that is the restored selection's head start,
 /// and starting the selected session here would race its own launch.
+///
+/// **Limit recovery borrows the same starts for a session nobody keeps** (`companies.md` D9). A
+/// terminal recovery moved or parked has to be running for its continuation to be typed, pinned
+/// or not: its agent replaced by a move while recovery carries it, or a continuation coming due
+/// while it is dormant (`LimitRecoveryRelaunchRequested`). **One relaunch per session at a time,
+/// and never a second try.** A start that is refused, held, or whose agent exits before it comes
+/// up is reported once (`recoveryRelaunchFailed`), which flags the session. One that comes up is
+/// remembered until a turn opens: the continuation is typed on the session's own activity edge
+/// after `SessionStart`, as any send to a busy terminal is, and an agent that stops again while
+/// the continuation is still owed is reported as well, never started a second time.
 @MainActor
 final class SessionKeepAwakeCoordinator {
 
@@ -143,6 +153,23 @@ final class SessionKeepAwakeCoordinator {
         var start: @MainActor (SessionID) -> Bool
         var now: @MainActor () -> Date
         var journal: @MainActor (_ message: String, _ fields: [String: String]) -> Void
+        /// Whether limit recovery is carrying this session on, so a replaced agent nobody keeps
+        /// awake is started anyway to continue it (`LimitRecoveryCoordinator.isCarrying`).
+        var carriedByRecovery: @MainActor (SessionID) -> Bool = { _ in false }
+        /// Told once when a relaunch for recovery did not come up, with the reason; nothing
+        /// retries it.
+        var recoveryRelaunchFailed: @MainActor (_ sessionID: SessionID, _ reason: String) -> Void = { _, _ in }
+    }
+
+    /// Where one relaunch for limit recovery stands.
+    private enum RecoveryRelaunch: Equatable {
+        /// Waiting for its paced start.
+        case due
+        /// Started; waiting for the agent to come up or exit.
+        case started
+        /// Came up; kept until a turn opens, so an agent that stops again before its
+        /// continuation is typed is reported rather than started a second time.
+        case cameUp
     }
 
     // MARK: - Properties
@@ -159,6 +186,10 @@ final class SessionKeepAwakeCoordinator {
     private var lastStartAt: Date?
     private var timer: Timer?
     private var isStarted = false
+
+    /// The relaunches limit recovery asked for, one per session. Bounded by the sessions it
+    /// carries, and emptied as each opens a turn, stops or fails.
+    private var recoveryRelaunches: [SessionID: RecoveryRelaunch] = [:]
 
     // MARK: - Initialization
 
@@ -185,6 +216,12 @@ final class SessionKeepAwakeCoordinator {
         }
         observations.observe(SessionAgentWasReplaced.self) { [weak self] event in
             self?.agentWasReplaced(event.sessionID)
+        }
+        observations.observe(LimitRecoveryRelaunchRequested.self) { [weak self] event in
+            self?.requestRecoveryRelaunch(event.sessionID)
+        }
+        observations.observe(SessionRuntimeDidChange.self) { [weak self] event in
+            self?.runtimeChanged(event.sessionID, transition: event.transition)
         }
         observations.observe(ProjectsDidChange.self) { [weak self] event in
             self?.projectsChanged(event)
@@ -217,6 +254,7 @@ final class SessionKeepAwakeCoordinator {
         dueStarts.removeAll()
         streaks.removeAll()
         kept.removeAll()
+        recoveryRelaunches.removeAll()
     }
 
     /// Performs the earliest start that is due. Internal so a test can drive the clock rather
@@ -230,8 +268,35 @@ final class SessionKeepAwakeCoordinator {
         }
         if let sessionID = due?.key {
             dueStarts[sessionID] = nil
-            startIfStillKept(sessionID, now: now)
+            if recoveryRelaunches[sessionID] == .due {
+                startForRecovery(sessionID, now: now)
+            } else {
+                startIfStillKept(sessionID, now: now)
+            }
         }
+        rearm()
+    }
+
+    /// Starts a session limit recovery has to continue, if nothing has yet: the edge both a move
+    /// nobody keeps awake and a continuation due on a dormant session arrive at. Paced like every
+    /// other start; one per session at a time.
+    func requestRecoveryRelaunch(_ sessionID: SessionID) {
+        guard isStarted, !dependencies.isAwake(sessionID) else { return }
+        switch recoveryRelaunches[sessionID] {
+        case .due?, .started?:
+            return
+        case .cameUp?:
+            // Its one relaunch came up and is gone again before it continued.
+            return relaunchStoppedAfterComingUp(sessionID)
+        case nil:
+            break
+        }
+        recoveryRelaunches[sessionID] = .due
+        dependencies.journal("Starting a conversation to continue it after its usage limit", [
+            "session": sessionID.uuidString
+        ])
+        let at = dependencies.now().addingTimeInterval(staggerInterval)
+        dueStarts[sessionID] = min(dueStarts[sessionID] ?? .distantFuture, at)
         rearm()
     }
 
@@ -271,8 +336,77 @@ final class SessionKeepAwakeCoordinator {
         streaks[sessionID, default: .fresh].lastStartedAt = now
     }
 
+    /// Starts a relaunch limit recovery asked for, or reports why it could not.
+    private func startForRecovery(_ sessionID: SessionID, now: Date) {
+        guard !dependencies.isAwake(sessionID) else {
+            // Something else put the agent back meanwhile, a pane showing it most likely.
+            recoveryRelaunches[sessionID] = nil
+            return
+        }
+        if let hold = dependencies.hold(sessionID) {
+            return failRecoveryRelaunch(sessionID, reason: hold == .curfew
+                ? "a curfew holds the conversation"
+                : "its last launch failed and is waiting on its own surface")
+        }
+        lastStartAt = now
+        guard dependencies.start(sessionID) else {
+            return failRecoveryRelaunch(sessionID, reason: "its agent could not be started")
+        }
+        recoveryRelaunches[sessionID] = .started
+    }
+
+    /// The relaunch's outcome, read off the session's own runtime: up once its agent reports,
+    /// failed if it went back to dormant first, done once a turn opens.
+    private func runtimeChanged(_ sessionID: SessionID, transition: SessionRuntimeTransition) {
+        let stopped = transition.current.process == .dormant && transition.previous.process != .dormant
+        switch recoveryRelaunches[sessionID] {
+        case .started?:
+            if transition.current.process == .ready {
+                recoveryRelaunches[sessionID] = .cameUp
+                dependencies.journal("Conversation came back up to continue after its usage limit", [
+                    "session": sessionID.uuidString
+                ])
+            } else if stopped {
+                failRecoveryRelaunch(sessionID, reason: "its agent exited before it came up")
+            }
+        case .cameUp?:
+            if transition.beganTurn {
+                // A turn opened, the continuation's most likely: the relaunch did its work.
+                recoveryRelaunches[sessionID] = nil
+            } else if stopped {
+                relaunchStoppedAfterComingUp(sessionID)
+            }
+        case .due?, nil:
+            return
+        }
+    }
+
+    /// A relaunch that came up stopped before a turn opened. Reported while recovery still owes
+    /// the continuation, which would otherwise start it a second time; forgotten when it does not.
+    private func relaunchStoppedAfterComingUp(_ sessionID: SessionID) {
+        guard dependencies.carriedByRecovery(sessionID) else {
+            recoveryRelaunches[sessionID] = nil
+            return
+        }
+        failRecoveryRelaunch(sessionID, reason: "its agent stopped again before it continued")
+    }
+
+    private func failRecoveryRelaunch(_ sessionID: SessionID, reason: String) {
+        recoveryRelaunches[sessionID] = nil
+        dependencies.journal("Conversation could not be started to continue after its usage limit", [
+            "session": sessionID.uuidString,
+            "reason": reason,
+        ])
+        dependencies.recoveryRelaunchFailed(sessionID, reason)
+    }
+
     /// The fourth edge. Anything that reaches here ended on its own: see the type's note.
     private func agentDidExit(_ sessionID: SessionID) {
+        switch recoveryRelaunches[sessionID] {
+        case .started?: failRecoveryRelaunch(sessionID, reason: "its agent exited before it came up")
+        case .cameUp?: relaunchStoppedAfterComingUp(sessionID)
+        case .due?, nil: break
+        }
         guard kept.contains(sessionID) else { return }
         if let hold = dependencies.hold(sessionID) {
             dependencies.journal("Pinned session left stopped", [
@@ -312,7 +446,11 @@ final class SessionKeepAwakeCoordinator {
     /// A pane that was showing has put its own agent back already, which the start re-checks
     /// when it fires; a hold is answered then too, as for every other start.
     private func agentWasReplaced(_ sessionID: SessionID) {
-        guard kept.contains(sessionID) else { return }
+        guard kept.contains(sessionID) else {
+            // Nobody keeps it, but recovery is carrying it on: its continuation needs it running.
+            if dependencies.carriedByRecovery(sessionID) { requestRecoveryRelaunch(sessionID) }
+            return
+        }
         dependencies.journal("Restarting a pinned session after its agent was replaced", [
             "session": sessionID.uuidString
         ])
@@ -365,7 +503,8 @@ final class SessionKeepAwakeCoordinator {
     private func forget(_ sessionID: SessionID) {
         kept.remove(sessionID)
         streaks[sessionID] = nil
-        dueStarts[sessionID] = nil
+        // A relaunch recovery asked for is not the kept set's to cancel.
+        if recoveryRelaunches[sessionID] != .due { dueStarts[sessionID] = nil }
     }
 
     /// Points the one timer at the earliest due start, no sooner than one interval after the

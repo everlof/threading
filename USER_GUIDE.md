@@ -365,6 +365,15 @@ parent as **mail from the subagent**. The parent is told mail is waiting and rea
 so the reply never appears in the parent's conversation as if you had typed it. A turn *you* type
 into the subagent is between you and it, and is not sent back.
 
+When a subagent runs out of usage, it is carried on like any chat (see
+[Limit recovery](#limit-recovery)), and its parent hears what happened from Threading, not from the
+subagent. Paused to wait for an account to reset, the parent gets one mail naming the subagent,
+the account it waits for and when it continues. Moved to another account, nothing is sent: it
+carries on and its reply comes back as usual, because the **continue** Threading types counts as
+Threading's, not yours. If Threading cannot carry it on, the parent gets one mail saying why. A
+parent watching it with `watch_session` hears that it is paused at its usage limit, never that it
+finished.
+
 Threading keeps this bounded, whatever the agent's prompt says:
 - **Limits:** a chat may have at most four live subagents and start at most six in ten minutes.
 - **One level:** a subagent cannot start subagents of its own.
@@ -2295,14 +2304,16 @@ the last hour stops moving by itself — a backstop against a fault turning this
 — and the session is flagged with the strip's offer instead. Upgrading your plan is never chosen,
 under any setting.
 
-Moving stops the agent, so a session whose pane you were not looking at ends up dormant with its
-**continue** waiting in the strip; it goes as soon as you open the session. Threading will not
-type into a terminal it cannot see, which is the same rule every scheduled send follows.
-A pinned session with **Keep pinned sessions running** on is the exception: it starts again on its
-new login straight away, and its **continue** is sent once the agent is up, so it carries on by
-itself. If Claude asks about resuming a large conversation that sat idle for over an hour, the
-**continue** does not go through and the strip says so; the agent is still running on its new
-login.
+Moving stops the agent. Threading starts it again on its new login by itself, whether or not you
+have the session open, and sends the **continue** once the agent is up, so the conversation
+carries on by itself. The same happens when a conversation waiting for a reset is not running
+when its moment comes. This is the one send for which Threading starts a stopped terminal by
+itself, because you chose in advance that this conversation carries on; every other scheduled send
+to a stopped terminal still waits for you to open the session. Threading starts it once: if the
+agent does not come up, the **continue** does not go through, the strip says so and the row is
+flagged. If Claude asks about resuming a large conversation that sat idle for over an hour, which
+is likely after a long wait, the **continue** does not go through either and the strip says so;
+the agent is left running.
 
 You can set any of this for **one chat**, for **a whole checkout**, or for everything:
 
@@ -2325,9 +2336,10 @@ same agent, and the strip only offers those; **Move to Account…** still lists 
 When every account of the company is out, the chat waits for whichever comes back first, its own
 included, moves there if it has to and continues. The strip says what happened, for example
 "Moved to Sonda02 after Sonda01 ran out of Fable usage. Continued on its own." or "Every Sonda
-login is out. Waits for Sonda02 at 18:40." Hover the chat's row to see where it last switched
-from and when, even after a relaunch. Chats drawn in Threading's own Chat view get this in a later
-version; for now it is the terminal's.
+login is out. Waits for Sonda02 at 18:40." While it waits, hovering the chat's row says the same,
+"Waits for Sonda02 at 18:40". Hover the row to see where it last switched from and when, even
+after a relaunch. Chats drawn in Threading's own Chat view are carried on the same way as
+terminal chats.
 
 The narrower setting wins, and a chat you have not touched keeps *following* its project and
 Settings — so arming a checkout later still reaches it. A chat inside an armed checkout can still

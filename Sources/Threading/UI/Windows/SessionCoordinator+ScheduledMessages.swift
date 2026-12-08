@@ -20,6 +20,14 @@ extension SessionCoordinator {
     /// a send is not, and a message delivered twice is not something an undo can take back.
     func performScheduledSend(_ id: ScheduledMessageID) {
         guard let message = ScheduledMessageStore.shared.claim(id) else { return }
+        // A company's wait for a reset decides again across the company before anything reads
+        // the one login it was filed for (`SessionCoordinator+LimitRecoveryWait`).
+        guard !redecideCompanyWait(message) else { return }
+        sendClaimedScheduledMessage(message)
+    }
+
+    /// The stand-asides and the delivery, for a send this coordinator has already claimed.
+    func sendClaimedScheduledMessage(_ message: ScheduledMessage) {
         guard !standAsideForUnresetWindow(message) else { return }
         guard !standAsideForCustomLimit(message) else { return }
         guard !standAsideForCurfew(message) else { return }
@@ -284,10 +292,23 @@ extension SessionCoordinator {
         // The provenance rides with the words: a curfew's wrap-up is the one row a held outbox
         // still hands over, and the drain reads that off the item rather than re-deriving it.
         let handover = handingOverImages(of: message, to: sessionID)
+        // Recovery's continuation is the host's word on the agent's behalf (`companies.md` D9).
+        // A rendered conversation reads that off the row; a terminal reports only the words its
+        // hook saw, so they are marked as the host's before they are typed.
+        let origin = Self.deliveryOrigin(of: message)
+        if origin == .limitRecovery, !session.usesNativeUI {
+            // What the terminal is handed, as `SessionMessageDelivery` types it.
+            HostTypedTurns.mark(
+                sessionID,
+                text: handover.prompt.context.isEmpty
+                    ? handover.prompt.visibleText
+                    : handover.prompt.transportText
+            )
+        }
         SessionMessageDelivery.deliver(
             handover.prompt,
             to: sessionID,
-            origin: message.purpose == .curfewWindDown ? .curfewWindDown : .user,
+            origin: origin,
             attachmentIDs: handover.attachmentIDs
         ) { [weak self] outcome in
             guard let self else { return }
@@ -296,6 +317,8 @@ extension SessionCoordinator {
                 self.deliveredScheduled(message, to: sessionID)
 
             case .busyTerminal, .notTaken:
+                // Nothing was typed, so no turn of the host's is coming.
+                if origin == .limitRecovery { HostTypedTurns.forget(sessionID) }
                 // Owed another try when the session settles. `ScheduledMessageScheduler` watches
                 // the activity edge and re-announces, bounding how long that politeness lasts.
                 self.waitScheduled(
@@ -316,6 +339,7 @@ extension SessionCoordinator {
                 ))
 
             case .noLiveSurface:
+                if origin == .limitRecovery { HostTypedTurns.forget(sessionID) }
                 self.wakeAndDeliver(message, session: session)
             }
         }
@@ -337,6 +361,11 @@ extension SessionCoordinator {
     /// ignores the very signals that would tell these two states apart, so the app cannot know
     /// it is safe. The send waits, visibly, for one click instead.
     private func wakeAndDeliver(_ message: ScheduledMessage, session: AgentSession) {
+        // Recovery's own continuation is the exception both ways (`companies.md` D9): the user
+        // decided in advance that this conversation carries on, and nobody is watching it.
+        if message.purpose == .limitRecovery {
+            return wakeForLimitRecovery(message, session: session)
+        }
         guard session.usesNativeUI, session.kind.supportsNativeUI else {
             return waitScheduled(message, because: L10n.string(
                 "Its agent is not running. Threading will not type into a terminal it cannot see."
@@ -365,6 +394,61 @@ extension SessionCoordinator {
         }
 
         deliveredScheduled(message, to: session.id, wokeTheAgent: true)
+    }
+
+    /// Carries a moved or parked conversation on with nobody watching (`companies.md` D9).
+    ///
+    /// **A terminal is started, then typed into once it is at its prompt.** The keep-awake
+    /// coordinator starts it in the background, one relaunch per conversation at a time, and the
+    /// continuation waits for the session's own activity edge, so it is typed after `SessionStart`
+    /// like any send to a busy terminal. A resumed TUI that opens on its own question instead of
+    /// its prompt takes no turn, and the send then fails visibly rather than being retried:
+    /// `scheduled-messages.md`'s refusal to type unseen is given up for recovery's word alone.
+    ///
+    /// **A rendered conversation is launched and handed the word as recovery's own row**, so it
+    /// opens no person's turn. One already on its way up is handed it without a second launch.
+    private func wakeForLimitRecovery(_ message: ScheduledMessage, session: AgentSession) {
+        let runtime = environment.agentRuntime
+        guard session.usesNativeUI, session.kind.supportsNativeUI else {
+            NotificationCenter.default.post(LimitRecoveryRelaunchRequested(sessionID: session.id))
+            return waitScheduled(message, because: LimitRecoveryStrings.relaunchingWait)
+        }
+
+        if !runtime.hasAgentRunningOrStarting(sessionID: session.id) {
+            if runtime.hasTerminal(sessionID: session.id) {
+                runtime.discard(sessionID: session.id)
+            }
+            environment.eventLog.record(.limitRecovery, "Waking a conversation to continue it", [
+                "session": session.id.uuidString
+            ])
+            guard container.launchInBackground(sessionID: session.id) else {
+                return finish(message, failedBecause: L10n.string("Its agent could not be started."))
+            }
+        }
+        let handover = handingOverImages(of: message, to: session.id)
+        guard let conversation = runtime.conversationRuntimeSurface(for: session.id) else {
+            return finish(message, failedBecause: L10n.string("Its agent could not be started."))
+        }
+        switch conversation.acceptAppMessage(
+            handover.prompt,
+            origin: .limitRecovery,
+            attachmentIDs: handover.attachmentIDs
+        ) {
+        case .handedToTurn, .queuedBehindTurn:
+            deliveredScheduled(message, to: session.id, wokeTheAgent: true)
+        case .refused:
+            waitScheduled(message, because: L10n.string("Waiting for the session to be free"))
+        }
+    }
+
+    /// The row a delivery rides in on: a curfew's wrap-up and recovery's continuation each keep
+    /// their own, and everything else is the user's.
+    static func deliveryOrigin(of message: ScheduledMessage) -> ConversationOutbox.Item.Origin {
+        switch message.purpose {
+        case .curfewWindDown: .curfewWindDown
+        case .limitRecovery: .limitRecovery
+        case .userAuthored: .user
+        }
     }
 
     // MARK: - A Session That Does Not Exist Yet
@@ -551,6 +635,17 @@ extension SessionCoordinator {
             SessionCurfewCenter.shared.noteWindDownFailed(
                 sessionID: sessionID,
                 reason: reason
+            )
+        }
+        // Recovery's word not landing is recovery giving the conversation up: it is flagged with
+        // the reason, and a parent waiting on it is told. Never for a session that is gone.
+        if message.purpose == .limitRecovery, let sessionID = message.target.sessionID,
+           environment.projectStore.session(withID: sessionID)?.isArchived == false {
+            HostTypedTurns.forget(sessionID)
+            LimitRecoveryCoordinator.shared.continuationFailed(
+                for: sessionID,
+                reason: "its continuation could not be delivered",
+                sentence: reason
             )
         }
         ScheduledMessageNotifier.shared.report(.failed(message, reason: reason))

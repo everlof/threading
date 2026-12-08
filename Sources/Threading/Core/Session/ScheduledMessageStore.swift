@@ -103,6 +103,11 @@ final class ScheduledMessageStore {
         all.filter { $0.target.sessionID == sessionID }
     }
 
+    /// Whether a performer holds this record for delivery right now.
+    func isClaimed(_ id: ScheduledMessageID) -> Bool {
+        claimed.contains(id)
+    }
+
     /// The session starts waiting for one project. Deliberately not "everything to do with this
     /// project": a reply to a session that happens to live here is that session's, and is shown
     /// under it.
@@ -241,8 +246,12 @@ final class ScheduledMessageStore {
     /// touching an ordinary message the user happened to schedule for the same usage reset.
     @discardableResult
     func cancelLimitRecoveryContinuations(for sessionID: SessionID) -> Bool {
+        // A continuation claimed for delivery is not obsolete: it is the turn that cleared the
+        // refusal. A rendered conversation opens that turn before its delivery returns, so
+        // cancelling it here would take the record out from under its own performer.
         let cancelled = messages.filter {
             $0.target.sessionID == sessionID && $0.isOwedLimitRecoveryContinuation
+                && !claimed.contains($0.id)
         }
         guard !cancelled.isEmpty else { return true }
 

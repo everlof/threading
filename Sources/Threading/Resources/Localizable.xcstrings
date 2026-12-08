@@ -63500,6 +63500,17 @@
         }
       }
     },
+    "Starting its agent again to continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startar dess agent igen för att fortsätta"
+          }
+        }
+      }
+    },
     "Starting on your tailnet…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -75733,6 +75744,17 @@
         }
       }
     },
+    "Threading could not start this conversation again to continue it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading kunde inte starta den här konversationen igen för att fortsätta den."
+          }
+        }
+      }
+    },
     "Threading could not take over the session state" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -80952,6 +80974,17 @@
         }
       }
     },
+    "Waits for %@ at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väntar på %1$@ till %2$@"
+          }
+        }
+      }
+    },
     "Waits for %@ at %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -81719,6 +81752,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "När en konversation väntar eller blir klar medan du är någon annanstans."
+          }
+        }
+      }
+    },
+    "When every one of them is out, the chat waits for whichever comes back first and carries on there by itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När alla är slut väntar chatten på det konto som kommer tillbaka först och fortsätter där av sig själv."
           }
         }
       }

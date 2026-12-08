@@ -17,6 +17,12 @@ import Foundation
 /// unknown origin reports, since the brief that opened the chat is the turn the parent is waiting
 /// on. A turn that ends without a reply — a limit, an exit — mails nothing; `watch_session`
 /// reports those edges.
+///
+/// **Limit recovery is the one exception, in Threading's own words** (`companies.md` D9). A child
+/// recovery parks for a reset leaves its parent waiting hours on a reply that is not coming yet,
+/// so the parent gets one mail saying so, naming the login it waits for and when; one recovery
+/// gives up on gets one mail saying it needs a decision. A child recovery moves and continues
+/// gets none: its reply arrives as usual, because recovery's continuation is not a person's turn.
 @MainActor
 final class SubagentReportBack {
 
@@ -73,6 +79,16 @@ final class SubagentReportBack {
     /// captured during it — never the previous turn's again. Same bound as `userTurns`.
     private var capturesAtTurnStart: [SessionID: CompletedTurnSnapshot] = [:]
 
+    /// What each subagent's parent has been told about this stop, so a wait filed again or a
+    /// second give-up is not a second mail. Emptied when the child's next turn begins; bounded
+    /// by subagents recovery has touched.
+    private var toldOfRecovery: [SessionID: Set<RecoveryNews>] = [:]
+
+    private enum RecoveryNews: Hashable {
+        case parked
+        case gaveUp
+    }
+
     // MARK: - Initialization
 
     init(center: NotificationCenter = .default, dependencies: Dependencies) {
@@ -89,6 +105,25 @@ final class SubagentReportBack {
         isStarted = true
         observations.observe(SessionRuntimeDidChange.self) { [weak self] event in
             self?.runtimeChanged(event)
+        }
+        observations.observe(LimitRecoveryDidPark.self) { [weak self] event in
+            self?.tellParent(.parked, childID: event.sessionID) { child in
+                LimitRecoveryParentMail.parked(
+                    childTitle: child.displayTitle,
+                    childID: child.id,
+                    loginName: event.loginName,
+                    until: event.dueAt
+                )
+            }
+        }
+        observations.observe(LimitRecoveryDidGiveUp.self) { [weak self] event in
+            self?.tellParent(.gaveUp, childID: event.sessionID) { child in
+                LimitRecoveryParentMail.gaveUp(
+                    childTitle: child.displayTitle,
+                    childID: child.id,
+                    reason: event.reason
+                )
+            }
         }
     }
 
@@ -130,8 +165,26 @@ final class SubagentReportBack {
 
     // MARK: - Private Methods
 
+    /// One mail per kind of news per stop, to the parent its supervision still names.
+    private func tellParent(
+        _ news: RecoveryNews,
+        childID: SessionID,
+        text: (AgentSession) -> String
+    ) {
+        guard let child = dependencies.session(childID),
+              let parentID = child.subagentParentID,
+              let supervision = dependencies.supervision(childID),
+              supervision.managerID == parentID,
+              toldOfRecovery[childID, default: []].insert(news).inserted else { return }
+        dependencies.mail(text(child), parentID, childID)
+    }
+
     private func runtimeChanged(_ event: SessionRuntimeDidChange) {
         let childID = event.sessionID
+        if event.transition.beganPendingOutcome {
+            // A turn under way is a new stop's business: whatever comes of it is news again.
+            toldOfRecovery.removeValue(forKey: childID)
+        }
         if event.transition.beganPendingOutcome, dependencies.session(childID)?.isSubagent == true {
             capturesAtTurnStart[childID] = dependencies.snapshot(childID)
         }

@@ -1465,6 +1465,22 @@ final class ProjectStore: Sendable {
         return .applied
     }
 
+    /// Remembers a refusal an account move carried with this conversation (`CopiedRefusalRecord`),
+    /// so a relaunch of the app never reads it back as the destination login's own. Nothing on
+    /// the row shows it, so no row is redrawn for it.
+    @discardableResult
+    func rememberCopiedRefusal(
+        _ record: CopiedRefusalRecord,
+        forSessionID sessionID: SessionID
+    ) -> ProjectMutationResult {
+        guard let location = locate(sessionID: sessionID) else { return .targetNotFound }
+        let current = projects[location.projectIndex].sessions[location.sessionIndex].copiedRefusals
+        let updated = CopiedRefusalRecord.remembering(record, in: current)
+        guard updated != current else { return .unchanged }
+        projects[location.projectIndex].sessions[location.sessionIndex].copiedRefusals = updated
+        return saveSessionRecord(at: location) ? .applied : .persistenceRefused
+    }
+
     /// Sets or clears the Linux host a project's agent sessions run on.
     ///
     /// An invalid host is refused rather than stored, so a record on disk is either absent or one

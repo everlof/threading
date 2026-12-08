@@ -388,6 +388,8 @@ enum SessionPopoverDefaults {
     static let finishedSymbol = "checkmark.circle"
     static var limitState: String { L10n.string("Stopped · usage limit reached") }
     static let limitSymbol = "exclamationmark.triangle"
+    /// A wait limit recovery filed for another login of the company: the ribbon's own mark.
+    @MainActor static var limitWaitSymbol: String { LimitEscapeStripDefaults.waitSymbol }
 
     /// The provider's own words about when it lifts, appended to the state line.
     ///

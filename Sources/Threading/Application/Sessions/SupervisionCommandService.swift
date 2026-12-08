@@ -1054,12 +1054,24 @@ final class SupervisionCommandService {
               let action = actions.current() else {
             return completion(.failure("Provide account_id from list_accounts."))
         }
+        // `best` is an automatic move, so inside the chat's company it tries only the logins
+        // recovery itself would, read the way recovery reads them (`LimitRecoveryBoundary`).
+        // A login the caller names is its own choice and keeps the ordinary rules.
+        let boundary = company(of: target).map { _ in
+            LimitRecoveryBoundary.live(
+                for: target,
+                destinations: discoverAccounts(target.kind).filter(\.isEnabled),
+                in: projects,
+                companies: ProjectDefaultAccounts.Companies(isEnabled: true, stored: activeCompanies)
+            )
+        }
         resolveAccount(
             accountID,
             provider: target.kind,
             parentID: sessionID,
             model: target.model,
-            excluding: target.accountHandle
+            excluding: target.accountHandle,
+            bestWithinBoundary: boundary
         ) { result in
             switch result {
             case .failure(let failure): completion(.failure(failure.words))
@@ -1203,6 +1215,7 @@ final class SupervisionCommandService {
         excluding handle: AccountHandle?,
         requiresFreshUsage: Bool = true,
         bestWithin company: Company? = nil,
+        bestWithinBoundary boundary: LimitRecoveryBoundary? = nil,
         completion: @escaping @MainActor (
             Result<ResolvedAccount, SupervisionActionFailure>
         ) -> Void
@@ -1218,7 +1231,15 @@ final class SupervisionCommandService {
         }
         let requested = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let candidates: [AgentAccount]
-        if requested.caseInsensitiveCompare("best") == .orderedSame {
+        if requested.caseInsensitiveCompare("best") == .orderedSame, let boundary {
+            // A chat's own move inside its company: the boundary's logins, in its order.
+            candidates = boundary.accounts(in: accounts).filter { !blocked($0) }
+            guard !candidates.isEmpty else {
+                return completion(.failure(.init(boundary.company.map {
+                    "Best stays inside company “\(WorkspaceControlPlane.safeHeaderTitle($0.name))”, which has no other enabled \(provider.displayName) login for this chat."
+                } ?? "No other enabled \(provider.displayName) account is available.")))
+            }
+        } else if requested.caseInsensitiveCompare("best") == .orderedSame {
             // Best is an automatic choice, and nothing automatic leaves the parent's company.
             candidates = accounts.filter { !blocked($0) && company?.members.contains($0.id) != false }
             guard !candidates.isEmpty else {
@@ -1261,7 +1282,10 @@ final class SupervisionCommandService {
                     )
                 }
                 if requested.caseInsensitiveCompare("best") == .orderedSame {
-                    guard let ranked = LimitEscapeRanking.best(among: values, metering: model),
+                    let best = boundary.map {
+                        LimitEscapeRanking.listed(values, pick: $0.pick, metering: model)
+                    } ?? LimitEscapeRanking.best(among: values, metering: model)
+                    guard let ranked = best,
                           let account = candidates.first(where: { $0.id == ranked.accountID }) else {
                         let exclusions = LimitEscapeRanking.exclusions(values)
                         let words = exclusions.map {

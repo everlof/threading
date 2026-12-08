@@ -10,15 +10,30 @@ protocol AgentTerminalInputSurface: AnyObject {
     func insertTerminalText(_ text: String)
 }
 
+/// The park limit recovery raises on a session's activity, whichever surface renders it: a
+/// terminal's tracker, or a rendered conversation's own record of its refused turn
+/// (`companies.md` D9). Armed reads idle, because something is carrying the chat on; unarmed
+/// reads `limitReached`, because nothing is.
+@MainActor
+protocol AgentLimitParkingSurface: AnyObject {
+    func noteLimitCleared()
+    func noteLimitParked(recoveryArmed: Bool)
+}
+
+/// A rendered conversation's half of limit recovery: the park, and the refusal its own stream
+/// typed for the turn it last sent, which is what recovery examines when asked to look now.
+@MainActor
+protocol AgentConversationLimitSurface: AgentLimitParkingSurface {
+    var usageLimit: UsageLimitStop? { get }
+}
+
 /// The terminal facts and mutations owned by limit recovery.
 ///
 /// This is deliberately separate from ordinary input: reading the visible grid and changing the
 /// activity park are authority only the recovery policy needs.
 @MainActor
-protocol AgentTerminalLimitRecoverySurface: AgentTerminalInputSurface {
+protocol AgentTerminalLimitRecoverySurface: AgentTerminalInputSurface, AgentLimitParkingSurface {
     func visibleTerminalScreenLines() -> [String]
-    func noteLimitCleared()
-    func noteLimitParked(recoveryArmed: Bool)
 }
 
 /// The process root exposed to session-scoped runtime inspection.
@@ -327,6 +342,26 @@ final class AgentRuntime: RemoteTerminalSurfaceQuerying {
     ) -> (any AgentTerminalLimitRecoverySurface)? {
         guard let surface = controllers[sessionID], surface.isRunning else { return nil }
         return surface
+    }
+
+    /// The surface that wears limit recovery's park, terminal or rendered conversation. The
+    /// allocated one, for `limitRecoverySurface(for:)`'s reason: a park is lowered after a move
+    /// stopped the process.
+    func limitParkingSurface(for sessionID: SessionID) -> (any AgentLimitParkingSurface)? {
+        if let terminal = controllers[sessionID] { return terminal }
+        return conversations[sessionID] as? any AgentLimitParkingSurface
+    }
+
+    /// The same, only while its agent runs: a refusal is acted on for a live process.
+    func runningLimitParkingSurface(for sessionID: SessionID) -> (any AgentLimitParkingSurface)? {
+        if let terminal = controllers[sessionID] { return terminal.isRunning ? terminal : nil }
+        guard let conversation = conversations[sessionID], conversation.isRunning else { return nil }
+        return conversation as? any AgentLimitParkingSurface
+    }
+
+    /// The refusal a rendered conversation's own stream typed for its last turn, if it stands.
+    func conversationUsageLimit(for sessionID: SessionID) -> UsageLimitStop? {
+        (conversations[sessionID] as? any AgentConversationLimitSurface)?.usageLimit
     }
 
     /// The live agent process root, as a value rather than an exposed runtime object.
