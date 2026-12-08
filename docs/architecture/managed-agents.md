@@ -1,7 +1,7 @@
 # Managed agent clients
 
 Threading owns the local client version and executable path for Claude Code, Codex, Grok,
-OpenCode and Cursor. Provider accounts, configuration and conversations keep their existing
+OpenCode, Cursor and Antigravity. Provider accounts, configuration and conversations keep their existing
 locations. This is a local macOS installation boundary; remote hosts retain their own clients.
 
 ## Why selection belongs to the app
@@ -31,8 +31,13 @@ selected path in an actionable installation failure, even when the composer was 
 
 `ManagedAgentCatalog` pins the Apple Silicon artifact URL, digest, version and executable for
 every provider. The pinned Cursor runtime requires macOS 13.5; the other clients require
-macOS 13.0. Unsupported systems are refused before downloading. Four are official native npm artifacts; npm itself is never run. Cursor's
-archive includes its Node runtime. Grok's native executable is Brotli compressed; a separately
+macOS 13.0 (Antigravity's binary itself declares 12.0). Unsupported systems are refused before downloading. Four are official native npm artifacts; npm itself is never run. Cursor's
+archive includes its Node runtime. Antigravity's holds a native Google-signed (Developer ID,
+notarized) binary and no Node runtime: a single bare executable named `antigravity` (the launch
+word stays `agy`) with no top-level folder, so its release declares `archiveStripComponents = 0`;
+every other provider's archive strips one leading component, which here would discard the
+executable. Google's release manifest publishes that archive's SHA-512 as hex; the catalog
+restates it in the npm `sha512-<base64>` form the installer verifies. Grok's native executable is Brotli compressed; a separately
 pinned Node distribution is downloaded into staging solely to decompress it. Only `bin/node`
 is extracted, and staging is removed afterwards. No global package prefix or shell profile is
 changed.
@@ -44,6 +49,7 @@ Relevant publisher documentation:
 - [Grok CLI package](https://www.npmjs.com/package/@xai-official/grok)
 - [OpenCode CLI environment](https://opencode.ai/docs/cli/#environment-variables)
 - [Cursor CLI installation](https://cursor.com/docs/cli/installation)
+- [Antigravity CLI installation](https://antigravity.google/docs/install/?tab=cli)
 
 Installation is explicit and on demand. One installation or rollback runs per store at a time.
 The worker streams the download, checks the pinned digest, validates archive paths, entry kinds
@@ -67,14 +73,16 @@ have stopped. Account data is outside this tree.
 
 ## Selection, updates and presentation
 
-Settings ▸ General ▸ Agent tools exposes all five providers, their selected version, install or
+Settings ▸ General ▸ Agent tools exposes all six providers, their selected version, install or
 reinstall, previous-version restore, and an explicit external-executable picker. An external
 choice is verified before its absolute path is saved in `PreferenceStore`; it does not rewrite
 the managed receipt. Use Managed Installation switches back to a retained managed generation.
 
 Managed update checks compare against the catalog shipped in the app. A new pin therefore ships
 with a Threading release and is tested before it is offered. Claude, Grok and OpenCode receive
-their documented update-disable environment; Cursor receives `--disable-auto-update` before its
+their documented update-disable environment, and Antigravity receives its documented
+`AGY_CLI_DISABLE_AUTO_UPDATE=true` so its background self-updater cannot replace the binary inside
+a managed generation; Cursor receives `--disable-auto-update` before its
 subcommand; Codex launch commands already disable startup update checks. External selections
 keep the existing publisher update path. The terminal update planner refuses managed selections,
 so an outdated or mixed notice cannot run a vendor self-updater against a private generation.
@@ -86,7 +94,7 @@ host-only UI, with themed controls and a design-layer wrapper around the system 
 
 ## Bounds and verification
 
-The inventory is fixed at five providers. Downloads are capped at 512 MiB, archive listings at
+The inventory is fixed at six providers. Downloads are capped at 512 MiB, archive listings at
 2 MiB and 8,192 entries, expanded packages at 2 GiB, and receipts at 32 KiB. Version verification
 has a 20-second deadline and a 16 KiB output cap. File, archive, hashing, network and process work
 run on workers. Launch planning reads only cached receipts and selection preferences. Receipt

@@ -60,10 +60,12 @@ holds each pair to the other, because the failure mode is silent in both directi
 - `.nativeUI` is granted, the composer offers the surface, `ConversationViewController` has a
   transport for it, and `ProjectStore.addSession` refuses the record. **This one shipped.**
   Choosing Grok with the conversation surface created no session and reported no error.
-- `.terminalUI` is withheld — Cursor, whose two interfaces do not share a conversation store — and
+- `.terminalUI` is withheld — Cursor, whose two interfaces do not share a conversation store, and
+  Antigravity, whose two were never measured to share one — and
   some surface still offers the Original UI choice, or `AgentLauncher` still builds a terminal
   command for it. The clamp in `AgentSession.resolvedNativeSurface` and the throw in
-  `AgentLauncher.plan(for:in:)` are the two halves; `CursorACPProfileTests` holds both.
+  `AgentLauncher.plan(for:in:)` are the two halves; `CursorACPProfileTests` and
+  `AntigravityACPProfileTests` each hold both.
 - `.headlessResearch` is granted, but `AgentLauncher.settingsResearchCommand` has no line for
   the runtime — the settings search's Ask AI button offers a provider it cannot run. The
   pairing test in `AgentLaunchQuotingTests` holds the claim to the delivery; the launch line
@@ -1223,7 +1225,8 @@ it was not, and nothing reports a variable that should have been dropped. The on
 launch reaches an account other than the default. Reading it off `AgentKind` means a new runtime
 arrives already covered. It is `String?`, because a login does not have to live in a directory:
 Cursor's is in the system keychain, and pointing either `CURSOR_DATA_DIR` or `XDG_CONFIG_HOME` at
-an empty directory still reports `authenticated`. Nil is the honest answer there, and it keeps an
+an empty directory still reports `authenticated`. Antigravity's login is in the macOS keychain
+too. Nil is the honest answer there, and it keeps an
 inert invented name out of the one place this filter reads to decide what *not* to strip. What the terminal path adds on top of this — the colour and pager claims,
 which are about a stream rather than a run — is in [`themes.md`](themes.md).
 
@@ -1427,6 +1430,13 @@ launch in any directory stops on a modal workspace-trust gate that ACP never rai
 prompt is an operand with the same leading-dash hazard as Claude's and Codex's
 (`error: unknown option '- item one'`, fixed by `--`). The full record is §11 of
 [the archived Cursor ACP measurements](../archive/research/CURSOR_ACP_FINDINGS.md).
+
+**Antigravity has no terminal contract either, for want of a measurement.** Whether `agy`'s TUI
+and `agy acp` can open each other's conversation ids was not measured, and a surface switch that
+guessed could lose the chat, so Antigravity takes the same boundary as Cursor:
+no `.terminalUI`, sessions clamped to Native, and `AgentLauncher.plan(for:in:)` throws
+`unsupportedTerminalConversation(.antigravity)`. The record is
+[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md).
 
 Grok's terminal contract was measured against 0.2.118. A fresh TUI launch is
 `grok --session-id <uuid> -- <opening>` and a later launch is `grok --resume <uuid>` with no
@@ -2792,7 +2802,7 @@ Claude id. The child's account was resolved by the manager's login name against 
 A child on another runtime now starts on the login a new chat there would (the project's
 ordered logins, else the provider's preferred one) with that runtime's defaults. Permission mode
 is the shared vocabulary and the grant's ceiling, so it carries wherever the child's runtime has
-modes. A runtime without account routing (Grok, OpenCode, Cursor) starts on its standard login
+modes. A runtime without account routing (Grok, OpenCode, Cursor, Antigravity) starts on its standard login
 without a usage check. Before this, every spawn of one was refused, because `resolveAccount`
 found no discovered logins. Naming an account for one is refused, as is asking for a surface the
 runtime lacks. The native surface is the default only where the runtime has one.

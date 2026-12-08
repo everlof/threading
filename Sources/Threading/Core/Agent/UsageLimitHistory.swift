@@ -8,6 +8,7 @@ enum UsageLimitSampleSource: String, Codable, Sendable {
     case grokRuntime
     case openCodeRuntime
     case cursorRuntime
+    case antigravityRuntime
 }
 
 enum UsageLimitResetCause: String, Codable, Sendable {

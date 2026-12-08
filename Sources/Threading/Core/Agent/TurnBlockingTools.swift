@@ -47,6 +47,10 @@ enum TurnBlockingTools {
             // fired in any measured turn, and Threading registers no handler for it, so no
             // Cursor turn can be waiting on one. Their sessions keep the behaviour they have.
             return []
+        case .antigravity:
+            // None in `agy` 1.5.26: it asks through ACP elicitation, which Threading does not
+            // advertise, so its questions arrive as ordinary chat text rather than a tool call.
+            return []
         }
     }
 }

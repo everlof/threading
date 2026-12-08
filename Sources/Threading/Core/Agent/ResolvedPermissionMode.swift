@@ -189,7 +189,7 @@ struct ResolvedPermissionMode: Equatable {
                 )
             )
 
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }

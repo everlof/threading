@@ -33,6 +33,14 @@ enum PreSessionComposerCatalog {
                 policy: CursorACPComposerCatalog.policy,
                 usesNativeUI: usesNativeUI
             )
+        case .antigravity:
+            acpExpectations(
+                names: antigravityNames,
+                aliases: [:],
+                describing: antigravityDescription(for:),
+                policy: AntigravityACPComposerCatalog.policy,
+                usesNativeUI: usesNativeUI
+            )
         case .openCode:
             openCode()
         }
@@ -316,6 +324,32 @@ enum PreSessionComposerCatalog {
         case "split-to-prs": L10n.string("Split the current work into small reviewable PRs")
         case "statusline": L10n.string("Configure a custom status line in the CLI")
         case "update-cli-config": L10n.string("View and change the Cursor CLI configuration")
+        default: L10n.string("Availability is checked when the agent starts")
+        }
+    }
+
+    // MARK: - Antigravity
+
+    /// The built-in commands `agy` 1.5.26 pushed on 2026-12-08, without its bundled guide and
+    /// customization skills. The live update augments and replaces these after launch.
+    private static let antigravityNames: Set<String> = [
+        "boost", "browser", "compact", "goal", "grill-me", "learn", "plan", "schedule", "swarm",
+        "teamwork"
+    ]
+
+    /// Shortened from the `available_commands_update` Antigravity pushed on 2026-12-08.
+    private static func antigravityDescription(for name: String) -> String {
+        switch name {
+        case "boost": L10n.string("Run the Boost multi-agent orchestrator on a complex task")
+        case "browser": L10n.string("Hand a web task to a browser agent")
+        case "compact": L10n.string("Summarize the conversation to free up context")
+        case "goal": L10n.string("Keep working until the given goal is finished")
+        case "grill-me": L10n.string("Interview me to align on a plan")
+        case "learn": L10n.string("Capture reusable skills or rules from recent work")
+        case "plan": L10n.string("Plan carefully before executing a task")
+        case "schedule": L10n.string("Run an instruction on a schedule or as a timer")
+        case "swarm": L10n.string("Run several agents in parallel on one task")
+        case "teamwork": L10n.string("Have a team of agents tackle a large project")
         default: L10n.string("Availability is checked when the agent starts")
         }
     }

@@ -20,7 +20,7 @@ enum AgentStartupSpeed: String, CaseIterable {
         switch kind {
         case .claude: claudePersistenceKey
         case .codex: codexPersistenceKey
-        case .grok, .openCode, .cursor: nil
+        case .grok, .openCode, .cursor, .antigravity: nil
         }
     }
 

@@ -35,7 +35,7 @@ enum TranscriptResumeHealth {
         switch kind {
         case .codex:
             return CodexRolloutHealth.verdict(for: url)
-        case .claude, .grok, .openCode, .cursor:
+        case .claude, .grok, .openCode, .cursor, .antigravity:
             return .usable
         }
     }

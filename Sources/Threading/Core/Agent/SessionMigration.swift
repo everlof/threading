@@ -664,10 +664,11 @@ enum ConversationContinuation {
             return SessionMigration.sourceTranscript(for: session, in: project) != nil
         case .grok, .openCode:
             return session.resumeState.transcriptID != nil
-        case .cursor:
-            // Neither route exists: Cursor writes no transcript Threading can read, and its CLI
-            // has no export command. Its history is only recoverable by asking the CLI to replay
-            // it over ACP into a live session, which is not a snapshot a frozen handoff can hold.
+        case .cursor, .antigravity:
+            // Neither route exists: Cursor and Antigravity write no transcript Threading can read,
+            // and neither CLI has an export command. Their history is only recoverable by asking
+            // the CLI to replay it over ACP into a live session, which is not a snapshot a frozen
+            // handoff can hold.
             // A Cursor conversation is still a valid *destination*.
             return false
         }
@@ -977,6 +978,11 @@ enum ConversationHandoffCapture {
                     message: "Cursor conversations cannot be exported for continuation."
                 ))
 
+            case .antigravity:
+                current = .failure(.init(
+                    message: "Antigravity conversations cannot be exported for continuation."
+                ))
+
             case .grok, .openCode:
                 guard let transcriptID else {
                     current = .failure(.init(
@@ -1080,7 +1086,7 @@ enum ConversationHandoffCapture {
                 return .success((segments, false))
             case .openCode:
                 return .success((try openCodeSegments(from: data), false))
-            case .claude, .codex, .cursor:
+            case .claude, .codex, .cursor, .antigravity:
                 return .failure(.init(message: "This runtime uses its transcript directly."))
             }
         } catch {
@@ -1123,7 +1129,7 @@ enum ConversationHandoffCapture {
         case .openCode:
             command.append(word: "export")
             command.append(word: transcriptID.rawValue)
-        case .claude, .codex, .cursor:
+        case .claude, .codex, .cursor, .antigravity:
             throw ConversationContinuation.ContinuationError(
                 message: "This runtime does not use the export adapter."
             )
@@ -1139,7 +1145,7 @@ enum ConversationHandoffCapture {
             standardOutput = try FileHandle(forWritingTo: output)
         case .grok:
             standardOutput = nil
-        case .claude, .codex, .cursor:
+        case .claude, .codex, .cursor, .antigravity:
             throw ConversationContinuation.ContinuationError(
                 message: "This runtime does not use the export adapter."
             )

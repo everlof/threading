@@ -40,7 +40,9 @@ Consumption graph out of the first viewport:
 - `AccountUsageService` remains the authority for live provider windows. The page asks discovery
   for accounts with that capability instead of switching on provider names. Claude and Codex have
   routable authoritative sources today; Grok and OpenCode stay visible in coverage rather than
-  acquiring invented limit data.
+  acquiring invented limit data. Antigravity is not wired yet: `agy usage --json` returns
+  five-hour and weekly quota windows per model group, but the runtime claims no `.accounts`, so
+  the service has no Antigravity account to read.
 
 `AccountUsageFleetView` is shared with the toolbar's Option-click popover. It orders the logins
 by the name each row prints and summarizes ready, constrained and unknown accounts plus the out
@@ -427,7 +429,8 @@ parser, so an adapter fix reaches both (see
 the app stays in the app: `TranscriptUsageService`, `UsageLedgerBuilder`, `UsageLedgerIndex`,
 the scan caches, account discovery and the views. The package names runtimes with its own
 `UsageRuntime`, whose raw values and display names are persisted in every `UsageOrigin` and are
-pinned equal to `AgentKind`'s by `UsageLedgerTests` in the app. Adapter, pricing and reader tests
+pinned equal to `AgentKind`'s by `UsageLedgerTests` in the app; its `antigravity` case, named
+"Antigravity", bills a direct route to provider id `google`. Adapter, pricing and reader tests
 run with `swift test --package-path Packages/ThreadingUsage` (and in `scripts/ci.sh`).
 
 Runtime and biller are different axes. An OpenCode session routed through OpenRouter is stored as

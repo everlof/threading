@@ -16,7 +16,7 @@ enum TranscriptReplayFormat: CaseIterable, Sendable {
         switch kind {
         case .claude: self = .claude
         case .codex: self = .codex
-        case .grok, .openCode, .cursor: return nil
+        case .grok, .openCode, .cursor, .antigravity: return nil
         }
     }
 

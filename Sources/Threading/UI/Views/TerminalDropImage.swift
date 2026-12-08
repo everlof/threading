@@ -39,6 +39,9 @@ enum TerminalDropReader: Equatable {
             // Its ACP handshake does advertise `promptCapabilities.image: true`, but that is a
             // *prompt* content block rather than a pasted path, and this reader is about paths.
             return nil
+        case .agent(.antigravity):
+            // Native-only too, for the same reason: no terminal of its sessions takes a drop.
+            return nil
         }
     }
 }

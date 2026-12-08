@@ -618,7 +618,8 @@ final class PrivacyPreferencesViewController: NSViewController {
                 help: SettingsUI.help(
                     "Update checks reach release sources",
                     "Once a day, Threading asks GitHub about the app, npm about installed Claude, "
-                        + "Codex, Grok and OpenCode tools, and cursor.com about installed Cursor. "
+                        + "Codex, Grok and OpenCode tools, cursor.com about installed Cursor, and "
+                        + "Google's release manifest about installed Antigravity. "
                         + "The app request carries the version you are on and your macOS version, "
                         + "the way any download does. The agent requests include no account, "
                         + "project, session or installed version. Neither carries an identifier "

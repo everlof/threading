@@ -21,14 +21,15 @@ codex --version
 grok --version
 opencode --version
 cursor-agent --version
+agy --version
 ```
 
 Authentication remains with the provider CLI. If a command asks you to sign
-in, complete that flow before returning to the app. You only need one
-supported provider to begin, and the available native controls differ by
-runtime. On first launch, the welcome tour checks which of the five commands
-your login shell can reach and shows the install command for any that are
-missing.
+in, complete that flow before returning to the app; for Antigravity, run `agy`
+once and sign in with Google. You only need one supported provider to begin,
+and the available native controls differ by runtime. On first launch, the
+welcome tour checks which of the six commands your login shell can reach and
+shows the install command for any that are missing.
 
 ## 2. Open a project folder
 

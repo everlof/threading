@@ -62,6 +62,8 @@ enum AgentLauncher {
             (command, resumeState) = openCodeCommand(for: session, prompt: initialPrompt)
         case .cursor:
             throw AgentLaunchPlanningError.unsupportedTerminalConversation(.cursor)
+        case .antigravity:
+            throw AgentLaunchPlanningError.unsupportedTerminalConversation(.antigravity)
         }
 
         var route = routed(command, for: session, brokersPermissions: brokersTerminalRun(session),
@@ -147,6 +149,8 @@ enum AgentLauncher {
             return grokStreamPlan(for: session, in: executionProject)
         case .cursor:
             return cursorStreamPlan(for: session, in: executionProject)
+        case .antigravity:
+            return antigravityStreamPlan(for: session, in: executionProject)
         case .openCode:
             throw AgentLaunchPlanningError.unsupportedNativeConversation(.openCode)
         }
@@ -446,7 +450,7 @@ enum AgentLauncher {
             command.append(word: "app-server")
             command.append(flag: "--listen", value: "stdio://")
             return (command, command, session.resumeState)
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             throw RemoteAgentLaunchError.unsupportedAgent(session.kind)
         }
     }
@@ -565,6 +569,24 @@ enum AgentLauncher {
             in: project.folderPath,
             resumeState: session.resumeState,
             environmentOverrides: AgentDefaults.cursorLaunchEnvironment
+        )
+    }
+
+    /// Antigravity serves the same protocol from `agy acp`. Like Cursor's, the line is the
+    /// executable and the subcommand: the session carries cwd, MCP servers, model and thinking
+    /// level over the wire, and the managed store adds the update opt-out.
+    ///
+    /// No browser override: measured unauthenticated, `session/new` answers
+    /// `-32000 Authentication required` without reaching for a browser, and Threading never
+    /// sends ACP `authenticate`.
+    private static func antigravityStreamPlan(
+        for session: AgentSession,
+        in project: Project
+    ) -> AgentLaunchPlan {
+        launchPlan(
+            route: routed(ACPLaunchCommand.antigravity(), for: session),
+            in: project.folderPath,
+            resumeState: session.resumeState
         )
     }
 
@@ -736,7 +758,7 @@ enum AgentLauncher {
             command.append(flag: "--json")
             command.append(flag: AgentDefaults.codexSkipGitRepoCheckFlag)
 
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             // `.headlessResearch` is not granted here; the guard above already refused.
             return nil
         }
@@ -807,7 +829,7 @@ enum AgentLauncher {
             command.append(word: "exec")
             command.append(flag: AgentDefaults.codexSkipGitRepoCheckFlag)
 
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             // `.anchoredUsageWindow` is not granted here; the guard above already refused.
             return nil
         }
@@ -887,7 +909,7 @@ enum AgentLauncher {
                 )
             }
 
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             // Do not rewrite any of these runtimes' persistent configuration. OpenCode's TUI
             // server has a dynamic MCP endpoint, but Threading does not own that server
             // lifecycle yet; Grok's equivalent per-TUI contract remains unmeasured. Grok and
@@ -1361,7 +1383,7 @@ enum AgentLauncher {
                 string: effort,
                 to: &command
             )
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             break
         }
     }

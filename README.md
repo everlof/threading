@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Keep every coding session in one place.</strong><br>
-  A native Mac app for running Claude Code, Codex, Grok, OpenCode and Cursor side by side.
+  A native Mac app for running Claude Code, Codex, Grok, OpenCode, Cursor and Antigravity side by side.
 </p>
 
 <p align="center">
@@ -49,8 +49,8 @@ as it does anywhere else.
   one search field over projects, chats, transcripts and files — on the Mac and on the iPhone.
 - **Sessions can talk to each other.** A manager session can list the project's other chats and
   send them work.
-- **Chat (experimental)** draws the conversation natively for Claude Code, Codex, Grok and Cursor:
-  tool calls, diffs and permission requests as real UI rather than terminal text.
+- **Chat (experimental)** draws the conversation natively for Claude Code, Codex, Grok, Cursor and
+  Antigravity: tool calls, diffs and permission requests as real UI rather than terminal text.
 
 ### Review beside the agent
 
@@ -178,7 +178,7 @@ flowchart TB
     subgraph MAC["💻 Your Mac"]
         APP["<b>Threading.app</b><br/>sidebar · terminals · Git Review · browser<br/>agent tools (MCP) · Remote Access<br/><i>+ proxy, Simulator and extension helpers</i>"]
         DAEMONS["<b>launchd daemons</b><br/>threading-ptyd · optional, keeps chats alive after quit<br/>threading-triggerd · wakes automations"]
-        AGENTS["<b>Agent CLIs</b> · one per chat<br/>claude · codex · grok · opencode · cursor-agent"]
+        AGENTS["<b>Agent CLIs</b> · one per chat<br/>claude · codex · grok · opencode · cursor-agent · agy"]
         APP <-->|"starts · tools + hooks"| AGENTS
         APP <--> DAEMONS
         DAEMONS -.->|"or hosts"| AGENTS

@@ -117,7 +117,7 @@ struct ComposerModelCatalog: Sendable {
             options = AgentDefaults.claudeModels.map {
                 ProviderModelCatalog.claudeOption(identifier: $0, displayName: ModelName.display(for: $0))
             } + ProviderModelCatalog.additionalModels(inClaudeState: state)
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return .empty
         }
         var models: [AgentModelOption] = []

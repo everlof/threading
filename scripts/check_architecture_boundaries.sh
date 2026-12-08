@@ -438,7 +438,7 @@ fi
 # first pattern to catch, and had put the Usage report's real constraint — a reader that knows
 # only Claude's transcript layout — a file away from the code that causes it.
 if rg -n \
-  '([Kk]ind\s*[!=]=\s*\.(claude|codex|grok|openCode)\b|\.(claude|codex|grok|openCode)\s*[!=]=\s*[A-Za-z_][A-Za-z0-9_.]*[Kk]ind\b|\$[0-9]\s*[!=]=\s*\.(claude|codex|grok|openCode)\b)' \
+  '([Kk]ind\s*[!=]=\s*\.(claude|codex|grok|openCode|cursor|antigravity)\b|\.(claude|codex|grok|openCode|cursor|antigravity)\s*[!=]=\s*[A-Za-z_][A-Za-z0-9_.]*[Kk]ind\b|\$[0-9]\s*[!=]=\s*\.(claude|codex|grok|openCode|cursor|antigravity)\b)' \
   "${repository_directory}/Sources/Threading" \
   --glob '*.swift' \
   --glob '!**/Models/AgentSession.swift'; then

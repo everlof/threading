@@ -849,7 +849,7 @@ final class TranscriptUsageService {
                         hasPendingOutcome: hasPendingOutcome,
                         forceRefresh: force || hasPendingOutcome
                     )
-                case .claude, .codex, .grok, .cursor:
+                case .claude, .codex, .grok, .cursor, .antigravity:
                     return nil
                 }
             }
@@ -983,6 +983,7 @@ final class TranscriptUsageService {
             case .openCode: detail = "No resumable OpenCode sessions are known to Threading yet."
             case .claude, .codex: detail = "No transcript source was found."
             case .cursor: detail = "Cursor reports no usage over its protocol."
+            case .antigravity: detail = "Antigravity's quota is not read by Threading yet."
             }
             return (runtime.rawValue, UsageSourceCoverage(
                 runtimeID: runtime.rawValue,
@@ -1024,7 +1025,7 @@ final class TranscriptUsageService {
                 files = CodexUsageAdapter.rollouts(inAccountAt: source.path)
                     .sorted { $0.path < $1.path }
                 parserID = UsageScanCacheDefaults.codexParserID
-            case .grok, .openCode, .cursor:
+            case .grok, .openCode, .cursor, .antigravity:
                 files = []
                 parserID = "unused"
             }
@@ -1038,7 +1039,7 @@ final class TranscriptUsageService {
             guard let runtime = AgentKind(rawValue: source.runtimeID) else { return false }
             switch runtime {
             case .openCode: return true
-            case .claude, .codex, .grok, .cursor: return false
+            case .claude, .codex, .grok, .cursor, .antigravity: return false
             }
         }
         reporter.begin(totalSources: pending.count + pendingExports.count)
@@ -1073,7 +1074,7 @@ final class TranscriptUsageService {
                                 accountID: account.accountID,
                                 accountName: account.accountName
                             )
-                        case .grok, .openCode, .cursor:
+                        case .grok, .openCode, .cursor, .antigravity:
                             return []
                         }
                     }

@@ -482,11 +482,15 @@ onboarding and Settings names every supported agent while keeping each sign-in b
 - Cursor's `agent login` writes its token to the system Keychain. Measured `CURSOR_DATA_DIR` and
   `XDG_CONFIG_HOME` overrides do not move it, so Threading has no alternate home to route and uses
   that one Mac login.
+- Antigravity signs in when the user runs `agy` once on the Mac (or `agy acp --login`) and
+  chooses Google. The credential lives in the macOS Keychain, so there is likewise nothing for
+  `env` routing to point at: no `.accounts`, and its row reads "Run agy once on this Mac and sign
+  in with Google. Threading uses that login." under Cursor's owner label, "Mac login".
 - OpenCode provider credentials and session data are shared while `OPENCODE_CONFIG_DIR` redirects
   configuration only, so it is not presented as a Threading multi-account agent. OpenRouter
   authentication and provider selection stay inside OpenCode (`/connect` and `/models`).
 
-Only Claude Code and Codex rows receive **Add Login**. The other three use ordinary explanatory
+Only Claude Code and Codex rows receive **Add Login**. The other four use ordinary explanatory
 status text rather than disabled controls, which would falsely present missing behavior as a
 temporary state.
 

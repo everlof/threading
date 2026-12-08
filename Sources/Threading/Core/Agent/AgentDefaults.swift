@@ -34,6 +34,14 @@ enum AgentDefaults {
         "NO_OPEN_BROWSER": "1"
     ]
 
+    /// Google's documented command name. The managed archive's executable is `antigravity`; the
+    /// launch word stays `agy` so the managed store and an external `agy` resolve the same way.
+    static let antigravityExecutable = "agy"
+
+    /// Starts Antigravity's Agent Client Protocol stdio server. Like Cursor's, the session carries
+    /// its cwd, MCP servers, model and thinking level over the wire.
+    static let antigravityACPSubcommand = "acp"
+
     static let claudeModelFlag = "--model"
     static let codexModelFlag = "--model"
     static let grokModelFlag = "--model"

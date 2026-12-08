@@ -194,7 +194,7 @@ enum SettingsSearchResearch {
             command.append(word: AgentDefaults.codexExecutable)
             command.append(word: "login")
             command.append(word: "status")
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return false
         }
 
@@ -215,7 +215,7 @@ enum SettingsSearchResearch {
             return (try? JSONDecoder().decode(Status.self, from: result.output))?.loggedIn == true
         case .codex:
             return true
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return false
         }
     }
@@ -263,7 +263,7 @@ enum SettingsSearchResearch {
             return claudeResultEnvelope(fromOutput: output)
         case .codex:
             return CommitMessageComposer.finalAgentMessage(fromJSONL: output)
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }

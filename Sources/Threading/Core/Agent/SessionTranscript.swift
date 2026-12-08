@@ -53,7 +53,7 @@ enum SessionTranscript {
         switch kind {
         case .codex:
             return true
-        case .claude, .grok, .openCode, .cursor:
+        case .claude, .grok, .openCode, .cursor, .antigravity:
             return false
         }
     }

@@ -10,9 +10,10 @@ order: 40
 The experimental Chat view turns a provider's event stream into a native
 transcript. Your messages, agent responses, tool activity, questions,
 permissions, and delegation each get their own presentation. Chat is
-available for Claude Code, Codex, Grok, and Cursor sessions; Cursor sessions
-use only Chat, and OpenCode sessions use only the terminal. The provider TUI
-remains the established interface for the others.
+available for Claude Code, Codex, Grok, Cursor, and Antigravity sessions;
+Cursor and Antigravity sessions use only Chat, and OpenCode sessions use only
+the terminal. The provider TUI remains the established interface for the
+others.
 
 ## Conversations
 
@@ -43,6 +44,9 @@ command or the diff, one request at a time. Reading and searching pass without
 asking. Codex Chat runs sandboxed with `workspace-write` instead of asking:
 operations that need more fail, so use the Terminal surface when a task needs
 Codex's interactive approvals. Cursor asks before it runs a shell command.
+Antigravity asks before every call to one of the app's tools and offers no
+lasting approval of its own for them; a standing rule belongs in your own
+`agy` permission settings.
 
 Approve only when the displayed action and scope match your intent. Declining
 a request returns control to the agent so it can explain, narrow, or change

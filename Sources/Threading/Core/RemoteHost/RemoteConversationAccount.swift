@@ -57,7 +57,7 @@ struct RemoteConversationAccount: Sendable {
             key = "CODEX_HOME"
             defaultDirectory = ".codex"
             file = "auth.json"
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             throw RemoteAgentLaunchError.unsupportedAgent(account.provider)
         }
         guard reuse else {
@@ -77,7 +77,7 @@ struct RemoteConversationAccount: Sendable {
         switch provider {
         case .claude: lines.append("unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN")
         case .codex: lines.append("unset OPENAI_API_KEY CODEX_API_KEY")
-        case .grok, .openCode, .cursor: return nil
+        case .grok, .openCode, .cursor, .antigravity: return nil
         }
         guard let spec = provider.longLivedToken else { return lines.joined(separator: "\n") }
         let tokenFile = ShellCommand(word: directory + "/threading-login-token").source
@@ -106,7 +106,7 @@ struct RemoteConversationAccount: Sendable {
             try RemoteClaudeLoginRecovery.prepare(directory: directory, context: context, runner: runner) {
                 try Self.credentials(for: account)
             }
-        case .claude, .codex, .grok, .openCode, .cursor:
+        case .claude, .codex, .grok, .openCode, .cursor, .antigravity:
             try prepareCredentialFile(account: account, token: token, context: context, runner: runner)
         }
         switch account.provider {
@@ -119,7 +119,7 @@ struct RemoteConversationAccount: Sendable {
             let result = try runner.run(on: context.destination, command: "sh -s", input: .data(Data(script.utf8)),
                                         extraOptions: [], timeout: 30)
             guard result.succeeded else { throw RemoteConversationFailure.credentialTransfer }
-        case .codex, .grok, .openCode, .cursor:
+        case .codex, .grok, .openCode, .cursor, .antigravity:
             break
         }
     }
@@ -236,7 +236,7 @@ struct RemoteConversationAccount: Sendable {
                 }
                 bytes = file
             }
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             throw RemoteAgentLaunchError.unsupportedAgent(account.provider)
         }
         return try validatedCredentials(bytes, provider: account.provider)
@@ -260,7 +260,7 @@ struct RemoteConversationAccount: Sendable {
             let hasKey = (object["OPENAI_API_KEY"] as? String)?.isEmpty == false
             guard hasOAuth || hasKey else { throw RemoteConversationFailure.credentialsUnavailable(provider) }
             result = object.filter { ["auth_mode", "OPENAI_API_KEY", "tokens", "last_refresh"].contains($0.key) }
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             throw RemoteAgentLaunchError.unsupportedAgent(provider)
         }
         return try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
@@ -311,7 +311,7 @@ enum RemoteConversationFailure: LocalizedError {
                 return L10n.string("The selected Claude login could not be read. Reconnect it in Agents & Accounts, then try again.")
             case .codex:
                 return L10n.string("The selected Codex login has no readable auth.json file. Reconnect it in Agents & Accounts to save a login that can be copied, then try again.")
-            case .grok, .openCode, .cursor:
+            case .grok, .openCode, .cursor, .antigravity:
                 return L10n.format("The selected %@ login could not be read.", provider.displayName)
             }
         case .credentialTransfer: return L10n.string("The login could not be stored securely on the remote host. Check that the remote account can write to its home folder, then try again.")

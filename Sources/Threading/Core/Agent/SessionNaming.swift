@@ -275,7 +275,7 @@ enum SessionNaming {
                 reading = .claude(request)
             case .codex:
                 reading = .codex(transcriptID, account)
-            case .grok, .openCode, .cursor:
+            case .grok, .openCode, .cursor, .antigravity:
                 return
             }
             let directory = ProjectStore.shared.workingDirectory(forSessionID: sessionID)
@@ -328,7 +328,7 @@ enum SessionNaming {
             for session in project.sessions where session.kind.supports(.providerTitleMetadata) {
                 switch session.kind {
                 case .codex: break
-                case .claude, .grok, .openCode, .cursor: continue
+                case .claude, .grok, .openCode, .cursor, .antigravity: continue
                 }
                 guard let transcriptID = session.resumeState.transcriptID else { continue }
                 sessionsByHandle[session.accountHandle, default: []].append(

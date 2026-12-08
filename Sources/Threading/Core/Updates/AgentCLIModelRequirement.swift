@@ -41,6 +41,7 @@ extension AgentKind {
         case .grok: address = "https://docs.x.ai/build/overview"
         case .openCode: address = "https://opencode.ai/docs/"
         case .cursor: address = "https://cursor.com/docs/cli/installation"
+        case .antigravity: address = "https://antigravity.google/docs/install/?tab=cli"
         }
         return URL(string: address)!
     }

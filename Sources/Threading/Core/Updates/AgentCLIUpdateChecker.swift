@@ -6,10 +6,12 @@ import Foundation
 ///
 /// Four runtimes publish an official npm package. Cursor's native installer is itself the
 /// installer manifest: it pins the build directory and download URL that a fresh install receives.
-/// Both are small, public, credential-free reads.
+/// Antigravity's installer reads a per-platform JSON manifest whose `version` names the release.
+/// All three are small, public, credential-free reads.
 enum AgentCLIReleaseSource: Equatable, Sendable {
     case npm(packageName: String)
     case cursorInstaller
+    case antigravityManifest
 
     var url: URL {
         let string: String
@@ -18,6 +20,8 @@ enum AgentCLIReleaseSource: Equatable, Sendable {
             string = "https://registry.npmjs.org/\(packageName)/latest"
         case .cursorInstaller:
             string = "https://cursor.com/install"
+        case .antigravityManifest:
+            string = AgentCLIUpdateDefaults.antigravityManifestURL
         }
         guard let url = URL(string: string) else {
             preconditionFailure("Authored agent release URL is invalid: \(string)")
@@ -27,7 +31,9 @@ enum AgentCLIReleaseSource: Equatable, Sendable {
 
     func latestVersion(in data: Data) throws -> String {
         switch self {
-        case .npm:
+        // The npm `latest` document and Antigravity's manifest both name the release in a
+        // top-level `version` string; neither decoder reads anything else.
+        case .npm, .antigravityManifest:
             let response: NPMLatestPackageResponse
             do {
                 response = try JSONDecoder().decode(NPMLatestPackageResponse.self, from: data)
@@ -142,6 +148,16 @@ extension AgentKind {
                 versionArguments: ["--version"],
                 source: .cursorInstaller,
                 comparison: .datedBuild,
+                updateArguments: ["update"]
+            )
+        case .antigravity:
+            return AgentCLIUpdateDefinition(
+                id: rawValue,
+                displayName: displayName,
+                executable: executableName,
+                versionArguments: ["--version"],
+                source: .antigravityManifest,
+                comparison: .semantic,
                 updateArguments: ["update"]
             )
         }
@@ -835,4 +851,7 @@ private enum AgentCLIUpdateDefaults {
     static let userAgent = "Threading-Agent-CLI-Update-Check"
     static let cursorBuildDirectoryAssignment = "FINAL_DIR="
     static let shellDeclarationPrefixes = ["export ", "readonly "]
+    /// The manifest `https://antigravity.google/cli/install.sh` reads for Apple Silicon Macs.
+    static let antigravityManifestURL =
+        "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json"
 }

@@ -182,6 +182,11 @@ enum AgentPermissionMode: String, Codable, CaseIterable, Sendable {
             // six, and its ACP subcommand takes no flags at all. It claims no
             // `.permissionModes`, so this is the belt-and-braces answer.
             return []
+
+        case .antigravity:
+            // `default`/`accept-edits`/`auto`/`plan` are ACP session modes, and `agy acp` takes
+            // no mode flag. Like Cursor, it claims no `.permissionModes`.
+            return []
         }
     }
 
@@ -231,7 +236,7 @@ enum AgentPermissionMode: String, Codable, CaseIterable, Sendable {
                 return nil
             }
 
-        case .codex, .openCode, .cursor:
+        case .codex, .openCode, .cursor, .antigravity:
             return nil
         }
     }

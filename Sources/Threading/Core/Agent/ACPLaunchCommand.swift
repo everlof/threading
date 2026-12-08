@@ -39,4 +39,12 @@ enum ACPLaunchCommand {
         command.append(word: AgentDefaults.cursorACPSubcommand)
         return command
     }
+
+    /// Antigravity serves ACP from `agy acp`. The session defaults to Gemini 4 Neon at high
+    /// thinking and reads the login `agy` cached in the keychain, so the line needs nothing else.
+    static func antigravity(executable: String = AgentDefaults.antigravityExecutable) -> ShellCommand {
+        var command = ShellCommand(word: executable)
+        command.append(word: AgentDefaults.antigravityACPSubcommand)
+        return command
+    }
 }

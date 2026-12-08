@@ -76,8 +76,9 @@ swatches is a measured fit, not a preference (four of 128 clipped the first row)
 and Threading-managed multiple-login enrollment cannot be mistaken for the same capability.
 Claude Code and Codex carry **Add Login** because their isolated-home routing and official browser
 login/status commands are measured. Grok says that its single login remains in the terminal UI;
-Cursor names `agent login` and the one Mac login it keeps in the Keychain; OpenCode names
-`/connect` and retains provider credentials itself. Those three rows are deliberately informative,
+Cursor names `agent login` and the one Mac login it keeps in the Keychain; Antigravity says to
+run `agy` once and sign in with Google, the Mac login it likewise keeps in the Keychain; OpenCode
+names `/connect` and retains provider credentials itself. Those four rows are deliberately informative,
 not disabled setup buttons that imply an unavailable action will eventually wake up.
 
 The page also presents `AgentAccountDiscovery`'s existing scan and adds the one check nothing

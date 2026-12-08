@@ -1215,16 +1215,18 @@ Observed alias labels remain owned by `ModelAliasResolutionStore`, as described 
 
 The manual surface is host-only: the host owns release sources, executable identity, requirement
 provenance, action routing and update execution. Its existing Settings rows and buttons follow
-the ordinary theme boundary. One check still performs at most six bounded local children and
-five capped requests; mounting and repainting read only the small completed report and construct
+the ordinary theme boundary. One check still performs at most seven bounded local children and
+six capped requests; mounting and repainting read only the small completed report and construct
 at most eight rows, including an update-launch failure. There is no background probe when the page appears.
 
 The same **Check for updates automatically** setting also authorizes a separate daily health
 check for installed agent TUIs. Sparkle cannot answer this question: each provider owns its tool,
 version scheme, release source and update command. `AgentKind.cliUpdateDefinition` therefore makes
-the existing exhaustive five-runtime inventory the catalog: Claude Code (`@anthropic-ai/claude-code`),
+the existing exhaustive six-runtime inventory the catalog: Claude Code (`@anthropic-ai/claude-code`),
 Codex (`@openai/codex`), Grok (`@xai-official/grok`) and OpenCode (`opencode-ai`) read their public
-npm `latest` documents; Cursor reads the version pinned by its public `cursor.com/install` script.
+npm `latest` documents; Cursor reads the version pinned by its public `cursor.com/install` script;
+Antigravity (`AgentCLIReleaseSource.antigravityManifest`) reads the `version` field of
+[Google's Apple-silicon release manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json).
 There is no authentication and no fallback source whose meaning Threading would have to guess.
 
 Local discovery uses the same login-shell path as an agent launch to capture the exported `PATH`
@@ -1250,8 +1252,8 @@ source that declares no length cannot be downloaded in full and rejected afterwa
 malformed source is logged and omitted without suppressing good answers from the others. The
 catalog is the runtime inventory itself — `AgentCLIUpdateChecker` refuses a longer one instead of
 silently truncating to it — so one daily sweep is at most one bounded login-environment child, one
-direct version child per runtime, and one small request per installed tool: six local children and
-five requests today, constant in projects, accounts, sessions, files and transcripts. There is no
+direct version child per runtime, and one small request per installed tool: seven local children and
+six requests today, constant in projects, accounts, sessions, files and transcripts. There is no
 user-data stress fixture to add for a cardinality that cannot grow with user data.
 
 `AgentCLIUpdateCoordinator` records attempts at a 24-hour cadence, cancels when the shared setting

@@ -154,6 +154,7 @@ Sources/Threading/Core/Agent/ConversationTimeline+ChartTools.swift
 Sources/Threading/Core/Agent/ACPStreamSession.swift
 Sources/Threading/Core/Agent/ACPProviderProfile.swift
 Sources/Threading/Core/Agent/ACPProviderProfile+Cursor.swift
+Sources/Threading/Core/Agent/ACPProviderProfile+Antigravity.swift
 Sources/Threading/Core/Agent/ACPProviderProfile+Grok.swift
 Sources/Threading/Core/Agent/CodexRolloutFormat.swift
 Sources/Threading/Core/Search/UniversalSearchContract.swift

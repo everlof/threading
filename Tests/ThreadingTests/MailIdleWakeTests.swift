@@ -151,7 +151,7 @@ final class MailIdleWakeTests: XCTestCase {
 
     func testOnlyLocalClaudeLaunchesOptIntoBackgroundWakeHooks() throws {
         XCTAssertTrue(AgentKind.claude.supports(.rewakingMailHooks))
-        for kind in [AgentKind.codex, .grok, .openCode, .cursor] {
+        for kind in [AgentKind.codex, .grok, .openCode, .cursor, .antigravity] {
             XCTAssertFalse(kind.supports(.rewakingMailHooks))
         }
         let session = SessionID()

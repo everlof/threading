@@ -146,7 +146,7 @@ final class TranscriptResumeHealthTests: XCTestCase {
             record(ordinal: nil),
         ])
 
-        for kind in [AgentKind.claude, .grok, .openCode, .cursor] {
+        for kind in [AgentKind.claude, .grok, .openCode, .cursor, .antigravity] {
             XCTAssertEqual(
                 TranscriptResumeHealth.verdict(for: url, kind: kind),
                 .usable,

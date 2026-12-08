@@ -178,6 +178,7 @@ public struct UsageOrigin: Codable, Equatable, Hashable, Sendable {
         case .grok: return billingProviderID == "xai"
         case .openCode: return billingProviderID == "opencode"
         case .cursor: return billingProviderID == "cursor"
+        case .antigravity: return billingProviderID == "google"
         case nil: return false
         }
     }
@@ -190,6 +191,7 @@ public struct UsageOrigin: Codable, Equatable, Hashable, Sendable {
         case .grok: billing = ("xai", "Grok")
         case .openCode: billing = ("opencode", "OpenCode")
         case .cursor: billing = ("cursor", "Cursor")
+        case .antigravity: billing = ("google", "Antigravity")
         }
         return Self(
             runtimeID: runtime.rawValue,

@@ -566,6 +566,9 @@ final class AccountUsageService {
             throw UsageFetchError.noCredential("OpenCode manages provider usage in its own TUI.")
         case .cursor:
             throw UsageFetchError.noCredential("Cursor reports no usage to Threading.")
+        case .antigravity:
+            // `agy usage --json` reports quota, but no account reaches this fetcher yet.
+            throw UsageFetchError.noCredential("Antigravity's quota is not read by Threading yet.")
         }
     }
 }

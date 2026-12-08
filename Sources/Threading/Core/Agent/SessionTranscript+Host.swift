@@ -36,7 +36,7 @@ extension SessionTranscript {
             ).map(ReadRequest.claudeStorage)
         case .codex:
             return .codexRollout(sessionID, account)
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }

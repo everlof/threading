@@ -74,7 +74,7 @@ enum AgentAccountDiscovery {
                 switch provider {
                 case .claude: return discoverClaudeAccounts(records: records)
                 case .codex: return discoverCodexAccounts(records: records)
-                case .grok, .openCode, .cursor: return []
+                case .grok, .openCode, .cursor, .antigravity: return []
                 }
             }
         }
@@ -125,7 +125,7 @@ enum AgentAccountDiscovery {
             switch provider {
             case .claude: return claudeAccounts()
             case .codex: return codexAccounts()
-            case .grok, .openCode, .cursor: return []
+            case .grok, .openCode, .cursor, .antigravity: return []
             }
         }
 

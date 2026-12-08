@@ -232,7 +232,7 @@ final class ManagedAgentRuntimeStore: @unchecked Sendable {
             // The official npm launcher adds this directory for the packaged ripgrep helper.
             return URL(fileURLWithPath: selection.executable).deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent("codex-path").path
-        case .claude, .grok, .openCode, .cursor: return nil
+        case .claude, .grok, .openCode, .cursor, .antigravity: return nil
         }
     }
 
@@ -243,13 +243,15 @@ final class ManagedAgentRuntimeStore: @unchecked Sendable {
         case .grok: return ["GROK_DISABLE_AUTOUPDATER": "1"]
         case .openCode: return ["OPENCODE_DISABLE_AUTOUPDATE": "true"]
         case .cursor: return [:] // The pinned client exposes an argv switch, not an env setting.
+        // Its background self-updater would otherwise replace the binary inside this generation.
+        case .antigravity: return ["AGY_CLI_DISABLE_AUTO_UPDATE": "true"]
         }
     }
 
     static func managedArguments(for kind: AgentKind) -> [String] {
         switch kind {
         case .cursor: return ["--disable-auto-update"]
-        case .claude, .codex, .grok, .openCode: return []
+        case .claude, .codex, .grok, .openCode, .antigravity: return []
         }
     }
 

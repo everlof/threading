@@ -26,6 +26,7 @@ final class AgentCLIUpdateCheckerTests: XCTestCase {
                 ["update"],
                 ["update"],
                 ["upgrade"],
+                ["update"],
                 ["update"]
             ]
         )
@@ -90,6 +91,22 @@ final class AgentCLIUpdateCheckerTests: XCTestCase {
             try AgentCLIReleaseSource.cursorInstaller.latestVersion(in: Data(script.utf8)),
             "2026.08.11-e8db854"
         )
+    }
+
+    /// Google's manifest as measured on 2026-12-08: the release is its `version`, and the URL and
+    /// digest beside it are the installer's business, not the update check's.
+    func testAntigravitySourceReadsTheManifestVersion() throws {
+        let manifest = """
+        {
+          "version": "1.5.26",
+          "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-5842117080252416/darwin-arm/cli_mac_arm64.tar.gz",
+          "sha512": "b284b807fe754bd6bf8902077bf1584cce979553663759337aa2c7e6519ffc5032f004c7a4e87bc63d18e7f885fb8fc5befb720801a12210cdda9c236c0ec162"
+        }
+        """
+        let source = AgentCLIReleaseSource.antigravityManifest
+        XCTAssertEqual(try source.latestVersion(in: Data(manifest.utf8)), "1.5.26")
+        XCTAssertEqual(source.url.host, "antigravity-cli-auto-updater-974169037036.us-central1.run.app")
+        XCTAssertThrowsError(try source.latestVersion(in: Data(#"{"url":"https://example.com"}"#.utf8)))
     }
 
     // MARK: - Complete check

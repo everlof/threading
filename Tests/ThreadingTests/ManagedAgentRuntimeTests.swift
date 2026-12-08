@@ -203,9 +203,43 @@ final class ManagedAgentRuntimeTests: XCTestCase {
         XCTAssertFalse(entries.contains { $0.hasPrefix(".staging-") })
     }
 
+    /// Antigravity's archive is the bare executable. The npm-style strip of one leading component
+    /// would discard it, and its version check must already run with the update opt-out set —
+    /// the fixture prints a version only when both hold.
+    func testAntigravityFlatArchiveInstallsItsBareExecutableWithUpdatesDisabled() async throws {
+        let package = root.appendingPathComponent("flat")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try writeExecutable(
+            "#!/bin/sh\n[ \"$AGY_CLI_DISABLE_AUTO_UPDATE\" = true ] && [ \"$1\" = --version ] && echo 1.5.26\n",
+            to: package.appendingPathComponent("antigravity")
+        )
+        let archive = root.appendingPathComponent("flat.tar.gz")
+        let result = try BoundedChildProcess.run(executable: "/usr/bin/tar",
+                                                arguments: ["-czf", archive.path, "-C", package.path, "antigravity"],
+                                                timeout: 3, maximumOutputBytes: 4096)
+        XCTAssertEqual(result.termination, .exited(0))
+        let digest = "sha512-" + Data(SHA512.hash(data: try Data(contentsOf: archive))).base64EncodedString()
+        let release = ManagedAgentRelease(kind: .antigravity, version: "1.5.26", executable: "antigravity",
+                                          archiveURL: URL(string: "https://example.invalid/agy.tar.gz")!,
+                                          integrity: digest)
+        XCTAssertEqual(release.archiveStripComponents, 0)
+        XCTAssertEqual(ManagedAgentCatalog.release(for: .cursor).archiveStripComponents, 1)
+
+        let installer = ManagedAgentInstaller(store: store, download: { _, destination in
+            try FileManager.default.copyItem(at: archive, to: destination)
+        })
+        try await installer.install(release)
+
+        let selection = store.selection(for: .antigravity)
+        XCTAssertEqual(selection.version, "1.5.26")
+        XCTAssertTrue(selection.executable.hasSuffix("/antigravity"))
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: selection.executable))
+        XCTAssertEqual(store.resolve(ShellCommand(word: "agy")).environment["AGY_CLI_DISABLE_AUTO_UPDATE"], "true")
+    }
+
     func testAllPinnedPublisherArtifactsInstallAndLaunchWithoutGlobalRuntime() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["THREADING_MANAGED_AGENT_LIVE_TESTS"] == "1",
-                          "Opt in to downloading and launching the five pinned publisher clients")
+                          "Opt in to downloading and launching the six pinned publisher clients")
         let installer = ManagedAgentInstaller(store: store)
         for kind in AgentKind.allCases {
             try await installer.install(kind)

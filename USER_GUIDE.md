@@ -38,12 +38,13 @@ optional beyond the first click:
    restyles the moment you click a tile, and everything is changeable later under
    **Settings ▸ Themes**.
 2. **Agents & Accounts** — the complete supported roster: Claude Code, Codex, Grok, Cursor,
-   and OpenCode. Claude Code and Codex can add and switch isolated logins here. Grok uses its
-   terminal login, Cursor uses the Mac login created by `agent login`, and OpenCode owns provider
+   Antigravity, and OpenCode. Claude Code and Codex can add and switch isolated logins here. Grok
+   uses its terminal login, Cursor uses the Mac login created by `agent login`, Antigravity uses the
+   Google login you sign in with the first time you run `agy`, and OpenCode owns provider
    sign-in through `/connect`. Existing managed logins each have the same enable switch as
    **Settings ▸ Agents & Accounts**. The page also checks the selected client installations.
    One is enough to start chatting. **Install…** downloads a verified version into Threading's
-   own folder after you press **Install**. All five clients work without a global Node.js or npm
+   own folder after you press **Install**. All six clients work without a global Node.js or npm
    installation. Your account logins and conversations stay where they are. The current managed Cursor
    client requires macOS 13.5 or later. To use an existing
    client instead, choose it under **Settings ▸ General ▸ Agent tools ▸ Options…**.
@@ -118,7 +119,7 @@ the width you leave it at is the width it opens at next launch.
 **Project** — a folder you've added. Named after its git repository when there is one, with
 the current branch shown beneath.
 
-**Session** — one Claude Code, Codex, Grok, OpenCode, or Cursor conversation running inside a project. A session
+**Session** — one Claude Code, Codex, Grok, OpenCode, Cursor, or Antigravity conversation running inside a project. A session
 outlives its terminal: when the agent exits, the terminal closes but the session stays in the
 sidebar so you can resume the same conversation later.
 
@@ -780,7 +781,7 @@ follow the composer into the project you choose. The send stays disabled until t
 to run, and says so when you point at it.
 
 **The identity chip's menu is one list of logins.** Every login of every agent is one row deep —
-Claude Code, Codex, Grok, OpenCode and Cursor together — each with the agent's mark beside it and what is
+Claude Code, Codex, Grok, OpenCode, Cursor and Antigravity together — each with the agent's mark beside it and what is
 left of it underneath (see [Usage when picking an account](#usage-when-picking-an-account)).
 Picking one sets the agent *and* the login at once, so moving to another agent's account is a
 single click rather than two. An agent appears as a row of its own only when it has no login to
@@ -1393,6 +1394,7 @@ Resuming works by session id:
 | Grok | `grok --session-id <uuid> -- <opening>` | `grok --resume <uuid>` |
 | OpenCode | `opencode` (id discovered after the first prompt) | `opencode --session <ses_…>` |
 | Cursor | `cursor-agent acp` (Chat only; id assigned when the session opens) | the same command, loading the stored id |
+| Antigravity | `agy acp` (Chat only; id assigned when the session opens) | the same command, loading the stored id |
 
 ### When an agent won't start
 
@@ -1450,14 +1452,20 @@ resumable only after its supported session listing confirms the conversation exi
 the first browser-login screen therefore leaves it safe to launch fresh again. Codex assigns its
 own id, which Threading reads back from the rollout file Codex writes on launch. OpenCode also
 assigns its own id; Threading reads the supported JSON session listing for the newest conversation
-in that checkout. Cursor is Chat-only and assigns its own id when the conversation opens, which
-Threading stores and hands back to resume it.
+in that checkout. Cursor and Antigravity are Chat-only and assign their own ids when the
+conversation opens, which Threading stores and hands back to resume them.
 
 **Cursor sessions have no Terminal surface**, and the reason is worth knowing: `cursor-agent`'s
 interactive terminal and the protocol Chat speaks keep *separate* conversation stores, and neither
 can open the other's chats. Showing a Cursor conversation in a terminal would therefore mean
 showing a different, empty one. So Cursor sessions are always Chat, and the surface chip offers no
 choice for them. Everything else about Cursor is its own CLI and your own Cursor login.
+
+**Antigravity sessions have no Terminal surface either**, for a more cautious reason: whether
+`agy`'s interactive terminal and the protocol Chat speaks can open each other's conversations has
+not been measured, and a surface switch that guessed wrong could lose the chat. So Antigravity
+sessions are always Chat too. Everything else about Antigravity is its own CLI and the Google
+login you signed in with when you first ran `agy`.
 
 **Sessions come back on their own, and you choose which ones.** **Bring back at launch**
 (Settings ▸ General ▸ Startup) offers three answers:
@@ -2030,7 +2038,7 @@ ask:
 - **Codex** asks only when its own approval policy says so, in every mode. **Auto (Approve for
   me)** hands those questions to Codex's reviewer agent instead of you, and a chat that inherits
   `approvals_reviewer = "auto_review"` from `config.toml` behaves the same way.
-- **Grok** and **Cursor** show a card each time the agent asks.
+- **Grok**, **Cursor** and **Antigravity** show a card each time the agent asks.
 
 Read-only commands never ask. An automation run never shows a card either: its approved
 allow-list answers instead.
@@ -2064,7 +2072,7 @@ The choice applies the next time the chat starts, because Claude reads it only a
 While a running chat is between turns, the menu and Session Settings offer **Restart Chat Now**,
 which resumes the same conversation with the new window; a terminal chat restarts like
 **Restart Terminal**. A window smaller than what is already in the context compacts at the next
-message. Codex, Grok, OpenCode and Cursor chats have no such window and show no control.
+message. Codex, Grok, OpenCode, Cursor and Antigravity chats have no such window and show no control.
 
 ### Session Settings
 
@@ -2451,7 +2459,7 @@ progress and any accounts that could not refresh; the palette action reports its
 finished. Refreshed catalogs include reasoning levels and Fast mode and survive app restarts;
 an older Codex client cannot replace them with its older list.
 
-Threading supports five coding-agent runtimes, but each runtime does not expose the same account
+Threading supports six coding-agent runtimes, but each runtime does not expose the same account
 model:
 
 | Agent | Threading-managed logins | Sign-in ownership |
@@ -2460,6 +2468,7 @@ model:
 | Codex | Multiple | **Add Login** in Threading; Codex owns the browser flow and credential |
 | Grok | One | Sign in inside Grok's terminal UI |
 | Cursor | One | Run `agent login`; Threading uses that Mac login |
+| Antigravity | One | Run `agy` once and sign in with Google; Threading uses that Mac login |
 | OpenCode | Provider accounts stay inside OpenCode | Use `/connect` in OpenCode |
 
 The complete roster appears in onboarding and **Settings ▸ Agents & Accounts**, so a missing
@@ -3005,12 +3014,13 @@ Normally a session shows the agent's own terminal. A **Chat** session instead le
 draw the conversation itself — messages, tool calls and replies as native views rather than
 text painted by the CLI.
 
-Chat is available for **Codex, Claude Code, Grok and Cursor sessions** — not yet for OpenCode,
-and for Cursor it is the only surface. Choose **Chat (experimental)** from the surface chip when
-creating one. Codex keeps its app-server open, Claude keeps one `claude --print` process open, and
-Grok and Cursor use their supported Agent Client Protocol transports (`grok agent stdio` and
-`cursor-agent acp`). Each uses the same official CLI and login as its Terminal surface; Threading
-never reads a Grok or Cursor credential.
+Chat is available for **Codex, Claude Code, Grok, Cursor and Antigravity sessions** — not yet for
+OpenCode, and for Cursor and Antigravity it is the only surface. Choose **Chat (experimental)** from
+the surface chip when creating one. Codex keeps its app-server open, Claude keeps one
+`claude --print` process open, and Grok, Cursor and Antigravity use their supported Agent Client
+Protocol transports (`grok agent stdio`, `cursor-agent acp` and `agy acp`). Each uses the same
+official CLI and login as its Terminal surface; Threading never reads a Grok, Cursor or
+Antigravity credential.
 
 Cursor's Chat reports no usage or token counts — its protocol carries none — and it offers no
 Permission Mode control, because Cursor's own Agent/Plan/Ask modes are a different idea from
@@ -3019,6 +3029,17 @@ other agent uses; a command you refuse is shown as refused even though Cursor re
 finished. Four of Cursor's own slash commands stay listed but disabled in Chat —
 `/copy-request-id`, `/statusline`, `/update-cli-config` and `/loop` — because each acts on the
 Cursor terminal or on your global Cursor configuration rather than on this conversation.
+
+Antigravity's Chat uses the login you made by running `agy` once on this Mac (or
+`agy acp --login`) and signing in with Google; it stays in your macOS keychain. A new chat starts
+on Gemini 4 Neon at high thinking, the default `agy` itself names when the conversation opens —
+Threading passes no model of its own. Like Cursor's, it offers no Permission Mode control, because
+Antigravity's own default, accept-edits, auto and plan modes are a different idea from Threading's
+six. It asks before every call to one of Threading's tools, and offers no lasting approval of its
+own for them: a standing permission belongs in your own `agy` permission rules.
+`/schedule` stays listed but disabled in Chat, because it would set up recurring work inside the
+conversation that Threading can neither see nor cancel; it remains available in Antigravity's own
+terminal.
 
 Chat runs the agent headlessly, so it draws on your subscription the same way the terminal
 does. Claude Chat was previously withheld while Anthropic's terms were read as excluding
@@ -7338,7 +7359,8 @@ publisher's current release. These checks do not install updates or send account
 conversation data. Turn background checks off under **Settings ▸ General ▸ Software Updates**;
 **Help ▸ Check for Updates…** still checks Threading when they are off.
 
-**Settings ▸ General ▸ Agent tools** lists Claude Code, Codex, Grok, OpenCode and Cursor.
+**Settings ▸ General ▸ Agent tools** lists Claude Code, Codex, Grok, OpenCode, Cursor and
+Antigravity.
 **Install…**, **Update** or **Reinstall…** opens the shared installer. It downloads the pinned
 publisher artifact, checks its checksum and version, then switches the selection. A failed or
 cancelled installation leaves the current version selected. Managed clients live under

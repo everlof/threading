@@ -99,11 +99,11 @@ extension MCPTools {
           properties: [
             "kind": MCPPropertySchema(
               type: .string,
-              description: "claude, codex, grok or cursor; defaults to this chat's runtime."
+              description: "claude, codex, grok, cursor or antigravity; defaults to this chat's runtime."
             ),
             "account": MCPPropertySchema(
               type: .string,
-              description: "Login id or best; omit for the default. Not accepted for grok or cursor."
+              description: "Login id or best; omit for the default. Not accepted for grok, cursor or antigravity."
             ),
             "model": MCPPropertySchema(type: .string, description: "Optional model identifier."),
             "reasoning_effort": MCPPropertySchema(type: .string, description: "Optional reasoning effort."),

@@ -9,10 +9,11 @@ order: 60
 
 The app can make multiple Claude Code and Codex logins available when
 starting work. Credentials remain owned and stored by the corresponding
-provider CLI. Grok, Cursor, and OpenCode sessions are supported too, with one
-login each: Grok signs in inside its terminal UI, Cursor uses the Mac login
-from `agent login`, and OpenCode keeps provider accounts inside OpenCode
-through `/connect`.
+provider CLI. Grok, Cursor, Antigravity, and OpenCode sessions are supported
+too, with one login each: Grok signs in inside its terminal UI, Cursor uses the
+Mac login from `agent login`, Antigravity uses the Google login you sign in
+with when you first run `agy`, and OpenCode keeps provider accounts inside
+OpenCode through `/connect`.
 
 ## Provider-owned authentication
 
@@ -39,8 +40,9 @@ so the session picker shows them instead of an opaque identifier.
 
 For Claude Code and Codex, the app shows each login's usage windows in the
 session header and in the account picker before a new session starts. Grok,
-Cursor, and OpenCode report no usage windows. Treat these readings as
-guidance, and check provider billing and account pages for the final word.
+Cursor, and OpenCode report no usage windows, and Antigravity's are not shown
+yet. Treat these readings as guidance, and check provider billing and account
+pages for the final word.
 
 **Settings ▸ Usage** adds a local dashboard over 7, 30, or 90 days: cost and
 token totals by provider, project, account, and model, read from local

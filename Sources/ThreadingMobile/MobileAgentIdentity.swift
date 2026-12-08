@@ -28,6 +28,7 @@ enum MobileAgentIdentity: Equatable {
     case grok
     case openCode
     case cursor
+    case antigravity
     case unknown(String)
 
     // MARK: - Properties
@@ -51,6 +52,7 @@ enum MobileAgentIdentity: Equatable {
         case .grok: return "Grok"
         case .openCode: return "OpenCode"
         case .cursor: return "Cursor"
+        case .antigravity: return "Antigravity"
         case .unknown(let kind): return kind.capitalized
         }
     }
@@ -64,6 +66,7 @@ enum MobileAgentIdentity: Equatable {
         case .grok: return "grok"
         case .openCode: return "opencode"
         case .cursor: return "cursor"
+        case .antigravity: return "antigravity"
         case .unknown: return "other"
         }
     }
@@ -83,6 +86,7 @@ enum MobileAgentIdentity: Equatable {
         case .grok: return .symbol("bolt.circle")
         case .openCode: return .symbol("curlybraces.square")
         case .cursor: return .symbol("cursorarrow")
+        case .antigravity: return .symbol("arrow.up.circle")
         case .unknown: return .symbol("sparkle")
         }
     }
@@ -98,6 +102,7 @@ enum MobileAgentIdentity: Equatable {
         case "grok": return .grok
         case "opencode": return .openCode
         case "cursor": return .cursor
+        case "antigravity": return .antigravity
         default: return .unknown(agentKind)
         }
     }

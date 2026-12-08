@@ -8005,11 +8005,11 @@ enum MCPTools {
           properties: [
             "kind": MCPPropertySchema(
               type: .string,
-              description: "claude, codex, grok, opencode or cursor; defaults to the manager's."
+              description: "claude, codex, grok, opencode, cursor or antigravity; defaults to the manager's."
             ),
             "account": MCPPropertySchema(
               type: .string,
-              description: "Login id or best; omit for the default. Not accepted for grok, opencode or cursor."
+              description: "Login id or best; omit for the default. Not accepted for grok, opencode, cursor or antigravity."
             ),
             "model": MCPPropertySchema(type: .string, description: "Optional model identifier."),
             "reasoning_effort": MCPPropertySchema(type: .string, description: "Optional reasoning effort."),

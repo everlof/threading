@@ -73,7 +73,7 @@ enum AgentModels {
                     )
                 ]
             } ?? []
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             // These runtimes own their own catalogs. Grok's and OpenCode's TUIs publish live and
             // custom models; Cursor answers 34 of them inside its ACP `session/new` result, in
             // one of two mutually exclusive id spaces. An empty host catalog means the composer
@@ -223,7 +223,7 @@ enum AgentModels {
             return configuredClaudeModel(account: account)
         case .codex:
             return configuredCodexModel(account: account)
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }
@@ -243,7 +243,7 @@ enum AgentModels {
                 AgentDefaults.codexReasoningEffortKey,
                 account: account
             )
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }
@@ -394,7 +394,7 @@ enum AgentModels {
         switch kind {
         case .claude:
             return AgentDefaults.claudeReasoningEfforts.contains(reasoningEffort)
-        case .codex, .grok, .openCode, .cursor:
+        case .codex, .grok, .openCode, .cursor, .antigravity:
             break
         }
 
@@ -527,7 +527,7 @@ enum AgentModels {
                 for: kind,
                 account: account
             )
-        case .codex, .grok, .openCode, .cursor:
+        case .codex, .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }
@@ -570,7 +570,7 @@ enum AgentModels {
         case .claude: return Set(AgentDefaults.claudeModels)
         // Codex publishes dated slugs and no aliases; Grok, OpenCode and Cursor publish no host
         // catalog at all. Nothing to lift, so every model sorts on its tier and source order.
-        case .codex, .grok, .openCode, .cursor: return []
+        case .codex, .grok, .openCode, .cursor, .antigravity: return []
         }
     }
 

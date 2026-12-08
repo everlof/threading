@@ -87,7 +87,7 @@ final class OnboardingDiscoveryPageViewController: NSViewController, OnboardingP
 
         let caption = NSTextField(
             wrappingLabelWithString: L10n.string(
-                "Threading supports Claude Code, Codex, Grok, Cursor, and OpenCode. Add and "
+                "Threading supports Claude Code, Codex, Grok, Cursor, Antigravity, and OpenCode. Add and "
                     + "switch Claude Code or Codex logins here; the others keep sign-in in "
                     + "their own tools."
             )

@@ -966,6 +966,7 @@ extension AgentKind {
         case .grok: return "𝕏"
         case .openCode: return "{}"
         case .cursor: return "➤"
+        case .antigravity: return "🪐"
         }
     }
 }
@@ -989,7 +990,7 @@ enum AccountsPreferencesStrings {
         L10n.string("""
             Threading can add, reconnect, and switch between Claude Code and Codex logins. The \
             provider owns the secure browser flow and credential; Threading stores only the \
-            isolated config location. Grok, Cursor, and OpenCode keep sign-in in their own \
+            isolated config location. Grok, Cursor, Antigravity, and OpenCode keep sign-in in their own \
             tools, as shown above. Rename a managed login or choose an icon to tell it apart. \
             Switching it off or removing it from Threading deletes nothing.
             """)

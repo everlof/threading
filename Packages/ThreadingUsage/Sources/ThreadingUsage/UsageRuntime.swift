@@ -12,6 +12,7 @@ public enum UsageRuntime: String, Codable, CaseIterable, Sendable {
     case grok
     case openCode = "opencode"
     case cursor
+    case antigravity
 
     /// Human-readable runtime name, retained in `UsageOrigin.runtimeName`.
     public var displayName: String {
@@ -21,6 +22,7 @@ public enum UsageRuntime: String, Codable, CaseIterable, Sendable {
         case .grok: return "Grok"
         case .openCode: return "OpenCode"
         case .cursor: return "Cursor"
+        case .antigravity: return "Antigravity"
         }
     }
 }

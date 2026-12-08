@@ -988,15 +988,26 @@ final class NativeWorkspaceSession {
                         effort: self?.prepared?.session.reasoningEffort,
                         serviceTier: self?.prepared?.fastServiceTier)
                 }, plan: { plan })
-        case .grok, .cursor:
+        case .grok, .cursor, .antigravity:
             // The working directory is the session's own checkout every time, fresh or resumed:
             // `session/load` accepts any cwd and rebinds the live session to whatever it is given.
             return ACPStreamSession(sessionID: session.id, callbackDelivery: NativeConversationDelivery.callbacks,
                 preparedChild: child, workingDirectory: directory,
-                profile: session.kind == .grok ? .grok : .cursor, plan: { plan })
+                profile: Self.acpProfile(for: session.kind), plan: { plan })
         case .openCode:
             // Preparation refuses OpenCode before a child exists; see `prepare`.
             preconditionFailure("unsupported workspace native preparation")
+        }
+    }
+
+    /// Exhaustive on purpose: a ternary here once handed every ACP runtime that was not Grok
+    /// Cursor's profile, so a new runtime has to be named to get one.
+    private static func acpProfile(for kind: AgentKind) -> ACPProviderProfile {
+        switch kind {
+        case .grok: return .grok
+        case .cursor: return .cursor
+        case .antigravity: return .antigravity
+        case .claude, .codex, .openCode: preconditionFailure("not an ACP runtime")
         }
     }
 
@@ -1230,7 +1241,7 @@ final class NativeWorkspaceSession {
                     throw WindowFailure("Saved conversation history is missing from its account.")
                 }
             }
-        case .grok, .cursor:
+        case .grok, .cursor, .antigravity:
             // One login per CLI, and history arrives over the protocol: `session/load` replays it.
             accountPath = ""
             url = nil
@@ -1288,6 +1299,11 @@ final class NativeWorkspaceSession {
             resumeState = session.resumeState
             environment = AgentDefaults.cursorLaunchEnvironment
             fastServiceTier = nil
+        case .antigravity:
+            speedCatalogue = .empty
+            agentCommand = ACPLaunchCommand.antigravity(executable: executable)
+            resumeState = session.resumeState
+            fastServiceTier = nil
         case .openCode:
             throw WindowFailure("This provider's native workspace launch is not available yet.")
         }
@@ -1301,7 +1317,7 @@ final class NativeWorkspaceSession {
         case .codex, .claude:
             ComposerModelVisibilityStore.hiddenModelIDs(for:
                 AccountID(provider: session.kind, handle: session.accountHandle))
-        case .grok, .openCode, .cursor: []
+        case .grok, .openCode, .cursor, .antigravity: []
         }
         let observedTranscriptURL = session.kind == .claude
             ? resumeState.transcriptID.map {

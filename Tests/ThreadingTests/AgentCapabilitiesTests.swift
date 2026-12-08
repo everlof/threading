@@ -325,7 +325,7 @@ final class AgentCapabilitiesTests: HostedStoreTestCase {
         XCTAssertTrue(AgentKind.codex.supports(.unattendedReadOnlyTerminalRuns))
         XCTAssertFalse(AgentKind.codex.supports(.unattendedTerminalRuns),
                        "Codex asks for edit approvals in its terminal, where nobody answers them")
-        for kind in [AgentKind.grok, .openCode, .cursor] {
+        for kind in [AgentKind.grok, .openCode, .cursor, .antigravity] {
             XCTAssertFalse(kind.supports(.unattendedTerminalRuns), kind.rawValue)
             XCTAssertFalse(kind.supports(.unattendedReadOnlyTerminalRuns), kind.rawValue)
         }

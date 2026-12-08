@@ -8,9 +8,10 @@ order: 10
 # Keep local coding sessions together
 
 Threading is a native Mac workspace for supervising the coding agents you
-already use: Claude Code, Codex, Grok, OpenCode, and Cursor. It does not write
-code itself and it does not resell model access. Each runtime exposes different
-capabilities, so the app only offers controls that its integration can verify.
+already use: Claude Code, Codex, Grok, OpenCode, Cursor, and Antigravity. It
+does not write code itself and it does not resell model access. Each runtime
+exposes different capabilities, so the app only offers controls that its
+integration can verify.
 
 Your provider CLI still owns the conversation with its model. Your project
 folder still owns the files and Git repository. The app connects those layers
@@ -26,9 +27,10 @@ and review.
   ready to review without reading every line of output.
 - **Provider TUI.** Keep the provider's own terminal interface for Claude
   Code, Codex, Grok, and OpenCode sessions.
-- **Experimental native conversations.** Claude Code, Codex, Grok, and Cursor
-  sessions can show messages, tool activity, questions, permissions, and
-  results in one structured transcript. Cursor sessions use only this view.
+- **Experimental native conversations.** Claude Code, Codex, Grok, Cursor, and
+  Antigravity sessions can show messages, tool activity, questions,
+  permissions, and results in one structured transcript. Cursor and
+  Antigravity sessions use only this view.
 - **Visible delegation.** Inspect each subagent's task, progress, and result
   in its own row.
 - **Review surfaces.** Move from the conversation to the exact Git or image

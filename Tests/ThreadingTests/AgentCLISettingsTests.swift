@@ -49,7 +49,8 @@ final class AgentCLISettingsTests: HostedStoreTestCase {
         XCTAssertEqual(badges.filter { $0 == "Update available" }.count, 1)
         XCTAssertEqual(badges.filter { $0 == "Couldn’t check" }.count, 1)
         XCTAssertEqual(badges.filter { $0 == "Up to date" }.count, 1)
-        XCTAssertEqual(badges.filter { $0 == "Not found" }.count, 2)
+        // Grok, Cursor and Antigravity are absent from the fixture report.
+        XCTAssertEqual(badges.filter { $0 == "Not found" }.count, 3)
         XCTAssertFalse(
             descendants(controller.view, NSTextField.self).contains { $0.stringValue.contains("·") },
             "a row joins two facts with a dot again"
@@ -162,7 +163,8 @@ final class AgentCLISettingsTests: HostedStoreTestCase {
             SettingsRowReveal.reveal(title: L10n.string("Model support"), in: general.view)
             content.layoutSubtreeIfNeeded()
             let controls = descendants(general.agentTools.view, ThemedButton.self)
-            XCTAssertEqual(controls.filter { $0.accessibilityIdentifier().hasSuffix(".options") }.count, 5)
+            XCTAssertEqual(controls.filter { $0.accessibilityIdentifier().hasSuffix(".options") }.count,
+                           AgentKind.allCases.count)
             for button in controls {
                 let frame = button.convert(button.bounds, to: general.agentTools.view)
                 XCTAssertGreaterThan(frame.minX, -1)
@@ -231,7 +233,7 @@ final class AgentCLISettingsTests: HostedStoreTestCase {
             .init(id: AgentKind.openCode.rawValue, displayName: "OpenCode", version: "1.2.0")
         ], updates: [update()], failures: [
             .init(toolID: "codex", stage: .releaseSource, reason: .transport)
-        ], checkedSourceCount: 2, missingCount: 2)
+        ], checkedSourceCount: 2, missingCount: 3)
     }
 
     private func control(_ suffix: String, in view: NSView) -> ThemedButton? {

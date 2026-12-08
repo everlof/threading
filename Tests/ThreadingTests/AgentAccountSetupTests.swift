@@ -73,13 +73,14 @@ final class AgentAccountSetupTests: XCTestCase {
     }
 
     func testEverySupportedAgentStatesItsSignInBoundary() {
-        XCTAssertEqual(AgentKind.allCases.count, 5)
+        XCTAssertEqual(AgentKind.allCases.count, 6)
         for kind in AgentKind.allCases {
             XCTAssertFalse(kind.accountAccessDetail.isEmpty, kind.displayName)
             XCTAssertFalse(kind.accountAccessOwner.isEmpty, kind.displayName)
         }
         XCTAssertTrue(AgentKind.grok.accountAccessDetail.contains("one Grok login"))
         XCTAssertTrue(AgentKind.cursor.accountAccessDetail.contains("agent login"))
+        XCTAssertTrue(AgentKind.antigravity.accountAccessDetail.contains("sign in with Google"))
         XCTAssertTrue(AgentKind.openCode.accountAccessDetail.contains("/connect"))
     }
 

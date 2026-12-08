@@ -72,7 +72,7 @@ enum ObservedPermissionMode {
         case .claude:
             return .claudeTranscript
 
-        case .codex, .grok, .openCode, .cursor:
+        case .codex, .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }

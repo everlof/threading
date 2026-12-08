@@ -1810,7 +1810,7 @@ final class AgentSessionViewController: NSViewController {
             return codexTranscriptURL
         case .claude:
             return resolvedClaudeTranscriptURL()
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             return nil
         }
     }
@@ -2079,6 +2079,9 @@ final class AgentSessionViewController: NSViewController {
         case .cursor:
             // No terminal surface, so nothing here ever hosts a Cursor session. Its identifier
             // arrives on the wire in the ACP `session/new` result instead.
+            isDiscoveringIdentifier = false
+        case .antigravity:
+            // Native-only on the same terms as Cursor: the id arrives in `session/new`.
             isDiscoveringIdentifier = false
         }
     }

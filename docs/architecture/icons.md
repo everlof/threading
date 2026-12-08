@@ -48,7 +48,9 @@ recolours the app's defaults and never a person's choice. A tinted tile depends 
 `ProjectRowView.rederiveThemedContent` re-inks generated tiles as well as re-plating stored icons.
 The iPhone keeps natural marks. See [`themes.md`](themes.md) (2026-10-04).
 
-Grok and OpenCode currently use `bolt.circle` and `curlybraces.square` SF Symbol fallbacks.
+Grok, OpenCode, Cursor and Antigravity currently use `bolt.circle`, `curlybraces.square`,
+`cursorarrow` and `arrow.up.circle` SF Symbol fallbacks. No Google mark is bundled for
+Antigravity; its Accounts placeholder emoji is 🪐.
 `AgentKind.icon` is the
 shared seam, so adding a vetted bundled brand mark later changes neither rows nor menus.
 
@@ -101,7 +103,8 @@ background overrides. Automatic mode preserves the legacy emoji → discovered a
 chain. Explicit user styles precede an extension's account icon replacement. The appearance
 editor and inheritance contract live in [accounts.md](accounts.md#account-appearance-resolution).
 
-`AgentKind.symbolName` and its iOS twin must stay in step; the phone keeps its own table rather than
+`AgentKind.symbolName` and its iOS twin must stay in step (Antigravity's `arrow.up.circle` is
+written in both, the phone's as `MobileAgentIdentity.antigravity`); the phone keeps its own table rather than
 waiting on bytes it would have to draw an empty slot for. What the phone must never do is take a
 *surface* glyph as an identity — every chat row drew `terminal` before this, so no row named its
 provider (see [`REMOTE_ACCESS.md`](../REMOTE_ACCESS.md)).

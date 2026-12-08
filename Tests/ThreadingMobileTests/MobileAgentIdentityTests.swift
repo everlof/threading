@@ -15,6 +15,7 @@ final class MobileAgentIdentityTests: XCTestCase {
         XCTAssertEqual(MobileAgentIdentity.resolve("grok").displayName, "Grok")
         XCTAssertEqual(MobileAgentIdentity.resolve("opencode").displayName, "OpenCode")
         XCTAssertEqual(MobileAgentIdentity.resolve("cursor").displayName, "Cursor")
+        XCTAssertEqual(MobileAgentIdentity.resolve("antigravity").displayName, "Antigravity")
     }
 
     /// A Grok session used to be labelled "Codex UI", because the surface title asked only whether
@@ -45,7 +46,7 @@ final class MobileAgentIdentityTests: XCTestCase {
             .brand(asset: MobileAgentMarkAssets.codex, keepsItsOwnColour: false)
         )
 
-        for kind in ["claude", "codex", "grok", "opencode", "cursor", "someagent"] {
+        for kind in ["claude", "codex", "grok", "opencode", "cursor", "antigravity", "someagent"] {
             switch MobileAgentIdentity.resolve(kind).mark {
             case .brand: continue
             case .symbol(let name):

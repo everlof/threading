@@ -43,9 +43,10 @@ Two constraints survive, and the implementation is shaped by them:
 Codex is *not* covered by that measurement — only Claude was probed — so its behaviour on a
 switch is inference from a shared design, not evidence.
 
-The mode is gated behind `AgentKind.supportsNativeUI`, which admits Claude, Codex, Grok and
-Cursor — and for Cursor it is the *only* surface, because its TUI and its ACP server keep
-separate conversation stores.
+The mode is gated behind `AgentKind.supportsNativeUI`, which admits Claude, Codex, Grok, Cursor
+and Antigravity — and for Cursor it is the *only* surface, because its TUI and its ACP server keep
+separate conversation stores. Antigravity is native-only too, because whether its TUI and ACP
+conversation ids are interchangeable was never measured.
 OpenCode remains terminal-only: its TUI/resume CLI is enough for an honest terminal integration,
 but native rendering still requires a measured transport and transcript replay. Neither is
 inferred from terminal output or private storage.
@@ -87,17 +88,17 @@ explicitly as a pause. If it returns, native Claude sessions cost differently fr
                                   │
             ┌─────────────────┼─────────────────┐
             ▼                  ▼                  ▼
- CodexStreamSession    ClaudeStreamSession    ACPStreamSession(.grok/.cursor)
- codex app-server      claude stream-json     grok agent stdio · cursor-agent acp
+ CodexStreamSession    ClaudeStreamSession    ACPStreamSession(.grok/.cursor/.antigravity)
+ codex app-server      claude stream-json     grok agent stdio · cursor-agent acp · agy acp
             │                  │                  │
             └─────────────────┴─────────────────┘
                                   ▼
                     ConversationViewController
 ```
 
-The third leg is one runtime and two values: `ACPStreamSession` speaks the protocol, and
-`ACPProviderProfile` carries whatever a particular CLI does differently. `.grok` and `.cursor`
-are the profiles that exist today, and the transport cannot tell them apart.
+The third leg is one runtime and three values: `ACPStreamSession` speaks the protocol, and
+`ACPProviderProfile` carries whatever a particular CLI does differently. `.grok`, `.cursor` and
+`.antigravity` are the profiles that exist today, and the transport cannot tell them apart.
 
 The Linux CoreSlice compiles these production classes and their lifecycle, replay and execution
 adapters. Pure transcript readers and launch values are separate from host account lookup,
@@ -310,7 +311,7 @@ read the other's id, so a Cursor session has no terminal surface at all; see
 [`sessions.md`](sessions.md#launch-and-resume).
 
 Cursor also drove the three pieces of provider-neutral hardening in `ACPStreamSession`, all of
-which serve Grok equally. `initialize` and the session open now carry a response **deadline**
+which serve Grok and Antigravity equally. `initialize` and the session open now carry a response **deadline**
 (`ACPDefaults.handshakeTimeout`, 30 s), because an ACP agent may answer a malformed line with
 nothing at all — no response, no error, and no standard-error output — which makes a framing
 desync undetectable without a client-side timer; `session/prompt` deliberately has none, since a
@@ -320,6 +321,24 @@ transport test now pins. And a tool call **this client denied** is presented as 
 the agent completes it with no output and never uses ACP's `failed` status — the client's own
 answer is the only record of a refusal, so the emitted `ToolResult` carries `isError` and, where
 the agent said nothing at all, a fixed sentence rather than an empty success.
+
+**Antigravity is the third ACP CLI**, at the same price: `ACPStreamSession(.antigravity)` over
+`agy acp`, `ACPProviderProfile+Antigravity.swift` — Cursor's shape with Antigravity's names and
+command policy — and the same two-word launch line. Threading sends no model flag; `agy` states
+the new session's model in `session/new`, Gemini 4 Neon at high thinking (`gemini-4-neon-high`).
+It claims `.resume`, `.nativeUI` and `.threadingBridge` (Threading's MCP server is passed in
+`session/new`), and deliberately claims no `.terminalUI` (its TUI and ACP conversation ids were
+not measured to be interchangeable — Cursor's boundary), no preset session id (`agy` mints the
+UUID), no permission modes (its `default`/`accept-edits`/`auto`/`plan` are ACP session modes, not
+launch flags), no forking (`session/fork` is advertised but unmeasured) and no accounts (the login
+lives in the macOS keychain, so there is nothing for `env` routing to point at). Every row cites
+[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md);
+the publisher's description of the server is [Antigravity's ACP documentation](https://antigravity.google/docs/cli/acp).
+
+One Antigravity fact reaches beyond the profile. It calls every MCP tool, Threading's included,
+through a generic `call_mcp_tool` and raises a permission request for each call whose only
+options are `allow_once` and `reject_once` — no `allow_always` — so a standing grant on the
+agent's side lives in the user's own `agy` permission rules.
 
 The behaviour below was verified against Grok 0.2.118 and ACP protocol version 1. A fresh chat sends
 `session/new`; a resumable one sends `session/load`, whose standard replay notifications rebuild
@@ -341,7 +360,7 @@ the per-session Threading endpoint without changing the project's or user's pers
 configuration.
 
 `ACPStreamSessionTests` drives the runtime against deterministic `/bin/sh` agents with a *fixture*
-profile rather than `.grok` or `.cursor`, so nothing it pins can be true of one vendor only. A fake handed the
+profile rather than `.grok`, `.cursor` or `.antigravity`, so nothing it pins can be true of one vendor only. A fake handed the
 wrong line exits with a distinctive status, which fails a turn instead of hanging the suite, and
 every client line is recorded so an assertion reads the bytes that crossed the pipe. It holds the
 regressions this split could cause: replay gating (history before `initialised`, no deltas during
@@ -353,7 +372,11 @@ is Grok's: the `_meta` readers, the catalog policy, the end-to-end handshake rec
 does the same for Cursor, and its fakes quote §10 of the findings verbatim — the four-key
 `session/new` result, chunks with no `messageId`, a `toolCallId` with a newline in it, three
 permission options whose ids are hyphenated while their kinds are underscored, and a rejected
-call the agent reports as `completed`.
+call the agent reports as `completed`. `AntigravityACPProfileTests` does the same for Antigravity
+against `agy` 1.5.26, replaying the measured payloads: the capability rows, the bare `agy acp`
+plan and the refused terminal one, the managed update opt-out, `schedule` as the only refused
+command, a permission request on a string JSON-RPC id, and `session/load` replay before its
+result.
 
 ### The CLI can live in the background host
 
@@ -529,6 +552,13 @@ placeholders — so a name added to a policy set without copy is caught rather t
 live catalogs still replace all of it, and Codex's terminal-only rows are the same values in both,
 so a description added there is not missing once app-server is up.
 
+Antigravity's pre-session rows came later, the same way: its built-ins (`boost`, `browser`,
+`compact`, `goal`, `grill-me`, `learn`, `plan`, `schedule`, `swarm`, `teamwork`) shortened from the
+`available_commands_update` `agy` 1.5.26 pushed on 2026-12-08, without its bundled guide and
+customization skills. Only `schedule` is refused in native Chat — "Available in Antigravity's own
+terminal; not available in native Chat yet" — because it installs recurring work inside the
+session that Threading can neither see nor cancel, the same reasoning as Cursor's `loop`.
+
 Reading the CLIs also answered a question the placeholder had hidden. Grok's pre-session names
 come from `hostOnlyNames ∪ sessionCommandNames`, but `hostOnlyNames` is a *denylist* applied to
 whatever the live catalog advertises — it may name a command the current CLI no longer has, which
@@ -537,7 +567,7 @@ neither the name nor a doc entry and offers `/always-approve` instead, so the co
 promising a command that does not exist. It is subtracted from the expectation set and kept on the
 denylist in case a later Grok reintroduces it.
 Ordinary opening prose is not delayed. Grok's ACP catalog is complete in `initialize`; Cursor's
-arrives in `available_commands_update`, with a five-second fallback so an omitted optional
+and Antigravity's arrive in `available_commands_update`, with a five-second fallback so an omitted optional
 notification cannot strand the opening message. Codex's built-in slash catalog becomes available
 with the opened thread; when the surface requests checkout skills, readiness includes that first
 `skills/list` response so an opening `$skill` cannot race its metadata.

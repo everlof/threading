@@ -82,7 +82,7 @@ actor ManagedAgentInstaller {
         try Task.checkCancellation()
         try verifyIntegrity(archive, expected: release.integrity)
         let payload = staging.appendingPathComponent("payload")
-        try extract(archive, to: payload)
+        try extract(archive, to: payload, stripComponents: release.archiveStripComponents)
         if release.requiresBrotliUnpacking {
             let nodeArchive = staging.appendingPathComponent("node.tgz")
             try await download(ManagedAgentCatalog.nodeURL, nodeArchive)
@@ -150,7 +150,8 @@ actor ManagedAgentInstaller {
         }) else { throw ManagedAgentError.invalidArchive }
     }
 
-    static func extract(_ archive: URL, to destination: URL, members: [String] = []) throws {
+    static func extract(_ archive: URL, to destination: URL, members: [String] = [],
+                        stripComponents: Int = 1) throws {
         let listing = try run("/usr/bin/tar", ["-tzf", archive.path] + members, timeout: 60,
                               maximumBytes: ManagedAgentCatalog.maximumArchiveListingBytes)
         try validateArchiveListing(listing)
@@ -158,8 +159,9 @@ actor ManagedAgentInstaller {
                                maximumBytes: ManagedAgentCatalog.maximumArchiveListingBytes)
         try validateArchiveMetadata(metadata)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
-        try run("/usr/bin/tar", ["-xzf", archive.path, "--strip-components=1", "--no-same-owner",
-                                 "--no-same-permissions", "-C", destination.path] + members, timeout: 120)
+        try run("/usr/bin/tar", ["-xzf", archive.path, "--strip-components=\(stripComponents)",
+                                 "--no-same-owner", "--no-same-permissions", "-C", destination.path] + members,
+                timeout: 120)
         // Do not admit archive links which escape the immutable package. tar refuses absolute
         // and .. member paths; this also checks the target of links inside a trusted archive.
         guard let enumerator = FileManager.default.enumerator(

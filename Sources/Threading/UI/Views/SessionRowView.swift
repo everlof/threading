@@ -1551,6 +1551,8 @@ extension AgentKind {
         case .grok: return "bolt.circle"
         case .openCode: return "curlybraces.square"
         case .cursor: return "cursorarrow"
+        // No bundled Google mark; an upward arrow, kept in step with the phone's identity.
+        case .antigravity: return "arrow.up.circle"
         }
     }
 }

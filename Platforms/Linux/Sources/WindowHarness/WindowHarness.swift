@@ -2013,7 +2013,8 @@ struct WindowHarness {
         var nativeExecutables: [AgentKind: String] = [:]
         nativeExecutables[.codex] = agentExecutable
         nativeExecutables[.claude] = claudeExecutable
-        for (kind, key) in [(AgentKind.grok, "THREADING_LINUX_GROK"), (.cursor, "THREADING_LINUX_CURSOR")] {
+        for (kind, key) in [(AgentKind.grok, "THREADING_LINUX_GROK"), (.cursor, "THREADING_LINUX_CURSOR"),
+                            (.antigravity, "THREADING_LINUX_ANTIGRAVITY")] {
             if let path = ProcessInfo.processInfo.environment[key], path.hasPrefix("/") {
                 nativeExecutables[kind] = path
             }

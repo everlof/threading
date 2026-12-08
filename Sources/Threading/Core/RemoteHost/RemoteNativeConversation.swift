@@ -128,7 +128,7 @@ final class RemoteNativeConversation {
             return "\(account.directory)/projects/\(ClaudeTranscript.projectSlug(forPath: directory))/\(id.rawValue).jsonl"
         case .codex:
             return "\(account.directory)/threading-transcripts/\(id.rawValue).jsonl"
-        case .grok, .openCode, .cursor: return ""
+        case .grok, .openCode, .cursor, .antigravity: return ""
         }
     }
 

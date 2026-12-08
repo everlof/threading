@@ -14,8 +14,17 @@ struct ManagedAgentRelease: Equatable, Sendable {
     var minimumMacOS: OperatingSystemVersion {
         switch kind {
         case .cursor: return OperatingSystemVersion(majorVersion: 13, minorVersion: 5, patchVersion: 0)
-        case .claude, .codex, .grok, .openCode:
+        case .claude, .codex, .grok, .openCode, .antigravity:
             return OperatingSystemVersion(majorVersion: 13, minorVersion: 0, patchVersion: 0)
+        }
+    }
+    /// Leading path components removed from every archive member. The npm packages and Cursor's
+    /// archive wrap the payload in one top-level folder; Antigravity's archive is the bare
+    /// executable, which stripping one component would discard.
+    var archiveStripComponents: Int {
+        switch kind {
+        case .antigravity: return 0
+        case .claude, .codex, .grok, .openCode, .cursor: return 1
         }
     }
     var supportsCurrentSystem: Bool { ProcessInfo.processInfo.isOperatingSystemAtLeast(minimumMacOS) }
@@ -25,7 +34,7 @@ struct ManagedAgentRelease: Equatable, Sendable {
     var requiresBrotliUnpacking: Bool {
         switch kind {
         case .grok: return true
-        case .claude, .codex, .openCode, .cursor: return false
+        case .claude, .codex, .openCode, .cursor, .antigravity: return false
         }
     }
 }
@@ -62,6 +71,14 @@ enum ManagedAgentCatalog {
                 kind: kind, version: "2026.10.19-6bbf2c4", executable: "cursor-agent",
                 archiveURL: URL(string: "https://downloads.cursor.com/lab/2026.10.19-6bbf2c4/darwin/arm64/agent-cli-package.tar.gz")!,
                 integrity: "sha256-095dccb923488d280aae697ba68c13a92bbd9ce1dc6105401e147e25869f2b13"
+            )
+        case .antigravity:
+            // From Google's release manifest for darwin_arm64; its hex SHA-512 is restated here in
+            // the npm `sha512-<base64>` form the installer verifies.
+            return ManagedAgentRelease(
+                kind: kind, version: "1.5.26", executable: "antigravity",
+                archiveURL: URL(string: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-5842117080252416/darwin-arm/cli_mac_arm64.tar.gz")!,
+                integrity: "sha512-soS4B/51S9a/iQIHe/FYTM6XlVNmN1kzeqLH5lGf/FAy8ATHpOh7xj0Y5/iF+4/FvvtyCAGhIhDN2pwjbA7BYg=="
             )
         }
     }

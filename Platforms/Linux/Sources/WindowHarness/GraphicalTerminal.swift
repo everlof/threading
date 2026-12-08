@@ -915,7 +915,7 @@ final class GraphicalTerminal: @unchecked Sendable {
                     launchSpeed, store: store, id: session.id))
             agentCommand = pair.fresh
             resumeState = .resumable(pair.transcriptID)
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             throw WindowFailure("unsupported agent kind")
         }
         var command = AgentAccountRoute.prefix(for: kind, handle: session.accountHandle,
@@ -1205,7 +1205,7 @@ final class GraphicalTerminal: @unchecked Sendable {
                     launchSpeed, store: store, id: session.id))
             agentCommand = pair.resume
             resumeState = .resumable(pair.transcriptID)
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             throw WindowFailure("saved agent kind is unavailable in this window")
         }
         var command = AgentAccountRoute.prefix(for: session.kind, handle: session.accountHandle,

@@ -37,7 +37,7 @@ extension ControlRefusal {
         case .subagentCannotReportBack(let kind):
             kind.supportsNativeUI
                 ? "\(kind.displayName)'s terminal does not hand Threading its final reply, so a terminal subagent could not report back. Omit uses_native_ui to run it in Threading's native chat; a Claude subagent can run in its terminal."
-                : "\(kind.displayName) runs only in its terminal here, and that terminal does not hand Threading its final reply, so it cannot report back as a subagent. Choose claude, codex, grok or cursor."
+                : "\(kind.displayName) runs only in its terminal here, and that terminal does not hand Threading its final reply, so it cannot report back as a subagent. Choose claude, codex, grok, cursor or antigravity."
         case .subagentTurnBelongsToUser:
             "The user typed the turn that subagent is running, so it is theirs to stop. Wait for it to settle; watch_session tells you when."
         case .terminalTurnCannotBeStopped:

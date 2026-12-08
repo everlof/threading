@@ -2025,7 +2025,7 @@ final class AppSettings {
         switch kind {
         case .claude: return AppSettingDefinitions.claudeStartupSpeed
         case .codex: return AppSettingDefinitions.codexStartupSpeed
-        case .grok, .openCode, .cursor: return nil
+        case .grok, .openCode, .cursor, .antigravity: return nil
         }
     }
 

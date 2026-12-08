@@ -12176,6 +12176,17 @@
         }
       }
     },
+    "Available in Antigravity's own terminal; not available in native Chat yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillgängligt i Antigravitys egen terminal men ännu inte i inbyggd chatt"
+          }
+        }
+      }
+    },
     "Available in Claude Terminal; not safe in native Chat yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14733,6 +14744,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Samla in svarshuvuden"
+          }
+        }
+      }
+    },
+    "Capture reusable skills or rules from recent work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fånga återanvändbara färdigheter eller regler från det senaste arbetet"
           }
         }
       }
@@ -30934,6 +30956,17 @@
         }
       }
     },
+    "Hand a web task to a browser agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lämna över en webbuppgift till en webbläsaragent"
+          }
+        }
+      }
+    },
     "Handed to host" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31024,6 +31057,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Har utrymme"
+          }
+        }
+      }
+    },
+    "Have a team of agents tackle a large project" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Låt ett team av agenter ta sig an ett stort projekt"
           }
         }
       }
@@ -33522,6 +33566,17 @@
         }
       }
     },
+    "Interview me to align on a plan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervjua mig så att vi enas om en plan"
+          }
+        }
+      }
+    },
     "Invalid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34659,6 +34714,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Håll användningen under procenttalet"
+          }
+        }
+      }
+    },
+    "Keep working until the given goal is finished" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsätt arbeta tills det angivna målet är klart"
           }
         }
       }
@@ -43966,13 +44032,13 @@
         }
       }
     },
-    "Once a day, Threading asks GitHub about the app, npm about installed Claude, Codex, Grok and OpenCode tools, and cursor.com about installed Cursor. The app request carries the version you are on and your macOS version, the way any download does. The agent requests include no account, project, session or installed version. Neither carries an identifier or anything about your projects. Turn the check off in General and nothing is asked." : {
+    "Once a day, Threading asks GitHub about the app, npm about installed Claude, Codex, Grok and OpenCode tools, cursor.com about installed Cursor, and Google's release manifest about installed Antigravity. The app request carries the version you are on and your macOS version, the way any download does. The agent requests include no account, project, session or installed version. Neither carries an identifier or anything about your projects. Turn the check off in General and nothing is asked." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En gång om dagen frågar Threading GitHub om appen, npm om installerade verktyg för Claude, Codex, Grok och OpenCode samt cursor.com om installerade Cursor. Appförfrågan innehåller versionen du kör och din macOS-version, precis som vilken nedladdning som helst. Förfrågningarna för agenter innehåller inget konto, projekt, ingen session och ingen installerad version. Ingen av dem bär en identifierare eller något om dina projekt. Stäng av kontrollen under Allmänt så skickas inga förfrågningar."
+            "value" : "En gång om dagen frågar Threading GitHub om appen, npm om installerade verktyg för Claude, Codex, Grok och OpenCode, cursor.com om installerade Cursor och Googles versionsmanifest om installerade Antigravity. Appförfrågan innehåller versionen du kör och din macOS-version, precis som vilken nedladdning som helst. Förfrågningarna för agenter innehåller inget konto, projekt, ingen session och ingen installerad version. Ingen av dem bär en identifierare eller något om dina projekt. Stäng av kontrollen under Allmänt så skickas inga förfrågningar."
           }
         }
       }
@@ -47466,6 +47532,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Planera en stor ändring och kör den sedan över isolerade worktree-agenter"
+          }
+        }
+      }
+    },
+    "Plan carefully before executing a task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planera noggrant innan en uppgift genomförs"
           }
         }
       }
@@ -55014,6 +55091,28 @@
         }
       }
     },
+    "Run agy once on this Mac and sign in with Google. Threading uses that login." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kör agy en gång på denna Mac och logga in med Google. Threading använder den inloggningen."
+          }
+        }
+      }
+    },
+    "Run an instruction on a schedule or as a timer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kör en instruktion enligt ett schema eller som en timer"
+          }
+        }
+      }
+    },
     "Run at next launch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -55126,6 +55225,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kör sparade uppgifter enligt ett schema eller när en händelse inträffar."
+          }
+        }
+      }
+    },
+    "Run several agents in parallel on one task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kör flera agenter parallellt på en uppgift"
+          }
+        }
+      }
+    },
+    "Run the Boost multi-agent orchestrator on a complex task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kör Boost-orkestreraren för flera agenter på en komplex uppgift"
           }
         }
       }
@@ -64450,6 +64571,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sammanfatta navigering, målning, layout, långvarig uppgift och resurstid."
+          }
+        }
+      }
+    },
+    "Summarize the conversation to free up context" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammanfatta samtalet för att frigöra kontext"
           }
         }
       }
@@ -75171,19 +75303,13 @@
         }
       }
     },
-    "Threading can add, reconnect, and switch between Claude Code and Codex logins. The provider owns the secure browser flow and credential; Threading stores only the isolated config location. Grok, Cursor, and OpenCode keep sign-in in their own tools, as shown above. Rename a managed login or choose an icon to tell it apart. Switching it off or removing it from Threading deletes nothing." : {
+    "Threading can add, reconnect, and switch between Claude Code and Codex logins. The provider owns the secure browser flow and credential; Threading stores only the isolated config location. Grok, Cursor, Antigravity, and OpenCode keep sign-in in their own tools, as shown above. Rename a managed login or choose an icon to tell it apart. Switching it off or removing it from Threading deletes nothing." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Threading can add, reconnect, and switch between Claude Code and Codex logins. The provider owns the secure browser flow and credential; Threading stores only the isolated config location. Grok, Cursor, and OpenCode keep sign-in in their own tools, as shown above. Rename a managed login or choose an icon to tell it apart. Switching it off or removing it from Threading deletes nothing."
-          }
-        },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Threading kan lägga till, återansluta och växla mellan Claude Code- och Codex-inloggningar. Leverantören äger det säkra webbläsarflödet och inloggningsuppgiften; Threading lagrar bara den isolerade konfigurationsplatsen. Grok, Cursor och OpenCode behåller inloggningen i sina egna verktyg, som visas ovan. Byt namn på en hanterad inloggning eller välj en ikon för att skilja den åt. Att stänga av den eller ta bort den från Threading raderar ingenting."
+            "value" : "Threading kan lägga till, återansluta och växla mellan Claude Code- och Codex-inloggningar. Leverantören äger det säkra webbläsarflödet och inloggningsuppgiften; Threading lagrar bara den isolerade konfigurationsplatsen. Grok, Cursor, Antigravity och OpenCode behåller inloggningen i sina egna verktyg, som visas ovan. Byt namn på en hanterad inloggning eller välj en ikon för att skilja den åt. Att stänga av den eller ta bort den från Threading raderar ingenting."
           }
         }
       }
@@ -76213,13 +76339,13 @@
         }
       }
     },
-    "Threading supports Claude Code, Codex, Grok, Cursor, and OpenCode. Add and switch Claude Code or Codex logins here; the others keep sign-in in their own tools." : {
+    "Threading supports Claude Code, Codex, Grok, Cursor, Antigravity, and OpenCode. Add and switch Claude Code or Codex logins here; the others keep sign-in in their own tools." : {
       "extractionState" : "manual",
       "localizations" : {
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Threading stöder Claude Code, Codex, Grok, Cursor och OpenCode. Lägg till och växla Claude Code- eller Codex-inloggningar här; de andra behåller inloggningen i sina egna verktyg."
+            "value" : "Threading stöder Claude Code, Codex, Grok, Cursor, Antigravity och OpenCode. Lägg till och växla Claude Code- eller Codex-inloggningar här; de andra behåller inloggningen i sina egna verktyg."
           }
         }
       }

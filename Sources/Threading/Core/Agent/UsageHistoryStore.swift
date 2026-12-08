@@ -327,6 +327,8 @@ final class UsageHistoryStore {
         // Cursor's protocol carries no usage, token or context notification at all, so nothing
         // ever samples one. The case exists because the switch is total, not because it runs.
         case (.cursor, _): return .cursorRuntime
+        // Not sampled yet either: no account reaches the usage service for Antigravity.
+        case (.antigravity, _): return .antigravityRuntime
         }
     }
 

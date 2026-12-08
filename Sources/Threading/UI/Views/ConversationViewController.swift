@@ -1208,6 +1208,17 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
                 hostPlan: hostPlan,
                 plan: plan
             )
+        case .antigravity:
+            // The third ACP provider, on the same terms as Cursor: the session's own checkout is
+            // the working directory whether the session is fresh or loaded.
+            self.stream = ACPStreamSession(
+                sessionID: sessionID,
+                workingDirectory: agentSession.workingDirectory(in: project),
+                profile: .antigravity,
+                mcpBinding: mcpBinding(),
+                hostPlan: hostPlan,
+                plan: plan
+            )
         case .openCode:
             return nil
         }
@@ -4107,7 +4118,7 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             guard stream.canSend else { return }
             persist(false)
 
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             // Unreachable today, and deliberately not silent. The chip is already hidden when
             // `AgentModels.options(for:)` is empty, which is every runtime here — so a runtime
             // that starts publishing a model catalog would reach this line, and returning
@@ -4165,7 +4176,7 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             guard stream.canSend else { return }
             persist(false)
 
-        case .grok, .openCode, .cursor:
+        case .grok, .openCode, .cursor, .antigravity:
             // Unreachable today, and deliberately not silent. The chip is already hidden when
             // `AgentModels.options(for:)` is empty, which is every runtime here — so a runtime
             // that starts publishing a model catalog would reach this line, and returning

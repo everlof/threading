@@ -504,6 +504,7 @@ enum AgentKind: String, Codable, CaseIterable {
   case grok
   case openCode = "opencode"
   case cursor
+  case antigravity
 
   /// Human-readable name shown in menus and the sidebar.
   var displayName: String {
@@ -513,6 +514,7 @@ enum AgentKind: String, Codable, CaseIterable {
     case .grok: return "Grok"
     case .openCode: return "OpenCode"
     case .cursor: return "Cursor"
+    case .antigravity: return "Antigravity"
     }
   }
 
@@ -533,6 +535,8 @@ enum AgentKind: String, Codable, CaseIterable {
       return L10n.string("Connect model providers inside OpenCode with /connect.")
     case .cursor:
       return L10n.string("Run agent login once on this Mac. Threading uses that Cursor login.")
+    case .antigravity:
+      return L10n.string("Run agy once on this Mac and sign in with Google. Threading uses that login.")
     }
   }
 
@@ -542,7 +546,7 @@ enum AgentKind: String, Codable, CaseIterable {
     case .claude, .codex: return L10n.string("Threading")
     case .grok: return L10n.string("In Grok")
     case .openCode: return L10n.string("In OpenCode")
-    case .cursor: return L10n.string("Mac login")
+    case .cursor, .antigravity: return L10n.string("Mac login")
     }
   }
 
@@ -557,6 +561,7 @@ enum AgentKind: String, Codable, CaseIterable {
     case .grok: return AgentDefaults.grokExecutable
     case .openCode: return AgentDefaults.openCodeExecutable
     case .cursor: return AgentDefaults.cursorExecutable
+    case .antigravity: return AgentDefaults.antigravityExecutable
     }
   }
 
@@ -641,6 +646,29 @@ enum AgentKind: String, Codable, CaseIterable {
       // Not any transcript capability (§10.10, §10.4): there is no local conversation format to
       //   replay — history comes back over `session/load` — and no usage, token or
       //   context-window notification exists on this protocol at all.
+
+    // Every row below cites the measurement that grants it in the archived Antigravity ACP
+    // findings, which used the same ACP transport and the same handshake as Cursor.
+    case .antigravity:
+      return [
+        // §6.3: a session created in one process was loaded in another, and `session/load`
+        // replayed the conversation as `session/update` notifications before answering.
+        .resume,
+        // §6.1/§6.2: `session/new` answers with a session and `session/prompt` streams a turn
+        // that settles on `stopReason`; §6.8 a mid-turn `session/cancel` settles as `cancelled`.
+        .nativeUI,
+        // §6.7: a stdio `mcpServers` entry passed to `session/new` was connected during
+        // session creation — MCP `2025-11-25`, `tools/list`, then a permissioned tool call.
+        .threadingBridge
+      ]
+      // Not `.terminalUI`: the TUI's `--conversation` ids were not measured against ACP's, so a
+      //   surface switch could lose the chat. The same boundary Cursor draws (its §11).
+      // Not `.presetSessionID` (§6.1): `session/new` mints the UUID itself.
+      // Not `.permissionModes`: `default`/`accept-edits`/`auto`/`plan` are ACP session modes, not
+      //   launch flags for Threading's six Claude-derived permission modes.
+      // Not `.forking`: `session/fork` is advertised (§3) but not measured.
+      // Not `.accounts`: the login is in the macOS keychain (§4), so there is no directory for
+      //   `env` routing to point at — the same reason as Cursor.
     }
   }
 
@@ -719,14 +747,15 @@ enum AgentKind: String, Codable, CaseIterable {
   /// still reports `status: authenticated`, because the token is held in the system keychain and
   /// only `cli-config.json` follows the directory. There is therefore no name here that a launch
   /// could set to reach a different Cursor login, and inventing one would put an inert lie in the
-  /// one place `AgentEnvironment` reads to decide what *not* to strip.
+  /// one place `AgentEnvironment` reads to decide what *not* to strip. Antigravity's login is in
+  /// the keychain too; its `--gemini-dir` moves settings and conversations, not the credential.
   var accountEnvironmentKey: String? {
     switch self {
     case .claude: return "CLAUDE_CONFIG_DIR"
     case .codex: return "CODEX_HOME"
     case .grok: return "GROK_HOME"
     case .openCode: return "OPENCODE_CONFIG_DIR"
-    case .cursor: return nil
+    case .cursor, .antigravity: return nil
     }
   }
 
@@ -744,7 +773,7 @@ enum AgentKind: String, Codable, CaseIterable {
         prefix: "sk-ant-oat01-",
         mintCommand: "claude setup-token"
       )
-    case .codex, .grok, .openCode, .cursor:
+    case .codex, .grok, .openCode, .cursor, .antigravity:
       return nil
     }
   }
