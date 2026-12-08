@@ -565,7 +565,7 @@ final class AgentCapabilitiesTests: HostedStoreTestCase {
             )
             XCTAssertEqual(
                 configuration != nil,
-                kind == .claude || kind == .codex,
+                kind == .claude || kind == .codex || kind == .antigravity,
                 "\(kind) disagrees about carrying a reasoning effort"
             )
         }
@@ -789,9 +789,10 @@ final class AgentCapabilitiesTests: HostedStoreTestCase {
                         flag.name.hasPrefix("-"),
                         "\(kind)/\(mode) produced \(flag.name), which is not a flag"
                     )
+                    // A switch states no value at all; a flag that takes one never states "".
                     XCTAssertFalse(
-                        flag.value.isEmpty,
-                        "\(kind)/\(mode) produced \(flag.name) with no value"
+                        flag.value?.isEmpty ?? false,
+                        "\(kind)/\(mode) produced \(flag.name) with an empty value"
                     )
                 }
             }
@@ -802,11 +803,16 @@ final class AgentCapabilitiesTests: HostedStoreTestCase {
     /// them: setting one and leaving the other produces a posture that is neither the mode
     /// asked for nor the CLI's own. Codex is the runtime with two; the rule is written as
     /// "however many this runtime has, every mode states the same number".
+    ///
+    /// A valueless switch is not an axis: it is off unless stated, so no configuration can leave
+    /// it in a stale position, and stating it only for the one mode it belongs to is complete.
+    /// Antigravity's `--dangerously-skip-permissions` beside its `--mode` is the case.
     func testAMultiAxisRuntimeStatesEveryAxisForEveryMode() {
         for kind in AgentKind.allCases where kind.supports(.permissionModes) {
-            let axisCounts = Set(AgentPermissionMode.allCases.map {
-                $0.launchFlags(for: kind).count
-            })
+            let axes = { (mode: AgentPermissionMode) in
+                mode.launchFlags(for: kind).filter { $0.value != nil }
+            }
+            let axisCounts = Set(AgentPermissionMode.allCases.map { axes($0).count })
             XCTAssertEqual(
                 axisCounts.count,
                 1,
@@ -814,7 +820,7 @@ final class AgentCapabilitiesTests: HostedStoreTestCase {
             )
 
             let names = AgentPermissionMode.allCases.map { mode in
-                mode.launchFlags(for: kind).map(\.name)
+                axes(mode).map(\.name)
             }
             XCTAssertEqual(
                 Set(names).count,

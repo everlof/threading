@@ -909,6 +909,14 @@ For the standalone **Grok** runtime, the first launch uses xAI's own login. Mode
 in Grok's live/custom catalog (`/model` in Terminal), while Threading can set the opening Terminal
 permission posture because Grok exposes the same six modes. Threading does not read Grok's login.
 
+For **Antigravity**, the model × effort picker offers Antigravity's own catalog: Gemini 4 Neon and
+Gemini 4 Hydrogen (thinking low to xhigh), Gemini 4 Carbon (low to high), Orchestrator (Neon),
+Orchestrator (Carbon) and Orchestrator (Argon), which take no thinking level, and Claude Opus 5.5
+and Claude Sonnet 5.5 (low to high). A new chat starts on Gemini 4 Neon at high thinking, which is
+what `agy` itself opens on. The terminal is started with your choice; Chat tells Antigravity
+before each turn (see [Chat Sessions](#chat-sessions-experimental)). All six permission modes are
+offered — [Permission mode](#permission-mode) says how Antigravity runs each.
+
 The location chip lists places, not branch names: this checkout (the default, always first),
 any other checkout of the same repository you have added, and **New Worktree…** under them,
 which creates one on a new branch and adds it as its own project. A branch nothing is
@@ -1403,7 +1411,7 @@ Resuming works by session id:
 | Grok | `grok --session-id <uuid> -- <opening>` | `grok --resume <uuid>` |
 | OpenCode | `opencode` (id discovered after the first prompt) | `opencode --session <ses_…>` |
 | Cursor | `cursor-agent acp` (Chat only; id assigned when the session opens) | the same command, loading the stored id |
-| Antigravity | `agy acp` (Chat only; id assigned when the session opens) | the same command, loading the stored id |
+| Antigravity | `agy --prompt-interactive <opening>` (id discovered after launch) | `agy --conversation <id>` |
 
 ### When an agent won't start
 
@@ -1461,8 +1469,12 @@ resumable only after its supported session listing confirms the conversation exi
 the first browser-login screen therefore leaves it safe to launch fresh again. Codex assigns its
 own id, which Threading reads back from the rollout file Codex writes on launch. OpenCode also
 assigns its own id; Threading reads the supported JSON session listing for the newest conversation
-in that checkout. Cursor and Antigravity are Chat-only and assign their own ids when the
-conversation opens, which Threading stores and hands back to resume them.
+in that checkout. Cursor is Chat-only and assigns its own id when the conversation opens, which
+Threading stores and hands back to resume it. Antigravity assigns its own ids too: Chat receives
+one when the conversation opens, but `agy`'s terminal cannot be handed one, so Threading reads it
+back from the new conversation `agy` saves for the project's folder under
+`~/.gemini/antigravity-cli/conversations/`. A terminal started without an opening message is
+found once `agy` creates that conversation.
 
 **Cursor sessions have no Terminal surface**, and the reason is worth knowing: `cursor-agent`'s
 interactive terminal and the protocol Chat speaks keep *separate* conversation stores, and neither
@@ -1470,11 +1482,12 @@ can open the other's chats. Showing a Cursor conversation in a terminal would th
 showing a different, empty one. So Cursor sessions are always Chat, and the surface chip offers no
 choice for them. Everything else about Cursor is its own CLI and your own Cursor login.
 
-**Antigravity sessions have no Terminal surface either**, for a more cautious reason: whether
-`agy`'s interactive terminal and the protocol Chat speaks can open each other's conversations has
-not been measured, and a surface switch that guessed wrong could lose the chat. So Antigravity
-sessions are always Chat too. Everything else about Antigravity is its own CLI and the Google
-login you signed in with when you first ran `agy`.
+**Antigravity sessions have both surfaces**, because `agy`'s interactive terminal and the
+protocol Chat speaks keep one conversation store under one id: a conversation started in Chat
+continues in the terminal, and the reverse. One thing differs between them: Threading's own tools
+are available in Antigravity's Chat but not in its terminal, because `agy`'s terminal reads MCP
+servers only from its own saved configuration, which Threading does not change. Everything else
+about Antigravity is its own CLI and the Google login you signed in with when you first ran `agy`.
 
 **Sessions come back on their own, and you choose which ones.** **Bring back at launch**
 (Settings ▸ General ▸ Startup) offers three answers:
@@ -1616,7 +1629,8 @@ from.
 Claude/Codex Terminal and native Chat use Threading's private paginated history tool. OpenCode
 receives the snapshot with its `--file` launch option. Grok Terminal receives a bounded inline
 copy because Grok's TUI has no per-launch MCP or file-attachment flag; Grok Chat uses the private
-history tool through ACP. Very long snapshots keep the newest context and say when earlier
+history tool through ACP. Antigravity Terminal receives the same inline copy, because Threading's
+tools do not reach it. Very long snapshots keep the newest context and say when earlier
 content was omitted.
 
 ### Standalone terminals
@@ -1976,8 +1990,8 @@ The words change with where the row lands. Dropped on a session in the same proj
 added local checkout of the same repository, the
 reference tells the agent that `list_sessions` reports the session's state, that `mail_send`
 to the Threading id leaves it a message, that `send_to_session` hands it a turn when that is what
-you asked for, and that `watch_session` waits for it. Dropped on a session outside that scope it says the tools cannot reach it. Dropped on a runtime whose surface has no Threading tools (an OpenCode or Grok
-TUI, or with **Settings ▸ Tools ▸ Other sessions** switched off) it says that too. Dropped on
+you asked for, and that `watch_session` waits for it. Dropped on a session outside that scope it says the tools cannot reach it. Dropped on a runtime whose surface has no Threading tools (an OpenCode, Grok or
+Antigravity TUI, or with **Settings ▸ Tools ▸ Other sessions** switched off) it says that too. Dropped on
 its own session it says "it is you". In every case the agent's own session id and the
 transcript's path follow, marked as *not* Threading ids, so nothing gets fed to the wrong tool.
 
@@ -2037,6 +2051,14 @@ OpenCode keeps its richer per-tool policy in `opencode.json`; its `--auto` optio
 these six postures. OpenCode sessions therefore show no Threading Permission Mode control.
 Grok accepts all six postures directly; Manual is sent using Grok's spelling, `default`.
 
+Antigravity offers all six. Manual, Plan, Accept Edits and Auto run in Antigravity's own
+`default`, `plan`, `accept-edits` and `auto` modes — set with `--mode` in its terminal, and told to
+the agent before each turn in Chat. Bypass Permissions runs `default` too: the terminal adds
+`--dangerously-skip-permissions`, and in Chat Threading approves whatever Antigravity asks.
+Antigravity has no Don't Ask mode: in Chat, Threading declines what it asks; in its terminal, it
+asks you. Its Auto needs Antigravity's terminal sandbox and is not offered to business accounts;
+without it, Antigravity runs as Manual. The menu notes both.
+
 In a Native chat, a permission card appears only where the agent itself would have stopped to
 ask:
 
@@ -2047,7 +2069,8 @@ ask:
 - **Codex** asks only when its own approval policy says so, in every mode. **Auto (Approve for
   me)** hands those questions to Codex's reviewer agent instead of you, and a chat that inherits
   `approvals_reviewer = "auto_review"` from `config.toml` behaves the same way.
-- **Grok**, **Cursor** and **Antigravity** show a card each time the agent asks.
+- **Grok**, **Cursor** and **Antigravity** show a card each time the agent asks — except an
+  Antigravity chat in Bypass Permissions or Don't Ask, where Threading answers for you.
 
 Read-only commands never ask. An automation run never shows a card either: its approved
 allow-list answers instead.
@@ -3027,7 +3050,7 @@ draw the conversation itself — messages, tool calls and replies as native view
 text painted by the CLI.
 
 Chat is available for **Codex, Claude Code, Grok, Cursor and Antigravity sessions** — not yet for
-OpenCode, and for Cursor and Antigravity it is the only surface. Choose **Chat (experimental)** from
+OpenCode, and for Cursor it is the only surface. Choose **Chat (experimental)** from
 the surface chip when creating one. Codex keeps its app-server open, Claude keeps one
 `claude --print` process open, and Grok, Cursor and Antigravity use their supported Agent Client
 Protocol transports (`grok agent stdio`, `cursor-agent acp` and `agy acp`). Each uses the same
@@ -3044,11 +3067,15 @@ Cursor terminal or on your global Cursor configuration rather than on this conve
 
 Antigravity's Chat uses the login you made by running `agy` once on this Mac (or
 `agy acp --login`) and signing in with Google; it stays in your macOS keychain. A new chat starts
-on Gemini 4 Neon at high thinking, the default `agy` itself names when the conversation opens —
-Threading passes no model of its own. Like Cursor's, it offers no Permission Mode control, because
-Antigravity's own default, accept-edits, auto and plan modes are a different idea from Threading's
-six. It asks before every call to one of Threading's tools, and offers no lasting approval of its
-own for them: a standing permission belongs in your own `agy` permission rules.
+on Gemini 4 Neon at high thinking, the model `agy` itself opens on, unless you choose another in
+the composer. `agy acp` does not take the model, thinking level or mode from its command line, so
+before each turn Threading tells Antigravity whichever of the three has changed, and sends your
+message once it has answered: a model, thinking level or permission mode changed between turns
+applies to your next message without restarting the chat, and the mode menu says "Applies from
+the next message." A setting Antigravity refuses leaves that turn on its previous one. The
+**Permission Mode** control offers all six modes; see [Permission mode](#permission-mode). It asks before every call to one of Threading's tools, and
+offers no lasting approval of its own for them: a standing permission belongs in your own `agy`
+permission rules.
 `/schedule` stays listed but disabled in Chat, because it would set up recurring work inside the
 conversation that Threading can neither see nor cancel; it remains available in Antigravity's own
 terminal.
@@ -3087,7 +3114,8 @@ bottom: the **model**, the **permission mode**, the **reasoning effort** where t
 offers one, and the conversation **speed**. The context meter and the send sit at the other end of
 that same row. The speed menu offers **Follow General Setting**, **Standard**, and **Fast**, just
 like the new-session draft. Changing the model, the effort or an explicit speed applies from your
-next message onward: Claude takes it without restarting, Codex takes it with the next turn. Until
+next message onward: Claude takes it without restarting, Codex and Antigravity take it with the
+next turn. Until
 a chat chooses its own speed, the chip reflects the provider-specific startup choice in Chats
 settings. Returning to Follow General while that setting says Agent's Setting is recorded for the next
 start; the running agent keeps its current speed and the chat says so.
@@ -5968,10 +5996,10 @@ They are pre-approved, so displaying something does not raise a permission promp
 This does not affect any other tool: your normal permission rules and your own MCP servers
 are untouched.
 
-Grok Chat registers the same tools through ACP for that process only, without changing Grok's
-configuration. Grok Terminal and OpenCode currently leave their own MCP configuration untouched.
-OpenCode has a future path through its local TUI server; neither runtime's persistent configuration
-is rewritten for those terminal integrations.
+Grok Chat and Antigravity Chat register the same tools through ACP for that process only, without
+changing the agent's configuration. Grok Terminal, Antigravity Terminal and OpenCode currently
+leave their own MCP configuration untouched. OpenCode has a future path through its local TUI
+server; no runtime's persistent configuration is rewritten for those terminal integrations.
 
 HTML runs with network access, so CDN libraries work. That is a deliberate choice rather than
 an oversight — the agent already has a shell, so a locked-down web view would stop nothing it

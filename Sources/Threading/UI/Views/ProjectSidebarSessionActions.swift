@@ -156,6 +156,8 @@ enum PermissionModePresentation {
         case whenTheSessionStarts
         /// A live transport carries it to the running agent straight away.
         case immediately
+        /// The transport states the mode again before each turn, so the next message runs in it.
+        case withTheNextTurn
         /// Only the record changes. What the session row's item has always meant: the mode is
         /// stated in the flags of the process this configures at startup.
         case whenTheChatRestarts
@@ -167,6 +169,8 @@ enum PermissionModePresentation {
         switch timing {
         case .whenTheSessionStarts, .immediately:
             nil
+        case .withTheNextTurn:
+            L10n.string("Applies from the next message.")
         case .whenTheChatRestarts:
             L10n.string("Applies the next time this chat starts.")
         }

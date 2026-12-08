@@ -16,7 +16,7 @@ enum CodexLaunchCommand {
         command.append(contentsOf: conversationOverrides)
         if let permissionMode {
             for flag in permissionMode.codexAppServerFlags {
-                command.append(flag: flag.name, value: flag.value)
+                command.append(flag)
             }
         } else if suppliesDefaultSandbox {
             command.append(flag: AgentDefaults.codexSandboxFlag,
@@ -63,7 +63,7 @@ enum CodexLaunchCommand {
         let resumesThroughServer = attachesToServer && resumeState.transcriptID != nil
         if let permissionMode, !resumesThroughServer {
             for flag in permissionMode.launchFlags(for: .codex) {
-                command.append(flag: flag.name, value: flag.value)
+                command.append(flag)
             }
         }
         command.append(contentsOf: hookFlags)

@@ -1478,7 +1478,8 @@ private enum FixtureACP {
                 hostOnlyNames: [refusedCommand],
                 hostOnlyReason: refusalReason,
                 sessionCommandNames: [sessionCommand]
-            )
+            ),
+            sessionConfiguration: nil
         )
     }
 }

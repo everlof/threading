@@ -246,6 +246,27 @@ public enum OpenCodeDiscoveryDefaults {
     public static let clockSlack: TimeInterval = 0.01
 }
 
+// MARK: - Antigravity Discovery Defaults
+
+public enum AntigravityDiscoveryDefaults {
+    /// Where `agy` keeps one SQLite file per conversation, named by its id (1.5.26).
+    public static var conversationStore: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
+    }
+    public static let conversationExtension = "db"
+    public static let writeAheadLogSuffix = "-wal"
+    /// The directory record is a `file://` URI of the launch directory.
+    public static let directoryScheme = "file://"
+    public static let pollInterval: TimeInterval = 0.5
+    public static let maxAttempts = 20
+    /// Conversation files measured 0.4–2.8 MB; a file beyond this is not read on a poll.
+    public static let maximumConversationBytes = 256 * 1024 * 1024
+    /// A file's creation date and the launch timestamp are read from different clocks; one
+    /// second covers that skew without admitting a conversation started before the launch.
+    public static let clockSlack: TimeInterval = 1
+}
+
 // MARK: - Grok Discovery Defaults
 
 public enum GrokDiscoveryDefaults {

@@ -8,7 +8,21 @@ import Foundation
 /// directly, without building a command or reading one back out of a quoted string.
 struct AgentLaunchFlag: Equatable {
     let name: String
-    let value: String
+    /// Nil for a switch that takes no value. Antigravity's `--dangerously-skip-permissions` is a
+    /// Go boolean flag: it never reads the next word, so a value there would reach the CLI as a
+    /// positional argument instead.
+    let value: String?
+}
+
+extension ShellCommand {
+    /// States one launch flag in its own spelling: `--name value`, or `--name` for a switch.
+    mutating func append(_ flag: AgentLaunchFlag) {
+        if let value = flag.value {
+            append(flag: flag.name, value: value)
+        } else {
+            append(flag: flag.name)
+        }
+    }
 }
 
 // MARK: - Agent Permission Mode
@@ -115,6 +129,10 @@ enum AgentPermissionMode: String, Codable, CaseIterable, Sendable {
         switch (self, kind) {
         case (.plan, .codex):
             L10n.string("Codex has no plan mode; this stops it writing, but does not ask it to plan.")
+        case (.dontAsk, .antigravity):
+            L10n.string("Antigravity has no Don't Ask mode. In Chat, Threading declines what it asks; in its terminal, it asks you.")
+        case (.auto, .antigravity):
+            L10n.string("Antigravity’s Auto needs its terminal sandbox and is not offered to business accounts; without it, Antigravity runs as Manual.")
         default:
             nil
         }
@@ -184,9 +202,32 @@ enum AgentPermissionMode: String, Codable, CaseIterable, Sendable {
             return []
 
         case .antigravity:
-            // `default`/`accept-edits`/`auto`/`plan` are ACP session modes, and `agy acp` takes
-            // no mode flag. Like Cursor, it claims no `.permissionModes`.
-            return []
+            // The terminal states its execution mode with `--mode`, whose `default` is Manual
+            // (measured accepted alongside `plan`). Bypass adds the documented switch that
+            // approves every tool request. Chat cannot use these: `agy acp` takes no `--mode`,
+            // so the same mode travels as ACP `session/set_mode` (`antigravityModeID`), and
+            // Threading's own broker answers Bypass and Don't Ask there.
+            var flags = [
+                AgentLaunchFlag(name: AgentDefaults.antigravityModeFlag, value: antigravityModeID)
+            ]
+            if self == .bypassPermissions {
+                flags.append(AgentLaunchFlag(name: AgentDefaults.antigravitySkipPermissionsFlag, value: nil))
+            }
+            return flags
+        }
+    }
+
+    // MARK: - Antigravity
+
+    /// The `agy` execution mode this mode runs in: a `--mode` value in its terminal and an ACP
+    /// session mode id in Chat (§6.1 lists `default`, `accept-edits`, `auto`, `plan`). Don't Ask
+    /// and Bypass have no mode of their own and run in `default`; see `launchFlags(for:)`.
+    var antigravityModeID: String {
+        switch self {
+        case .manual, .dontAsk, .bypassPermissions: return AgentDefaults.antigravityDefaultModeID
+        case .plan: return "plan"
+        case .acceptEdits: return "accept-edits"
+        case .auto: return "auto"
         }
     }
 
@@ -236,7 +277,18 @@ enum AgentPermissionMode: String, Codable, CaseIterable, Sendable {
                 return nil
             }
 
-        case .codex, .openCode, .cursor, .antigravity:
+        case .antigravity:
+            // Only the four modes `agy` names. Don't Ask and Bypass share `default` with Manual,
+            // so `default` reads as Manual — the posture `agy` itself is in.
+            switch externalValue {
+            case AgentDefaults.antigravityDefaultModeID: self = .manual
+            case "plan": self = .plan
+            case "accept-edits": self = .acceptEdits
+            case "auto": self = .auto
+            default: return nil
+            }
+
+        case .codex, .openCode, .cursor:
             return nil
         }
     }

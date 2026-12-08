@@ -45,8 +45,9 @@ switch is inference from a shared design, not evidence.
 
 The mode is gated behind `AgentKind.supportsNativeUI`, which admits Claude, Codex, Grok, Cursor
 and Antigravity — and for Cursor it is the *only* surface, because its TUI and its ACP server keep
-separate conversation stores. Antigravity is native-only too, because whether its TUI and ACP
-conversation ids are interchangeable was never measured.
+separate conversation stores. Antigravity's TUI and ACP server keep one store under one id, in both
+directions, so it has both surfaces (§6.11 of
+[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md)).
 OpenCode remains terminal-only: its TUI/resume CLI is enough for an honest terminal integration,
 but native rendering still requires a measured transport and transcript replay. Neither is
 inferred from terminal output or private storage.
@@ -274,10 +275,12 @@ host-process `SIGPIPE`. Codex and Claude receive the same guarantee from the sam
 in turn-failure prose, the diagnostics label used in logs and `StreamParseDiagnostics`, the
 `StreamEvent.unknown` namespace prefix, an optional `clientCapabilities._meta` extension, a reader
 for a model id reported outside the standard `models.currentModelId`, a reader for a command
-catalog returned from `initialize`, and the host's command-catalog policy (id prefix, refused
-names, refusal reason, which names are session commands rather than turns). Each exists because
-Grok needs it today or because ACP sanctions `_meta` as the extension point; a member added *for
-the next provider* becomes a conditional in the runtime.
+catalog returned from `initialize`, the host's command-catalog policy (id prefix, refused
+names, refusal reason, which names are session commands rather than turns), and the wire names
+for Threading's model, thinking level and permission mode where an agent's `acp` server takes no
+launch flags for them (`sessionConfiguration`, [below](#session-choices-over-the-wire)). Each
+exists because a shipping CLI needs it today or because ACP sanctions `_meta` as the extension
+point; a member added *for the next provider* becomes a conditional in the runtime.
 
 Deliberately **not** profile members: the permission option kinds (`allow_once`, `reject_once` and
 their `_always` pair are ACP's own vocabulary), the execution-audit adapter (its body is neutral),
@@ -322,16 +325,24 @@ the agent completes it with no output and never uses ACP's `failed` status — t
 answer is the only record of a refusal, so the emitted `ToolResult` carries `isError` and, where
 the agent said nothing at all, a fixed sentence rather than an empty success.
 
-**Antigravity is the third ACP CLI**, at the same price: `ACPStreamSession(.antigravity)` over
-`agy acp`, `ACPProviderProfile+Antigravity.swift` — Cursor's shape with Antigravity's names and
-command policy — and the same two-word launch line. Threading sends no model flag; `agy` states
-the new session's model in `session/new`, Gemini 4 Neon at high thinking (`gemini-4-neon-high`).
-It claims `.resume`, `.nativeUI` and `.threadingBridge` (Threading's MCP server is passed in
-`session/new`), and deliberately claims no `.terminalUI` (its TUI and ACP conversation ids were
-not measured to be interchangeable — Cursor's boundary), no preset session id (`agy` mints the
-UUID), no permission modes (its `default`/`accept-edits`/`auto`/`plan` are ACP session modes, not
-launch flags), no forking (`session/fork` is advertised but unmeasured) and no accounts (the login
-lives in the macOS keychain, so there is nothing for `env` routing to point at). Every row cites
+**Antigravity is the third ACP CLI**: `ACPStreamSession(.antigravity)` over `agy acp`,
+`ACPProviderProfile+Antigravity.swift` — Cursor's shape with Antigravity's names and command
+policy — and the same two-word launch line. It needed one thing Cursor does not: `agy acp`
+ignores the CLI's own `--model`, `--effort` and `--mode` (§6.10), so the profile names the wire
+vocabulary for them and the transport states the user's choices before each turn
+([below](#session-choices-over-the-wire)). With nothing chosen, `agy` opens a session on Gemini 4
+Neon at high thinking (`session/new` reports `gemini-4-neon-high`), which is also the default of
+the composer's catalog (`AgentDefaults.antigravityModels`). It claims `.resume`, `.nativeUI`,
+`.threadingBridge` (Threading's MCP server is passed in `session/new`), `.terminalUI` (the TUI and
+ACP keep one conversation store under one id, in both directions, §6.11),
+`.deferredSessionIdentifier` (a fresh terminal's id is read back from that store, §6.12; see
+[`sessions.md`](sessions.md#launch-and-resume)) and `.permissionModes` (`--mode` in the terminal,
+`session/set_mode` in Chat). It deliberately claims no `.terminalThreadingBridge` (the TUI reads
+MCP servers only from its persistent configuration, which Threading does not rewrite, so
+Threading's tools reach Antigravity's Chat and not its terminal), no preset session id (`agy`
+mints every id, and `--conversation <new uuid>` answers "not found"), no forking (`session/fork`
+is advertised but unmeasured) and no accounts (the login lives in the macOS keychain, so there is
+nothing for `env` routing to point at). Every row cites
 [the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md);
 the publisher's description of the server is [Antigravity's ACP documentation](https://antigravity.google/docs/cli/acp).
 
@@ -373,10 +384,50 @@ does the same for Cursor, and its fakes quote §10 of the findings verbatim — 
 `session/new` result, chunks with no `messageId`, a `toolCallId` with a newline in it, three
 permission options whose ids are hyphenated while their kinds are underscored, and a rejected
 call the agent reports as `completed`. `AntigravityACPProfileTests` does the same for Antigravity
-against `agy` 1.5.26, replaying the measured payloads: the capability rows, the bare `agy acp`
-plan and the refused terminal one, the managed update opt-out, `schedule` as the only refused
-command, a permission request on a string JSON-RPC id, and `session/load` replay before its
-result.
+against `agy` 1.5.26, replaying the measured payloads: the capability rows, the catalog and the
+mode mapping, the bare `agy acp` plan and the terminal line (fresh with `--prompt-interactive`,
+resumed with `--conversation`, a level the model lacks left off), the model, thinking level and
+mode stated in that order before the first turn, the managed update opt-out, `schedule` as the
+only refused command, a permission request on a string JSON-RPC id, and `session/load` replay
+before its result.
+
+#### Session choices over the wire
+
+ACP standardizes `session/set_model`, `session/set_config_option` and `session/set_mode`, but not
+which config option is the thinking level or what an agent calls its modes, and it says nothing
+about launch flags — `agy acp` ignores the CLI's own `--model`, `--effort` and `--mode` (§6.10 of
+[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md)). So
+`ACPProviderProfile.sessionConfiguration` names the vocabulary, as an
+`ACPSessionConfigurationVocabulary`: the config option whose `currentValue` is the model in the id
+space `set_model` accepts (Antigravity's `model`), the option that holds the thinking level
+(`thought_level`), and the agent's mode id for each of Threading's permission modes
+(`AgentPermissionMode.antigravityModeID`). Grok's and Cursor's are nil: Grok states its model and
+mode as launch flags, and Cursor states neither.
+
+`ACPStreamSession` takes a `sessionChoices` provider, which `ConversationViewController` reads off
+the session record: its model, the `AgentSessionConfiguration.antigravity(reasoningEffort:)` level
+and `AgentLauncher.permissionMode(for:)`. When the session opens and before each turn, the stream
+compares those choices with what this process last stated and sends only what changed, one request
+at a time and in a fixed order: `session/set_model`, then `session/set_config_option` on the
+thinking level (stated again after any model change, since a new model keeps the level only where
+it offers it), then `session/set_mode`. The prompt waits for the last answer, so the turn runs on
+what the user chose. Nothing is assumed across processes: every launch states its choices afresh,
+because `session/load` reopens a conversation on the agent's own defaults. A refusal — Antigravity
+answers a level its model does not offer with `-32602` — is logged, and the turn runs on the
+agent's previous setting rather than failing. Because the record is read before every turn, a
+model or thinking-level change made between turns reaches the next turn without a relaunch: the
+transport reports `acceptsConfigurationChange`, and the chips write the record the way Codex's do.
+The permission mode travels the same way, so the stream also reports
+`statesPermissionModeEachTurn`, and the conversation's mode menu uses the
+`PermissionModePresentation.Timing.withTheNextTurn` note ("Applies from the next message.")
+rather than promising a restart — the transport is not a `PermissionModeSwitchableConversation`,
+which would have made it "immediately".
+
+Bypass Permissions and Don't Ask have no `agy` mode. In Chat the agent runs in `default` and
+Threading's own permission broker answers what it asks: allow under Bypass, deny under Don't Ask.
+The Chat reads the model from the `model` config option's bare id (`gemini-4-neon`), not from
+`models.currentModelId`, which folds the level into the id (`gemini-4-neon-high`); the bare id is
+the one `set_model`, the TUI's `--model` and the composer's catalog share.
 
 ### The CLI can live in the background host
 

@@ -40,7 +40,8 @@ enum TerminalDropReader: Equatable {
             // *prompt* content block rather than a pasted path, and this reader is about paths.
             return nil
         case .agent(.antigravity):
-            // Native-only too, for the same reason: no terminal of its sessions takes a drop.
+            // `agy`'s path-paste attachment contract has not been measured. Preserve the user's
+            // original path instead of assuming that converting it to PNG adds support.
             return nil
         }
     }

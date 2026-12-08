@@ -73,7 +73,11 @@ enum AgentModels {
                     )
                 ]
             } ?? []
-        case .grok, .openCode, .cursor, .antigravity:
+        case .antigravity:
+            // One id space for both surfaces (bare model, effort apart), so a model chosen in
+            // the composer is honoured by ACP `session/set_model` and by the TUI's `--model`.
+            return AgentDefaults.antigravityModels
+        case .grok, .openCode, .cursor:
             // These runtimes own their own catalogs. Grok's and OpenCode's TUIs publish live and
             // custom models; Cursor answers 34 of them inside its ACP `session/new` result, in
             // one of two mutually exclusive id spaces. An empty host catalog means the composer
@@ -223,7 +227,10 @@ enum AgentModels {
             return configuredClaudeModel(account: account)
         case .codex:
             return configuredCodexModel(account: account)
-        case .grok, .openCode, .cursor, .antigravity:
+        case .antigravity:
+            // Measured rather than configured: `agy` keeps no per-login default Threading reads.
+            return AgentDefaults.antigravityDefaultModel
+        case .grok, .openCode, .cursor:
             return nil
         }
     }

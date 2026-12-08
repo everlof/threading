@@ -42,6 +42,10 @@ protocol ConversationStreamSession: AnyObject {
     /// shown disabled rather than offering a change nothing will apply.
     var acceptsConfigurationChange: Bool { get }
 
+    /// Whether the transport states the conversation's permission mode again before every turn,
+    /// so a change made between turns reaches the next one without a restart.
+    var statesPermissionModeEachTurn: Bool { get }
+
     /// The live transport process, when one exists — the root of the tree the info panel walks
     /// to find what a natively rendered session is running.
     ///
@@ -105,6 +109,7 @@ protocol ReasoningEffortConfigurableConversation: AnyObject {}
 extension ConversationStreamSession {
     var hasActiveTurn: Bool { false }
     var acceptsConfigurationChange: Bool { false }
+    var statesPermissionModeEachTurn: Bool { false }
 
     /// Defaults so a transport with no host-backed path — and every test double — is unchanged
     /// by the background host existing.

@@ -60,12 +60,12 @@ holds each pair to the other, because the failure mode is silent in both directi
 - `.nativeUI` is granted, the composer offers the surface, `ConversationViewController` has a
   transport for it, and `ProjectStore.addSession` refuses the record. **This one shipped.**
   Choosing Grok with the conversation surface created no session and reported no error.
-- `.terminalUI` is withheld — Cursor, whose two interfaces do not share a conversation store, and
-  Antigravity, whose two were never measured to share one — and
+- `.terminalUI` is withheld — Cursor, whose two interfaces do not share a conversation store — and
   some surface still offers the Original UI choice, or `AgentLauncher` still builds a terminal
   command for it. The clamp in `AgentSession.resolvedNativeSurface` and the throw in
-  `AgentLauncher.plan(for:in:)` are the two halves; `CursorACPProfileTests` and
-  `AntigravityACPProfileTests` each hold both.
+  `AgentLauncher.plan(for:in:)` are the two halves; `CursorACPProfileTests` holds both.
+  Antigravity's two interfaces were measured to share one store, so it claims the row, and
+  `AntigravityACPProfileTests` holds the converse: both surfaces offered, a real `agy` line planned.
 - `.headlessResearch` is granted, but `AgentLauncher.settingsResearchCommand` has no line for
   the runtime — the settings search's Ask AI button offers a provider it cannot run. The
   pairing test in `AgentLaunchQuotingTests` holds the claim to the delivery; the launch line
@@ -97,7 +97,11 @@ Reasoning effort has a second, narrower admission check in `ProjectStore.addSess
 accepts the installed CLI's documented session set (`low`, `medium`, `high`, `xhigh`, `max`), even
 when no model is pinned or configured. It attaches that same set to every model option and
 launches it with `--effort`; Codex requires a value in the resolved model's `reasoningLevels`,
-using each account's own model cache, and launches a `model_reasoning_effort` override. Grok and
+using each account's own model cache, and launches a `model_reasoning_effort` override.
+Antigravity is Codex's shape over a fixed catalog: a value must be one of the resolved model's
+levels in `AgentDefaults.antigravityModels`, is kept as
+`AgentSessionConfiguration.antigravity(reasoningEffort:)`, and goes out as `--effort` in its
+terminal and as ACP `thought_level` in Chat. Grok and
 OpenCode publish neither a host-side catalog nor a
 launch contract, so the composer invents no rows and the store accepts no explicit value.
 
@@ -1308,6 +1312,19 @@ OpenCode also assigns its own `ses_…` id; discovery polls
 its supported `opencode session list --format json` command and selects the newest record for
 the launching checkout. This intentionally avoids its private storage schema.
 
+Antigravity assigns its own id as well, and its terminal cannot be handed one:
+`agy --conversation <new uuid>` answers "not found" (§6.12 of
+[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md)), and
+`conversations list` prints ids without their directory. `AntigravitySessionDiscovery` therefore
+reads the store: each conversation is one SQLite file,
+`~/.gemini/antigravity-cli/conversations/<id>.db`, whose metadata stores the launch directory as a
+length-prefixed protobuf string, `file://<directory>`. The launch's conversation is the file
+created after it that holds exactly that record, in the file or its write-ahead log. The length
+prefix is part of the match, so `/a/proj` never matches `/a/project`, and two such files are
+ambiguous and stay pending, as concurrent Codex launches do. It polls 20 × 0.5 s, then retries on
+terminal output every 5 s like OpenCode's discovery, so a launch without an opening message is
+found once its conversation file appears. `AntigravitySessionDiscoveryTests` pins the layout.
+
 **A Threading-owned Codex terminal runs with `--no-alt-screen`.** Codex's default alternate
 buffer deliberately has no terminal scrollback. It enables DEC alternate-scroll, but that mode
 translates a wheel into Up/Down keys and Codex assigns those keys to composer history, not the
@@ -1431,12 +1448,25 @@ prompt is an operand with the same leading-dash hazard as Claude's and Codex's
 (`error: unknown option '- item one'`, fixed by `--`). The full record is §11 of
 [the archived Cursor ACP measurements](../archive/research/CURSOR_ACP_FINDINGS.md).
 
-**Antigravity has no terminal contract either, for want of a measurement.** Whether `agy`'s TUI
-and `agy acp` can open each other's conversation ids was not measured, and a surface switch that
-guessed could lose the chat, so Antigravity takes the same boundary as Cursor:
-no `.terminalUI`, sessions clamped to Native, and `AgentLauncher.plan(for:in:)` throws
-`unsupportedTerminalConversation(.antigravity)`. The record is
-[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md).
+**Antigravity's terminal is `agy` itself, on the Chat's own conversation.** The TUI and `agy acp`
+keep one conversation store under one id, in both directions: `agy --conversation <ACP id>`
+continued a Chat conversation, and ACP `session/load` replayed one the CLI created (§6.11 of
+[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md)). So
+it claims `.terminalUI`, and the surface switch keeps the chat. The line is
+
+```
+agy [--model <id>] [--effort <level>] [--mode <default|plan|accept-edits|auto>]
+    [--dangerously-skip-permissions] [--conversation <id> | --prompt-interactive <opening>]
+```
+
+A resume names the shared id with `--conversation`; a fresh launch runs the opening message as
+the first turn through `--prompt-interactive`, a named value like OpenCode's `--prompt`, and
+stays `awaitingIdentifier` until discovery (above) reads the new id back. `--model` takes the
+bare catalog id Chat sends as `session/set_model` (`gemini-4-carbon`), with the level apart in
+`--effort`; `agy` refuses a level the model does not offer ("invalid model selection"), so a
+stored level the model lacks is left off the line. The TUI reads MCP servers only from its
+persistent configuration, which Threading does not rewrite, so Antigravity claims no
+`.terminalThreadingBridge`: Threading's tools reach its Chat and not its terminal.
 
 Grok's terminal contract was measured against 0.2.118. A fresh TUI launch is
 `grok --session-id <uuid> -- <opening>` and a later launch is `grok --resume <uuid>` with no
@@ -2092,16 +2122,34 @@ it claims `.permissionModes`, every flag is well-formed, and a runtime that spli
 across independently-defaulted axes states *all* of them for *every* mode. Values are still
 asserted where they always were — against the tokenized launch line in
 `AgentPermissionModeTests`, which is the only place that proves the CLI receives them.
+`AgentLaunchFlag.value` is optional: nil is a valueless switch, and `ShellCommand.append(_:)`
+writes each flag in its own spelling, `--name value` or the bare `--name`. Antigravity's
+`--dangerously-skip-permissions` is the case — a Go boolean flag that never reads the next word,
+so a value there would reach the CLI as a positional argument. Well-formed therefore means a value
+is never empty, and a switch is not an axis: it is off unless stated, so stating it only for the
+one mode it belongs to is complete.
 
-This surface is capability-gated to Claude, Codex, and Grok. Grok accepts the same six values
-through `--permission-mode`, except that Threading's Manual is spelled `default` on its wire. On
-the native surface the flag goes **before** `agent`: grok 1.0.30 refuses
+This surface is capability-gated to Claude, Codex, Grok and Antigravity. Grok accepts the same
+six values through `--permission-mode`, except that Threading's Manual is spelled `default` on
+its wire. On the native surface the flag goes **before** `agent`: grok 1.0.30 refuses
 `grok agent --permission-mode auto stdio` with "unexpected argument" and exits before the ACP
 handshake, so every native Grok chat with a mode failed to start, while
 `grok --permission-mode <mode> agent stdio` parses and validates the value.
 OpenCode's `opencode.json` has a richer
 per-tool permission policy, and its `--auto` flag is not equivalent to any of the six modes;
 Threading therefore shows no mode control and leaves OpenCode's configuration untouched.
+
+Antigravity's terminal takes `--mode`. Manual, Plan, Accept Edits and Auto are `agy`'s own
+`default`, `plan`, `accept-edits` and `auto` (`antigravityModeID`); Manual has to be stated,
+because the TUI's own default is `auto` where that is available (§6.10 of
+[the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md)).
+Don't Ask has no `agy` mode and runs `default`, where the terminal asks the user; Bypass runs
+`default` plus `--dangerously-skip-permissions`. The menu carries two caveats: Don't Ask, and an
+Auto that needs Antigravity's terminal sandbox and is not offered to business accounts, so without
+it Antigravity runs as Manual. `agy acp` ignores `--mode` (§6.10), so Chat states the same id as
+ACP `session/set_mode`, and there Threading's own permission broker answers Bypass (allow) and
+Don't Ask (deny) while the agent runs in `default`; see
+[`native-conversations.md`](native-conversations.md#session-choices-over-the-wire).
 
 **One vocabulary, Claude's**, because it is the only CLI that names a mode rather than a pair of
 axes. The six and what they mean are read out of the CLI (2.1.220) rather than assumed — its

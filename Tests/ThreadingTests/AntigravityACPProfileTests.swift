@@ -39,17 +39,17 @@ final class AntigravityACPProfileTests: XCTestCase {
         XCTAssertTrue(kind.supportsNativeUI)
         XCTAssertTrue(kind.supportsResume)
         XCTAssertTrue(kind.supportsThreadingBridge)
+        // §6.11/§6.12: one conversation store for both surfaces, ids read back after launch.
+        XCTAssertTrue(kind.supports(.terminalUI))
+        XCTAssertTrue(kind.supports(.deferredSessionIdentifier))
+        XCTAssertTrue(kind.supportsPermissionModes)
 
-        XCTAssertFalse(kind.supports(.terminalUI))
         XCTAssertFalse(kind.supportsForking)
-        XCTAssertFalse(kind.supportsPermissionModes)
         XCTAssertFalse(kind.supportsPresetSessionID)
         XCTAssertFalse(kind.supportsAccounts)
+        XCTAssertFalse(kind.supports(.terminalThreadingBridge))
         XCTAssertFalse(kind.supports(.transcriptReplay))
         XCTAssertFalse(kind.supports(.headlessResearch))
-        for mode in AgentPermissionMode.allCases {
-            XCTAssertTrue(mode.launchFlags(for: kind).isEmpty, mode.rawValue)
-        }
 
         XCTAssertNil(kind.accountEnvironmentKey)
         XCTAssertEqual(kind.executableName, "agy")
@@ -57,9 +57,88 @@ final class AntigravityACPProfileTests: XCTestCase {
     }
 
     @MainActor
-    func testAnAntigravitySessionIsAlwaysNative() {
-        XCTAssertTrue(AgentSession(kind: .antigravity, title: "Native", usesNativeUI: false).usesNativeUI)
-        XCTAssertFalse(SessionSurfaceTogglePresentation.canSwitchSurface(.antigravity))
+    func testBothSurfacesAreOfferedBecauseTheyShareOneConversation() {
+        XCTAssertFalse(AgentSession(kind: .antigravity, title: "Terminal", usesNativeUI: false).usesNativeUI)
+        XCTAssertTrue(AgentSession(kind: .antigravity, title: "Chat", usesNativeUI: true).usesNativeUI)
+        XCTAssertTrue(SessionSurfaceTogglePresentation.canSwitchSurface(.antigravity))
+    }
+
+    // MARK: - Choices
+
+    func testTheCatalogIsTheMeasuredModelsWithTheirOwnThinkingLevels() {
+        let models = AgentModels.options(for: .antigravity, account: nil)
+        XCTAssertEqual(models.map(\.identifier), [
+            "gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen",
+            "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator", "gemini-pro-orchestrator-argon",
+            "claude-opus-5-5", "claude-sonnet-5-5"
+        ])
+        let neon = models[0], carbon = models[1]
+        XCTAssertEqual(neon.displayName, "Gemini 4 Neon")
+        XCTAssertEqual(neon.reasoningLevels.map(\.effort), ["low", "medium", "high", "xhigh"])
+        XCTAssertEqual(neon.defaultReasoningLevel, "high")
+        // `agy` refuses xhigh on Carbon with -32602 (§6.10), so the catalog never offers it.
+        XCTAssertFalse(carbon.supports(reasoningEffort: "xhigh"))
+        XCTAssertTrue(models[3].reasoningLevels.isEmpty)
+        XCTAssertEqual(AgentModels.defaultModel(for: .antigravity, account: nil), "gemini-4-neon")
+        XCTAssertEqual(ModelName.display(for: "gemini-4-neon"), "Gemini 4 Neon")
+    }
+
+    func testEachPermissionModeHasAnAntigravityMode() {
+        XCTAssertEqual(AgentPermissionMode.manual.antigravityModeID, "default")
+        XCTAssertEqual(AgentPermissionMode.plan.antigravityModeID, "plan")
+        XCTAssertEqual(AgentPermissionMode.acceptEdits.antigravityModeID, "accept-edits")
+        XCTAssertEqual(AgentPermissionMode.auto.antigravityModeID, "auto")
+        XCTAssertEqual(AgentPermissionMode.dontAsk.antigravityModeID, "default")
+        XCTAssertEqual(AgentPermissionMode.bypassPermissions.antigravityModeID, "default")
+        XCTAssertEqual(
+            AgentPermissionMode.bypassPermissions.launchFlags(for: .antigravity),
+            [AgentLaunchFlag(name: "--mode", value: "default"),
+             AgentLaunchFlag(name: "--dangerously-skip-permissions", value: nil)]
+        )
+        XCTAssertEqual(AgentPermissionMode(externalValue: "accept-edits", for: .antigravity), .acceptEdits)
+        XCTAssertEqual(AgentPermissionMode(externalValue: "default", for: .antigravity), .manual)
+        XCTAssertNil(AgentPermissionMode(externalValue: "bypassPermissions", for: .antigravity))
+        XCTAssertNotNil(AgentPermissionMode.dontAsk.caveat(for: .antigravity))
+    }
+
+    func testChatRestatesOnlyWhatChangedAndTheModelGoesFirst() throws {
+        let vocabulary = try XCTUnwrap(ACPProviderProfile.antigravity.sessionConfiguration)
+        XCTAssertEqual(vocabulary.modelOptionID, "model")
+        XCTAssertEqual(vocabulary.effortOptionID, "thought_level")
+        let chosen = ACPSessionChoices(model: "gemini-4-carbon", effort: "low", permissionMode: .plan)
+
+        let first = ACPStreamSession.configurationRequests(
+            from: nil, to: chosen, vocabulary: vocabulary, sessionID: "s"
+        )
+        XCTAssertEqual(first.map(\.method), ["session/set_model", "session/set_config_option", "session/set_mode"])
+        XCTAssertEqual(first[0].parameters["modelId"] as? String, "gemini-4-carbon")
+        XCTAssertEqual(first[1].parameters["configId"] as? String, "thought_level")
+        XCTAssertEqual(first[1].parameters["value"] as? String, "low")
+        XCTAssertEqual(first[2].parameters["modeId"] as? String, "plan")
+
+        XCTAssertTrue(ACPStreamSession.configurationRequests(
+            from: chosen, to: chosen, vocabulary: vocabulary, sessionID: "s"
+        ).isEmpty)
+
+        var effortOnly = chosen
+        effortOnly.effort = "medium"
+        XCTAssertEqual(ACPStreamSession.configurationRequests(
+            from: chosen, to: effortOnly, vocabulary: vocabulary, sessionID: "s"
+        ).map(\.method), ["session/set_config_option"])
+
+        // A new model is followed by the level again: `agy` keeps a level only where the new
+        // model offers it.
+        var newModel = chosen
+        newModel.model = "gemini-4-hydrogen"
+        XCTAssertEqual(ACPStreamSession.configurationRequests(
+            from: chosen, to: newModel, vocabulary: vocabulary, sessionID: "s"
+        ).map(\.method), ["session/set_model", "session/set_config_option"])
+
+        var bypass = chosen
+        bypass.permissionMode = .bypassPermissions
+        XCTAssertEqual(ACPStreamSession.configurationRequests(
+            from: chosen, to: bypass, vocabulary: vocabulary, sessionID: "s"
+        ).first?.parameters["modeId"] as? String, "default")
     }
 
     // MARK: - Launch
@@ -69,15 +148,19 @@ final class AntigravityACPProfileTests: XCTestCase {
         let transcriptID = TranscriptID(AntigravityFixture.sessionID)
         var session = AgentSession(kind: .antigravity, title: "Native", usesNativeUI: true)
         session.resumeState = .resumable(transcriptID)
+        session.model = "gemini-4-carbon"
+        XCTAssertTrue(session.setReasoningEffort("low"))
+        session.permissionMode = .plan
         let project = Project(name: "Fixture", folderURL: URL(fileURLWithPath: "/tmp/project"))
 
         let plan = try AgentLauncher.streamPlan(for: session, in: project)
         let source = try XCTUnwrap(plan.arguments.last)
 
         XCTAssertTrue(source.contains("'agy' 'acp'"), source)
-        // Model and thinking level are session options on the wire (§6.4), not launch state.
+        // `agy acp` ignores these (§6.10): Chat states them over the wire instead.
         XCTAssertFalse(source.contains("--model"), source)
         XCTAssertFalse(source.contains("--effort"), source)
+        XCTAssertFalse(source.contains("--mode"), source)
         XCTAssertTrue(source.contains("'cd' '/tmp/project'"), source)
         // Unauthenticated `session/new` refuses without opening a browser (§4).
         XCTAssertNil(plan.environmentOverrides["BROWSER"])
@@ -85,12 +168,40 @@ final class AntigravityACPProfileTests: XCTestCase {
     }
 
     @MainActor
-    func testTerminalPlanIsRefusedRatherThanLaunchingADifferentConversation() {
-        let session = AgentSession(kind: .antigravity, title: "Native")
+    func testTerminalLineStatesTheChoicesAndRunsTheOpeningAsTheFirstTurn() throws {
+        var session = AgentSession(kind: .antigravity, title: "Terminal", usesNativeUI: false)
+        session.model = "gemini-4-carbon"
+        XCTAssertTrue(session.setReasoningEffort("low"))
+        session.permissionMode = .acceptEdits
         let project = Project(name: "Fixture", folderURL: URL(fileURLWithPath: "/tmp/project"))
-        XCTAssertThrowsError(try AgentLauncher.plan(for: session, in: project)) { error in
-            XCTAssertEqual(error as? AgentLaunchPlanningError, .unsupportedTerminalConversation(.antigravity))
-        }
+
+        let plan = try AgentLauncher.plan(for: session, in: project, initialPrompt: "Fix the build")
+        let source = try XCTUnwrap(plan.arguments.last)
+        XCTAssertTrue(source.contains("'agy' '--model' 'gemini-4-carbon' '--effort' 'low' '--mode' 'accept-edits'"), source)
+        XCTAssertTrue(source.contains("'--prompt-interactive' 'Fix the build'"), source)
+        XCTAssertFalse(source.contains("--conversation"), source)
+        // §6.12: `agy` mints the id, so a fresh launch waits to read it back.
+        XCTAssertEqual(plan.resumeState, .awaitingIdentifier)
+    }
+
+    @MainActor
+    func testTerminalResumesTheSharedConversationAndDropsALevelTheModelLacks() throws {
+        let transcriptID = TranscriptID(AntigravityFixture.sessionID)
+        var session = AgentSession(kind: .antigravity, title: "Terminal", usesNativeUI: false)
+        session.resumeState = .resumable(transcriptID)
+        session.model = "gemini-4-carbon"
+        XCTAssertTrue(session.setReasoningEffort("xhigh"))
+        session.permissionMode = .bypassPermissions
+        let project = Project(name: "Fixture", folderURL: URL(fileURLWithPath: "/tmp/project"))
+
+        let plan = try AgentLauncher.plan(for: session, in: project, initialPrompt: "ignored on resume")
+        let source = try XCTUnwrap(plan.arguments.last)
+        XCTAssertTrue(source.contains("'--conversation' '\(AntigravityFixture.sessionID)'"), source)
+        XCTAssertTrue(source.contains("'--mode' 'default' '--dangerously-skip-permissions'"), source)
+        // Carbon offers no xhigh, and `agy` would refuse the pair rather than run (§6.10).
+        XCTAssertFalse(source.contains("--effort"), source)
+        XCTAssertFalse(source.contains("ignored on resume"), source)
+        XCTAssertEqual(plan.resumeState, .resumable(transcriptID))
     }
 
     func testManagedLaunchesCarryTheDocumentedUpdateOptOut() {
@@ -149,7 +260,9 @@ final class AntigravityACPProfileTests: XCTestCase {
             switch event {
             case .initialised(let providerID, let model):
                 XCTAssertEqual(providerID, TranscriptID(AntigravityFixture.sessionID))
-                XCTAssertEqual(model, "gemini-4-neon-high")
+                // The `model` config option, not `currentModelId`'s `gemini-4-neon-high`: the id
+                // `session/set_model` and the catalog use.
+                XCTAssertEqual(model, "gemini-4-neon")
                 initialized.fulfill()
             case .assistantMessage(let blocks):
                 for case .text(let chunk) in blocks { text += chunk }
@@ -166,6 +279,54 @@ final class AntigravityACPProfileTests: XCTestCase {
         XCTAssertTrue(session.send("Reply with exactly one word: hej. Do not use any tools."))
         wait(for: [initialized, catalog, title, finished], timeout: AntigravityFixture.timeout)
         XCTAssertEqual(text, "hej")
+    }
+
+    /// §6.10: model, thinking level and mode go out as three requests, in that order, after the
+    /// session opens and before the prompt — which waits for the last answer.
+    @MainActor
+    func testChatStatesModelEffortAndModeBeforeTheFirstTurn() throws {
+        let finished = expectation(description: "turn finished")
+
+        let script = #"""
+        read -r initialize
+        printf '%s\n' '{"jsonrpc":"2.0","result":{"protocolVersion":1},"id":1}'
+        read -r open_session
+        printf '%s\n' '{"jsonrpc":"2.0","result":{"sessionId":"583addba-4606-43b2-8042-ed9bfdf2c756","models":{"currentModelId":"gemini-4-neon-high"},"configOptions":[{"id":"model","type":"select","currentValue":"gemini-4-neon"}]},"id":2}'
+        read -r set_model
+        case "$set_model" in *session\\/set_model*) ;; *) exit 11 ;; esac
+        case "$set_model" in *'"modelId":"gemini-4-carbon"'*) ;; *) exit 12 ;; esac
+        printf '%s\n' '{"jsonrpc":"2.0","result":{},"id":3}'
+        read -r set_effort
+        case "$set_effort" in *session\\/set_config_option*) ;; *) exit 13 ;; esac
+        case "$set_effort" in *'"configId":"thought_level"'*) ;; *) exit 14 ;; esac
+        case "$set_effort" in *'"value":"low"'*) ;; *) exit 15 ;; esac
+        printf '%s\n' '{"jsonrpc":"2.0","result":{"configOptions":[]},"id":4}'
+        read -r set_mode
+        case "$set_mode" in *session\\/set_mode*) ;; *) exit 16 ;; esac
+        case "$set_mode" in *'"modeId":"plan"'*) ;; *) exit 17 ;; esac
+        printf '%s\n' '{"jsonrpc":"2.0","result":{},"id":5}'
+        read -r prompt
+        case "$prompt" in *session\\/prompt*) ;; *) exit 18 ;; esac
+        printf '%s\n' '{"jsonrpc":"2.0","result":{"stopReason":"end_turn"},"id":6}'
+        cat >/dev/null
+        """#
+
+        let session = AntigravityFixture.streamSession(
+            script: script,
+            sessionChoices: ACPSessionChoices(model: "gemini-4-carbon", effort: "low", permissionMode: .plan)
+        )
+        defer { session.terminate() }
+        session.onEvent = { event in
+            if case .turnFinished(let message, let outcome, _) = event {
+                XCTAssertNil(message)
+                XCTAssertEqual(outcome, .completed)
+                finished.fulfill()
+            }
+        }
+
+        session.start()
+        XCTAssertTrue(session.send("Plan the change."))
+        wait(for: [finished], timeout: AntigravityFixture.timeout)
     }
 
     /// §6.5: the first `tool_call` already says `in_progress`, the permission request uses a
@@ -306,12 +467,14 @@ private enum AntigravityFixture {
     @MainActor
     static func streamSession(
         script: String,
-        resumeState: ResumeState = .unavailable
+        resumeState: ResumeState = .unavailable,
+        sessionChoices: ACPSessionChoices? = nil
     ) -> ACPStreamSession {
         ACPStreamSession(
             sessionID: SessionID(),
             workingDirectory: "/tmp/project",
-            profile: .antigravity
+            profile: .antigravity,
+            sessionChoices: { sessionChoices }
         ) {
             AgentLaunchPlan(
                 executable: "/bin/sh",

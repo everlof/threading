@@ -11,9 +11,8 @@ The experimental Chat view turns a provider's event stream into a native
 transcript. Your messages, agent responses, tool activity, questions,
 permissions, and delegation each get their own presentation. Chat is
 available for Claude Code, Codex, Grok, Cursor, and Antigravity sessions;
-Cursor and Antigravity sessions use only Chat, and OpenCode sessions use only
-the terminal. The provider TUI remains the established interface for the
-others.
+Cursor sessions use only Chat, and OpenCode sessions use only the terminal.
+The provider TUI remains the established interface for the others.
 
 ## Conversations
 

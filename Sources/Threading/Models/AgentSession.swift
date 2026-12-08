@@ -61,7 +61,7 @@ enum AgentSessionConfiguration: Equatable {
   case grok
   case openCode
   case cursor
-  case antigravity
+  case antigravity(reasoningEffort: String?)
 
   var kind: AgentKind {
     switch self {
@@ -91,7 +91,7 @@ enum AgentSessionConfiguration: Equatable {
     case .grok: return .grok
     case .openCode: return .openCode
     case .cursor: return .cursor
-    case .antigravity: return .antigravity
+    case .antigravity: return .antigravity(reasoningEffort: nil)
     }
   }
 
@@ -133,7 +133,10 @@ enum AgentSessionConfiguration: Equatable {
     case .codex:
       self = .codex(reasoningEffort: reasoningEffort)
 
-    case .grok, .openCode, .cursor, .antigravity:
+    case .antigravity:
+      self = .antigravity(reasoningEffort: reasoningEffort)
+
+    case .grok, .openCode, .cursor:
       guard reasoningEffort == nil else { return nil }
       self = .original(for: kind)
     }
@@ -564,8 +567,8 @@ struct AgentSession: Codable, Identifiable {
   /// is authoritative and may add levels without a Threading release.
   var reasoningEffort: String? {
     switch configuration {
-    case .claude(_, _, let value, _), .codex(let value): return value
-    case .grok, .openCode, .cursor, .antigravity: return nil
+    case .claude(_, _, let value, _), .codex(let value), .antigravity(let value): return value
+    case .grok, .openCode, .cursor: return nil
     }
   }
 
@@ -1112,7 +1115,8 @@ struct AgentSession: Codable, Identifiable {
     )
     if decodedReasoningEffort != nil,
        decodedKind != .claude,
-       decodedKind != .codex {
+       decodedKind != .codex,
+       decodedKind != .antigravity {
       throw DecodingError.dataCorruptedError(
         forKey: .reasoningEffort,
         in: container,
@@ -1356,13 +1360,6 @@ struct AgentSession: Codable, Identifiable {
           debugDescription: "Antigravity holds its login in the keychain, outside any routable directory"
         )
       }
-      guard decodedReasoningEffort == nil else {
-        throw DecodingError.dataCorruptedError(
-          forKey: .reasoningEffort,
-          in: container,
-          debugDescription: "Antigravity states its thinking level as a session option, not per launch"
-        )
-      }
       guard fastMode == nil else {
         throw DecodingError.dataCorruptedError(
           forKey: .fastMode,
@@ -1370,14 +1367,9 @@ struct AgentSession: Codable, Identifiable {
           debugDescription: "Antigravity sessions do not use Threading's Fast-mode control"
         )
       }
-      guard permissionMode == nil else {
-        throw DecodingError.dataCorruptedError(
-          forKey: .permissionMode,
-          in: container,
-          debugDescription: "Antigravity's session modes are a different axis from Threading's"
-        )
-      }
-      configuration = .antigravity
+      // The thinking level and the permission mode are both Antigravity's to honour: ACP
+      // `thought_level` and `session/set_mode` in Chat, `--effort` and `--mode` in its terminal.
+      configuration = .antigravity(reasoningEffort: decodedReasoningEffort)
     }
     themeID = try container.decodeIfPresent(TerminalThemeID.self, forKey: .themeID)
     if themeID == nil,
@@ -1572,7 +1564,10 @@ struct AgentSession: Codable, Identifiable {
     case .codex:
       configuration = .codex(reasoningEffort: effort)
       return true
-    case .grok, .openCode, .cursor, .antigravity:
+    case .antigravity:
+      configuration = .antigravity(reasoningEffort: effort)
+      return true
+    case .grok, .openCode, .cursor:
       return false
     }
   }

@@ -1225,12 +1225,22 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             )
         case .antigravity:
             // The third ACP provider, on the same terms as Cursor: the session's own checkout is
-            // the working directory whether the session is fresh or loaded.
+            // the working directory whether the session is fresh or loaded. Unlike Cursor's, its
+            // model, thinking level and mode are stated over the wire before each turn, read from
+            // the record then so a choice made between turns reaches the next one.
             self.stream = ACPStreamSession(
                 sessionID: sessionID,
                 workingDirectory: agentSession.workingDirectory(in: project),
                 profile: .antigravity,
                 mcpBinding: mcpBinding(),
+                sessionChoices: {
+                    guard let current = currentSessionProjection.session(for: sessionID) else { return nil }
+                    return ACPSessionChoices(
+                        model: current.model,
+                        effort: current.reasoningEffort,
+                        permissionMode: AgentLauncher.permissionMode(for: current)
+                    )
+                },
                 hostPlan: hostPlan,
                 plan: plan
             )
@@ -3949,9 +3959,10 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
     /// a dormant one, and every transport that cannot be asked mid-conversation, records it for
     /// the next launch instead.
     private var permissionModeTiming: PermissionModePresentation.Timing {
-        stream.acceptsConfigurationChange && stream is PermissionModeSwitchableConversation
-            ? .immediately
-            : .whenTheChatRestarts
+        if stream.acceptsConfigurationChange && stream is PermissionModeSwitchableConversation {
+            return .immediately
+        }
+        return stream.statesPermissionModeEachTurn ? .withTheNextTurn : .whenTheChatRestarts
     }
 
     private func effortItems() -> [ThemedMenuEntry] {
@@ -4030,6 +4041,12 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
               let switcher = stream as? PermissionModeSwitchableConversation
         else {
             persist(false)
+            // A transport that restates the mode each turn has nothing to restate for inherit
+            // without an app default, so the agent keeps the mode it is in — and says so.
+            if permissionModeTiming == .withTheNextTurn,
+               (mode ?? PermissionModePresentation.appDefault) == nil {
+                appendNotice(PermissionModePresentation.inheritRecordedOnly, kind: .muted)
+            }
             return
         }
 
@@ -4144,7 +4161,13 @@ final class ConversationViewController: NSViewController, RemoteConversationSurf
             guard stream.canSend else { return }
             persist(false)
 
-        case .grok, .openCode, .cursor, .antigravity:
+        case .antigravity:
+            // Codex's shape: the record changes now, and the stream states it as ACP
+            // `session/set_model` before the next turn, reading it from `sessionChoices`.
+            guard stream.acceptsConfigurationChange else { return }
+            persist(false)
+
+        case .grok, .openCode, .cursor:
             // Unreachable today, and deliberately not silent. The chip is already hidden when
             // `AgentModels.options(for:)` is empty, which is every runtime here — so a runtime
             // that starts publishing a model catalog would reach this line, and returning

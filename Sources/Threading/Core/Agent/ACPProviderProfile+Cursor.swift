@@ -36,7 +36,10 @@ extension ACPProviderProfile {
             // (§10.2) — the standard path the runtime already handles.
             initializeCommands: { _ in nil },
             initialCommandCatalog: .sessionUpdate,
-            commandCatalog: CursorACPComposerCatalog.policy
+            commandCatalog: CursorACPComposerCatalog.policy,
+            // Nil: Cursor's model ids come in two disjoint spaces (§10.1) and its modes are a
+            // different axis, so Threading states neither.
+            sessionConfiguration: nil
         )
     }
 }

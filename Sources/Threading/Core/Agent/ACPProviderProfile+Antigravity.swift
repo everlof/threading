@@ -20,7 +20,15 @@ extension ACPProviderProfile {
             // as `available_commands_update` within 20 ms of `session/new` (§6.1).
             initializeCommands: { _ in nil },
             initialCommandCatalog: .sessionUpdate,
-            commandCatalog: AntigravityACPComposerCatalog.policy
+            commandCatalog: AntigravityACPComposerCatalog.policy,
+            // §6.10: `agy acp` ignores the CLI's `--model`/`--effort`/`--mode`, while
+            // `session/set_model`, `set_config_option` on `thought_level` and `set_mode` each
+            // answer at once and are confirmed by a `config_option_update`.
+            sessionConfiguration: ACPSessionConfigurationVocabulary(
+                modelOptionID: AntigravityACPDefaults.modelOptionID,
+                effortOptionID: AntigravityACPDefaults.effortOptionID,
+                modeID: { $0.antigravityModeID }
+            )
         )
     }
 }
@@ -57,4 +65,6 @@ private enum AntigravityACPDefaults {
     static let diagnosticsLabel = "Antigravity ACP"
     static let unknownEventPrefix = "antigravity.acp."
     static let commandIdentifierPrefix = "antigravity.command:"
+    static let modelOptionID = "model"
+    static let effortOptionID = "thought_level"
 }

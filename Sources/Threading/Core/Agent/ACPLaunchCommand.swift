@@ -20,7 +20,7 @@ enum ACPLaunchCommand {
         var command = ShellCommand(word: executable)
         // Grok parses the mode before its `agent` subcommand.
         for launchFlag in permissionMode?.launchFlags(for: .grok) ?? [] {
-            command.append(flag: launchFlag.name, value: launchFlag.value)
+            command.append(launchFlag)
         }
         command.append(word: "agent")
         if let model, !model.isEmpty {

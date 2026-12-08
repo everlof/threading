@@ -153,6 +153,20 @@ public enum ModelName {
         read(identifier)?.version != nil
     }
 
+    /// Antigravity's models as `agy models` names them (1.5.26), keyed by the bare id its ACP
+    /// `session/set_model` and its CLI's `--model` accept. The app's catalog takes its names from
+    /// here, so the composer's chip and its menu say the same thing.
+    public static let antigravityModelNames: [String: String] = [
+        "gemini-4-neon": "Gemini 4 Neon",
+        "gemini-4-carbon": "Gemini 4 Carbon",
+        "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+        "gemini-pro-orchestrator-neon": "Orchestrator (Neon)",
+        "gemini-pro-orchestrator": "Orchestrator (Carbon)",
+        "gemini-pro-orchestrator-argon": "Orchestrator (Argon)",
+        "claude-opus-5-5": "Claude Opus 5.5",
+        "claude-sonnet-5-5": "Claude Sonnet 5.5"
+    ]
+
     /// `claude-fable-5-1[1m]` → `Fable 5.1 · 1M`, `opus[1m]` → `Opus · 1M`, `gpt-5-codex` →
     /// `gpt-5-codex`.
     public static func display(for identifier: String) -> String {
@@ -160,6 +174,9 @@ public enum ModelName {
         guard !id.isEmpty else { return identifier }
 
         if let reading = read(id) { return reading.name }
+        // Antigravity's Gemini and Orchestrator ids are named as its CLI names them. Its Claude
+        // models have already been read above, as the Claude names they are.
+        if let antigravity = antigravityModelNames[id] { return antigravity }
 
         // Unknown: hand back what the config said, keeping only the mark this understands. A
         // wrong friendly name would be worse than an unfamiliar accurate one, since this is the

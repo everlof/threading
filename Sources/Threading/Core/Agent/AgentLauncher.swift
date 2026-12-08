@@ -63,7 +63,7 @@ enum AgentLauncher {
         case .cursor:
             throw AgentLaunchPlanningError.unsupportedTerminalConversation(.cursor)
         case .antigravity:
-            throw AgentLaunchPlanningError.unsupportedTerminalConversation(.antigravity)
+            (command, resumeState) = antigravityCommand(for: session, prompt: initialPrompt)
         }
 
         var route = routed(command, for: session, brokersPermissions: brokersTerminalRun(session),
@@ -385,7 +385,7 @@ enum AgentLauncher {
         guard let mode = permissionMode(for: session) else { return }
 
         for launchFlag in mode.launchFlags(for: session.kind) {
-            command.append(flag: launchFlag.name, value: launchFlag.value)
+            command.append(launchFlag)
         }
     }
 
@@ -1383,7 +1383,14 @@ enum AgentLauncher {
                 string: effort,
                 to: &command
             )
-        case .grok, .openCode, .cursor, .antigravity:
+        case .antigravity:
+            // `agy` validates the pair and refuses a level the model does not offer ("invalid
+            // model selection"), so only a level this catalog lists for the model is stated.
+            guard AgentModels.option(identifier: model, for: session.kind, account: account)?
+                .supports(reasoningEffort: effort) == true
+            else { return }
+            command.append(flag: AgentDefaults.antigravityEffortFlag, value: effort)
+        case .grok, .openCode, .cursor:
             break
         }
     }
@@ -1475,6 +1482,33 @@ enum AgentLauncher {
 
         if let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             command.append(flag: "--prompt", value: prompt)
+        }
+        return (command, .awaitingIdentifier)
+    }
+
+    /// Antigravity's terminal is `agy` itself. It resumes with `--conversation <id>`, the same id
+    /// ACP mints, so a conversation opened in Chat continues here and the reverse (§6.11). It
+    /// cannot be handed an id for a new conversation — `--conversation <new uuid>` answers "not
+    /// found" — so a fresh launch is recovered afterwards by `AntigravitySessionDiscovery`. Model
+    /// and thinking level are `--model` and `--effort` in the bare ids Chat sends as
+    /// `session/set_model`, and the opening runs as the first turn through
+    /// `--prompt-interactive`, a named value like OpenCode's `--prompt`.
+    private static func antigravityCommand(
+        for session: AgentSession,
+        prompt: String?
+    ) -> (ShellCommand, ResumeState) {
+        var command = ShellCommand(word: AgentDefaults.antigravityExecutable)
+        appendModelFlag(for: session, flag: AgentDefaults.antigravityModelFlag, to: &command)
+        appendReasoningEffort(for: session, to: &command)
+        appendPermissionMode(for: session, to: &command)
+
+        if let existingID = session.resumeState.transcriptID {
+            command.append(flag: AgentDefaults.antigravityConversationFlag, value: existingID.rawValue)
+            return (command, .resumable(existingID))
+        }
+
+        if let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            command.append(flag: AgentDefaults.antigravityInitialPromptFlag, value: prompt)
         }
         return (command, .awaitingIdentifier)
     }

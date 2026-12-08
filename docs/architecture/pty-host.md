@@ -1240,7 +1240,7 @@ master switch *through availability* while staying an inheritable default in the
 
 **No new `AgentKind` capability.** Whether a session has a pty at all is already
 `kind.supports(.terminalUI)`, withheld from one runtime for a reason of its own; a
-`.backgroundHost` capability would be true for four runtimes and false for the same one, for the
+`.backgroundHost` capability would be true for five runtimes and false for the same one, for the
 same reason, which is a duplicated fact. `AgentCapabilities`' own rule refuses it: a capability
 earns a member only when the difference is a static fact about the *runtime*, and host-backing is
 a fact about the surface.

@@ -13,7 +13,9 @@ extension ACPProviderProfile {
             extendedModelID: GrokACPExtensions.modelStateModelID(in:),
             initializeCommands: GrokACPExtensions.availableCommands(in:),
             initialCommandCatalog: .initializeResponse,
-            commandCatalog: GrokACPComposerCatalog.policy
+            commandCatalog: GrokACPComposerCatalog.policy,
+            // Nil: Grok's model and permission mode are launch flags on `grok agent stdio`.
+            sessionConfiguration: nil
         )
     }
 }

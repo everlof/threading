@@ -10321,6 +10321,28 @@
         }
       }
     },
+    "Antigravity has no Don't Ask mode. In Chat, Threading declines what it asks; in its terminal, it asks you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity har inget Fråga inte-läge. I chatten avböjer Threading det Antigravity frågar om; i dess terminal frågar den dig."
+          }
+        }
+      }
+    },
+    "Antigravity’s Auto needs its terminal sandbox and is not offered to business accounts; without it, Antigravity runs as Manual." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravitys Automatiskt-läge kräver dess terminalsandlåda och erbjuds inte till företagskonton; utan den körs Antigravity som Manuell."
+          }
+        }
+      }
+    },
     "Any event of this kind" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10609,6 +10631,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tillämpade %@-temat app-omfattande."
+          }
+        }
+      }
+    },
+    "Applies from the next message." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gäller från nästa meddelande."
           }
         }
       }

@@ -659,13 +659,22 @@ enum AgentKind: String, Codable, CaseIterable {
         .nativeUI,
         // §6.7: a stdio `mcpServers` entry passed to `session/new` was connected during
         // session creation — MCP `2025-11-25`, `tools/list`, then a permissioned tool call.
-        .threadingBridge
+        .threadingBridge,
+        // §6.11: the terminal and ACP keep one conversation store under one id, in both
+        // directions — `agy --conversation <ACP id>` continued a Chat turn, and `session/load`
+        // replayed a conversation the CLI created — so the surface switch keeps the chat.
+        .terminalUI,
+        // §6.12: the terminal cannot be given an id (`--conversation <new uuid>` answers "not
+        // found"); a fresh one is read back from the conversation file it creates.
+        .deferredSessionIdentifier,
+        // §6.10 and §6.12: `--mode` in the terminal and ACP `session/set_mode` in Chat cover
+        // Manual, Plan, Accept Edits and Auto; Bypass adds the documented
+        // `--dangerously-skip-permissions`. Don't Ask has no `agy` mode — the caveat says so.
+        .permissionModes
       ]
-      // Not `.terminalUI`: the TUI's `--conversation` ids were not measured against ACP's, so a
-      //   surface switch could lose the chat. The same boundary Cursor draws (its §11).
-      // Not `.presetSessionID` (§6.1): `session/new` mints the UUID itself.
-      // Not `.permissionModes`: `default`/`accept-edits`/`auto`/`plan` are ACP session modes, not
-      //   launch flags for Threading's six Claude-derived permission modes.
+      // Not `.presetSessionID` (§6.1, §6.12): Antigravity mints every id itself.
+      // Not `.terminalThreadingBridge`: the TUI reads MCP servers only from its persistent
+      //   configuration, which Threading does not rewrite; Chat receives them on `session/new`.
       // Not `.forking`: `session/fork` is advertised (§3) but not measured.
       // Not `.accounts`: the login is in the macOS keychain (§4), so there is no directory for
       //   `env` routing to point at — the same reason as Cursor.

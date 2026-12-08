@@ -213,8 +213,53 @@ wrote at `~/.gemini/antigravity-cli/mcp/probe/echo.json` and called it through a
 ### 6.9 Still unmeasured
 
 The HTTP MCP binding (and whether it needs `--process-per-session`), image prompts,
-`session/resume` versus `session/load`, `session/set_mode`, `session/fork`, and a Gemini
-Enterprise account.
+`session/resume` versus `session/load`, `session/fork`, `--dangerously-skip-permissions` in
+either form (this environment refuses to run an agent with permissions skipped; the switch is
+used in its documented valueless form), and a Gemini Enterprise account.
+
+## 6.10 Session choices: the wire works, the CLI's own flags do not reach ACP
+
+`agy --model gemini-4-carbon --effort low --mode plan acp` (and `--mode accept-edits`,
+`--mode default`, `--dangerously-skip-permissions` before `acp`) all opened a session reporting
+`currentModelId: "gemini-4-neon-high"`, mode `default`: the top-level flags do not reach ACP
+sessions, and `acp` itself takes none of them. Over the wire, in one session:
+
+```text
+→ session/set_model {"modelId":"gemini-4-carbon"}                 ← {}  + config_option_update {model: gemini-4-carbon, thought_level: high}; thought_level options now low/medium/high
+→ session/set_config_option {"configId":"thought_level","value":"low"}  ← {"configOptions":[…]} + config_option_update {thought_level: low}
+→ session/set_mode {"modeId":"plan"}                              ← {}  + current_mode_update {currentModeId: plan} + config_option_update {mode: plan}
+→ session/set_config_option {"configId":"thought_level","value":"xhigh"} ← -32602 "Thinking level \"xhigh\" is not offered for model \"Gemini 4 Carbon\""
+```
+
+A model change keeps the thinking level where the new model offers it. `models.currentModelId`
+folds the level into the id; the `model` config option's `currentValue` is the bare id
+`set_model` accepts, so Threading reads the model from there.
+
+The TUI's flags were measured in print mode: `--model gemini-4-carbon --effort low` and
+`--model gemini-4-carbon-low` both run (stream-json reports `"model":"gemini-4-carbon"` and
+`"gemini-4-carbon-low"`), an unknown model fails with "invalid model selection (--model … --effort
+…)", and `--mode default` and `--mode plan` are both accepted. The TUI's own default `agentMode`
+is `auto` where available, so Manual must be stated as `--mode default`. `agy models` lists every
+model as `<model>-<level>` (`gemini-4-neon-high` … `claude-sonnet-5-5-high`); Carbon, Opus and
+Sonnet stop at `high`, Neon and Hydrogen reach `xhigh`, the three Orchestrators take no level.
+
+## 6.11 The terminal and ACP share one conversation store, in both directions
+
+`agy conversations list` lists the ACP-created conversations (including two the user started from
+Threading's Chat) under their ACP ids. `agy -p "What single word did you reply with earlier…"
+--conversation 583addba-…` — the §6.2 ACP conversation — answered `hej`. A conversation created by
+`agy -p` (`f48b85a6-…`) loaded over ACP `session/load`, replaying its user and agent chunks before
+the result. A Chat conversation can therefore continue in the terminal and back.
+
+## 6.12 New terminal conversations: no preset id, and where to read the new one
+
+`agy -p … --conversation <fresh uuid>` fails with `conversation "<uuid>" not found`: an id cannot be
+chosen ahead of a launch. Each conversation is one SQLite file,
+`~/.gemini/antigravity-cli/conversations/<id>.db`. Its metadata holds the launch directory as a
+protobuf string field — tag `0x62` (field 12), a varint length, then `file://<directory>` — beside
+looser mentions of the path in permission rules (`read_file(<directory>)`). Matching the length
+prefix with the URI is exact: across the store, the record for the probe directory matched all 15
+conversations started there and neither of the two started elsewhere.
 
 ## Reproducing this
 

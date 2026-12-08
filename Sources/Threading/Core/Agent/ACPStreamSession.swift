@@ -14,7 +14,8 @@ final class ACPStreamSession:
     ProviderExecutionReportingConversation,
     ComposerCapabilityProviding,
     InterruptibleConversation,
-    SessionTitleReportingConversation
+    SessionTitleReportingConversation,
+    ReasoningEffortConfigurableConversation
 {
 
     // MARK: - Properties
@@ -51,6 +52,11 @@ final class ACPStreamSession:
     private let callbackDelivery: ConversationCallbackDelivery
     private let plan: () throws -> AgentLaunchPlan
 
+    /// This conversation's model, thinking level and permission mode, asked when the session
+    /// opens and again before each turn. Read only for a profile that names a wire vocabulary for
+    /// them; every other agent states its choices on the launch line or not at all.
+    private let sessionChoices: () -> ACPSessionChoices?
+
     /// Whether this conversation's CLI belongs in `threading-ptyd`, asked once per launch.
     ///
     /// A closure rather than a value for `plan`'s reason: it is resolved at launch time, so a
@@ -70,6 +76,12 @@ final class ACPStreamSession:
     private var activeSessionID: String?
     private var pendingPrompt: String?
     private var isTurnInFlight = false
+
+    /// The choices this process last stated, so a turn re-states only what changed. Nil after
+    /// every launch: `session/load` reopens a conversation on the agent's own defaults.
+    private var appliedChoices: ACPSessionChoices?
+    private var configurationRequests: [(method: String, parameters: [String: Any])] = []
+    private var isConfiguring = false
     private var isLoadingHistory = false
     private var isTerminating = false
     private var receivedTurnFinished = false
@@ -109,6 +121,7 @@ final class ACPStreamSession:
         handshakeTimeout: TimeInterval = ACPDefaults.handshakeTimeout,
         commandCatalogTimeout: TimeInterval = ACPDefaults.commandCatalogTimeout,
         mcpBinding: MCPServerBinding? = nil,
+        sessionChoices: @escaping () -> ACPSessionChoices? = { nil },
         hostPlan: @escaping () throws -> PTYHostChildPlan? = { nil },
         plan: @escaping () throws -> AgentLaunchPlan
     ) {
@@ -120,8 +133,21 @@ final class ACPStreamSession:
         self.handshakeTimeout = handshakeTimeout
         self.commandCatalogTimeout = commandCatalogTimeout
         self.mcpBinding = mcpBinding
+        self.sessionChoices = sessionChoices
         self.hostPlan = hostPlan
         self.plan = plan
+    }
+
+    /// A transport takes a model or thinking-level change when the agent has a wire name for it
+    /// and nothing is in flight; the change is stated before the next turn.
+    var acceptsConfigurationChange: Bool {
+        profile.sessionConfiguration != nil && canSend
+    }
+
+    /// `session/set_mode` goes out before each turn whose mode changed, so the next message
+    /// already runs in it.
+    var statesPermissionModeEachTurn: Bool {
+        profile.sessionConfiguration != nil
     }
 
     // MARK: - Public Methods
@@ -198,7 +224,7 @@ final class ACPStreamSession:
         receivedTurnFinished = false
         turnStartedAt = ProcessInfo.processInfo.systemUptime
         onInteractionAvailabilityChange?()
-        sendPendingPromptIfReady()
+        configureThenSendPendingPrompt()
         return true
     }
 
@@ -374,6 +400,9 @@ final class ACPStreamSession:
         cancelCommandCatalogDeadline()
         launchResumeState = resumeState
         transport = nil
+        appliedChoices = nil
+        configurationRequests.removeAll()
+        isConfiguring = false
         acceptsInput = false
         parseDiagnostics.reset()
         requestSequence = 0
@@ -452,8 +481,85 @@ final class ACPStreamSession:
         return [mcpBinding.acpServerObject(named: MCPToolNaming.serverName)]
     }
 
+    /// States what changed in the conversation's choices, then sends the waiting prompt.
+    ///
+    /// ACP standardizes `session/set_model`, `session/set_config_option` and `session/set_mode`
+    /// but says nothing about launch flags, and Antigravity's `acp` server ignores its CLI's own
+    /// `--model`/`--effort`/`--mode` (findings §6.10). The requests go one at a time, model first —
+    /// a model change keeps the thinking level only where the new model offers it — and the
+    /// prompt waits for the last answer, so the turn runs on what the user chose.
+    private func configureThenSendPendingPrompt() {
+        guard !isConfiguring else { return }
+        if let vocabulary = profile.sessionConfiguration,
+           let activeSessionID,
+           let choices = sessionChoices(),
+           choices != appliedChoices {
+            configurationRequests = Self.configurationRequests(
+                from: appliedChoices,
+                to: choices,
+                vocabulary: vocabulary,
+                sessionID: activeSessionID
+            )
+            appliedChoices = choices
+            if !configurationRequests.isEmpty {
+                isConfiguring = true
+                sendNextConfigurationRequest()
+                return
+            }
+        }
+        sendPendingPromptIfReady()
+    }
+
+    /// Internal so a focused test can pin the order and the wire names.
+    nonisolated static func configurationRequests(
+        from previous: ACPSessionChoices?,
+        to choices: ACPSessionChoices,
+        vocabulary: ACPSessionConfigurationVocabulary,
+        sessionID: String
+    ) -> [(method: String, parameters: [String: Any])] {
+        var requests: [(method: String, parameters: [String: Any])] = []
+        let modelChanged = choices.model != previous?.model
+        if let model = choices.model, modelChanged {
+            requests.append(("session/set_model", ["sessionId": sessionID, "modelId": model]))
+        }
+        if let effort = choices.effort, modelChanged || effort != previous?.effort {
+            requests.append(("session/set_config_option", [
+                "sessionId": sessionID,
+                "configId": vocabulary.effortOptionID,
+                "value": effort
+            ]))
+        }
+        if let mode = choices.permissionMode, mode != previous?.permissionMode {
+            requests.append(("session/set_mode", ["sessionId": sessionID, "modeId": vocabulary.modeID(mode)]))
+        }
+        return requests
+    }
+
+    /// The `currentValue` of one select in a `configOptions` array — the id space the agent's own
+    /// setters accept, where `models.currentModelId` may fold other choices into the id.
+    nonisolated static func configOptionValue(_ id: String, in result: [String: Any]?) -> String? {
+        let options = result?["configOptions"] as? [[String: Any]]
+        return options?.first { $0["id"] as? String == id }?["currentValue"] as? String
+    }
+
+    private func sendNextConfigurationRequest() {
+        guard !configurationRequests.isEmpty else {
+            isConfiguring = false
+            sendPendingPromptIfReady()
+            return
+        }
+        let request = configurationRequests.removeFirst()
+        guard sendRequest(method: request.method, parameters: request.parameters, purpose: .configure) != nil else {
+            configurationRequests.removeAll()
+            isConfiguring = false
+            sendPendingPromptIfReady()
+            return
+        }
+        armHandshakeDeadline()
+    }
+
     private func sendPendingPromptIfReady() {
-        guard let prompt = pendingPrompt, let activeSessionID else { return }
+        guard !isConfiguring, let prompt = pendingPrompt, let activeSessionID else { return }
         guard sendRequest(
             method: "session/prompt",
             parameters: [
@@ -540,7 +646,7 @@ final class ACPStreamSession:
         guard let purpose = pendingRequests.removeValue(forKey: id) else { return }
 
         switch purpose {
-        case .initialize, .openSession: cancelHandshakeDeadline()
+        case .initialize, .openSession, .configure: cancelHandshakeDeadline()
         case .prompt: break
         }
 
@@ -549,6 +655,13 @@ final class ACPStreamSession:
             case .initialize, .openSession:
                 finishTurnWithTransportError(error)
                 terminate()
+            case .configure:
+                // The agent keeps its previous setting — Antigravity refuses a thinking level the
+                // model does not offer with -32602 — and the turn still runs on that.
+                ThreadingLogger.agent.warning(
+                    "\(self.profile.diagnosticsLabel, privacy: .public) refused a session setting: \(error, privacy: .private(mask: .hash))"
+                )
+                sendNextConfigurationRequest()
             case .prompt:
                 flushPendingMessages()
                 finishTurnWithTransportError(error)
@@ -585,11 +698,17 @@ final class ACPStreamSession:
             }
             onEvent?(.initialised(
                 sessionID: TranscriptID(providerID),
-                model: ACPWireAdapter.currentModel(in: result)
+                model: profile.sessionConfiguration.flatMap {
+                    Self.configOptionValue($0.modelOptionID, in: result)
+                }
+                    ?? ACPWireAdapter.currentModel(in: result)
                     ?? profile.extendedModelID(result)
             ))
-            sendPendingPromptIfReady()
+            configureThenSendPendingPrompt()
             onInteractionAvailabilityChange?()
+
+        case .configure:
+            sendNextConfigurationRequest()
 
         case .prompt:
             flushPendingMessages()
@@ -1082,6 +1201,7 @@ private enum ACPPendingBlock {
 private enum ACPRequestPurpose {
     case initialize
     case openSession
+    case configure
     case prompt
 }
 

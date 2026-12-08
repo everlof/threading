@@ -42,6 +42,49 @@ enum AgentDefaults {
     /// its cwd, MCP servers, model and thinking level over the wire.
     static let antigravityACPSubcommand = "acp"
 
+    /// Antigravity's models as `agy models` listed them for a Google AI Pro login on 2026-12-08
+    /// (1.5.26), keyed the way both ACP `session/set_model` and the TUI's `--model` accept them:
+    /// the bare model, with its thinking level chosen separately (ACP `thought_level`, the TUI's
+    /// `--effort`). Each model's levels are the ones `agy` offered for it; it refuses any other
+    /// with `-32602` ("Thinking level \"xhigh\" is not offered for model \"Gemini 4 Carbon\"").
+    static let antigravityModels: [AgentModelOption] = [
+        antigravityModel("gemini-4-neon", levels: ["low", "medium", "high", "xhigh"]),
+        antigravityModel("gemini-4-carbon", levels: ["low", "medium", "high"]),
+        antigravityModel("gemini-4-hydrogen", levels: ["low", "medium", "high", "xhigh"]),
+        antigravityModel("gemini-pro-orchestrator-neon", levels: []),
+        antigravityModel("gemini-pro-orchestrator", levels: []),
+        antigravityModel("gemini-pro-orchestrator-argon", levels: []),
+        antigravityModel("claude-opus-5-5", levels: ["low", "medium", "high"]),
+        antigravityModel("claude-sonnet-5-5", levels: ["low", "medium", "high"])
+    ]
+
+    /// What `agy` opens a session on when nothing chooses: ACP `session/new` reported
+    /// `currentModelId: "gemini-4-neon-high"`, i.e. this model at `high`.
+    static let antigravityDefaultModel = "gemini-4-neon"
+    static let antigravityModelFlag = "--model"
+    static let antigravityEffortFlag = "--effort"
+    static let antigravityModeFlag = "--mode"
+    static let antigravitySkipPermissionsFlag = "--dangerously-skip-permissions"
+    /// `agy`'s ask-first mode: the ACP id `session/new` reports, and a value `--mode` accepts.
+    static let antigravityDefaultModeID = "default"
+    /// Resumes a saved conversation by the id ACP and the terminal share (§6.11).
+    static let antigravityConversationFlag = "--conversation"
+    /// Runs the opening message as the terminal's first turn and keeps the session open.
+    static let antigravityInitialPromptFlag = "--prompt-interactive"
+
+    private static func antigravityModel(_ identifier: String, levels: [String]) -> AgentModelOption {
+        AgentModelOption(
+            identifier: identifier,
+            displayName: ModelName.antigravityModelNames[identifier] ?? identifier,
+            fastServiceTier: nil,
+            defaultServiceTier: nil,
+            // `agy` starts every model at `high` where it offers it, and keeps that level across
+            // a `set_model` when the new model offers it too (measured §6.10).
+            defaultReasoningLevel: levels.contains("high") ? "high" : nil,
+            reasoningLevels: levels.map { AgentReasoningLevel(effort: $0, description: "") }
+        )
+    }
+
     static let claudeModelFlag = "--model"
     static let codexModelFlag = "--model"
     static let grokModelFlag = "--model"

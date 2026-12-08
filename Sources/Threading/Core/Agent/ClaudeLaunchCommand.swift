@@ -35,7 +35,7 @@ enum ClaudeLaunchCommand {
         }
         if let permissionMode {
             for flag in permissionMode.launchFlags(for: .claude) {
-                base.append(flag: flag.name, value: flag.value)
+                base.append(flag)
             }
         }
         if let window = session.autoCompactWindow {

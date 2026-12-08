@@ -375,10 +375,12 @@ large histories, and the response says when capture had to truncate. The tool li
 default-enabled **Conversation handoff** catalog group; turning that group off removes the
 Continue menu because no continuation is then admitted.
 
-The two terminal runtimes without that bridge use explicit launch contracts rather than a fake
+The terminal runtimes without that bridge use explicit launch contracts rather than a fake
 tool registration. OpenCode receives the same snapshot through its documented `--file` option;
 Grok Terminal receives a bounded inline `<conversation_history>` because its TUI has neither an
-ephemeral MCP flag nor an opening-file flag. Capture itself is independent of delivery: Grok's
+ephemeral MCP flag nor an opening-file flag, and Antigravity Terminal receives the same inline
+history as its `--prompt-interactive` opening, since its TUI reads MCP servers only from its
+persistent configuration. Capture itself is independent of delivery: Grok's
 documented Markdown export and OpenCode's documented JSON export are converted once when they are
 the source, after which no consumer depends on either provider's private storage format.
 

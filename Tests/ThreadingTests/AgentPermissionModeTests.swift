@@ -82,8 +82,10 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
     /// Written over `allCases` rather than per-runtime because that is exactly why it was
     /// missed: the two runtimes with native tests passed, and the third had no test to fail.
     func testEveryNativeTransportStatesTheModeItWasGiven() throws {
+        // Antigravity's `acp` server takes no `--mode`; its Chat states the mode as ACP
+        // `session/set_mode` before each turn, which `AntigravityACPProfileTests` pins on the wire.
         for kind in AgentKind.allCases where kind.supports(.nativeUI)
-            && kind.supports(.permissionModes) {
+            && kind.supports(.permissionModes) && kind != .antigravity {
             let session = Self.session(kind: kind, mode: .plan, usesNativeUI: true)
             let words = try Self.tokenizing(
                 XCTUnwrap(try AgentLauncher.streamPlan(
@@ -103,7 +105,7 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
             for flag in stated {
                 let actual: String?
                 if flag.name == AgentDefaults.codexConfigFlag,
-                   let key = flag.value.split(separator: "=", maxSplits: 1).first {
+                   let key = flag.value?.split(separator: "=", maxSplits: 1).first {
                     actual = Self.codexConfigOverride(String(key), in: words)
                 } else {
                     actual = Self.value(after: flag.name, in: words)
@@ -220,7 +222,7 @@ final class AgentPermissionModeTests: HostedStoreTestCase {
                 // Whole words only: the private server's script is one word, and it carries the mode
                 // as server configuration whether or not the client may state it.
                 let stated = AgentPermissionMode.plan.launchFlags(for: kind)
-                    .allSatisfy { words.contains($0.name) && words.contains($0.value) }
+                    .allSatisfy { words.contains($0.name) && ($0.value.map(words.contains) ?? true) }
                 XCTAssertEqual(
                     AgentLauncher.nextLaunchSendsPermissionMode(for: session, in: Self.project), stated,
                     "\(kind) resumes=\(resumes)"

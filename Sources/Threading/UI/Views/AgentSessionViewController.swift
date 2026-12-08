@@ -2081,8 +2081,7 @@ final class AgentSessionViewController: NSViewController {
             // arrives on the wire in the ACP `session/new` result instead.
             isDiscoveringIdentifier = false
         case .antigravity:
-            // Native-only on the same terms as Cursor: the id arrives in `session/new`.
-            isDiscoveringIdentifier = false
+            discoverAntigravitySessionID(launchedAt: launchedAt)
         }
     }
 
@@ -2144,6 +2143,37 @@ final class AgentSessionViewController: NSViewController {
 
             ThreadingLogger.agent.info(
                 "Discovered OpenCode session \(discoveredID, privacy: .public)"
+            )
+            self.delegate?.agentSessionDidChangeState(self)
+        }
+    }
+
+    /// Antigravity's terminal mints its own conversation id, and its store records the directory
+    /// each conversation runs in. The conversation file appears once `agy` opens the conversation,
+    /// so a launch without an opening message is found on a later retry rather than at once.
+    private func discoverAntigravitySessionID(launchedAt: Date) {
+        guard let project = self.projectStore.executionProject(forSessionID: sessionID) else {
+            isDiscoveringIdentifier = false
+            return
+        }
+
+        AntigravitySessionDiscovery.discoverSessionID(
+            projectPath: project.folderPath,
+            launchedAt: launchedAt
+        ) { [weak self] discoveredID in
+            guard let self else { return }
+            self.isDiscoveringIdentifier = false
+            guard let discoveredID else {
+                self.nextIdentifierDiscoveryAt = Date().addingTimeInterval(5)
+                return
+            }
+
+            self.projectStore.update(sessionID: self.sessionID) { stored in
+                stored.resumeState = .resumable(discoveredID)
+            }
+
+            ThreadingLogger.agent.info(
+                "Discovered Antigravity conversation \(discoveredID, privacy: .public)"
             )
             self.delegate?.agentSessionDidChangeState(self)
         }

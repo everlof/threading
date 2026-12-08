@@ -26,11 +26,11 @@ and review.
 - **Attention state.** See which sessions are working, waiting for you, or
   ready to review without reading every line of output.
 - **Provider TUI.** Keep the provider's own terminal interface for Claude
-  Code, Codex, Grok, and OpenCode sessions.
+  Code, Codex, Grok, OpenCode, and Antigravity sessions.
 - **Experimental native conversations.** Claude Code, Codex, Grok, Cursor, and
   Antigravity sessions can show messages, tool activity, questions,
-  permissions, and results in one structured transcript. Cursor and
-  Antigravity sessions use only this view.
+  permissions, and results in one structured transcript. Cursor sessions use
+  only this view.
 - **Visible delegation.** Inspect each subagent's task, progress, and result
   in its own row.
 - **Review surfaces.** Move from the conversation to the exact Git or image

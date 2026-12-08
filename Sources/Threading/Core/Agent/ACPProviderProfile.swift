@@ -61,6 +61,36 @@ struct ACPProviderProfile {
     // MARK: - Host Policy
 
     let commandCatalog: ACPCommandCatalogPolicy
+
+    // MARK: - Session Configuration
+
+    /// How Threading's per-conversation choices reach an agent whose `acp` server takes no launch
+    /// flags for them. Nil where they are stated on the launch line (Grok) or not at all (Cursor).
+    let sessionConfiguration: ACPSessionConfigurationVocabulary?
+}
+
+/// The wire names one agent gives Threading's model, thinking level and permission mode.
+///
+/// ACP standardizes `session/set_model`, `session/set_config_option` and `session/set_mode`, but
+/// not which config option is the thinking level, nor what the agent calls its modes.
+struct ACPSessionConfigurationVocabulary {
+    /// The `configOptions` select whose `currentValue` names the model in the id space
+    /// `session/set_model` accepts. Antigravity's `models.currentModelId` folds the thinking
+    /// level into the id (`gemini-4-neon-high`) instead.
+    let modelOptionID: String
+
+    /// The `configOptions` select that holds the thinking level.
+    let effortOptionID: String
+
+    /// The session mode one of Threading's permission modes runs in.
+    let modeID: (AgentPermissionMode) -> String
+}
+
+/// What one conversation asks of its agent: read when the session opens and before each turn.
+struct ACPSessionChoices: Equatable {
+    var model: String?
+    var effort: String?
+    var permissionMode: AgentPermissionMode?
 }
 
 /// The two ACP-sanctioned places current agents publish their opening command catalog.
