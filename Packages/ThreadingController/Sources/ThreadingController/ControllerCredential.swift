@@ -47,7 +47,8 @@ enum ControllerCredential {
             while true {
                 let rows = try db.rows("""
                     SELECT sequence,payload FROM record WHERE kind IN (?,?) AND sequence>? ORDER BY sequence LIMIT ?
-                    """, [.text(executionKind), .text(mailboxKind), .integer(after), .integer(Int64(migrationBatch))])
+                    """, [.text(executionKind), .text(mailboxKind), .integer(after), .integer(Int64(migrationBatch))],
+                    rowLimit: migrationBatch)
                 for row in rows {
                     let sequence = row.integers[0]
                     let stored = try JSONDecoder().decode(String.self, from: Data(try row.text(1).utf8))

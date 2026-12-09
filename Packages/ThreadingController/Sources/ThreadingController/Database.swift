@@ -234,7 +234,13 @@ final class ControllerDatabase {
     enum Value {
         case text(String), integer(Int64), null
     }
-    func rows(_ sql: String, _ values: [Value] = [], pageByteLimit: Int? = nil) throws -> [Row] {
+    /// Rows one query may return unless it names more: a page of 100 and the row that says there
+    /// is more.
+    static let defaultRowLimit = 101
+
+    /// `rowLimit` is for a scan whose own LIMIT is larger than a page; it names that LIMIT.
+    func rows(_ sql: String, _ values: [Value] = [], pageByteLimit: Int? = nil,
+              rowLimit: Int = defaultRowLimit) throws -> [Row] {
         var statement: OpaquePointer?
         let prepared = sqlite3_prepare_v2(handle, sql, -1, &statement, nil)
         defer { sqlite3_finalize(statement) }
@@ -257,8 +263,9 @@ final class ControllerDatabase {
             let result = sqlite3_step(statement)
             if result == SQLITE_DONE { return output }
             guard result == SQLITE_ROW else { throw ControllerError.storage(result) }
-            // Every caller's SELECT has a LIMIT; this also bounds accidental future queries.
-            guard output.count < 101 else { throw ControllerError.invalidInput("query_limit") }
+            // Every caller's SELECT has a LIMIT, and one above a page passes it as `rowLimit`;
+            // this also bounds accidental future queries.
+            guard output.count < rowLimit else { throw ControllerError.invalidInput("query_limit") }
             let count = Int(sqlite3_column_count(statement))
             let rowBytes = (0..<count).reduce(0) { $0 + Int(sqlite3_column_bytes(statement, Int32($1))) }
             if let pageByteLimit, retainedBytes + rowBytes > pageByteLimit {

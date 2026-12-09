@@ -87,7 +87,8 @@ extension ControllerStore {
                     SELECT asker FROM workroom_ask INDEXED BY workroom_ask_person_all
                     WHERE person=? ORDER BY sequence DESC LIMIT ?
                 )
-                """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))])
+                """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))],
+                rowLimit: WorkroomLimits.inboxScan)
             for row in askers {
                 guard let other: WorkroomChatMark = try optional(Self.chatKind, try row.text(0)) else { continue }
                 colours[other.colour, default: 0] += 1
@@ -183,7 +184,7 @@ extension ControllerStore {
         let rows = try db.rows("""
             SELECT a.sequence,a.room,a.question,a.state,a.asker FROM workroom_ask AS a INDEXED BY workroom_ask_person_all
             WHERE a.person=? ORDER BY a.sequence DESC LIMIT ?
-            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))])
+            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))], rowLimit: WorkroomLimits.inboxScan)
         for row in rows {
             let room = try WorkroomID(row.text(1))
             guard try usable(room) else { continue }
@@ -197,7 +198,7 @@ extension ControllerStore {
         let marked = try db.rows("""
             SELECT a.asker,a.room,a.state FROM record AS m INDEXED BY record_parent JOIN workroom_ask AS a ON a.question=m.id
             WHERE m.kind='\(Self.replyKind)' AND m.parent=? LIMIT ?
-            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))])
+            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))], rowLimit: WorkroomLimits.inboxScan)
         for row in marked {
             let asker = try row.text(0)
             guard groups[asker] != nil, try usable(WorkroomID(row.text(1))) else { continue }
@@ -238,7 +239,8 @@ extension ControllerStore {
             SELECT sequence FROM (
                 SELECT sequence,person FROM workroom_ask INDEXED BY workroom_ask_room WHERE room=? ORDER BY sequence LIMIT ?
             ) WHERE person=?
-            """, [.text(try row.text(0)), .integer(Int64(WorkroomLimits.inboxScan)), .text(person.description)])
+            """, [.text(try row.text(0)), .integer(Int64(WorkroomLimits.inboxScan)), .text(person.description)],
+            rowLimit: WorkroomLimits.inboxScan)
         guard let index = rows.firstIndex(where: { $0.integers[0] == sequence }) else { return nil }
         return (index + 1, rows.count)
     }

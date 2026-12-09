@@ -85,7 +85,7 @@ extension ControllerStore {
             SELECT DISTINCT person FROM (
                 SELECT person FROM workroom_ask INDEXED BY workroom_ask_room WHERE room=? ORDER BY sequence DESC LIMIT ?
             )
-            """, [.text(roomID.description), .integer(Int64(WorkroomLimits.inboxScan))])
+            """, [.text(roomID.description), .integer(Int64(WorkroomLimits.inboxScan))], rowLimit: WorkroomLimits.inboxScan)
         return try rows.map { try WorkroomPersonID($0.text(0)) }
     }
 
@@ -196,7 +196,8 @@ extension ControllerStore {
                 SELECT person FROM workroom_ask INDEXED BY workroom_ask_room_state
                 WHERE room=? AND state='open' LIMIT ?
             ) GROUP BY person
-            """, [.text(roomID.description), .integer(Int64(WorkroomLimits.openQuestionsPerRoom))])
+            """, [.text(roomID.description), .integer(Int64(WorkroomLimits.openQuestionsPerRoom))],
+            rowLimit: WorkroomLimits.openQuestionsPerRoom)
         return try rows.map { (try WorkroomPersonID($0.text(0)), Int($0.integers[1])) }
     }
 

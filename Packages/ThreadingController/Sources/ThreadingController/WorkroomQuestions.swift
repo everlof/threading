@@ -342,7 +342,8 @@ extension ControllerStore {
         let rows = try db.rows("""
             SELECT question FROM workroom_ask INDEXED BY workroom_ask_room_state
             WHERE room=? AND state='open' ORDER BY sequence LIMIT ?
-            """, [.text(room.id.description), .integer(Int64(WorkroomLimits.openQuestionsPerRoom))])
+            """, [.text(room.id.description), .integer(Int64(WorkroomLimits.openQuestionsPerRoom))],
+            rowLimit: WorkroomLimits.openQuestionsPerRoom)
         var withdrawn: [WorkroomQuestion] = []
         for row in rows {
             var question: WorkroomQuestion = try required("workroomAsk", row.text(0))
@@ -540,12 +541,12 @@ extension ControllerStore {
         var count = 0
         let open = try db.rows("""
             SELECT room FROM workroom_ask INDEXED BY workroom_ask_person WHERE person=? AND state='open' LIMIT ?
-            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))])
+            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))], rowLimit: WorkroomLimits.inboxScan)
         for row in open where try visible(row.text(0)) { count += 1 }
         let marked = try db.rows("""
             SELECT a.room FROM record AS m INDEXED BY record_parent JOIN workroom_ask AS a ON a.question=m.id
             WHERE m.kind='\(Self.replyKind)' AND m.parent=? AND a.state<>'open' LIMIT ?
-            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))])
+            """, [.text(person.description), .integer(Int64(WorkroomLimits.inboxScan))], rowLimit: WorkroomLimits.inboxScan)
         for row in marked where try visible(row.text(0)) { count += 1 }
         return count
     }

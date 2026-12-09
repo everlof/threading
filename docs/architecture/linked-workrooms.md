@@ -764,6 +764,15 @@ asks; no call constructs every question's UI. The 500-question regression checks
 idempotence and released slots; the 211-question portal regression follows every 20-row page
 and answers the last question through the real participant route.
 
+A store query returns at most 101 rows unless it says otherwise (`ControllerDatabase.defaultRowLimit`:
+a page of 100 and the row that says there is more). The scans above that read up to 500 index rows
+in one query pass that LIMIT as `rowLimit`. Without it a person asked more than 101 questions got
+`query_limit`, which the remote door answers as 400, and the phone showed "The Mac returned HTTP
+400" where their chats should be (2026-12-09, at 104 questions). The same read broke their badge
+count, a question's place in its room and closing a room, once each passed 101 rows.
+`moreThanAPageOfQuestionsStillListsCountsPlacesAndCloses` asks 102. A new scan wider than a page
+names its bound the same way, or pages like the inbox does.
+
 ## Threat model
 
 Native approval guards the tool path, not the user account. An agent shell running as the user

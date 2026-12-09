@@ -211,6 +211,25 @@ struct WorkroomNoticeTests {
         #expect(try await f.store.participantQuestionPosition(person: f.other.id, id: second.id) == nil)
     }
 
+    /// The reads that scan a person's or a room's questions in one query return more rows than a
+    /// query may by default, and each names its own bound. A person asked 104 questions saw only
+    /// "HTTP 400" where their chats should be (2026-12-09).
+    @Test func moreThanAPageOfQuestionsStillListsCountsPlacesAndCloses() async throws {
+        let f = try await fixture()
+        defer { try? FileManager.default.removeItem(at: f.directory) }
+        let asked = ControllerDatabase.defaultRowLimit + 1
+        var newest: WorkroomQuestion?
+        for index in 1...asked { newest = try await ask(f, title: "Fråga \(index)") }
+        let last = try #require(newest)
+
+        #expect(try await f.store.participantChats(person: f.person.id).map(\.waiting) == [asked])
+        #expect(try await f.store.participantWaitingCount(person: f.person.id) == asked)
+        let position = try #require(try await f.store.participantQuestionPosition(person: f.person.id, id: last.id))
+        #expect(position.index == asked && position.count == asked)
+        #expect(try await f.store.workroomQuestionPeople(f.room.id) == [f.person.id])
+        #expect(try await f.store.closeWorkroom(f.room.id).withdrawn.count == asked)
+    }
+
     // MARK: - Rooms about to close
 
     @Test func aRoomAboutToCloseRemindsEachPersonWithOpenQuestionsOnce() async throws {
