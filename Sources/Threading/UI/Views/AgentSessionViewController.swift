@@ -2148,18 +2148,23 @@ final class AgentSessionViewController: NSViewController {
         }
     }
 
-    /// Antigravity's terminal mints its own conversation id, and its store records the directory
-    /// each conversation runs in. The conversation file appears once `agy` opens the conversation,
-    /// so a launch without an opening message is found on a later retry rather than at once.
+    /// Antigravity's terminal mints its own conversation id and records no directory for it, so
+    /// the id comes from its input history or from the conversation file the launch created. A
+    /// launch without an opening message is found once the first message is sent, on a retry.
     private func discoverAntigravitySessionID(launchedAt: Date) {
         guard let project = self.projectStore.executionProject(forSessionID: sessionID) else {
             isDiscoveringIdentifier = false
             return
         }
+        // Another session's conversation is never this one's, however its timing looks.
+        let claimed = Set(projectStore.projects.flatMap(\.sessions).compactMap { session in
+            session.id == sessionID ? nil : session.resumeState.transcriptID?.rawValue
+        })
 
         AntigravitySessionDiscovery.discoverSessionID(
             projectPath: project.folderPath,
-            launchedAt: launchedAt
+            launchedAt: launchedAt,
+            excluding: claimed
         ) { [weak self] discoveredID in
             guard let self else { return }
             self.isDiscoveringIdentifier = false

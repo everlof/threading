@@ -2,30 +2,42 @@ import Foundation
 
 /// Recovers the conversation id `agy` minted for a freshly launched terminal.
 ///
-/// `agy` takes no id for a new conversation — `--conversation <new uuid>` answers "not found" —
-/// and `conversations list` prints ids without their directory. Each conversation is one SQLite
-/// file, `~/.gemini/antigravity-cli/conversations/<id>.db`, whose metadata stores the directory it
-/// runs in as a length-prefixed protobuf string, `file://<directory>` (findings §6.12). A launch's
-/// conversation is the file created after it that holds exactly that string. The length prefix is
-/// part of the match, so `/a/proj` can never match `/a/project`. Two such files are ambiguous and
-/// stay pending, the way concurrent Codex launches do.
+/// `agy` takes no id for a new conversation — `--conversation <new uuid>` answers "not found" — and
+/// its terminal records no directory for the conversation it opens: the `workspace_uris` its own
+/// index keeps for Chat and print-mode conversations stays empty for one started in the TUI
+/// (findings §6.13). Two things do tie a terminal to its conversation:
+///
+/// - `history.jsonl`, the TUI's input history, stores every message typed or pasted into it with the
+///   `workspace` it was sent from and the `conversationId` it went to. It does not record the opening
+///   passed with `--prompt-interactive`, but it does follow a `/resume` into an older conversation.
+/// - The conversation's own file, `conversations/<id>.db`, appears about two seconds after a launch
+///   that carries an opening message.
+///
+/// The history decides when it has an answer; otherwise the one conversation file created right
+/// after the launch does. An id another Threading session already holds is never a candidate, and
+/// two candidates stay pending, the way concurrent Codex launches do.
 enum AntigravitySessionDiscovery {
 
     // MARK: - Public Methods
 
-    /// Polls the conversation store for the conversation created by this launch. Completion is
-    /// always delivered on the main actor.
+    /// Polls for the conversation this launch opened. Completion is always delivered on the main
+    /// actor.
     @MainActor
     static func discoverSessionID(
         projectPath: String,
         launchedAt: Date,
+        excluding claimedIDs: Set<String>,
         completion: @escaping @MainActor @Sendable (TranscriptID?) -> Void
     ) {
+        let history = AntigravityDiscoveryDefaults.inputHistory
         let store = AntigravityDiscoveryDefaults.conversationStore
         DispatchQueue.global(qos: .utility).async {
             var attemptsRemaining = AntigravityDiscoveryDefaults.maxAttempts
             while attemptsRemaining > 0 {
-                if let sessionID = sessionID(in: store, projectPath: projectPath, launchedAt: launchedAt) {
+                if let sessionID = sessionID(
+                    history: history, store: store, projectPath: projectPath,
+                    launchedAt: launchedAt, excluding: claimedIDs
+                ) {
                     Task { @MainActor in completion(sessionID) }
                     return
                 }
@@ -41,70 +53,84 @@ enum AntigravitySessionDiscovery {
         }
     }
 
-    /// The pure selection half, internal so fixtures can pin the store's layout.
-    static func sessionID(in store: URL, projectPath: String, launchedAt: Date) -> TranscriptID? {
-        let keys: Set<URLResourceKey> = [.creationDateKey, .fileSizeKey]
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: store, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
-        ) else { return nil }
-
+    /// The pure selection, internal so fixtures can pin both sources.
+    static func sessionID(
+        history: URL,
+        store: URL,
+        projectPath: String,
+        launchedAt: Date,
+        excluding claimedIDs: Set<String>
+    ) -> TranscriptID? {
         let cutoff = launchedAt.addingTimeInterval(-AntigravityDiscoveryDefaults.clockSlack)
-        let needles = directoryRecords(for: projectPath)
-        var found: [TranscriptID] = []
-        for file in entries where file.pathExtension == AntigravityDiscoveryDefaults.conversationExtension {
-            let id = file.deletingPathExtension().lastPathComponent
-            guard UUID(uuidString: id) != nil,
-                  let values = try? file.resourceValues(forKeys: keys),
-                  let created = values.creationDate, created >= cutoff,
-                  (values.fileSize ?? 0) <= AntigravityDiscoveryDefaults.maximumConversationBytes,
-                  records(needles, in: file)
-            else { continue }
-            found.append(TranscriptID(id))
-            if found.count > 1 { return nil }
+        let typed = historyConversations(in: history, projectPath: projectPath, since: cutoff)
+            .filter { !claimedIDs.contains($0) }
+        if !typed.isEmpty {
+            return typed.count == 1 ? TranscriptID(typed[0]) : nil
         }
-        return found.first
+        let opened = conversationsCreated(
+            in: store,
+            between: cutoff,
+            and: launchedAt.addingTimeInterval(AntigravityDiscoveryDefaults.openingWindow)
+        ).filter { !claimedIDs.contains($0) }
+        return opened.count == 1 ? TranscriptID(opened[0]) : nil
     }
 
     // MARK: - Private Methods
 
-    /// The stored form of the directory: the protobuf length prefix followed by
-    /// `file://<directory>`, for the directory as launched and as resolved, raw and
-    /// percent-encoded, since a launch may reach `agy` through either spelling.
-    static func directoryRecords(for projectPath: String) -> [Data] {
-        let logical = URL(fileURLWithPath: projectPath).standardizedFileURL.path
-        let resolved = URL(fileURLWithPath: logical).resolvingSymlinksInPath().path
-        var spellings: [String] = []
-        for path in [logical, resolved] {
-            for form in [path, path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)] {
-                guard let form, !spellings.contains(form) else { continue }
-                spellings.append(form)
-            }
+    private struct HistoryEntry: Decodable {
+        /// Milliseconds since 1970, written as a JSON number.
+        let timestamp: Double
+        let workspace: String
+        let conversationId: String
+    }
+
+    /// The distinct conversations this directory's terminal input went to since the cutoff, in the
+    /// order they were first written to. Only the newest part of the file is read.
+    private static func historyConversations(in url: URL, projectPath: String, since cutoff: Date) -> [String] {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd() else { return [] }
+        let limit = UInt64(AntigravityDiscoveryDefaults.maximumHistoryBytes)
+        guard (try? handle.seek(toOffset: size > limit ? size - limit : 0)) != nil,
+              let data = try? handle.readToEnd() else { return [] }
+
+        let directories = Set([standardized(projectPath), resolved(projectPath)])
+        let decoder = JSONDecoder()
+        var found: [String] = []
+        for line in data.split(separator: UInt8(ascii: "\n")) {
+            guard let entry = try? decoder.decode(HistoryEntry.self, from: Data(line)),
+                  Date(timeIntervalSince1970: entry.timestamp / 1_000) >= cutoff,
+                  directories.contains(standardized(entry.workspace))
+                    || directories.contains(resolved(entry.workspace)),
+                  UUID(uuidString: entry.conversationId) != nil,
+                  !found.contains(entry.conversationId)
+            else { continue }
+            found.append(entry.conversationId)
         }
-        return spellings.map { path in
-            let uri = Data((AntigravityDiscoveryDefaults.directoryScheme + path).utf8)
-            return varint(uri.count) + uri
+        return found
+    }
+
+    /// Conversation files created inside the window, by id.
+    private static func conversationsCreated(in store: URL, between start: Date, and end: Date) -> [String] {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: store, includingPropertiesForKeys: [.creationDateKey], options: [.skipsHiddenFiles]
+        ) else { return [] }
+        return entries.compactMap { file in
+            let id = file.deletingPathExtension().lastPathComponent
+            guard file.pathExtension == AntigravityDiscoveryDefaults.conversationExtension,
+                  UUID(uuidString: id) != nil,
+                  let created = try? file.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  created >= start, created <= end
+            else { return nil }
+            return id
         }
     }
 
-    /// Whether the conversation file, or its write-ahead log before a checkpoint, holds one of the
-    /// directory records.
-    private static func records(_ needles: [Data], in file: URL) -> Bool {
-        for url in [file, URL(fileURLWithPath: file.path + AntigravityDiscoveryDefaults.writeAheadLogSuffix)] {
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
-            if needles.contains(where: { data.range(of: $0) != nil }) { return true }
-        }
-        return false
+    private static func standardized(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
-    private static func varint(_ value: Int) -> Data {
-        var remaining = UInt64(value)
-        var bytes = Data()
-        repeat {
-            var byte = UInt8(remaining & 0x7F)
-            remaining >>= 7
-            if remaining != 0 { byte |= 0x80 }
-            bytes.append(byte)
-        } while remaining != 0
-        return bytes
+    private static func resolved(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
     }
 }

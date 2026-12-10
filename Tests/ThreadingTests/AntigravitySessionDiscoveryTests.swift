@@ -2,103 +2,123 @@ import Foundation
 import XCTest
 @testable import Threading
 
-/// The conversation store measured against `agy` 1.5.26 (findings §6.12): one `<id>.db` per
-/// conversation, holding the directory it runs in as a length-prefixed `file://` string.
+/// How a terminal launch finds the conversation `agy` minted for it, against the layout measured
+/// on `agy` 1.5.26 (findings §6.13): the TUI's `history.jsonl` and one `<id>.db` per conversation.
 final class AntigravitySessionDiscoveryTests: XCTestCase {
+    private var root: URL!
     private var store: URL!
+    private var history: URL!
+    private let launchedAt = Date()
 
     override func setUpWithError() throws {
-        store = FileManager.default.temporaryDirectory
-            .appendingPathComponent("antigravity-store-\(UUID().uuidString)", isDirectory: true)
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("antigravity-discovery-\(UUID().uuidString)", isDirectory: true)
+        store = root.appendingPathComponent("conversations", isDirectory: true)
+        history = root.appendingPathComponent("history.jsonl")
         try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: store)
+        try? FileManager.default.removeItem(at: root)
     }
 
-    func testFindsTheConversationThisLaunchCreatedInItsDirectory() throws {
-        let launchedAt = Date()
-        try writeConversation(Fixture.mine, directory: Fixture.project)
-        try writeConversation(Fixture.other, directory: Fixture.project + "-two")
+    // MARK: - History
 
-        XCTAssertEqual(
-            AntigravitySessionDiscovery.sessionID(in: store, projectPath: Fixture.project, launchedAt: launchedAt),
-            TranscriptID(Fixture.mine)
-        )
+    /// The opening is not in the history, but the first message typed in this directory names its
+    /// conversation, whatever the store's timing says.
+    func testAMessageTypedInThisDirectoryNamesTheConversation() throws {
+        try writeHistory([
+            (Fixture.mine, Fixture.project, launchedAt.addingTimeInterval(240))
+        ])
+
+        XCTAssertEqual(discovered(), TranscriptID(Fixture.mine))
     }
 
-    /// The length prefix is part of the match: `…/project-two` contains `…/project` as text but
-    /// is a different string on the wire.
-    func testADirectoryThatOnlyStartsWithThisOneNeverMatches() throws {
-        try writeConversation(Fixture.other, directory: Fixture.project + "-two")
+    /// `/resume` into an older conversation is recorded the same way, so a relaunch that lost its id
+    /// picks up the conversation the user went back to.
+    func testTheHistoryFollowsAResumeIntoAnOlderConversation() throws {
+        try writeConversation(Fixture.older, created: launchedAt.addingTimeInterval(-86_400))
+        try writeHistory([(Fixture.older, Fixture.project, launchedAt.addingTimeInterval(20))])
 
-        XCTAssertNil(
-            AntigravitySessionDiscovery.sessionID(in: store, projectPath: Fixture.project, launchedAt: Date())
-        )
+        XCTAssertEqual(discovered(), TranscriptID(Fixture.older))
     }
 
-    func testAConversationFromBeforeTheLaunchIsNotThisOne() throws {
-        try writeConversation(Fixture.mine, directory: Fixture.project, created: Date().addingTimeInterval(-60))
+    func testOtherDirectoriesAndEarlierMessagesAreIgnored() throws {
+        try writeHistory([
+            (Fixture.other, Fixture.project + "-two", launchedAt.addingTimeInterval(5)),
+            (Fixture.older, Fixture.project, launchedAt.addingTimeInterval(-60))
+        ])
 
-        XCTAssertNil(
-            AntigravitySessionDiscovery.sessionID(in: store, projectPath: Fixture.project, launchedAt: Date())
-        )
+        XCTAssertNil(discovered())
     }
 
-    /// Two launches in one checkout at once cannot be told apart, so neither claims an id yet.
-    func testTwoNewConversationsInOneDirectoryStayPending() throws {
-        let launchedAt = Date()
-        try writeConversation(Fixture.mine, directory: Fixture.project)
-        try writeConversation(Fixture.other, directory: Fixture.project)
+    func testTwoConversationsTypedIntoFromThisDirectoryStayPending() throws {
+        try writeHistory([
+            (Fixture.mine, Fixture.project, launchedAt.addingTimeInterval(5)),
+            (Fixture.other, Fixture.project, launchedAt.addingTimeInterval(6))
+        ])
 
-        XCTAssertNil(
-            AntigravitySessionDiscovery.sessionID(in: store, projectPath: Fixture.project, launchedAt: launchedAt)
-        )
+        XCTAssertNil(discovered())
     }
 
-    func testAPathWithASpaceMatchesInEitherSpelling() throws {
-        let launchedAt = Date()
-        let spaced = "/Users/me/My Project"
-        try writeConversation(Fixture.mine, directory: "/Users/me/My%20Project")
+    // MARK: - Conversation Files
 
-        XCTAssertEqual(
-            AntigravitySessionDiscovery.sessionID(in: store, projectPath: spaced, launchedAt: launchedAt),
-            TranscriptID(Fixture.mine)
-        )
+    /// Measured: a launch with an opening message created its conversation file two seconds in.
+    func testTheOneFileCreatedRightAfterTheLaunchIsItsConversation() throws {
+        try writeConversation(Fixture.older, created: launchedAt.addingTimeInterval(-600))
+        try writeConversation(Fixture.mine, created: launchedAt.addingTimeInterval(2))
+
+        XCTAssertEqual(discovered(), TranscriptID(Fixture.mine))
+    }
+
+    func testAFileCreatedLongAfterTheLaunchWaitsForTheHistory() throws {
+        try writeConversation(Fixture.mine, created: launchedAt.addingTimeInterval(120))
+
+        XCTAssertNil(discovered())
+    }
+
+    /// A Chat conversation opened at the same moment already belongs to its own session.
+    func testAConversationAnotherSessionHoldsIsNeverACandidate() throws {
+        try writeConversation(Fixture.mine, created: launchedAt.addingTimeInterval(2))
+        try writeConversation(Fixture.other, created: launchedAt.addingTimeInterval(3))
+
+        XCTAssertNil(discovered())
+        XCTAssertEqual(discovered(excluding: [Fixture.other]), TranscriptID(Fixture.mine))
     }
 
     // MARK: - Fixtures
 
     private enum Fixture {
-        static let mine = "583addba-4606-43b2-8042-ed9bfdf2c756"
-        static let other = "fa366044-2f2a-45b4-974e-7cb1914e6baa"
+        static let mine = "a5ddc7fe-9c26-4d0b-9ea3-b9c735fb4a0a"
+        static let other = "384a7f98-a3d4-4aa5-8992-6ff91600346a"
+        static let older = "583addba-4606-43b2-8042-ed9bfdf2c756"
         static let project = "/Users/me/project"
     }
 
-    /// A conversation file with the directory record between unrelated bytes, the way the
-    /// measured file holds it: field 12, then the length, then `file://<directory>`.
-    private func writeConversation(_ id: String, directory: String, created: Date = Date()) throws {
-        let uri = Data(("file://" + directory).utf8)
-        var bytes = Data("SQLite format 3\u{0}".utf8)
-        bytes.append(contentsOf: [0x62])
-        bytes.append(contentsOf: varint(uri.count))
-        bytes.append(uri)
-        bytes.append(contentsOf: [0x92, 0x01, 0x0A])
-        let file = store.appendingPathComponent("\(id).db")
-        try bytes.write(to: file)
-        try FileManager.default.setAttributes([.creationDate: created], ofItemAtPath: file.path)
+    private func discovered(excluding claimed: Set<String> = []) -> TranscriptID? {
+        AntigravitySessionDiscovery.sessionID(
+            history: history, store: store, projectPath: Fixture.project,
+            launchedAt: launchedAt, excluding: claimed
+        )
     }
 
-    private func varint(_ value: Int) -> [UInt8] {
-        var remaining = value
-        var bytes: [UInt8] = []
-        repeat {
-            var byte = UInt8(remaining & 0x7F)
-            remaining >>= 7
-            if remaining != 0 { byte |= 0x80 }
-            bytes.append(byte)
-        } while remaining != 0
-        return bytes
+    /// Lines in the measured shape: a numeric millisecond timestamp beside the workspace and id.
+    private func writeHistory(_ entries: [(id: String, workspace: String, at: Date)]) throws {
+        let lines = try entries.map { entry -> String in
+            let object: [String: Any] = [
+                "display": "a message",
+                "timestamp": Int64(entry.at.timeIntervalSince1970 * 1_000),
+                "workspace": entry.workspace,
+                "conversationId": entry.id
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        }
+        try (lines.joined(separator: "\n") + "\n").write(to: history, atomically: true, encoding: .utf8)
+    }
+
+    private func writeConversation(_ id: String, created: Date) throws {
+        let file = store.appendingPathComponent("\(id).db")
+        try Data("SQLite format 3\u{0}".utf8).write(to: file)
+        try FileManager.default.setAttributes([.creationDate: created], ofItemAtPath: file.path)
     }
 }

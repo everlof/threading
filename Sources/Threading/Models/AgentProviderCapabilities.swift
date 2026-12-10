@@ -664,8 +664,9 @@ enum AgentKind: String, Codable, CaseIterable {
         // directions — `agy --conversation <ACP id>` continued a Chat turn, and `session/load`
         // replayed a conversation the CLI created — so the surface switch keeps the chat.
         .terminalUI,
-        // §6.12: the terminal cannot be given an id (`--conversation <new uuid>` answers "not
-        // found"); a fresh one is read back from the conversation file it creates.
+        // §6.12/§6.13: the terminal cannot be given an id (`--conversation <new uuid>` answers
+        // "not found"); a fresh one is read back from its input history or from the conversation
+        // file a launch creates.
         .deferredSessionIdentifier,
         // §6.10 and §6.12: `--mode` in the terminal and ACP `session/set_mode` in Chat cover
         // Manual, Plan, Accept Edits and Auto; Bypass adds the documented

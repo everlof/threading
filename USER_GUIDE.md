@@ -1472,9 +1472,10 @@ assigns its own id; Threading reads the supported JSON session listing for the n
 in that checkout. Cursor is Chat-only and assigns its own id when the conversation opens, which
 Threading stores and hands back to resume it. Antigravity assigns its own ids too: Chat receives
 one when the conversation opens, but `agy`'s terminal cannot be handed one, so Threading reads it
-back from the new conversation `agy` saves for the project's folder under
-`~/.gemini/antigravity-cli/conversations/`. A terminal started without an opening message is
-found once `agy` creates that conversation.
+back afterwards — from the conversation `agy` creates right after a launch with an opening
+message, or from `agy`'s record of the first message you type in that folder. If an Antigravity
+terminal ever reopens empty, type `/resume` in it and pick the conversation; once you send a
+message there, Threading remembers it for that row.
 
 **Cursor sessions have no Terminal surface**, and the reason is worth knowing: `cursor-agent`'s
 interactive terminal and the protocol Chat speaks keep *separate* conversation stores, and neither

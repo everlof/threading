@@ -259,7 +259,27 @@ chosen ahead of a launch. Each conversation is one SQLite file,
 protobuf string field — tag `0x62` (field 12), a varint length, then `file://<directory>` — beside
 looser mentions of the path in permission rules (`read_file(<directory>)`). Matching the length
 prefix with the URI is exact: across the store, the record for the probe directory matched all 15
-conversations started there and neither of the two started elsewhere.
+conversations started there and neither of the two started elsewhere. **§6.13 corrects the scope:**
+every one of those 15 came from ACP or print mode; a conversation started in the TUI has no such
+record.
+
+## 6.13 A terminal conversation records no directory (measured 2026-12-10)
+
+A real terminal session — `agy --model gemini-pro-orchestrator-neon --prompt-interactive <opening>`
+launched by Threading at 22:21:47 — created `a5ddc7fe-….db` at 22:21:49 (129 steps, 3.9 MB). Its
+project path occurs 728 times, but only inside file links (`file://<project>/iOS/…`); no
+length-prefixed `file://<project>` record exists. `agy`'s own index,
+`~/.gemini/antigravity-cli/conversation_summaries.db` (`conversation_summaries` table), has a
+`workspace_uris` column holding `["file://<directory>"]` for Chat and print-mode conversations and
+an empty string for all three terminal conversations in the store. The first discovery therefore
+never matched, and Threading's relaunch of that row opened a new, empty conversation.
+
+What does tie a terminal to its conversation is `~/.gemini/antigravity-cli/history.jsonl`, the
+TUI's input history: one JSON object per typed or pasted message, `{"display", "timestamp"
+(milliseconds, a JSON number), "workspace", "conversationId", "type"?}` (`type` is `slash_command`
+for `/usage`). The `--prompt-interactive` opening is not recorded — the session above has one
+history line, the `/usage` typed five minutes later. Discovery reads the history first and falls
+back to the one conversation file created within 30 seconds of the launch.
 
 ## Reproducing this
 

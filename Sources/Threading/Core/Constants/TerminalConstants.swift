@@ -254,14 +254,20 @@ public enum AntigravityDiscoveryDefaults {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
     }
+    /// The TUI's input history: one JSON line per message, with its workspace and conversation.
+    public static var inputHistory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".gemini/antigravity-cli/history.jsonl")
+    }
     public static let conversationExtension = "db"
-    public static let writeAheadLogSuffix = "-wal"
-    /// The directory record is a `file://` URI of the launch directory.
-    public static let directoryScheme = "file://"
     public static let pollInterval: TimeInterval = 0.5
     public static let maxAttempts = 20
-    /// Conversation files measured 0.4–2.8 MB; a file beyond this is not read on a poll.
-    public static let maximumConversationBytes = 256 * 1024 * 1024
+    /// Only the newest part of the history is read on a poll; a launch's own lines are at its end.
+    public static let maximumHistoryBytes = 512 * 1024
+    /// A launch with an opening message created its conversation file two seconds in (§6.13).
+    /// A file created later than this belongs to a message typed afterwards, which the history
+    /// names instead.
+    public static let openingWindow: TimeInterval = 30
     /// A file's creation date and the launch timestamp are read from different clocks; one
     /// second covers that skew without admitting a conversation started before the launch.
     public static let clockSlack: TimeInterval = 1

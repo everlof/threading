@@ -1315,15 +1315,20 @@ the launching checkout. This intentionally avoids its private storage schema.
 Antigravity assigns its own id as well, and its terminal cannot be handed one:
 `agy --conversation <new uuid>` answers "not found" (§6.12 of
 [the archived Antigravity ACP measurements](../archive/research/ANTIGRAVITY_ACP_FINDINGS.md)), and
-`conversations list` prints ids without their directory. `AntigravitySessionDiscovery` therefore
-reads the store: each conversation is one SQLite file,
-`~/.gemini/antigravity-cli/conversations/<id>.db`, whose metadata stores the launch directory as a
-length-prefixed protobuf string, `file://<directory>`. The launch's conversation is the file
-created after it that holds exactly that record, in the file or its write-ahead log. The length
-prefix is part of the match, so `/a/proj` never matches `/a/project`, and two such files are
-ambiguous and stay pending, as concurrent Codex launches do. It polls 20 × 0.5 s, then retries on
-terminal output every 5 s like OpenCode's discovery, so a launch without an opening message is
-found once its conversation file appears. `AntigravitySessionDiscoveryTests` pins the layout.
+`conversations list` prints ids without their directory. Nor does the TUI record one: the
+`workspace_uris` `agy`'s index keeps for Chat and print-mode conversations stays empty for a
+conversation started in its terminal (§6.13). `AntigravitySessionDiscovery` therefore reads two
+things. First the TUI's input history, `~/.gemini/antigravity-cli/history.jsonl`, which stores every
+typed or pasted message with its `workspace` and `conversationId` — not the
+`--prompt-interactive` opening, but a `/resume` into an older conversation too. Failing that, the
+one conversation file, `~/.gemini/antigravity-cli/conversations/<id>.db`, created within 30 seconds
+of the launch: a launch with an opening message created its file two seconds in. An id another
+Threading session already holds is never a candidate, and two candidates stay pending, as
+concurrent Codex launches do. It polls 20 × 0.5 s, then retries on terminal output every 5 s like
+OpenCode's discovery, so a launch without an opening message is found once a message is sent.
+`AntigravitySessionDiscoveryTests` pins both sources. The first version matched a `file://` record
+in the conversation file instead; that record exists only for Chat and print-mode conversations,
+so a terminal's id was never found and a relaunch opened an empty conversation.
 
 **A Threading-owned Codex terminal runs with `--no-alt-screen`.** Codex's default alternate
 buffer deliberately has no terminal scrollback. It enables DEC alternate-scroll, but that mode
