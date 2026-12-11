@@ -479,6 +479,18 @@ struct AgentCapabilities: OptionSet {
   /// settings layer, and only `CLAUDE_CODE_AUTO_COMPACT_WINDOW` outranks the flag. No other
   /// runtime's equivalent has been measured, so none is offered. See `ClaudeAutoCompactWindow`.
   static let autoCompactWindow = Self(rawValue: 1 << 50)
+
+  /// The runtime's CLI answers a usage question without a model turn, renewing its own login on
+  /// the way, so a decision that needs a fresh reading of a login Threading cannot read live can
+  /// ask the login itself (`AccountUsageRenewal`).
+  ///
+  /// Claude only, on measurement: on 2.1.312, `claude --print --no-session-persistence
+  /// --tools "" --strict-mcp-config "/usage"` took 5 s, reported zero turns, zero tokens and $0,
+  /// wrote no transcript, and rewrote `cachedUsageUtilization` in `.claude.json` with a
+  /// `fetchedAtMs` 4 s old. Run on a login nobody had used for ten hours, it rewrote that login's
+  /// Keychain item as it answered, which is the CLI renewing its token. Codex has no measured
+  /// equivalent: `codex exec` always runs a model turn.
+  static let usageQueryRenewsLogin = Self(rawValue: 1 << 51)
 }
 
 /// How a runtime accepts a long-lived sign-in token: the variable its CLI reads, what every such
@@ -587,7 +599,8 @@ enum AgentKind: String, Codable, CaseIterable {
         .lifecycleReportedFinalReply,
         .modelAliasResolution, .selectableTerminalRenderer, .remoteExecutionHostLaunch,
         .longLivedAccountToken, .answeringMailHooks, .rewakingMailHooks, .remoteNativeConversation,
-        .killLineClearsTerminalInput, .unattendedTerminalRuns, .autoCompactWindow
+        .killLineClearsTerminalInput, .unattendedTerminalRuns, .autoCompactWindow,
+        .usageQueryRenewsLogin
       ]
     case .codex:
       return [

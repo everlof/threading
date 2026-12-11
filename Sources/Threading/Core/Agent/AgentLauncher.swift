@@ -838,6 +838,55 @@ enum AgentLauncher {
         return command
     }
 
+    /// The renewal as something runnable: `usageRenewalCommand` in a scratch directory, like
+    /// the poke, so no project's instructions or MCP configuration is loaded into it.
+    static func usageRenewalPlan(
+        kind: AgentKind,
+        account: AgentAccount,
+        in folder: String = FileManager.default.temporaryDirectory.path
+    ) -> AgentLaunchPlan? {
+        guard let command = usageRenewalCommand(kind: kind, account: account) else { return nil }
+        return launchPlan(
+            command: command,
+            in: folder,
+            resumeState: .unavailable,
+            credentials: AgentAccountRouting.route(for: kind, account: account).credentials
+        )
+    }
+
+    /// Builds the one-shot run that asks a login's own CLI for its usage, which renews the
+    /// login's token the CLI's own way and rewrites the reading Threading falls back on.
+    ///
+    /// It runs on the **named account**, because the token being renewed is that login's. It
+    /// asks for no model turn, so it spends nothing, and it **keeps no session**, so the run
+    /// leaves no conversation behind to be listed or imported. No tools and no MCP servers, as
+    /// for the poke: the CLI would start them for a run that never uses them.
+    ///
+    /// Nil unless the runtime claims `.usageQueryRenewsLogin`.
+    static func usageRenewalCommand(
+        kind: AgentKind,
+        account: AgentAccount
+    ) -> ShellCommand? {
+        guard kind.supports(.usageQueryRenewsLogin), account.provider == kind else { return nil }
+
+        var command = AgentAccountRouting.prefix(for: kind, account: account)
+
+        switch kind {
+        case .claude:
+            command.append(word: AgentDefaults.claudeExecutable)
+            command.append(flag: "--print")
+            command.append(flag: AgentDefaults.claudeNoSessionPersistenceFlag)
+            command.append(flag: "--tools", value: "")
+            command.append(flag: "--strict-mcp-config")
+            command.append(operand: AgentDefaults.claudeUsageCommand)
+            return command
+
+        case .codex, .grok, .openCode, .cursor, .antigravity:
+            // `.usageQueryRenewsLogin` is not granted here; the guard above already refused.
+            return nil
+        }
+    }
+
     /// Appends flags registering Threading's own MCP server when one is available.
     ///
     /// Each launch receives a URL carrying the session's token — that URL is what lets a tool

@@ -209,8 +209,15 @@ This is owner authority, outside `PermissionBroker`, auto approval and manager p
 resolution. `ConversationSubagentApprovals` retains at most four requests and mounts one card;
 the same pending state drives the parent's waiting marker. Usage refresh respects the shared
 service's pacing, shows `observedAt`, keeps Start disabled during refresh and requires a current
-reading at most 120 seconds old. Human approval may use the remaining included allowance even
-inside the reserve used by automatic ranking. A spent allowance with a reported positive,
+reading at most 120 seconds old. The card, a standing consent's start, a manager's spawn and a
+company's `best` all read through `AccountUsageService.refreshForDecision`, which renews an idle
+login through its own CLI when Threading cannot read one that fresh itself
+([`accounts.md`](accounts.md#a-decision-renews-an-idle-login-through-its-own-cli)). Without it a
+preapproved login nobody had used for hours was refused every time, while `list_accounts` ranked
+it first, and the refusal blamed a saved permission that was intact. `fundingRefusal` now says
+which half failed: no reading that fresh, or no included usage left on a fresh one. Human
+approval may use the remaining included allowance even inside the reserve used by automatic
+ranking. A spent allowance with a reported positive,
 finite purchased-credit balance offers **Approve with Credits**; reset credits are not spending
 credits and are never redeemed here. Credit approval still respects custom account limits and
 requires known, unexpired metering windows. Ordinary approval cannot become credit consent

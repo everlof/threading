@@ -336,7 +336,9 @@ provider directly in the card; its usage refreshes before you approve. When incl
 exhausted but the provider reports purchased credits, the card shows the balance and offers
 **Approve with Credits**. This may spend those credits for this start; your own account limits
 still apply. Unknown, failed or old readings cannot be approved; providers without usage
-reporting say so explicitly. “Best” is resolved to a specific account before you decide.
+reporting say so explicitly. A Claude login nobody has used for hours has only an old reading,
+so before a start Threading asks that login's own Claude CLI for its usage. No message is sent
+and nothing is spent, and an idle login you approved still starts. “Best” is resolved to a specific account before you decide.
 Approval covers only that start and the account you chose; **Deny** starts nothing. The card
 cannot be approved by another agent or by the provider's automatic permission mode. Pending
 requests expire after five minutes and are cancelled when the parent's turn or session ends.

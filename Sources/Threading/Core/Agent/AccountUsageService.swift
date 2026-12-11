@@ -88,7 +88,8 @@ enum AccountUsageReading: Equatable {
 ///
 /// The design follows `~/repo/claudex`: read whatever short-lived access token the official
 /// CLI already keeps, use it read-only, and when it is stale say so rather than refreshing
-/// it — the CLI owns the login. On-disk tokens are read freely; the Keychain only with the
+/// it — the CLI owns the login. A decision that needs a fresh figure asks the CLI itself to
+/// renew it (`refreshForDecision`). On-disk tokens are read freely; the Keychain only with the
 /// user's standing opt-in (`readsClaudeLoginFromKeychain`), and never with a prompt — see
 /// `ClaudeKeychainCredentials` for both halves of that promise.
 ///
@@ -110,6 +111,10 @@ enum AccountUsageReading: Equatable {
 final class AccountUsageService {
 
     typealias Fetcher = @Sendable (AgentAccount) async throws -> AccountUsage
+
+    /// Asks a login's own CLI to renew it and reports whether the CLI finished
+    /// (`AccountUsageRenewal`). Injected so a test can stand in for the CLI.
+    typealias Renewer = @Sendable (AgentAccount) async -> Bool
 
     // MARK: - Properties
 
@@ -144,6 +149,15 @@ final class AccountUsageService {
     private var nextPendingIndex = 0
     private let maximumConcurrentRefreshes: Int
     private let fetcher: Fetcher
+
+    /// Logins whose CLI is renewing them for a decision, queued or running, each with the
+    /// decisions waiting on it. A second decision about the same login joins the one renewal.
+    private var renewalWaiters: [AccountID: [@MainActor () -> Void]] = [:]
+    private var pendingRenewals: [AgentAccount] = []
+    private var nextPendingRenewal = 0
+    private var activeRenewals = 0
+    private var lastRenewalAt: [AccountID: Date] = [:]
+    private let renewer: Renewer
 
     /// Where the endpoints' pauses outlive the process, or nil to keep them in memory only —
     /// every instance but the shared one, so a test's 429 stays that test's.
@@ -184,10 +198,12 @@ final class AccountUsageService {
         maximumConcurrentRefreshes: Int = UsageDefaults.maximumConcurrentRefreshes,
         observesActivity: Bool = true,
         cooldownStore: UsageCooldownStore? = nil,
+        renewer: @escaping Renewer = { await AccountUsageRenewal.run($0) },
         fetcher: @escaping Fetcher = { try await AccountUsageService.fetchUsage(for: $0) }
     ) {
         self.maximumConcurrentRefreshes = max(1, maximumConcurrentRefreshes)
         self.cooldownStore = cooldownStore
+        self.renewer = renewer
         self.fetcher = fetcher
 
         if let cooldownStore {
@@ -311,6 +327,32 @@ final class AccountUsageService {
         drainRefreshQueue()
     }
 
+    /// A refresh for a decision that may not act on a figure older than `maximumAge`: a start,
+    /// a move, an approval.
+    ///
+    /// The ordinary forced refresh first. When what it lands is still older than that, because
+    /// the login's token expired while it sat idle or its Keychain item does not list Threading,
+    /// so only a snapshot the CLI wrote hours ago was left, the login's own CLI is asked for its
+    /// usage (`AccountUsageRenewal`). That renews the token and rewrites the snapshot, and the
+    /// reading is fetched again. `settled` runs once, and the caller reads the reading and
+    /// decides, as after `refresh`: a renewal that failed leaves the old figure for it to refuse.
+    ///
+    /// Paced like every other read here: never inside a 429 pause, since the CLI asks the same
+    /// endpoint; at most one renewal of a login per `AccountUsageRenewalDefaults.minimumSpacing`;
+    /// and at most `AccountUsageRenewalDefaults.maximumConcurrent` CLI processes at once.
+    func refreshForDecision(
+        _ account: AgentAccount,
+        maximumAge: TimeInterval,
+        settled: @escaping @MainActor () -> Void
+    ) {
+        refresh(account, force: true) { [weak self] in
+            guard let self, self.needsRenewal(account, maximumAge: maximumAge, at: Date()) else {
+                return settled()
+            }
+            self.renew(account, settled: settled)
+        }
+    }
+
     // MARK: - Private Methods
 
     /// Admits a bounded number of provider reads from the unbounded account queue.
@@ -358,6 +400,83 @@ final class AccountUsageService {
             pendingOrder.removeAll(keepingCapacity: true)
             nextPendingIndex = 0
         }
+    }
+
+    private func needsRenewal(_ account: AgentAccount, maximumAge: TimeInterval, at now: Date) -> Bool {
+        if case .current(let usage) = reading(for: account),
+           now.timeIntervalSince(usage.observedAt) <= maximumAge {
+            return false
+        }
+        guard account.provider.supports(.usageQueryRenewsLogin) else { return false }
+        if let notBefore = entries[account.id]?.notBefore, now < notBefore { return false }
+        // One already on its way is joined: its result is the fresh reading this caller wants.
+        if renewalWaiters[account.id] != nil { return true }
+        if let last = lastRenewalAt[account.id],
+           now.timeIntervalSince(last) < AccountUsageRenewalDefaults.minimumSpacing {
+            return false
+        }
+        return true
+    }
+
+    private func renew(_ account: AgentAccount, settled: @escaping @MainActor () -> Void) {
+        let id = account.id
+        guard renewalWaiters[id] == nil else {
+            renewalWaiters[id]?.append(settled)
+            return
+        }
+        renewalWaiters[id] = [settled]
+        lastRenewalAt[id] = Date()
+        pendingRenewals.append(account)
+        drainRenewalQueue()
+    }
+
+    /// Admits a bounded number of CLI renewals, advancing an index as `drainRefreshQueue` does.
+    private func drainRenewalQueue() {
+        while activeRenewals < AccountUsageRenewalDefaults.maximumConcurrent,
+              nextPendingRenewal < pendingRenewals.count {
+            let account = pendingRenewals[nextPendingRenewal]
+            nextPendingRenewal += 1
+            activeRenewals += 1
+            let renewer = self.renewer
+
+            Task.detached(priority: .utility) { [self] in
+                let renewed = await renewer(account)
+                await finishRenewal(account, renewed: renewed)
+            }
+        }
+
+        if nextPendingRenewal == pendingRenewals.count {
+            pendingRenewals.removeAll(keepingCapacity: true)
+            nextPendingRenewal = 0
+        }
+    }
+
+    private func finishRenewal(_ account: AgentAccount, renewed: Bool) {
+        activeRenewals -= 1
+        let waiters = renewalWaiters.removeValue(forKey: account.id) ?? []
+        let settle: @MainActor () -> Void = { for settled in waiters { settled() } }
+        if renewed {
+            readAfterRenewal(account, settled: settle)
+        } else {
+            settle()
+        }
+        drainRenewalQueue()
+    }
+
+    /// The CLI has just rewritten what a fetch reads. The per-account floor exists so an eager UI
+    /// cannot ask twice for the same number, and this is a different number, so it is waived as
+    /// in `refreshAfterCredentialChange`. A fetch that began before the renewal finished read the
+    /// old snapshot, so it is waited out first. A server's own `notBefore` still holds.
+    private func readAfterRenewal(_ account: AgentAccount, settled: @escaping @MainActor () -> Void) {
+        guard !inFlight.contains(account.id) else {
+            settlementWaiters[account.id, default: []].append { [weak self] in
+                guard let self else { return settled() }
+                self.readAfterRenewal(account, settled: settled)
+            }
+            return
+        }
+        entries[account.id]?.lastAttemptAt = nil
+        refresh(account, force: true, settled: settled)
     }
 
     /// How long the current entry satisfies requests before another fetch runs. A local

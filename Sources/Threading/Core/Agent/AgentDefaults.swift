@@ -262,6 +262,12 @@ enum AgentDefaults {
     /// and turns. The reply is never read.
     static let usageWindowPokePrompt = "Reply with the single character: ."
 
+    /// The CLI's own usage report. A local command: it answers with no model turn.
+    static let claudeUsageCommand = "/usage"
+
+    /// Keeps a print-mode run out of the login's conversation store.
+    static let claudeNoSessionPersistenceFlag = "--no-session-persistence"
+
     /// Research runs work in a neutral scratch directory, which is not a repository. Codex
     /// refuses to run outside one unless told this is deliberate.
     static let codexSkipGitRepoCheckFlag = "--skip-git-repo-check"

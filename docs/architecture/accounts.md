@@ -946,6 +946,61 @@ Sources, per provider:
   Scoped windows land in `modelWindows`, kept out of `windows` so the *account's* peak stays the
   account's — the rule Codex's per-model limits already follow.
 
+### A decision renews an idle login through its own CLI
+
+Threading never refreshes a token, so an idle login's newest reading can be hours old. Its access
+token expires while nobody runs its CLI. A login whose Keychain item does not list Threading
+(one made in a terminal after the opt-in, whose item names only `/usr/bin/security`) has no token
+Threading may read at all. Both fall through to the status-line feed or `.claude.json`, which say
+whatever the CLI last saw. That is fine for a pill. It is not fine for a start, which acts only
+on a reading at most `SubagentAccountApproval.maximumReadingAge` (120 s) old.
+
+On 2026-12-11 an orchestrating chat was refused five starts on two preapproved spare logins at 0%, which
+`list_accounts` ranked first and second. Sonda03's item listed only `/usr/bin/security`, and
+Sonda02's token had expired overnight: its item was rewritten seconds after the chat ran
+`claude -p /usage` on it. Every refusal took about 100 ms and said "The saved account permission
+or fresh included usage is no longer available", so the owner was asked to re-grant a permission
+that was intact.
+
+`AccountUsageService.refreshForDecision(_:maximumAge:settled:)` is the read every decision makes:
+the subagent card, a standing consent's start, a manager's spawn, a move and a company's `best`.
+It does the ordinary forced refresh. If that lands nothing as fresh as `maximumAge`, and the
+runtime claims `.usageQueryRenewsLogin`, it runs the login's own CLI once
+(`AccountUsageRenewal`, built by `AgentLauncher.usageRenewalCommand`):
+
+```
+CLAUDE_CONFIG_DIR=<login> claude --print --no-session-persistence --tools "" --strict-mcp-config /usage
+```
+
+`/usage` is a local command. Measured on 2.1.312 it took 5 s and reported zero turns, zero tokens
+and $0. It wrote no transcript, renewed the token the CLI's own way, and rewrote
+`cachedUsageUtilization` with a `fetchedAtMs` 4 s old. The service then waives its per-account
+floor, as `refreshAfterCredentialChange` does, waits out any fetch that began before the renewal,
+and reads again. A login with a live Keychain token now reads through the API. One without reads
+the snapshot, whose `fetchedAtMs` is its `observedAt`, so the cache file's modification time
+cannot pass an old number off as new.
+
+It is a decision's tool only. A pill or a fleet draws what is cached, because a CLI process per
+idle login on every redraw would be the polling the endpoint's 429s exist to stop. The pacing:
+
+- **No renewal inside a 429 pause**, because the CLI asks the same endpoint.
+- **One renewal per login per `AccountUsageRenewalDefaults.minimumSpacing`** (60 s), so a refused
+  start retried at once does not start another CLI. That is shorter than the decision bound, so a
+  renewal is always allowed again by the time the reading it produced has aged out.
+- **At most `maximumConcurrent` (2) CLI processes at once**, queued by index like
+  `drainRefreshQueue`. Login cardinality comes from the filesystem, and `best` refreshes every
+  login it may choose.
+- **A second decision about the same login joins the renewal in flight.**
+- **A test host never starts the CLI** (`XCTestCase` check). Tests inject a `Renewer`.
+
+A renewal that fails leaves the old figure, and the start is refused by `fundingRefusal`. That
+says Threading could not get a reading newer than the bound, and how old its newest one is. A
+fresh reading with nothing left gets a different sentence. `list_accounts` marks a reading older
+than the bound with its age, since its `best rank` is drawn from that figure.
+
+Codex does not claim the capability. `codex exec` always runs a model turn, and no zero-cost usage
+command has been measured.
+
 ### The binding window
 
 `peakWindow` and `bindingWindow` answer different questions, and both are needed. The peak is the

@@ -234,6 +234,11 @@ final class SupervisionCommandService {
                 if case .stale(_, let error) = usage.reading(for: account) {
                     parts.append("stale: \(error.message)")
                 }
+                // The rank below is drawn from this figure, and a start acts only on a newer one.
+                let age = Date().timeIntervalSince(value.observedAt)
+                if age > SubagentAccountApproval.maximumReadingAge {
+                    parts.append("read \(UsageFormat.duration(age)) ago; a start reads it again first")
+                }
             }
             if let rank = ranks[account.id] { parts.append("best rank \(rank)") }
             if let exclusion = exclusions[account.id] {
@@ -416,7 +421,7 @@ final class SupervisionCommandService {
                 return completion(.failure(refusal.toolWords))
             }
             if plan.kind.supportsAccounts, self.funding(for: plan) != .includedUsage {
-                return completion(.failure("The account is no longer enabled with fresh included usage. No child was started."))
+                return completion(.failure(self.fundingRefusal(plan, accountName: accountName, started: "child")))
             }
             let parentID: SessionID?
             if let raw = arguments.asSideChatOf {
@@ -622,7 +627,7 @@ final class SupervisionCommandService {
                 accounts: accounts,
                 read: { self.usage.reading(for: $0) },
                 refresh: { account, done in
-                    self.usage.refresh(account, force: true, settled: done)
+                    self.refreshForDecision(account, settled: done)
                 },
                 limits: { CustomLimitSettings.shared.rules(for: $0) },
                 remember: { plan in
@@ -658,9 +663,11 @@ final class SupervisionCommandService {
             }
             if usesStandingConsent {
                 guard let grant = self.control.delegationGrant(for: plan, parentID: parentID),
-                      grant.permitsDelegationMode(plan.permissionMode),
-                      self.funding(for: plan) == .includedUsage else {
-                    return completion(.failure("The saved account permission or fresh included usage is no longer available. No subagent was started."))
+                      grant.permitsDelegationMode(plan.permissionMode) else {
+                    return completion(.failure("The owner's saved permission for \(accountName) was revoked or no longer covers this permission mode. No subagent was started."))
+                }
+                guard self.funding(for: plan) == .includedUsage else {
+                    return completion(.failure(self.fundingRefusal(plan, accountName: accountName, started: "subagent")))
                 }
             }
             // Asked of the parent as it is now: one that moved to another company's login since
@@ -739,6 +746,37 @@ final class SupervisionCommandService {
         }) else { return nil }
         return SubagentAccountApproval.funding(for: account, reading: usage.reading(for: account),
             rules: CustomLimitSettings.shared.rules(for: account.id), model: plan.model, at: Date())
+    }
+
+    /// Why `funding(for:)` refused, in words the caller can act on. A reading too old to act on
+    /// and a login with nothing left are different problems: the first is Threading's, and an
+    /// agent told only "no longer available" retries, or tells its owner to re-grant a
+    /// permission that was never lost.
+    private func fundingRefusal(_ plan: ScheduledSessionPlan, accountName: String, started: String) -> String {
+        let account = discoverAccounts(plan.kind).first { $0.isEnabled && $0.handle == plan.accountHandle }
+        guard let account else {
+            return "\(accountName) is no longer an enabled login. No \(started) was started."
+        }
+        let now = Date()
+        let maximumAge = SubagentAccountApproval.maximumReadingAge
+        if case .current(let reading) = usage.reading(for: account),
+           now.timeIntervalSince(reading.observedAt) <= maximumAge {
+            return "\(accountName)'s fresh usage reading leaves no included usage within your limits. "
+                + "No \(started) was started."
+        }
+        let last = usage.usage(for: account).map {
+            " Its newest reading is \(UsageFormat.duration(now.timeIntervalSince($0.observedAt))) old."
+        } ?? ""
+        return "Threading could not get a usage reading of \(accountName) newer than "
+            + "\(UsageFormat.duration(maximumAge)), so it did not put work on it."
+            + "\(last) No \(started) was started."
+    }
+
+    /// A reading a start, a move or an approval may act on: as fresh as funding demands, and
+    /// renewed through the login's own CLI when Threading cannot read one that fresh itself.
+    private func refreshForDecision(_ account: AgentAccount, settled: @escaping @MainActor () -> Void) {
+        usage.refreshForDecision(account, maximumAge: SubagentAccountApproval.maximumReadingAge,
+                                 settled: settled)
     }
 
     /// A child's frozen plan from the caller's choices: `SpawnChildChoices` for what was left
@@ -977,7 +1015,7 @@ final class SupervisionCommandService {
         guard !accounts.isEmpty else { return done() }
         var remaining = accounts.count
         for account in accounts {
-            usage.refresh(account, force: true) {
+            refreshForDecision(account) {
                 remaining -= 1
                 if remaining == 0 { done() }
             }
@@ -1270,7 +1308,7 @@ final class SupervisionCommandService {
 
         var remaining = candidates.count
         for account in candidates {
-            usage.refresh(account, force: true) { [weak self] in
+            refreshForDecision(account) { [weak self] in
                 guard let self else { return }
                 remaining -= 1
                 guard remaining == 0 else { return }
