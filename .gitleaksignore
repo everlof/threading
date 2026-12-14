@@ -70,3 +70,10 @@ d66cefeb7e2c3677c1e92ed0cbfde3343b12f27a:Packages/ThreadingAndroidKit/Sources/Th
 7d275de92caf9ae971c9c40581d52f19ca9bd89e:Tests/ThreadingTests/RemoteBrowserTunnelTests.swift:generic-api-key:125
 # Minified upstream Mermaid variable expressions following m.keyCount, not a credential.
 884e875f972cc7267667c9682b3693f3a46b270a:Sources/Threading/Resources/Mermaid/mermaid.min.js:generic-api-key:636
+
+# RemoteBroadcastHandoff.defaultsKey is the shared UserDefaults lookup name.
+# The extension and both test targets refer to the same fixed preference key.
+433cf1f5b060089d3d22f41e109a16be27333375:Tests/ThreadingMobileTests/MobileBroadcastExtensionTests.swift:generic-api-key:190
+433cf1f5b060089d3d22f41e109a16be27333375:Tests/ThreadingMobileTests/MobileBroadcastExtensionTests.swift:generic-api-key:200
+6682fc615a75e9a5f561d5e11815e79069f4c040:Packages/ThreadingRemoteKit/Sources/ThreadingRemoteKit/RemoteBroadcastHandoff.swift:generic-api-key:20
+6682fc615a75e9a5f561d5e11815e79069f4c040:Packages/ThreadingRemoteKit/Tests/ThreadingRemoteKitTests/RemoteBroadcastHandoffTests.swift:generic-api-key:27
