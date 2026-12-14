@@ -987,9 +987,9 @@
       "status": "implemented",
       "priority": "important",
       "title": "Managed agent installations and model support",
-      "description": "All five client selections in General Settings inside the real main window, plus the attached managed installer in ready, running, failed and installed states.",
+      "description": "All six client selections and automatic updates in General Settings inside the real main window, plus the attached managed installer in discovery, ready, recovery, running, failed and installed states.",
       "states": [
-        "Managed, missing and external installations", "Installer ready, running, failed and installed"
+        "Managed, missing and external installations", "Installer discovery, ready, recovery, running, failed and installed"
       ],
       "matrix": {
         "themes": [
@@ -1009,7 +1009,8 @@
         "path": "Tests/ThreadingTests/AgentCLISettingsTests.swift",
         "tests": [
           "ThreadingTests/AgentCLISettingsTests/testRendersAgentToolsInTheProductSettingsShell",
-          "ThreadingTests/AgentCLISettingsTests/testRendersManagedInstallSheetInProductHost"
+          "ThreadingTests/AgentCLISettingsTests/testRendersManagedInstallSheetInProductHost",
+          "ThreadingTests/AgentCLISettingsTests/testRendersManagedUpdateRecoveryInTheShippingFailurePane"
         ]
       },
       "capture": {

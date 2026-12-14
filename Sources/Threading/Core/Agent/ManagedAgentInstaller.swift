@@ -19,7 +19,7 @@ actor ManagedAgentInstaller {
         try await install(ManagedAgentCatalog.release(for: kind))
     }
 
-    func install(_ release: ManagedAgentRelease) async throws {
+    func install(_ release: ManagedAgentRelease, preserveExternalSelection: Bool = false) async throws {
         guard release.supportsCurrentSystem else {
             throw ManagedAgentError.verificationFailed(release.systemRequirement)
         }
@@ -28,7 +28,8 @@ actor ManagedAgentInstaller {
         let store = self.store
         let download = self.download
         let worker = Task.detached(priority: .utility) {
-            try await Self.stageAndActivate(release, store: store, download: download)
+            try await Self.stageAndActivate(release, store: store, download: download,
+                                            preserveExternalSelection: preserveExternalSelection)
         }
         try await withTaskCancellationHandler {
             try await worker.value
@@ -64,7 +65,8 @@ actor ManagedAgentInstaller {
 
     private static func stageAndActivate(_ release: ManagedAgentRelease,
                                          store: ManagedAgentRuntimeStore,
-                                         download: Download) async throws {
+                                         download: Download,
+                                         preserveExternalSelection: Bool) async throws {
         let files = FileManager.default
         let provider = store.providerRoot(release.kind)
         try files.createDirectory(at: provider, withIntermediateDirectories: true,
@@ -115,7 +117,7 @@ actor ManagedAgentInstaller {
         try files.moveItem(at: payload, to: destination)
         // An activation write failure leaves an unselected installation for inspection. The
         // previous receipt remains authoritative, including after a crash at this boundary.
-        try store.activate(installation, for: release.kind)
+        try store.activate(installation, for: release.kind, preserveExternalSelection: preserveExternalSelection)
     }
 
     static func verifyIntegrity(_ file: URL, expected: String) throws {

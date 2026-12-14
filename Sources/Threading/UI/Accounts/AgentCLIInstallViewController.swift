@@ -1,36 +1,48 @@
 import AppKit
 
-/// Installs a reviewed provider artifact into Threading's private version directory. Opening
-/// the sheet performs no network work. Cancel during staging leaves the active receipt intact.
+/// Resolves publisher metadata before offering an exact version. Only Install downloads the
+/// executable. Cancel during discovery or staging leaves the active receipt intact.
 @MainActor
 final class AgentCLIInstallViewController: NSViewController {
     enum Phase: Equatable {
-        case ready, running
+        case checking, ready, running
+        case releaseFailed(message: String)
         case installed(path: String)
         case failed(message: String)
     }
-    typealias Install = @Sendable (AgentKind) async throws -> String
+    typealias Install = @Sendable (ManagedAgentRelease) async throws -> String
+    typealias ResolveRelease = @Sendable (AgentKind) async throws -> ManagedAgentRelease
 
     let kind: AgentKind
     private(set) var phase: Phase = .ready { didSet { renderState() } }
     var onFinish: ((Bool) -> Void)?
     private let install: Install
+    private let resolveRelease: ResolveRelease?
+    private let isRecovery: Bool
+    private(set) var release: ManagedAgentRelease
     private let runtimes: ManagedAgentRuntimeStore
     private let availability: AgentCLIAvailability
     private var task: Task<Void, Never>?
     private let statusLabel = SettingsUI.note("")
+    private let detailLabel = SettingsUI.note("")
     private let primaryButton = ThemedButton(title: "", target: nil, action: nil)
     private let closeButton = ThemedButton(title: "", target: nil, action: nil)
 
     init(kind: AgentKind, availability: AgentCLIAvailability = .shared,
          runtimes: ManagedAgentRuntimeStore = AgentLocalLaunch.store ?? .local,
+         release: ManagedAgentRelease? = nil,
+         isRecovery: Bool = false,
+         resolveRelease: ResolveRelease? = nil,
          install: Install? = nil) {
         self.kind = kind
         self.availability = availability
         self.runtimes = runtimes
-        self.install = install ?? { kind in
-            try await ManagedAgentInstaller(store: runtimes).install(kind)
-            return runtimes.selection(for: kind).executable
+        self.release = release ?? ManagedAgentCatalog.release(for: kind)
+        self.resolveRelease = resolveRelease
+        self.isRecovery = isRecovery
+        self.install = install ?? { release in
+            try await ManagedAgentInstaller(store: runtimes).install(release)
+            return runtimes.selection(for: release.kind).executable
         }
         super.init(nibName: nil, bundle: nil)
     }
@@ -42,8 +54,23 @@ final class AgentCLIInstallViewController: NSViewController {
 
     @discardableResult
     static func present(_ kind: AgentKind, from presenter: NSViewController,
+                        release: ManagedAgentRelease? = nil,
+                        isRecovery: Bool = false,
                         onFinish: ((Bool) -> Void)? = nil) -> AgentCLIInstallViewController {
-        let sheet = AgentCLIInstallViewController(kind: kind)
+        let resolver: ResolveRelease?
+        if release == nil && ManagedAgentReleaseResolver.usesIndependentCatalog(kind) {
+            resolver = { kind in try await ManagedAgentReleaseResolver().latest(for: kind) }
+        } else {
+            resolver = nil
+        }
+        let sheet = AgentCLIInstallViewController(kind: kind, release: release, isRecovery: isRecovery,
+                                                  resolveRelease: resolver)
+        return present(sheet, from: presenter, onFinish: onFinish)
+    }
+
+    @discardableResult
+    static func present(_ sheet: AgentCLIInstallViewController, from presenter: NSViewController,
+                        onFinish: ((Bool) -> Void)? = nil) -> AgentCLIInstallViewController {
         sheet.onFinish = { [weak presenter, weak sheet] installed in
             if let presenter, let sheet { presenter.dismiss(sheet) }
             onFinish?(installed)
@@ -58,14 +85,11 @@ final class AgentCLIInstallViewController: NSViewController {
                                height: AgentCLIInstallLayout.minimumHeight)
         surface.applySurface(fill: Design.Surface.elevated, radius: .fixed(0))
         view = surface
-        let release = ManagedAgentCatalog.release(for: kind)
-        let title = SettingsUI.note(L10n.format("Install %@", kind.displayName), localizes: false)
+        let title = SettingsUI.note(isRecovery ? L10n.format("Restore %@", kind.displayName)
+                                    : L10n.format("Install %@", kind.displayName), localizes: false)
         title.applyFont(.heading)
         title.textColor = Design.Text.label
-        let detail = SettingsUI.note(
-            L10n.format("Threading will download and verify %@ %@ from its publisher. Your logins and conversations are preserved.",
-                        kind.displayName, release.version), localizes: false
-        )
+        let detail = detailLabel
         let location = SettingsUI.note(
             runtimes.providerRoot(kind).path, localizes: false
         )
@@ -104,22 +128,41 @@ final class AgentCLIInstallViewController: NSViewController {
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
         renderState()
+        if resolveRelease != nil { checkRelease() }
     }
 
     override func cancelOperation(_ sender: Any?) { closeClicked() }
 
     private func renderState() {
         guard isViewLoaded else { return }
-        primaryButton.isEnabled = phase != .running
+        primaryButton.isEnabled = phase != .running && phase != .checking
         closeButton.title = L10n.string("Cancel")
+        detailLabel.stringValue = L10n.format(
+            "Threading will download and verify %@ %@ from its publisher. Your logins and conversations are preserved.",
+            kind.displayName, release.version
+        )
+        if isRecovery {
+            detailLabel.stringValue = L10n.format(
+                "Restore %@ %@, the version tested with this app. Your logins and conversations are preserved. You can review an issue report afterwards.",
+                kind.displayName, release.version
+            )
+        }
         switch phase {
+        case .checking, .releaseFailed:
+            detailLabel.stringValue = L10n.format("Checking the latest supported release of %@.", kind.displayName)
+            if case .releaseFailed(let message) = phase {
+                statusLabel.stringValue = message
+                primaryButton.title = L10n.string("Try Again")
+            } else {
+                statusLabel.stringValue = L10n.string("Checking…")
+                primaryButton.title = L10n.string("Checking…")
+            }
         case .ready:
-            let release = ManagedAgentCatalog.release(for: kind)
             statusLabel.stringValue = release.supportsCurrentSystem
                 ? L10n.string("Managed by Threading. No global Node.js or npm installation is required.")
                 : release.systemRequirement
             primaryButton.isEnabled = release.supportsCurrentSystem
-            primaryButton.title = L10n.string("Install")
+            primaryButton.title = isRecovery ? L10n.string("Restore") : L10n.string("Install")
         case .running:
             statusLabel.stringValue = L10n.string("Downloading, verifying and checking the agent…")
             primaryButton.title = L10n.string("Installing…")
@@ -135,19 +178,40 @@ final class AgentCLIInstallViewController: NSViewController {
 
     @objc private func installClicked() {
         if case .installed = phase { onFinish?(true); return }
+        if case .releaseFailed = phase { checkRelease(); return }
         guard task == nil else { return }
         phase = .running
         let install = self.install
-        let kind = self.kind
+        let release = self.release
         task = Task { [weak self] in
             do {
-                let path = try await install(kind)
+                let path = try await install(release)
                 guard !Task.isCancelled, let self else { return }
                 phase = .installed(path: path)
                 availability.refresh()
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 phase = .failed(message: error.localizedDescription)
+            }
+            self?.task = nil
+        }
+    }
+
+    private func checkRelease() {
+        guard task == nil, let resolveRelease else { return }
+        phase = .checking
+        let kind = self.kind
+        task = Task { [weak self] in
+            do {
+                let release = try await resolveRelease(kind)
+                guard !Task.isCancelled, let self else { return }
+                self.release = release
+                phase = .ready
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                let message = (error as? AgentCLIUpdateFailure.Reason)?.terminalDescription
+                    ?? error.localizedDescription
+                phase = .releaseFailed(message: message)
             }
             self?.task = nil
         }

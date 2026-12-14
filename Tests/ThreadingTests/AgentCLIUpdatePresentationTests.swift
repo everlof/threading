@@ -544,6 +544,44 @@ final class AgentCLIUpdatePresentationTests: XCTestCase {
         return occurrenceCount() >= count
     }
 
+    func testAutomaticInstallIsSkippedWhenItsSwitchIsOff() async {
+        let updates = fixtureUpdates()
+        let report = AgentCLIUpdateReport(installed: [], updates: updates, failures: [], checkedSourceCount: 2, missingCount: 0)
+        var presented: [AgentCLIUpdate] = []
+        let coordinator = AgentCLIUpdateCoordinator(defaults: defaults, automaticChecksEnabled: { true },
+            check: { report }, automaticUpdate: { result in
+                XCTFail("Automatic installation was disabled")
+                return result
+            }, automaticUpdatesEnabled: { false }, canPresent: { true }, present: { updates, _ in
+                presented = updates
+            })
+        coordinator.start()
+        await settle()
+        XCTAssertEqual(presented, updates)
+    }
+
+    func testDisablingAutomaticInstallCancelsAnInFlightUpdate() async {
+        let started = expectation(description: "automatic installer started")
+        let cancelled = expectation(description: "automatic installer cancelled")
+        let report = AgentCLIUpdateReport(installed: [], updates: fixtureUpdates(), failures: [], checkedSourceCount: 2, missingCount: 0)
+        let center = NotificationCenter()
+        var enabled = true
+        let coordinator = AgentCLIUpdateCoordinator(defaults: defaults, automaticChecksEnabled: { true },
+            check: { report }, automaticUpdate: { result in
+                started.fulfill()
+                do { try await Task.sleep(nanoseconds: 10_000_000_000) }
+                catch { cancelled.fulfill() }
+                return result
+            }, automaticUpdatesEnabled: { enabled }, canPresent: { false }, present: { _, _ in
+                XCTFail("A cancelled update must not present")
+            }, notificationCenter: center)
+        coordinator.start()
+        await fulfillment(of: [started], timeout: 2)
+        enabled = false
+        center.post(AppSettingsDidChange())
+        await fulfillment(of: [cancelled], timeout: 2)
+    }
+
     private func makeCoordinator(
         updates: [AgentCLIUpdate],
         automaticChecksEnabled: @escaping @MainActor () -> Bool = { true },

@@ -5,6 +5,7 @@
 # GitHub Actions publisher.
 #
 # Usage:
+#   scripts/publish_local_release.sh --compact v0.1.0   # retain the log, print the result
 #   scripts/publish_local_release.sh v0.1.0
 #   scripts/publish_local_release.sh beta-v0.1.90
 #
@@ -28,12 +29,34 @@ fail() { printf '\033[31merror: %s\033[0m\n' "$1" >&2; exit 1; }
 # shellcheck source=scripts/release_tag_policy.sh
 source "$ROOT/scripts/release_tag_policy.sh"
 
-[[ $# -eq 1 ]] || fail "usage: scripts/publish_local_release.sh <vX.Y.Z|beta-vX.Y.Z>"
+compact=0
+if [[ "${1:-}" == --compact ]]; then
+    compact=1
+    shift
+fi
+[[ $# -eq 1 ]] || fail "usage: scripts/publish_local_release.sh [--compact] <vX.Y.Z|beta-vX.Y.Z>"
 readonly TAG="$1"
 DESCRIPTION="$(release_tag_describe "$TAG")" \
     || fail "'$TAG' is not a publishable release tag"
 read -r CHANNEL VERSION <<< "$DESCRIPTION"
 [[ -n "$CHANNEL" && -n "$VERSION" ]] || fail "could not resolve '$TAG'"
+
+# Keep the publisher in its own shell with its normal errexit and workflow restoration trap.
+# Never pipe its output through a filter whose exit status could mask a failed publication.
+if [[ "$compact" == 1 ]]; then
+    directory="$ROOT/build/full-release/$TAG"
+    mkdir -p "$directory"
+    log="$(mktemp "$directory/mac-publish.XXXXXXXX")"
+    if "$ROOT/scripts/publish_local_release.sh" "$TAG" >"$log" 2>&1; then
+        revision="$(git -C "$ROOT" rev-list -n 1 "refs/tags/$TAG")"
+        printf 'Published %s https://github.com/%s/releases/tag/%s\nLog %s\n' "$revision" "$REPO" "$TAG" "$log"
+        exit 0
+    else
+        code=$?
+        python3 "$ROOT/scripts/release_output.py" "$log" >&2 || printf 'Log %s\n' "$log" >&2
+        exit "$code"
+    fi
+fi
 
 push_outer_ref() {
     # The repository explicitly enables submodule recursion. Both controls are named because

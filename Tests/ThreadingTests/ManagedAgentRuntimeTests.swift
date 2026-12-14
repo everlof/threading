@@ -250,6 +250,47 @@ final class ManagedAgentRuntimeTests: XCTestCase {
         }
     }
 
+    func testCandidateCatalogInstallsAndInitializesWithoutCredentials() async throws {
+        guard let path = ProcessInfo.processInfo.environment["THREADING_AGENT_CATALOG_CANDIDATE"],
+              !path.isEmpty else {
+            throw XCTSkip("Opt in with a prepared supported-agent catalog payload")
+        }
+        let payload = try Data(contentsOf: URL(fileURLWithPath: path))
+        let key = Curve25519.Signing.PrivateKey()
+        let envelope = try JSONSerialization.data(withJSONObject: [
+            "payload": payload.base64EncodedString(),
+            "signature": key.signature(for: payload).base64EncodedString()
+        ])
+        let releases = try ManagedAgentReleaseResolver.verify(envelope, publicKey: key.publicKey.rawRepresentation)
+        guard Set(releases.map(\.kind)) == Set([AgentKind.claude, .codex]) else {
+            throw ManagedAgentError.invalidArchive
+        }
+        let installer = ManagedAgentInstaller(store: store)
+        let helper = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("scripts/agent_client_catalog.py")
+        for release in releases {
+            try await installer.install(release)
+            let selection = store.selection(for: release.kind)
+            XCTAssertEqual(selection.version, release.version)
+            let result = try BoundedChildProcess.run(
+                executable: "/usr/bin/python3",
+                arguments: [helper.path, "probe", release.kind.rawValue, selection.executable],
+                environment: ["PATH": ManagedAgentCatalog.systemPATH, "HOME": root.path],
+                timeout: 30, maximumOutputBytes: 16 * 1024
+            )
+            XCTAssertEqual(result.termination, .exited(0), String(decoding: result.output, as: UTF8.self))
+            guard result.termination == .exited(0) else {
+                throw ManagedAgentError.verificationFailed("Native initialization failed")
+            }
+        }
+        if let receipt = ProcessInfo.processInfo.environment["THREADING_AGENT_CATALOG_RECEIPT"], !receipt.isEmpty {
+            let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+            try JSONSerialization.data(withJSONObject: ["payloadSHA256": digest])
+                .write(to: URL(fileURLWithPath: receipt), options: .atomic)
+        }
+    }
+
     private func installation(version: String) throws -> ManagedAgentInstallation {
         let installation = ManagedAgentInstallation(version: version, directory: UUID().uuidString,
                                                       executable: "cli", archiveIntegrity: "fixture")

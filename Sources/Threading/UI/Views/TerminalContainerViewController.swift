@@ -2143,6 +2143,18 @@ final class TerminalContainerViewController: NSViewController {
                 }
             )
         }
+        if let store = AgentLocalLaunch.store, AgentCLIRecovery.canRestore(kind, store: store),
+           failure.context?.client == .managed,
+           failure.context?.clientVersion == store.selection(for: kind).version {
+            actions[2] = LaunchFailureAction(title: L10n.string("Restore & Report…")) { [weak self] in
+                guard let self else { return }
+                AgentCLIRecovery.present(kind, from: self, detail: failure.report) { [weak self] in
+                    guard let self, currentSessionID == sessionID,
+                          let session = ProjectStore.shared.session(withID: sessionID) else { return }
+                    showLaunchFailureState(failure, session: session)
+                }
+            }
+        }
         return actions
     }
 

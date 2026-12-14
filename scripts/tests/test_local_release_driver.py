@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -45,6 +49,48 @@ class LocalReleaseDriverTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_compact_invocation_retains_private_logs_and_propagates_publisher_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            scripts = Path(directory) / "scripts"
+            scripts.mkdir()
+            # Run the real compact entry point with a local stand-in at the publisher path.
+            wrapper = scripts / "wrapper.sh"
+            shutil.copy(DRIVER, wrapper)
+            for name in ("release_tag_policy.sh", "release_output.py"):
+                shutil.copy(DRIVER.parent / name, scripts)
+            publisher = scripts / DRIVER.name
+            publisher.write_text("""#!/bin/bash
+[[ $# == 1 && $1 == beta-v1.2.3 ]] || exit 99
+echo 'private build output'
+echo 'File.swift:123: error: private diagnostic' >&2
+exit "$FIXTURE_EXIT"
+""")
+            publisher.chmod(0o755)
+            git = scripts / "git"
+            git.write_text("#!/bin/bash\necho fixture-commit\n")
+            git.chmod(0o755)
+            logs = []
+            for code in (37, 0):
+                result = subprocess.run(
+                    ["bash", str(wrapper), "--compact", "beta-v1.2.3"],
+                    env=dict(os.environ, PATH=f"{scripts}:{os.environ['PATH']}", FIXTURE_EXIT=str(code),
+                             THREADING_REPO="fixture/test"), capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, code)
+                self.assertNotIn("private", result.stderr + result.stdout)
+                if code:
+                    details = json.loads(result.stderr)
+                    self.assertEqual(details["diagnostics"], ["L2 File.swift:123"])
+                    logs.append(Path(details["log"]))
+                else:
+                    self.assertIn("fixture-commit https://github.com/fixture/test/releases/tag/beta-v1.2.3",
+                                  result.stdout)
+                    logs.append(Path(result.stdout.splitlines()[1].removeprefix("Log ")))
+            self.assertNotEqual(*logs)
+            for log in logs:
+                self.assertIn("private build output", log.read_text())
+                self.assertEqual(log.stat().st_mode & 0o077, 0)
 
     def test_every_push_goes_through_the_nonrecursive_outer_ref_primitive(self) -> None:
         source = DRIVER.read_text()

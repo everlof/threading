@@ -11,6 +11,7 @@ import Foundation
 final class AgentCLIUpdateCoordinator {
 
     typealias Check = @Sendable () async -> AgentCLIUpdateReport
+    typealias AutomaticUpdate = @Sendable (AgentCLIUpdateReport) async -> AgentCLIUpdateReport
     /// The window is handed the updates and a way to say the user's run actually began. The
     /// second half is what makes the notice durable-deduplicated on the action rather than on
     /// the mere attempt to show it.
@@ -19,6 +20,8 @@ final class AgentCLIUpdateCoordinator {
     private let defaults: UserDefaults
     private let automaticChecksEnabled: @MainActor () -> Bool
     private let check: Check
+    private let automaticUpdate: AutomaticUpdate?
+    private let automaticUpdatesEnabled: @MainActor () -> Bool
     private let canPresent: @MainActor () -> Bool
     private let present: Present
     private let now: @MainActor () -> Date
@@ -37,6 +40,8 @@ final class AgentCLIUpdateCoordinator {
             AppSettings.shared.automaticUpdateChecksEnabled
         },
         check: Check? = nil,
+        automaticUpdate: AutomaticUpdate? = nil,
+        automaticUpdatesEnabled: @escaping @MainActor () -> Bool = { AppSettings.shared.automaticAgentUpdatesEnabled },
         canPresent: @escaping @MainActor () -> Bool,
         present: @escaping Present,
         now: @escaping @MainActor () -> Date = Date.init,
@@ -44,6 +49,8 @@ final class AgentCLIUpdateCoordinator {
         notificationCenter: NotificationCenter = .default
     ) {
         self.defaults = defaults
+        self.automaticUpdate = automaticUpdate
+        self.automaticUpdatesEnabled = automaticUpdatesEnabled
         self.automaticChecksEnabled = automaticChecksEnabled
         if let check {
             self.check = check
@@ -126,7 +133,11 @@ final class AgentCLIUpdateCoordinator {
         let check = self.check
 
         task = Task { [weak self] in
-            let report = await check()
+            var report = await check()
+            guard !Task.isCancelled else { return }
+            if self?.automaticUpdatesEnabled() == true, let update = self?.automaticUpdate {
+                report = await update(report)
+            }
             guard !Task.isCancelled else { return }
             self?.received(report, generation: activeGeneration)
         }
@@ -139,6 +150,13 @@ final class AgentCLIUpdateCoordinator {
             task = nil
             pendingUpdates = []
             return
+        }
+        // Turning off installation also cancels an in-flight download. A fresh check may still
+        // offer the update, but cannot activate it automatically while the switch is off.
+        if !automaticUpdatesEnabled(), task != nil {
+            generation = UUID()
+            task?.cancel()
+            task = nil
         }
         // Deliberately not `presentationMayBeReady()`: `AppSettingsDidChange` is the shared
         // app-settings notification, so flushing a held receipt here would drop the band over

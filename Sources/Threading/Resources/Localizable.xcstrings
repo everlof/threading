@@ -1703,6 +1703,17 @@
         }
       }
     },
+    "%@ update problem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problem med uppdatering av %@"
+          }
+        }
+      }
+    },
     "%@ verified the login. It is now available for new sessions." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11987,6 +11998,17 @@
         }
       }
     },
+    "Automatic agent updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatiska agentuppdateringar"
+          }
+        }
+      }
+    },
     "Automatic review publishing currently requires a GitHub origin remote." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12038,6 +12060,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisk granskningspublicering stöder GitLab.com-kodförråd, inte denna GitLab-värd."
+          }
+        }
+      }
+    },
+    "Automatic update blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisk uppdatering blockerad"
           }
         }
       }
@@ -15548,6 +15581,17 @@
         }
       }
     },
+    "Checking the latest supported release of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontrollerar den senaste stödda versionen av %@."
+          }
+        }
+      }
+    },
     "Checking this app version" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18014,6 +18058,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Codex Hooks"
+          }
+        }
+      }
+    },
+    "Codex and Claude Code updates come from Threading's signed supported release catalog. Other managed clients use the release tested with this app. Running agents keep their version. Choose Options to use your own executable or restore the previous installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdateringar för Codex och Claude Code hämtas från Threadings signerade katalog över stödda versioner. Andra hanterade klienter använder den version som testats med appen. Agenter som körs behåller sin version. Välj Alternativ för att använda din egen körbara fil eller återställa föregående installation."
+          }
+        }
+      }
+    },
+    "Codex and Claude Code, from Threading's supported release catalog." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex och Claude Code, från Threadings katalog över stödda versioner."
           }
         }
       }
@@ -32016,6 +32082,17 @@
         }
       }
     },
+    "If a new version fails, use Restore & Report to return to the version tested with this app and review an issue report. That version will not be installed automatically again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om en ny version inte fungerar kan du använda Återställ och rapportera för att återgå till den version som testats med appen och granska en felrapport. Den felande versionen installeras inte automatiskt igen."
+          }
+        }
+      }
+    },
     "If it keeps happening" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33430,6 +33507,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installerar… Svara på eventuella frågor från installationsprogrammet i terminalen ovan."
+          }
+        }
+      }
+    },
+    "Installs verified updates for managed Codex and Claude Code when background checks are enabled. Running chats keep their version until restarted. External installations are never changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installerar verifierade uppdateringar för hanterade Codex och Claude Code när bakgrundskontroller är aktiverade. Chattar som körs behåller sin version tills de startas om. Externa installationer ändras aldrig."
           }
         }
       }
@@ -53933,6 +54021,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Återställ"
+          }
+        }
+      }
+    },
+    "Restore %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återställ %@"
+          }
+        }
+      }
+    },
+    "Restore %@ %@, the version tested with this app. Your logins and conversations are preserved. You can review an issue report afterwards." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återställ %@ %@, den version som testats med appen. Dina inloggningar och konversationer bevaras. Du kan granska en felrapport efteråt."
+          }
+        }
+      }
+    },
+    "Restore & Report…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återställ och rapportera…"
           }
         }
       }
@@ -75458,6 +75579,17 @@
         }
       }
     },
+    "Threading checks for app updates and supported agent releases once a day. App updates use Sparkle after you agree. Automatic agent updates have their own switch." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threading söker efter appuppdateringar och stödda agentversioner en gång om dagen. Appuppdateringar använder Sparkle när du har godkänt dem. Automatiska agentuppdateringar har ett eget reglage."
+          }
+        }
+      }
+    },
     "Threading checks the exact account, fresh usage, your limits and this chat’s curfew." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -78962,6 +79094,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uppdatering klar"
+          }
+        }
+      }
+    },
+    "Update supported agents automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdatera stödda agenter automatiskt"
           }
         }
       }

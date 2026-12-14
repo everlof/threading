@@ -67,8 +67,9 @@ final class AccountUsageRenewalTests: HostedStoreTestCase {
             fetcher: { _ in Self.usage(observedAt: renewed.withLock { $0 } ? Date() : Date() - idle) }
         )
 
-        async let first: Void = decide(service, account)
-        async let second: Void = decide(service, account)
+        let maximumAge = self.maximumAge
+        async let first: Void = Self.decide(service, account, maximumAge: maximumAge)
+        async let second: Void = Self.decide(service, account, maximumAge: maximumAge)
         _ = await (first, second)
 
         XCTAssertEqual(renewals.withLock { $0 }, 1)

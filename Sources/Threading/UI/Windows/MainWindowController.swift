@@ -2301,7 +2301,8 @@ final class MainWindowController: ThemedWindowController, RemoteWorkspaceProvidi
         if let store = AgentLocalLaunch.store,
            let kind = updates.compactMap({ AgentKind(rawValue: $0.id) }).first(where: { store.isManaged($0) }),
            let presenter = window?.contentViewController {
-            AgentCLIInstallViewController.present(kind, from: presenter) { [weak self] installed in
+            let release = updates.first { $0.id == kind.rawValue }?.managedRelease
+            AgentCLIInstallViewController.present(kind, from: presenter, release: release) { [weak self] installed in
                 guard installed else { return }
                 self?.startRequestedAgentUpdates(updates.filter { $0.id != kind.rawValue }, didStart: didStart)
             }

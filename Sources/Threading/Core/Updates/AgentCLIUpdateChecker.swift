@@ -205,6 +205,8 @@ struct AgentCLIUpdate: Equatable, Sendable {
     let installedVersion: String
     let latestVersion: String
     let updateArguments: [String]
+    /// The exact approved catalog release offered by this check, carried to the installer.
+    var managedRelease: ManagedAgentRelease? = nil
 }
 
 struct AgentCLIUpdateFailure: Equatable, Sendable {
@@ -258,7 +260,7 @@ struct AgentCLIUpdateFailure: Equatable, Sendable {
             case .transport: return "the release source could not be reached"
             case .httpStatus(let status): return "the release source returned HTTP \(status)"
             case .responseTooLarge: return "the release response exceeded the safety limit"
-            case .invalidSourceResponse: return "the release source returned an invalid version"
+            case .invalidSourceResponse: return "the release source returned invalid or untrusted release metadata"
             }
         }
     }
@@ -575,19 +577,23 @@ struct AgentCLIUpdateChecker: Sendable {
     private let definitions: [AgentCLIUpdateDefinition]
     private let localReaderFactory: @Sendable () -> LocalReader
     private let transport: Transport
+    private let managedReleases: ManagedAgentReleaseResolver
 
     init(
         definitions: [AgentCLIUpdateDefinition],
         localReader: @escaping LocalReader,
-        transport: @escaping Transport
+        transport: @escaping Transport,
+        managedReleases: ManagedAgentReleaseResolver? = nil
     ) {
-        self.init(definitions: definitions, localReaderFactory: { localReader }, transport: transport)
+        self.init(definitions: definitions, localReaderFactory: { localReader }, transport: transport,
+                  managedReleases: managedReleases)
     }
 
     private init(
         definitions: [AgentCLIUpdateDefinition],
         localReaderFactory: @escaping @Sendable () -> LocalReader,
-        transport: @escaping Transport
+        transport: @escaping Transport,
+        managedReleases: ManagedAgentReleaseResolver? = nil
     ) {
         // Truncating here would defeat `cliUpdateDefinition`'s exhaustive switch: the compiler
         // would force a sixth runtime's definition to be authored and this initializer would
@@ -600,6 +606,7 @@ struct AgentCLIUpdateChecker: Sendable {
         self.definitions = definitions
         self.localReaderFactory = localReaderFactory
         self.transport = transport
+        self.managedReleases = managedReleases ?? ManagedAgentReleaseResolver(transport: transport)
     }
 
     func check() async -> AgentCLIUpdateReport {
@@ -686,9 +693,12 @@ struct AgentCLIUpdateChecker: Sendable {
         )
 
         let latestVersionText: String
+        var managedRelease: ManagedAgentRelease?
         do {
             if resolvedCLI.managed, let kind = AgentKind(rawValue: definition.id) {
-                latestVersionText = ManagedAgentCatalog.release(for: kind).version
+                let release = try await managedReleases.latest(for: kind)
+                managedRelease = release
+                latestVersionText = release.version
             } else {
                 var request = URLRequest(
                     url: definition.source.url,
@@ -750,7 +760,8 @@ struct AgentCLIUpdateChecker: Sendable {
             comparison: definition.comparison,
             installedVersion: installedVersion.display,
             latestVersion: latestVersion.display,
-            updateArguments: definition.updateArguments
+            updateArguments: definition.updateArguments,
+            managedRelease: managedRelease
         ) : nil
 
         return .checked(installed: installed, update: update)
@@ -767,11 +778,13 @@ struct AgentCLIUpdateChecker: Sendable {
         }
     }
 
-    private static func liveTransport(
+    static func liveTransport(
         _ request: URLRequest
     ) async throws -> AgentCLIUpdateHTTPResponse {
+        let maximumResponseBytes = request.url == ManagedAgentReleaseResolver.catalogURL
+            ? ManagedAgentReleaseResolver.maximumMetadataBytes : AgentCLIUpdateDefaults.maximumResponseBytes
         let (bytes, response) = try await AgentCLIUpdateHTTP.session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse else {
+        guard let http = response as? HTTPURLResponse, http.url?.scheme == "https" else {
             throw AgentCLIUpdateFailure.Reason.transport
         }
 
@@ -783,7 +796,7 @@ struct AgentCLIUpdateChecker: Sendable {
 
         let expectedLength = http.expectedContentLength
         guard expectedLength == NSURLSessionTransferSizeUnknown
-                || expectedLength <= Int64(AgentCLIUpdateDefaults.maximumResponseBytes) else {
+                || expectedLength <= Int64(maximumResponseBytes) else {
             throw AgentCLIUpdateFailure.Reason.responseTooLarge
         }
 
@@ -794,11 +807,11 @@ struct AgentCLIUpdateChecker: Sendable {
         var buffer: [UInt8] = []
         buffer.reserveCapacity(
             expectedLength > 0
-                ? min(Int(expectedLength), AgentCLIUpdateDefaults.maximumResponseBytes)
+                ? min(Int(expectedLength), maximumResponseBytes)
                 : AgentCLIUpdateDefaults.initialResponseCapacity
         )
         for try await byte in bytes {
-            guard buffer.count < AgentCLIUpdateDefaults.maximumResponseBytes else {
+            guard buffer.count < maximumResponseBytes else {
                 throw AgentCLIUpdateFailure.Reason.responseTooLarge
             }
             buffer.append(byte)
@@ -828,6 +841,8 @@ private enum AgentCLIUpdateHTTP {
         configuration.timeoutIntervalForRequest = AgentCLIUpdateDefaults.requestTimeout
         configuration.timeoutIntervalForResource = AgentCLIUpdateDefaults.requestTimeout
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
         return URLSession(configuration: configuration)
     }()
 }

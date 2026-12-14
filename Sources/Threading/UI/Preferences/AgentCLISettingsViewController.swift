@@ -137,6 +137,16 @@ final class AgentCLISettingsViewController: NSViewController {
     private func managedToolRow(_ kind: AgentKind, store: ManagedAgentRuntimeStore) -> NSView {
         let selected = store.selection(for: kind)
         let release = ManagedAgentCatalog.release(for: kind)
+        let update = report?.updates.first { $0.id == kind.rawValue }
+        let releaseFailure = report?.failures.first {
+            $0.toolID == kind.rawValue && $0.stage == .releaseSource
+        }
+        let targetVersion = update?.managedRelease?.version ?? release.version
+        let managedUpdate = selected.managed && selected.version.flatMap(AgentCLIVersion.init).map { installed in
+            AgentCLIVersion(targetVersion).map {
+                installed.isOlder(than: $0, comparison: kind.cliUpdateDefinition.comparison)
+            } ?? false
+        } == true
         let failure = store.failure(for: kind)
         let couldNotRun = report?.failures.contains {
             $0.toolID == kind.rawValue && $0.stage == .installedVersion
@@ -158,9 +168,11 @@ final class AgentCLISettingsViewController: NSViewController {
             badge = ThemedStatusBadge(L10n.string("Missing"), tone: .negative)
         } else if selected.managed && selected.version == nil {
             badge = ThemedStatusBadge(L10n.string("Not installed"), tone: .neutral)
-        } else if externalUpdate || (selected.managed && selected.version != release.version) {
+        } else if releaseFailure != nil {
+            badge = ThemedStatusBadge(L10n.string("Couldn’t check"), tone: .caution)
+        } else if externalUpdate || managedUpdate {
             badge = ThemedStatusBadge(L10n.string("Update available"), tone: .caution)
-        } else if selected.managed {
+        } else if selected.managed && (report != nil || !ManagedAgentReleaseResolver.usesIndependentCatalog(kind)) {
             badge = ThemedStatusBadge(L10n.string("Up to date"), tone: .positive)
         } else {
             badge = ThemedStatusBadge(L10n.string("Installed"), tone: .neutral)
@@ -172,13 +184,22 @@ final class AgentCLISettingsViewController: NSViewController {
         }
         facts.append(.init(label: L10n.string("Executable"), value: selected.executable))
         facts.append(.init(label: L10n.string("Tested release"), value: release.version))
+        if let latest = update?.latestVersion {
+            facts.append(.init(label: L10n.string("Latest"), value: latest))
+        }
+        if let releaseFailure {
+            facts.append(.init(label: L10n.string("Problem"), value: releaseFailure.reason.terminalDescription))
+        }
+        if let rejected = store.rejectedVersion(for: kind) {
+            facts.append(.init(label: L10n.string("Automatic update blocked"), value: rejected))
+        }
         if let failure {
             facts.append(.init(label: L10n.string("Problem"), value: failure))
         }
 
         let install = SettingsUI.button(externalUpdate ? "Update" : !selected.managed ? "Install Managed…"
             : selected.version == nil ? "Install…"
-            : selected.managed && selected.version != release.version ? "Update" : "Reinstall…",
+            : managedUpdate ? "Update" : "Reinstall…",
             target: self, action: externalUpdate ? #selector(updateTool(_:)) : #selector(installTool(_:)))
         install.identifier = NSUserInterfaceItemIdentifier(kind.rawValue)
         install.setAccessibilityIdentifier("settings.general.agent-tools.\(kind.rawValue).install")
@@ -227,6 +248,12 @@ final class AgentCLISettingsViewController: NSViewController {
         var entries: [ThemedMenuEntry] = [.item(ThemedMenuItem(
             title: L10n.string("Use My Installation…"), onChoose: { [weak self] in self?.chooseExternal(kind) }
         ))]
+        if AgentCLIRecovery.canRestore(kind, store: runtimes) {
+            entries.append(.item(ThemedMenuItem(title: L10n.string("Restore & Report…"), onChoose: { [weak self] in
+                guard let self else { return }
+                AgentCLIRecovery.present(kind, from: self, onRestored: { [weak self] in self?.checkNow() })
+            })))
+        }
         if !runtimes.isManaged(kind) {
             entries.append(.item(ThemedMenuItem(title: L10n.string("Install Managed…"), onChoose: { [weak self] in
                 self?.installManaged(kind)
@@ -282,12 +309,14 @@ final class AgentCLISettingsViewController: NSViewController {
 
     private func rollback(_ kind: AgentKind) {
         guard let runtimes, task == nil else { return }
+        let displacedVersion = runtimes.selection(for: kind).version
         isWorking = true
         managedFailure = nil
         render()
         task = Task { [weak self] in
             do {
                 try await ManagedAgentInstaller(store: runtimes).rollback(kind)
+                if let displacedVersion { runtimes.rejectAutomaticUpdate(displacedVersion, for: kind) }
                 AgentCLIAvailability.shared.refresh()
             } catch { self?.managedFailure = error.localizedDescription }
             self?.task = nil
@@ -369,7 +398,8 @@ final class AgentCLISettingsViewController: NSViewController {
     }
 
     private func installManaged(_ kind: AgentKind) {
-        AgentCLIInstallViewController.present(kind, from: self) { [weak self] installed in
+        let release = report?.updates.first { $0.id == kind.rawValue }?.managedRelease
+        AgentCLIInstallViewController.present(kind, from: self, release: release) { [weak self] installed in
             guard installed else { return }
             self?.checkNow()
         }

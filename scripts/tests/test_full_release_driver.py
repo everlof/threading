@@ -1,5 +1,7 @@
 """Release orchestration refusal/retry contracts; never contacts publishing services."""
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,7 @@ from unittest.mock import patch
 SPEC = importlib.util.spec_from_file_location("release_all", Path(__file__).parents[1] / "release_all.py")
 driver = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(driver)
+import release_output
 
 
 class FullReleaseDriverTests(unittest.TestCase):
@@ -222,6 +225,76 @@ class FullReleaseDriverTests(unittest.TestCase):
         resumed = driver.Release("v0.11.0")
         self.assertEqual(resumed.state["steps"]["gate"]["status"], "passed")
 
+    def test_compact_mode_keeps_logs_and_checkpoints_without_progress_or_failure_tails(self):
+        release = driver.Release(self.release.tag, compact=True)
+        output = io.StringIO()
+        command = [sys.executable, "-c", "print('private child output')"]
+        with redirect_stdout(output), redirect_stderr(output):
+            release.step("first", command, "tree")
+            release.step("first", command, "tree")
+            release.event(step="slow", status="running", seconds=45)
+            with self.assertRaisesRegex(driver.ReleaseError, "second failed") as stopped:
+                release.step("second", [sys.executable, "-c", "print('private child output'); exit(7)"], "tree")
+            release.event(status="verified")
+        self.assertEqual(output.getvalue().splitlines(), ['{"status": "verified"}'])
+        log = Path(stopped.exception.details["log"])
+        self.assertEqual(log.read_text(), "private child output\n")
+        self.assertEqual(log.stat().st_mode & 0o077, 0)
+        self.assertNotIn("private", json.dumps(stopped.exception.details))
+        resumed = driver.Release(release.tag, compact=True)
+        self.assertEqual(resumed.checkpoints(), {"tag": release.tag, "steps": {
+            "passed": ["first"], "failed": ["second"]}, "ui_omitted": False})
+        self.assertEqual(resumed.state["steps"]["second"]["exit_code"], 7)
+        self.assertEqual(driver.Release(release.tag).checkpoints(), release.state)
+
+    def test_compact_cli_stops_without_forwarding_preflight_stderr_or_arguments(self):
+        error = io.StringIO()
+        failed = subprocess.CompletedProcess([], 3, "", "private tool output")
+        with patch.object(sys, "argv", ["release_all.py", self.release.tag, "--compact", "--verify-only"]), \
+                patch.object(subprocess, "run", return_value=failed), redirect_stderr(error):
+            self.assertEqual(driver.main(), 1)
+        self.assertEqual(json.loads(error.getvalue()), {"status": "stopped", "reason": "xcrun failed (3)"})
+
+    def test_compact_status_never_runs_preflight_or_prints_commands_or_omission_text(self):
+        driver.save_json(self.release.state_path, {
+            "tag": self.release.tag, "steps": {"ui": {"status": "failed", "command": ["private"]}},
+            "ui_omission": {"reason": "private request"},
+        })
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["release_all.py", self.release.tag, "--compact", "--status"]), \
+                patch.object(driver, "visible_test_session") as desktop, redirect_stdout(output):
+            self.assertEqual(driver.main(), 0)
+        desktop.assert_not_called()
+        self.assertEqual(json.loads(output.getvalue()), {
+            "tag": self.release.tag, "steps": {"failed": ["ui"]}, "ui_omitted": True})
+
+    def test_compact_completion_reports_only_confirmed_ios_fields_and_ui_coverage(self):
+        revision, tree = driver.git("rev-parse", "HEAD"), driver.checkout_tree()
+        release = driver.Release(self.release.tag, compact=True, omit_ui_reason="explicit user request")
+        path = release.directory / "ios.json"
+        for submit in [False, True]:
+            receipt = {"revision": revision, "state": "submitted" if submit else "uploaded",
+                       "build": {"version": "1.2", "number": 17, "ipa": "private path"},
+                       "app_store_state": "WAITING_FOR_REVIEW"}
+            driver.save_json(path, receipt)
+            output = io.StringIO()
+            with redirect_stdout(output), patch.object(release, "validate", return_value=(revision, tree)), \
+                    patch.object(release, "publish_components", return_value=revision), patch.object(release, "step"):
+                release.run(commit_all=False, submit_review=submit, verify_only=False)
+            result = json.loads(output.getvalue())
+            expected = {"version": "1.2", "build": 17}
+            if submit:
+                expected["app_store_state"] = "WAITING_FOR_REVIEW"
+            self.assertEqual(result["ios"], expected)
+            self.assertEqual(result["submitted"], submit)
+            self.assertFalse(result["ui_verified"])
+            self.assertEqual(result["commit"], revision)
+            self.assertNotIn("private", output.getvalue())
+            self.assertEqual(driver.ios_summary(path, "another-commit", submit), {})
+            self.assertEqual(driver.ios_summary(path, revision, not submit), {})
+        path.write_text("invalid")
+        self.assertEqual(driver.ios_summary(path, revision, True), {})
+
     def test_macos_failure_prevents_ios_upload_and_review(self):
         revision, tree = driver.git("rev-parse", "HEAD"), driver.checkout_tree()
         calls = []
@@ -254,6 +327,43 @@ class FullReleaseDriverTests(unittest.TestCase):
         ios_env = step.call_args_list[2].kwargs["env"]
         self.assertEqual(mac_env["THREADING_RELEASE_QUALITY_RECEIPT"],
                          ios_env["THREADING_RELEASE_QUALITY_RECEIPT"])
+
+
+class ReleaseOutputTests(unittest.TestCase):
+    def report(self, content):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.log"
+            path.write_bytes(content)
+            return release_output.failure_report(path)
+
+    def test_reports_distinct_locations_far_before_the_tail_without_arbitrary_messages(self):
+        failure = (b"/fixture/PanelTests.swift:42: error: -[App.PanelTests testFocus] : "
+                   b"XCTAssertEqual failed: private assertion\n")
+        other = (b"\x1b[31mSources/Mobile.swift:4:2: error: private diagnostic\x1b[0m\n"
+                 b"FAIL: test_load (test_driver.Driver)\n"
+                 b"swift-warning-ratchet: Sources/Host.swift: warnings grew from 0 to 1\n"
+                 b"bundle-size: Contents/MacOS/App: grew +2.43 MB on disk, 20 MB to 22 MB\n")
+        report = self.report(failure * 3 + other + b"unrelated error: private\n" * 10000)
+        self.assertEqual(report["diagnostics"], [
+            "L1 PanelTests.swift:42 App.PanelTests/testFocus XCTAssertEqual",
+            "L4 Mobile.swift:4:2", "L5 test_driver.Driver.test_load",
+            "L6 swift-warning-ratchet: Sources/Host.swift: warnings grew from 0 to 1",
+            "L7 bundle-size: Contents/MacOS/App: grew +2.43 MB on disk",
+        ])
+        self.assertNotIn("private", json.dumps(report))
+
+    def test_filter_bounds_lines_scan_and_findings_and_preserves_a_workflow_failure(self):
+        content = b"ignored.swift:1: error: private\n" + b"x" * 20000 + b"\n"
+        content += b"".join(f"F{i}.swift:2: error: private\n".encode() for i in range(20))
+        content += b"\x1b[31merror: could not re-enable release.yml; run: private\x1b[0m\n"
+        with patch.object(release_output, "SCAN_BYTES", 10000):
+            report = self.report(content)
+        self.assertTrue(report["partial_scan"])
+        self.assertTrue(report["more"])
+        self.assertIn("release.yml", report["warning"])
+        self.assertEqual(report["diagnostics"], [f"F{i}.swift:2" for i in range(8)])
+        self.assertNotIn("private", json.dumps(report))
+        self.assertEqual(self.report(b"x" * 20000 + b"\nerror: private\n")["last_error_line"], 2)
 
 
 if __name__ == "__main__":

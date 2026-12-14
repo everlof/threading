@@ -642,14 +642,14 @@ final class ScheduledFinishPickerTests: XCTestCase {
         )
     }
 
-    func testSearchSelectsAndReturnsAWorkingConversation() {
+    func testSearchSelectsAndReturnsAWorkingConversation() async throws {
         let build = candidate(title: "Build the release", project: "Threading", kind: .codex)
         let docs = candidate(title: "Rewrite the guide", project: "Website", kind: .claude)
         let picker = ScheduledFinishPickerViewController(candidates: [build, docs])
         picker.loadView()
 
         picker.updateSearchQuery("website")
-        waitUntil { picker.visibleSessionIDs == [docs.id] }
+        try await waitUntil { picker.visibleSessionIDs == [docs.id] }
 
         XCTAssertEqual(picker.selectedSessionIDForTesting, docs.id)
         XCTAssertTrue(picker.scheduleButtonIsEnabledForTesting)
@@ -660,14 +660,14 @@ final class ScheduledFinishPickerTests: XCTestCase {
         XCTAssertEqual(picked, docs)
     }
 
-    func testAnEmptySearchResultCannotScheduleTheWrongConversation() {
+    func testAnEmptySearchResultCannotScheduleTheWrongConversation() async throws {
         let picker = ScheduledFinishPickerViewController(candidates: [
             candidate(title: "Build the release", project: "Threading", kind: .codex)
         ])
         picker.loadView()
 
         picker.updateSearchQuery("no such conversation")
-        waitUntil { picker.visibleSessionIDs.isEmpty }
+        try await waitUntil { picker.visibleSessionIDs.isEmpty }
 
         XCTAssertNil(picker.selectedSessionIDForTesting)
         XCTAssertFalse(picker.scheduleButtonIsEnabledForTesting)
@@ -743,10 +743,11 @@ final class ScheduledFinishPickerTests: XCTestCase {
         )
     }
 
-    private func waitUntil(_ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(2)
-        while !condition(), Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        // The filter publishes back to the main actor. Let that task run between checks.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while !condition(), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertTrue(condition(), "the detached picker filter did not publish its result")
     }

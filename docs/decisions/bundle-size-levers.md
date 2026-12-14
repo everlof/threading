@@ -139,6 +139,17 @@ The baseline measures every component of the thinned, signature-verified export,
 That tag has no published app release; the reviewed baseline ships under `v0.12.1` rather than
 moving the existing source tag.
 
+**Release candidate reviewed 2026-12-14.** The v0.13.0 Developer ID export measures
+106.08 MB on disk and 43.38 MB compressed. The same 17 components account for the whole
+bundle. Only the host exceeded its prior allowance. It grew from 57.62 to 58.75 MB on disk
+and from 24.43 to 24.90 MB compressed. The host now includes the signed agent catalog,
+automatic installation and recovery, Antigravity, company account selection and recovery,
+and the Mac receiver for paired iPhone broadcasts. The shared design framework added
+0.03 MB compressed. No new framework, client executable or archive was embedded.
+The measurement uses the pinned dependencies and the thinned, signature-verified export
+at `build/full-release/v0.13.0/reviewed-export/Threading.app`. The 128 KiB / 1% growth
+allowance is unchanged.
+
 **Stripping is already complete.** `STRIP_INSTALLED_PRODUCT=YES`, `STRIP_STYLE=all`,
 `STRIP_SWIFT_SYMBOLS=YES`, dead-stripping and whole-module `-O` are all in effect for the
 archive; the shipped main binary has 3.4k symbols left (the exports dyld needs) and a 1.1 MB

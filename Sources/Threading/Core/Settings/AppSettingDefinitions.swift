@@ -109,6 +109,7 @@ enum AppSettingIdentity: String, CaseIterable, Sendable {
     case remoteAccessKeepAwake
     case phoneReportWorkspace
     case automaticUpdateChecksEnabled
+    case automaticAgentUpdatesEnabled
     case updateChannelSubscription
     case preventsIdleSystemSleepWhileAgentsWork
     case workingOrbStyle
@@ -1650,12 +1651,19 @@ enum AppSettingDefinitions {
                                 "Grok", "OpenCode", "Cursor"
                             ])]
     )
+    static let automaticAgentUpdatesEnabled = AppSettingDescriptor<Bool>(
+        identity: .automaticAgentUpdatesEnabled,
+        persistenceKey: "automaticAgentUpdatesEnabled",
+        absence: .registered(true),
+        presentations: [row("general", 8, "Software Updates", "Update supported agents automatically",
+                            ["Codex", "Claude", "CLI", "update", "rollback"])]
+    )
     static let preventsIdleSystemSleepWhileAgentsWork = AppSettingDescriptor<Bool>(
         identity: .preventsIdleSystemSleepWhileAgentsWork,
         persistenceKey: "preventsIdleSystemSleepWhileAgentsWork",
         absence: .registered(false),
         presentations: [row(
-            "general", 9, "This Mac", "Keep this Mac awake while agents work",
+            "general", 10, "This Mac", "Keep this Mac awake while agents work",
             ["sleep", "awake", "lid", "battery", "energy", "active turn"]
         )]
     )
@@ -1806,7 +1814,8 @@ enum AppSettingDefinitions {
         .init(phoneReportWorkspace),
         .init(secretApprovalsEnabled),
         .init(updateChannelSubscription),
-        .init(automaticUpdateChecksEnabled), .init(preventsIdleSystemSleepWhileAgentsWork),
+        .init(automaticUpdateChecksEnabled), .init(automaticAgentUpdatesEnabled),
+        .init(preventsIdleSystemSleepWhileAgentsWork),
         .init(workingOrbStyle), .init(sharesThemeAudio), .init(themeAudioSource),
         .init(themeReactsToActivity), .init(themeReactionStrength),
         .init(chatNameMorphStyle), .init(chromeFontFamily), .init(conversationFontFamily),
@@ -1830,7 +1839,7 @@ enum AppSettingDefinitions {
         surfaced("tools.network.responseBody", pageID: "tools", order: 6,
                   section: "Browser Network Capture", title: "Capture response bodies",
                   "browser", "network", "headers", "bodies", "capture", "development"),
-        surfaced("general.agentTools", pageID: "general", order: 8,
+        surfaced("general.agentTools", pageID: "general", order: 9,
                   section: "Agent Tools", title: "Check for Agent Updates",
                   "install", "update", "CLI", "TUI", "Claude", "Codex", "model", "version",
                   "agent tools"),

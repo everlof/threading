@@ -943,6 +943,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // keeps running. Process and network work stay off-main; a found result waits for a
         // visible, active main window before its toast clock starts.
         let agentCLIUpdateCoordinator = AgentCLIUpdateCoordinator(
+            automaticUpdate: { report in
+                let result = await ManagedAgentAutomaticUpdates(store: .local).apply(report)
+                await MainActor.run { AgentCLIAvailability.shared.refresh() }
+                return result
+            },
             canPresent: { [weak self, weak mainWindowController] in
                 guard let self else { return false }
                 return NSApp.isActive

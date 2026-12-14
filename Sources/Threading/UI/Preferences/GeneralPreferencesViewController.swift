@@ -23,6 +23,7 @@ final class GeneralPreferencesViewController: NSViewController {
     private let restoreLimitPopUp = ThemedPopUp()
     private let keepPinnedAwakeToggle = ThemedToggle()
     private let automaticUpdateToggle = ThemedToggle()
+    private let automaticAgentUpdateToggle = ThemedToggle()
     private let updateChannelPopUp = ThemedPopUp()
     private let preventIdleSleepToggle = ThemedToggle()
     private let shellField = ThemedTextField()
@@ -72,6 +73,9 @@ final class GeneralPreferencesViewController: NSViewController {
                   isOn: AppSettings.shared.automaticUpdateChecksEnabled,
                   action: #selector(automaticUpdateChecksChanged))
         configureUpdateChannelPopUp()
+        configure(automaticAgentUpdateToggle,
+                  isOn: AppSettings.shared.automaticAgentUpdatesEnabled,
+                  action: #selector(automaticAgentUpdatesChanged))
         configure(
             preventIdleSleepToggle,
             isOn: AppSettings.shared.preventsIdleSystemSleepWhileAgentsWork,
@@ -193,7 +197,8 @@ final class GeneralPreferencesViewController: NSViewController {
                               keepsPinnedAwake: keepPinnedAwakeToggle),
             confirmations: confirmationCard(),
             softwareUpdates: .init(channel: updateChannelPopUp,
-                                   automaticChecks: automaticUpdateToggle),
+                                   automaticChecks: automaticUpdateToggle,
+                                   automaticAgentUpdates: automaticAgentUpdateToggle),
             agentTools: agentTools.view,
             machine: .init(preventsIdleSleep: preventIdleSleepToggle,
                            shellPath: SettingsUI.controlGroup([shellField, chooseShell]))
@@ -328,6 +333,10 @@ final class GeneralPreferencesViewController: NSViewController {
         // The setter posts the settings notification both update coordinators observe. That is
         // what stops their scheduled checks; this view reaches into neither implementation.
         AppSettings.shared.automaticUpdateChecksEnabled = automaticUpdateToggle.state == .on
+    }
+
+    @objc private func automaticAgentUpdatesChanged() {
+        AppSettings.shared.automaticAgentUpdatesEnabled = automaticAgentUpdateToggle.state == .on
     }
 
     @objc private func updateChannelChanged() {

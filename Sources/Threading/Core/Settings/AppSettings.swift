@@ -1765,6 +1765,11 @@ final class AppSettings {
         }
     }
 
+    var automaticAgentUpdatesEnabled: Bool {
+        get { AppSettingDefinitions.automaticAgentUpdatesEnabled.read(from: defaults) ?? true }
+        set { AppSettingDefinitions.automaticAgentUpdatesEnabled.write(newValue, to: defaults) }
+    }
+
     /// Whether an unfinished agent turn may prevent idle system sleep.
     ///
     /// Off by default because this changes the Mac's power use. The runtime holds no assertion

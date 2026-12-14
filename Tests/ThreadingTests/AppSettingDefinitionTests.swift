@@ -394,6 +394,7 @@ final class AppSettingDefinitionTests: XCTestCase {
                 key: "automaticUpdateChecksEnabled",
                 valueType: .boolean
             ),
+            .automaticAgentUpdatesEnabled: .init(key: "automaticAgentUpdatesEnabled", valueType: .boolean),
             .preventsIdleSystemSleepWhileAgentsWork: .init(
                 key: "preventsIdleSystemSleepWhileAgentsWork",
                 valueType: .boolean
@@ -566,9 +567,9 @@ final class AppSettingDefinitionTests: XCTestCase {
     func testNavigationAndRemoteCatalogueRowsProjectFromDefinitions() {
         let authoredRows = AppSettingDefinitions.all.flatMap(\.presentations)
 #if DEBUG || THREADING_INTERNAL
-        XCTAssertEqual(authoredRows.count, 121)
+        XCTAssertEqual(authoredRows.count, 122)
 #else
-        XCTAssertEqual(authoredRows.count, 120)
+        XCTAssertEqual(authoredRows.count, 121)
 #endif
         // Markdown associations are OS-owned actions, not persisted AppSettings: General states
         // them after its projected rows, and they are the only rows not projected.
@@ -610,6 +611,7 @@ final class AppSettingDefinitionTests: XCTestCase {
             "Stop idle agents after", "Keep idle agents running", "Keep pinned sessions running",
             "Hidden extension messages",
             "Updates you receive", "Check for updates automatically",
+            "Update supported agents automatically",
             "Check for Agent Updates", "Keep this Mac awake while agents work"
         ])
         // The four pages General was split into, each in the order it draws.

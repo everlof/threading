@@ -1,13 +1,6 @@
 # Releasing & Automatic Updates
 
-For an agent driving both Apple apps, start with
-[`full-release.md`](../operations/full-release.md) and `scripts/release_all.py`.
-It keeps logs on disk, reports compact checkpoints, runs the complete Mac/iOS quality gate and
-GUI journeys before committing, refreshes stale remote-host components, publishes the Mac app,
-uploads the exact iOS archive and optionally submits it to App Review. The existing publishers
-retain their live and artifact checks. A local `quality.json` receipt lets both publishers verify
-the same successful full CI run rather than repeat it. `ci.sh --full-release` includes the entire Mac plan and the mobile lanes;
-`--mac-release` retains its direct-distribution scope.
+Start with the [release runbook](../operations/full-release.md) for the Mac or both Apple apps.
 
 How a distributable Threading.app is produced, and how Sparkle updates it. Sparkle is wired in:
 `Core/Updates` is the only place that imports it, the switch is Settings ▸ General ▸ Software
@@ -57,6 +50,51 @@ setup does not upload tokens to GitHub. Never track `.sentryclirc`, `sentry.prop
 `scripts/sentry-release.sh check` verifies access without publishing; the local driver runs it
 before the quality gate and again before any public ref moves. The iOS Fastlane lane performs the
 same upload from the exact archive Apple receives, using the separate `threading-ios` project.
+
+## Full release driver
+
+`scripts/release_all.py` holds a checkout-wide driver lock. It checks for an unlocked, awake
+desktop and prevents automatic display sleep until exit. It checks space and Docker, compiles
+the iOS Release configuration for a generic device without signing, then discards that temporary
+DerivedData even on failure. Next come the Linux runner contracts, portable proxy tests,
+packaged Linux preview, `ci.sh --full-release` (all Mac and mobile lanes), and GUI journeys.
+Hardware, live-provider, APNs and specialist performance tests have separate prerequisites.
+
+`THREADING_MOBILE_TEST_DESTINATION` overrides simulator selection. Otherwise the driver
+creates an isolated iPhone using an installed profile on the newest available runtime,
+records its identity in `build/full-release/simulator.json` and reuses that device for CI and
+Fastlane. A temporary Git index covers every nonignored change before any requested commit.
+The lock cannot prevent another editor changing the checkout. Snapshot checks refuse that
+race, and stale evidence forces fresh validation. An explicit UI omission records the user's
+reason separately and preserves any failed checkpoint. It never counts as a pass.
+
+Stale [remote components](#remote-host-components-are-a-release-prerequisite) require a
+nonrecursive push of the tested outer master, public asset verification and another tested
+commit of the generated manifest. The Mac publisher then signs and publishes, followed by
+public SDK verification and the [exact TestFlight archive](#testflight-checks-cannot-be-bypassed).
+For App Review the driver uploads the listing and reviewed Marketeer slides at all required
+sizes before submitting that build. Check screenshot processing with
+`bundle exec fastlane ios screenshots_status`. Resolve missing agreements or privacy answers
+in App Store Connect using the app's privacy manifest and actual behavior. Never invent
+answers, cancel another submission or replace a published version.
+
+### Compact output and retries
+
+Keep the ignored `build/full-release/<tag>/` directory until the release is finished.
+`--compact` changes reporting only. The standalone Mac command redirects the ordinary
+publisher's output to a private per-attempt log and preserves its exit status. The two-app
+driver keeps its normal logs, checkpoints and receipts, suppresses transition and 45-second
+heartbeat events and includes matching Fastlane build and review details in the final result.
+Use `--compact --status` for grouped checkpoints. A recorded pass describes a past step.
+Only the driver validates reuse against current inputs. Rerun the same command after fixing
+the cause. A confirmed upload can resume processing without uploading twice.
+
+On failure, `python3 scripts/release_output.py LOG` can also summarize an existing log.
+The last 6 KB missed XCTest diagnostics several MB earlier in actual release logs. A single
+scan of up to the last 64 MiB covers the observed 39–53 MB logs, examines only the first
+4 KiB of each line and reports up to eight distinct source locations, tests or baseline
+violations. `L` numbers index the log. Partial scans omit absolute line numbers.
+Unrecognized output stays on disk. Inspect only the relevant diagnostic privately.
 
 ## Remote host components are a release prerequisite
 

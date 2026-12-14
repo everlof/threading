@@ -29,8 +29,9 @@ selected path in an actionable installation failure, even when the composer was 
 
 ## Publisher artifacts and activation
 
-`ManagedAgentCatalog` pins the Apple Silicon artifact URL, digest, version and executable for
-every provider. The pinned Cursor runtime requires macOS 13.5; the other clients require
+`ManagedAgentCatalog` embeds a tested Apple Silicon artifact URL, digest, version and executable for
+every provider. It is the recovery baseline. Codex and Claude can advance independently through the
+signed supported-client catalog described below. The pinned Cursor runtime requires macOS 13.5; the other clients require
 macOS 13.0 (Antigravity's binary itself declares 12.0). Unsupported systems are refused before downloading. Four are official native npm artifacts; npm itself is never run. Cursor's
 archive includes its Node runtime. Antigravity's holds a native Google-signed (Developer ID,
 notarized) binary and no Node runtime: a single bare executable named `antigravity` (the launch
@@ -51,7 +52,8 @@ Relevant publisher documentation:
 - [Cursor CLI installation](https://cursor.com/docs/cli/installation)
 - [Antigravity CLI installation](https://antigravity.google/docs/install/?tab=cli)
 
-Installation is explicit and on demand. One installation or rollback runs per store at a time.
+First installation is explicit and on demand. Supported managed Codex and Claude updates can also
+install automatically. One installation or rollback runs per store at a time.
 The worker streams the download, checks the pinned digest, validates archive paths, entry kinds
 and expanded size before extracting, and runs the executable's version command in a scratch
 home with a system-only PATH. Symlinks, hard links and special files are refused.
@@ -78,8 +80,38 @@ reinstall, previous-version restore, and an explicit external-executable picker.
 choice is verified before its absolute path is saved in `PreferenceStore`; it does not rewrite
 the managed receipt. Use Managed Installation switches back to a retained managed generation.
 
-Managed update checks compare against the catalog shipped in the app. A new pin therefore ships
-with a Threading release and is tested before it is offered. Claude, Grok and OpenCode receive
+Managed Codex and Claude checks read `managed-agents.json` from the dedicated `agent-clients`
+GitHub prerelease. `ManagedAgentReleaseResolver` verifies the Ed25519 envelope with the same
+`SUPublicEDKey` used for app/plugin releases before interpreting its payload. The payload has an
+expiry (at most 90 days), up to 32 unique compatibility tracks, and at most six unique provider
+entries per track. Only the compiled `compatibilityVersion` is eligible. Each entry selects an
+exact stable version and SHA-512 digest; executable paths stay compiled, and archive URLs must
+exactly match that provider's native Apple Silicon npm package. An upstream `latest` tag is not
+approval. Raising a supported version requires publishing a new signed catalog, not an app build.
+A missing feed or absent compatible track uses the embedded pins. Invalid, expired or unreachable
+feeds surface a failed check and never authorize a new download. Lowering a published supported
+version stops offering the withdrawn update; it does not automatically downgrade running users.
+
+The daily coordinator automatically installs eligible managed Codex/Claude updates when both
+background checks and **Update supported agents automatically** are enabled (both default on).
+Other clients keep their existing manual update flow. Missing clients are never installed by a
+background check, and externally selected clients are never changed. An external selection made
+during a download also wins over automatic activation. Offers carry the verified release metadata
+through to the install sheet so a subsequent catalog publication cannot change an accepted target.
+The ordinary settings check only presents results; it never installs.
+
+Automatic installation uses the same serialized staging transaction as manual installation. A
+failure leaves the previous selection intact and the offer available for retry. Running processes
+keep their generations. **Restore & Report…**, in Agent tools' Options and a matching managed
+launch-failure surface, restores the embedded tested version and then opens an editable report.
+It reuses the previous generation when that is the tested pin, otherwise downloads the pin again.
+It neither submits the report nor retries the failed conversation automatically. Restoration
+records the rejected version in preferences; future automatic sweeps suppress exactly that version,
+including after an app restart. A newer supported version remains eligible. Manual installation
+remains possible. The existing eight-generation limit also bounds automatic updates; it still
+requires deliberate cleanup because detached processes may own old generations.
+
+The other managed providers continue comparing against their bundled pins. Claude, Grok and OpenCode receive
 their documented update-disable environment, and Antigravity receives its documented
 `AGY_CLI_DISABLE_AUTO_UPDATE=true` so its background self-updater cannot replace the binary inside
 a managed generation; Cursor receives `--disable-auto-update` before its
@@ -87,8 +119,10 @@ subcommand; Codex launch commands already disable startup update checks. Externa
 keep the existing publisher update path. The terminal update planner refuses managed selections,
 so an outdated or mixed notice cannot run a vendor self-updater against a private generation.
 
-The install sheet is shared by onboarding, missing-client recovery and settings. Opening it does
-not download anything. Install starts the worker; Cancel cancels staging. The host owns artifact
+The install sheet is shared by onboarding, missing-client recovery and settings. Opening it may
+read the small signed catalog, but downloads no executable. Discovery must succeed before Install
+is enabled; a failed discovery retries discovery rather than installing a stale fallback. Install
+starts the worker; Cancel cancels discovery or staging. The host owns artifact
 trust, executable selection, account separation, activation and recovery. This is deliberately
 host-only UI, with themed controls and a design-layer wrapper around the system file picker.
 
@@ -116,3 +150,37 @@ THREADING_MANAGED_AGENT_LIVE_TESTS=1 scripts/test.sh fast \
 This uses a disposable installation root and no account credentials. A catalog pin change also
 requires an authentication-free native-protocol initialization check where supported, plus the
 provider's existing adapter tests. Version output alone does not prove conversation compatibility.
+
+## Publishing supported versions
+
+`scripts/agent_client_catalog.py prepare --output .build/agent-candidate.json` reads the publishers'
+current stable metadata and writes an unsigned candidate. Use `--claude VERSION --codex VERSION`
+to approve specific versions, and `--base existing-payload.json` to preserve older compatibility
+tracks. Review the candidate before publishing. The default expiry is 30 days; refresh it before
+expiry even when no version changes.
+
+`python3 scripts/agent_client_catalog.py publish --payload .build/agent-candidate.json --app
+/path/to/Threading.app --sparkle-bin /path/to/Sparkle/bin` runs the production installer on both
+candidate artifacts in a disposable root, verifies authentication-free native initialization,
+and runs the existing transport/lifecycle/terminal adapter tests. Only a passing run can reach
+signing with the existing `mjukis-threading` Sparkle account and upload. The app supplies the
+expected public key; the signer verifies its signature against it. No shell installer or global
+npm installation is used. Prepare and test do not touch anyone's real installed clients.
+
+Provision the dedicated `agent-clients` GitHub release once with:
+
+```bash
+gh release create agent-clients --repo everlof/threading --target master --prerelease --latest=false --title "Supported agent clients" --notes "Signed client compatibility catalog, independent of app releases."
+```
+
+The publisher refuses a draft or stable release and never moves existing source refs.
+It uploads one envelope atomically as `managed-agents.json`, independently of the appcast. This
+workflow does not automatically approve every upstream release. Candidate detection, tested
+approval, and client auto-installation are separate operations.
+
+`ManagedAgentReleaseResolverTests` covers signature/expiry/identity/compatibility refusal;
+`ManagedAgentAutomaticUpdatesTests` covers successful activation, retained previous generations,
+failed installs, external-choice races, and persistent rejected-version suppression. The scaling
+contract remains fixed: six provider rows, two signed-feed reads of at most 64 KiB per sweep,
+up to six entries in the selected track, one installer at a time. Network, signature decoding,
+archive work and executable probes stay off the main actor.

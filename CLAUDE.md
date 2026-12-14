@@ -3,6 +3,10 @@
 This is the canonical repository guidance for every coding agent. The filename is historical; the
 rules are not specific to one tool.
 
+**Operating a release?** Use the [short release runbook](docs/operations/full-release.md)
+and its `--compact` commands for Mac or both apps. The architecture notes below apply when
+changing the release machinery or fixing a failed gate.
+
 **This file is an index.** The reasoning behind each subsystem — what was measured, what was
 wrong first, and which rules are load-bearing — lives in `docs/architecture/`. Those notes are
 not recoverable from the code, so **read the relevant file before changing a subsystem**; the

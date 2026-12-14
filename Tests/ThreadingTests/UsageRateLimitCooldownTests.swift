@@ -87,11 +87,12 @@ final class UsageRateLimitCooldownTests: XCTestCase {
         let refusals = OSAllocatedUnfairLock(initialState: 0)
         let first = AccountUsageService(
             observesActivity: false,
-            cooldownStore: UsageCooldownStore(suiteName: suite)
-        ) { _ in
-            refusals.withLock { $0 += 1 }
-            throw UsageFetchError.rateLimited(retryAfter: 0)
-        }
+            cooldownStore: UsageCooldownStore(suiteName: suite),
+            fetcher: { _ in
+                refusals.withLock { $0 += 1 }
+                throw UsageFetchError.rateLimited(retryAfter: 0)
+            }
+        )
 
         await settle(first, account)
         await first.cooldownStorageSettledForTesting()
@@ -104,11 +105,12 @@ final class UsageRateLimitCooldownTests: XCTestCase {
         let usage = emptyUsage()
         let relaunched = AccountUsageService(
             observesActivity: false,
-            cooldownStore: UsageCooldownStore(suiteName: suite)
-        ) { _ in
-            reads.withLock { $0 += 1 }
-            return usage
-        }
+            cooldownStore: UsageCooldownStore(suiteName: suite),
+            fetcher: { _ in
+                reads.withLock { $0 += 1 }
+                return usage
+            }
+        )
 
         await settle(relaunched, account, force: true)
         XCTAssertEqual(reads.withLock { $0 }, 0, "a relaunch spent the server's pause")
@@ -137,10 +139,11 @@ final class UsageRateLimitCooldownTests: XCTestCase {
         ))
         let service = AccountUsageService(
             observesActivity: false,
-            cooldownStore: UsageCooldownStore(suiteName: suite)
-        ) { _ in
-            throw UsageFetchError.rateLimited(retryAfter: 0)
-        }
+            cooldownStore: UsageCooldownStore(suiteName: suite),
+            fetcher: { _ in
+                throw UsageFetchError.rateLimited(retryAfter: 0)
+            }
+        )
 
         let before = Date()
         await settle(service, account)
@@ -168,11 +171,12 @@ final class UsageRateLimitCooldownTests: XCTestCase {
         let usage = emptyUsage()
         let service = AccountUsageService(
             observesActivity: false,
-            cooldownStore: UsageCooldownStore(suiteName: suite)
-        ) { _ in
-            reads.withLock { $0 += 1 }
-            return usage
-        }
+            cooldownStore: UsageCooldownStore(suiteName: suite),
+            fetcher: { _ in
+                reads.withLock { $0 += 1 }
+                return usage
+            }
+        )
 
         await settle(service, account)
         await service.cooldownStorageSettledForTesting()

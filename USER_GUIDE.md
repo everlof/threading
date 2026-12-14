@@ -7396,16 +7396,19 @@ macOS offers no way to check that grant without requesting it, so a warning ther
 a guess, and a wrong guess is an interruption about a folder you approved years ago.
 
 **Software updates.** Once a day, Threading checks for a newer Threading release and checks
-installed agent versions. Managed clients are compared with the versions tested with this
-Threading release. Clients you explicitly select from elsewhere are compared with their
-publisher's current release. These checks do not install updates or send account, project or
-conversation data. Turn background checks off under **Settings ▸ General ▸ Software Updates**;
+installed agent versions. Managed Codex and Claude Code use Threading's signed catalog of supported
+versions, which can be updated without releasing a new app. Other managed clients use the versions
+tested with this Threading release. Clients you explicitly select from elsewhere are compared with
+their publisher's current release. Checks send no account, project or conversation data.
+**Update supported agents automatically**, also under Software Updates, installs supported managed
+Codex and Claude updates after a background check. It is on by default and requires background
+checks to be enabled. Turn it off to review updates before installing. Turn background checks off under **Settings ▸ General ▸ Software Updates**;
 **Help ▸ Check for Updates…** still checks Threading when they are off.
 
 **Settings ▸ General ▸ Agent tools** lists Claude Code, Codex, Grok, OpenCode, Cursor and
 Antigravity.
-**Install…**, **Update** or **Reinstall…** opens the shared installer. It downloads the pinned
-publisher artifact, checks its checksum and version, then switches the selection. A failed or
+**Install…**, **Update** or **Reinstall…** opens the shared installer. It downloads the
+publisher artifact approved for that version, checks its checksum and version, then switches the selection. A failed or
 cancelled installation leaves the current version selected. Managed clients live under
 `~/Library/Application Support/Threading/AgentTools`; their account data stays separate.
 
@@ -7422,8 +7425,14 @@ previous generations, which should be kept.
 **Check Now** refreshes client health even when background checks are off. Claude's **Model
 support** row explains documented minimum versions and links to Anthropic's Model Requirements.
 Tool version, account access and provider availability all matter; the model picker follows what
-the runtime actually reports. Managed client self-updaters are disabled in Threading so the tested
-version remains selected. An external client keeps its publisher's update behavior.
+the runtime actually reports. Managed client self-updaters are disabled in Threading so the
+version selected by Threading remains in use. An external client keeps its publisher's update behavior.
+
+If an updated client fails, **Options… ▸ Restore & Report…** restores the version tested with
+this app and opens an editable issue report. The same action appears for a matching managed
+client launch failure. Sending the report is optional. Threading remembers the rejected version
+and will not automatically reinstall it; a newer supported version can still update. Existing
+chats are not restarted automatically.
 
 Threading application updates use **Sparkle**, only after you agree. Agent update notices open
 the managed installer for managed clients; external clients use a visible terminal running the

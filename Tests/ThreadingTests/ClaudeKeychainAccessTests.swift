@@ -160,11 +160,11 @@ final class ClaudeKeychainAccessTests: XCTestCase {
         let calls = OSAllocatedUnfairLock(initialState: 0)
         let refuse = OSAllocatedUnfairLock(initialState: false)
         let reading = usage(source: .api)
-        let service = AccountUsageService(observesActivity: false) { _ in
+        let service = AccountUsageService(observesActivity: false, fetcher: { _ in
             calls.withLock { $0 += 1 }
             if refuse.withLock({ $0 }) { throw UsageFetchError.rateLimited(retryAfter: 600) }
             return reading
-        }
+        })
         let account = fixture("floor")
 
         await settle(service, account)

@@ -16,6 +16,32 @@ it for the tester: what to try, and what is known to be rough. When the stable r
 own section describes the whole change, not the difference since the last beta; nobody on stable
 saw the betas.
 
+## [0.13.0]
+
+### Agent updates
+
+- Managed Codex and Claude Code can now update between Threading releases. Threading
+  checks a signed list of supported versions and verifies each download before switching.
+  Running chats keep their current version until you restart them.
+- Automatic updates are on by default when background checks are enabled. To review
+  updates yourself, turn off **Update supported agents automatically** in
+  **Settings ▸ General ▸ Software Updates**. External installations stay under your control.
+- If an update breaks a launch, choose **Restore & Report…** to return to the version
+  tested with this app. Your logins and conversations stay in place. Sending the report
+  is optional, and Threading won't automatically reinstall the version you rejected.
+
+### Also in this release
+
+- Use Antigravity in a terminal or a rendered chat, with model, reasoning and permission
+  choices shared across both views.
+- Group logins by company to keep chats and subagents on the right accounts when usage
+  runs out. Companies are off by default.
+- Compare reset times across logins. Older readings no longer make a spent limit look
+  available, and Threading refreshes stale usage before starting a subagent.
+- Use the iPhone button's menu to manage a connected phone or leave a charging phone
+  out of the header.
+- Workroom participants can see their chats again after receiving more than 101 questions.
+
 ## [0.12.1]
 
 ### Added

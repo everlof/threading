@@ -36,6 +36,7 @@ enum GeneralSettingsPageStructure {
     struct SoftwareUpdates {
         let channel: NSView
         let automaticChecks: NSView
+        var automaticAgentUpdates: NSView? = nil
     }
 
     struct Machine {
@@ -116,7 +117,7 @@ enum GeneralSettingsPageStructure {
         ]), controls.confirmations))
 
         if let updates = controls.softwareUpdates {
-            result.append(section("Software Updates", nil, card([
+            var updateRows: [(Row, NSView)] = [
                 (Row("Updates you receive", "Betas arrive earlier and may be rough.",
                      help: Help(title: "Updates you receive", paragraphs: [
                         "Stable is the finished release and needs no action. Betas arrive earlier "
@@ -129,22 +130,32 @@ enum GeneralSettingsPageStructure {
                 (Row("Check for updates automatically",
                      "Once a day, for the app and each installed agent.",
                      help: Help(title: "Check for updates automatically", paragraphs: [
-                        "Threading checks GitHub for the app and each installed agent's official "
-                            + "release source. App updates use Sparkle after you agree; agent updates "
-                            + "run in a visible terminal only when you choose Update.",
+                        "Threading checks for app updates and supported agent releases once a day. "
+                            + "App updates use Sparkle after you agree. Automatic agent updates have their own switch.",
                         "Off stops both background checks — Help ▸ Check for Updates… still checks "
                             + "the app."
                      ])), updates.automaticChecks)
-            ])))
+            ]
+            if let automatic = updates.automaticAgentUpdates {
+                updateRows.append((Row("Update supported agents automatically",
+                    "Codex and Claude Code, from Threading's supported release catalog.",
+                    help: Help(title: "Automatic agent updates", paragraphs: [
+                        "Installs verified updates for managed Codex and Claude Code when background checks are enabled. "
+                            + "Running chats keep their version until restarted. External installations are never changed.",
+                        "If a new version fails, use Restore & Report to return to the version tested with this app "
+                            + "and review an issue report. That version will not be installed automatically again."
+                    ])), automatic))
+            }
+            result.append(section("Software Updates", nil, card(updateRows)))
         }
 
         if let agentTools = controls.agentTools {
             result.append(section("Agent Tools", Help(title: "Agent tools", paragraphs: [
                 "Threading installs verified client releases in its own folder. Account logins "
                     + "and conversations stay in their existing locations.",
-                "Managed updates use the release tested with this app. Running agents keep their "
-                    + "version. Choose Options to use your own executable or restore the previous "
-                    + "installation."
+                "Codex and Claude Code updates come from Threading's signed supported release catalog. "
+                    + "Other managed clients use the release tested with this app. Running agents keep "
+                    + "their version. Choose Options to use your own executable or restore the previous installation."
             ]), agentTools))
         }
 

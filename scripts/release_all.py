@@ -22,6 +22,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_quality as quality
+from release_output import failure_report
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "everlof/threading"
@@ -29,14 +30,13 @@ MANIFEST = "Sources/Threading/Core/RemoteHost/RemoteHostComponentManifest.swift"
 
 
 class ReleaseError(Exception):
-    pass
+    def __init__(self, message: str, **details):
+        super().__init__(message)
+        self.details = details
 
 
 def capture(*command: str, env=None) -> str:
-    result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True)
-    if result.returncode:
-        raise ReleaseError(f"{command[0]} failed: {result.stderr[-2000:].strip()}")
-    return result.stdout.strip()
+    return quality.command(ROOT, *command, env=env)
 
 
 def git(*arguments: str, env=None) -> str:
@@ -53,6 +53,27 @@ def save_json(path: Path, value: dict) -> None:
     temporary.write_text(json.dumps(value, indent=2) + "\n")
     temporary.chmod(0o600)
     temporary.replace(path)
+
+
+def ios_summary(path: Path, revision: str, submitted: bool) -> dict:
+    """Report only the build Fastlane confirmed for this commit, never its raw receipt."""
+    try:
+        receipt = json.loads(path.read_text())
+        build = receipt["build"]
+        version, number = build["version"], build["number"]
+        if (receipt["revision"] != revision or receipt["state"] != ("submitted" if submitted else "uploaded")
+                or not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", version)
+                or type(number) is not int or number <= 0):
+            return {}
+        summary = {"version": version, "build": number}
+        if submitted:
+            state = receipt["app_store_state"]
+            if not isinstance(state, str) or not re.fullmatch(r"[A-Z_]{1,64}", state):
+                return {}
+            summary["app_store_state"] = state
+        return summary
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
 
 
 def require_disk_space() -> None:
@@ -122,16 +143,27 @@ def visible_test_session():
 
 
 class Release:
-    def __init__(self, tag: str, *, omit_ui_reason: str | None = None):
+    def __init__(self, tag: str, *, omit_ui_reason: str | None = None, compact: bool = False):
         self.tag = tag
         self.omit_ui_reason = omit_ui_reason
+        self.compact = compact
         self.directory = ROOT / "build/full-release" / tag
         self.directory.mkdir(parents=True, exist_ok=True)
         self.state_path = self.directory / "state.json"
         self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {"tag": tag, "steps": {}}
 
     def event(self, **fields) -> None:
+        if self.compact and "step" in fields:
+            return
         print(json.dumps(fields), flush=True)
+
+    def checkpoints(self) -> dict:
+        if not self.compact:
+            return self.state
+        steps = {}
+        for name, record in self.state["steps"].items():
+            steps.setdefault(record["status"], []).append(name)
+        return {"tag": self.tag, "steps": steps, "ui_omitted": "ui_omission" in self.state}
 
     def step(self, name: str, command: list[str], key: str, *, env=None, cache=True) -> None:
         previous = self.state["steps"].get(name, {})
@@ -144,7 +176,8 @@ class Release:
         self.state["steps"][name] = record
         save_json(self.state_path, self.state)
         self.event(step=name, status="running", log=str(log))
-        with log.open("w") as stream:
+        with log.open("x") as stream:
+            log.chmod(0o600)
             process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=stream,
                                        stderr=subprocess.STDOUT, start_new_session=True)
             try:
@@ -169,12 +202,15 @@ class Release:
         save_json(self.state_path, self.state)
         self.event(step=name, status=record["status"], seconds=record["seconds"], log=str(log))
         if code:
+            message = f"{name} failed ({code}); fix the cause and rerun the same command"
+            if self.compact:
+                raise ReleaseError(message, **failure_report(log))
             # Keep diagnostics on disk; even failure output stays bounded for small agents.
             with log.open("rb") as stream:
                 stream.seek(max(0, log.stat().st_size - 6000))
                 tail = stream.read().decode("utf-8", errors="replace")
             print(tail, file=sys.stderr)
-            raise ReleaseError(f"{name} failed ({code}); fix the cause and rerun the same command")
+            raise ReleaseError(message)
 
     def assert_snapshot(self, revision: str, tree: str) -> None:
         if git("rev-parse", "HEAD") != revision or checkout_tree() != tree:
@@ -198,7 +234,7 @@ class Release:
                       "COMPILER_INDEX_STORE_ENABLE=NO"], key)
         try:
             self.assert_snapshot(revision, tree)
-        except ReleaseError:
+        except (ReleaseError, quality.ReceiptError):
             self.state["steps"]["ios-release-build"]["status"] = "invalidated"
             save_json(self.state_path, self.state)
             raise
@@ -225,7 +261,7 @@ class Release:
             self.step(name, command, step_key, cache=reuse)
             try:
                 self.assert_snapshot(revision, tree)
-            except ReleaseError:
+            except (ReleaseError, quality.ReceiptError):
                 self.state["steps"][name]["status"] = "invalidated"
                 save_json(self.state_path, self.state)
                 raise
@@ -294,7 +330,7 @@ class Release:
             raise ReleaseError(f"Write CHANGELOG.md notes for {version} before running")
         revision, tree = self.validate()
         if verify_only:
-            self.event(status="verified", revision=revision, tree=tree)
+            self.event(status="verified", revision=revision, tree=tree, ui_verified=not bool(self.omit_ui_reason))
             return
         if git("status", "--porcelain"):
             revision = self.commit(f"Prepare Threading {version}", revision, tree)
@@ -321,10 +357,16 @@ class Release:
             self.assert_snapshot(revision, tree)
             self.step("review", fastlane + ["submit_review", f"receipt:{receipt}"], revision,
                       env=lane_env, cache=False)
+        result = {"ios_receipt": str(receipt), "submitted": submit_review}
+        if self.compact:
+            ios = ios_summary(receipt, revision, submit_review)
+            if ios:
+                result = {"ios": ios, "submitted": submit_review}
+            else:
+                result = {"ios_receipt": str(receipt), "warning": "Could not confirm iOS details from receipt"}
         self.event(status="complete", commit=revision,
                    macos=f"https://github.com/{REPO}/releases/tag/{self.tag}",
-                   ios_receipt=str(receipt), submitted=submit_review,
-                   ui_verified=not bool(self.omit_ui_reason))
+                   ui_verified=not bool(self.omit_ui_reason), **result)
 
 
 def main() -> int:
@@ -334,15 +376,29 @@ def main() -> int:
     parser.add_argument("--submit-review", action="store_true", help="submit iOS to App Review, with manual release after approval")
     parser.add_argument("--verify-only", action="store_true", help="run quality and UI tests without committing or publishing")
     parser.add_argument("--status", action="store_true", help="print checkpoints without running anything")
+    parser.add_argument("--compact", action="store_true", help="print only the final result or a short checkpoint summary with --status")
     parser.add_argument("--omit-ui-reason", help="record an explicit user request to omit UI automation; never marks it passed")
     args = parser.parse_args()
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag):
         parser.error("tag must be vX.Y.Z")
     if args.omit_ui_reason is not None and not args.omit_ui_reason.strip():
         parser.error("--omit-ui-reason requires the user's reason")
-    release = Release(args.tag, omit_ui_reason=args.omit_ui_reason)
+    try:
+        return execute(args)
+    except (ReleaseError, quality.ReceiptError, OSError, KeyboardInterrupt) as error:
+        if args.compact and isinstance(error, quality.CommandError):
+            reason = error.summary
+        else:
+            reason = str(error) or "interrupted"
+        print(json.dumps({"status": "stopped", "reason": reason, **getattr(error, "details", {})}),
+              file=sys.stderr)
+        return 1
+
+
+def execute(args: argparse.Namespace) -> int:
+    release = Release(args.tag, omit_ui_reason=args.omit_ui_reason, compact=args.compact)
     if args.status:
-        print(json.dumps(release.state, indent=2))
+        print(json.dumps(release.checkpoints(), indent=None if args.compact else 2))
         return 0
     lock_path = ROOT / "build/full-release/driver.lock"
     with lock_path.open("w") as lock:
@@ -357,8 +413,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (ReleaseError, quality.ReceiptError, KeyboardInterrupt) as error:
-        print(json.dumps({"status": "stopped", "reason": str(error) or "interrupted"}), file=sys.stderr)
-        sys.exit(1)
+    sys.exit(main())

@@ -26,6 +26,7 @@ final class ManagedAgentRuntimeStore: @unchecked Sendable {
     static let selectionKey = "AgentTools.externalExecutables"
     static let projectPATHKey = "AgentTools.projectPATH"
     static let stableShell = "/bin/sh"
+    private static let rejectedVersionsKey = "AgentTools.rejectedVersions"
 
     let root: URL
     private let preferences: UserDefaults
@@ -81,6 +82,18 @@ final class ManagedAgentRuntimeStore: @unchecked Sendable {
     }
 
     func failure(for kind: AgentKind) -> String? { lock.withLock { failures[kind] } }
+
+    func rejectedVersion(for kind: AgentKind) -> String? {
+        lock.withLock { (preferences.dictionary(forKey: Self.rejectedVersionsKey) as? [String: String])?[kind.rawValue] }
+    }
+
+    func rejectAutomaticUpdate(_ version: String, for kind: AgentKind) {
+        lock.withLock {
+            var versions = preferences.dictionary(forKey: Self.rejectedVersionsKey) as? [String: String] ?? [:]
+            versions[kind.rawValue] = version
+            preferences.set(versions, forKey: Self.rejectedVersionsKey)
+        }
+    }
 
     func selection(for kind: AgentKind) -> AgentRuntimeSelection {
         if let external = externalPath(for: kind) {
@@ -169,14 +182,15 @@ final class ManagedAgentRuntimeStore: @unchecked Sendable {
         return receipt
     }
 
-    func activate(_ installation: ManagedAgentInstallation, for kind: AgentKind) throws {
+    func activate(_ installation: ManagedAgentInstallation, for kind: AgentKind,
+                  preserveExternalSelection: Bool = false) throws {
         diskLock.lock()
         defer { diskLock.unlock() }
         // A verified reinstall is also the recovery path for a damaged receipt.
         let old = try? readReceipt(for: kind)
         let receipt = ManagedAgentReceipt(active: installation, previous: old?.active)
         try write(receipt, for: kind)
-        selectExternal(nil, for: kind)
+        if !preserveExternalSelection { selectExternal(nil, for: kind) }
     }
 
     func rollback(_ kind: AgentKind) throws {

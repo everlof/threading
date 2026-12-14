@@ -715,6 +715,12 @@ value; notification chrome remains owned by the operating system.
 
 ## Gate for every new surface
 
+**Managed client automatic updates and Restore & Report** extend the existing host-only Agent
+tools and launch-failure surfaces. Threading owns signed compatibility approval, artifact trust,
+exact executable selection, automatic-update consent, retained generations, rejected-version
+suppression and recovery. Themes style the existing controls. The issue report remains editable
+and requires the user's separate Send action; extensions cannot approve releases or send reports.
+
 **Saved terminal actions and direct install handoff** extend the host-only iPhone action tray.
 The keyboard toolbar toggles the existing themed pills; no extension component is introduced.
 Threading owns the exact target, session/device/participant authorization, explicit-install tool

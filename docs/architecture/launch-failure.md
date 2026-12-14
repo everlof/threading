@@ -294,6 +294,17 @@ controller already holds.
 The report states its summary once (the body used to repeat it above `report`) and writes paths
 under the home folder from `~`, which keeps the account name out of a text a person sends.
 
+## Restoring a managed client update
+
+When the failed launch context names the currently selected managed version and that version
+is different from the app's tested pin, the report action becomes **Restore & Report…**. It uses
+the shared managed installer in recovery mode, preserving account/conversation files and all
+running generations. After restoration it opens the same editable report with the captured
+failure, selected version and restored version. Sending is optional; the conversation is not
+restarted automatically. The displaced version is blocked from automatic reinstall, persistently.
+Remote clients and a failure from a different selected version do not receive this action.
+See [managed-agents.md](managed-agents.md) for catalog approval and automatic updates.
+
 ## Repair by agent
 
 Offered only for a failure with a named conversation file **and** a cause about that file. A

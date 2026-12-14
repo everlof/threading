@@ -20,10 +20,17 @@ class ReceiptError(Exception):
     pass
 
 
+class CommandError(ReceiptError):
+    """Keep subprocess diagnostics separate from the compact release result."""
+    def __init__(self, program: str, result: subprocess.CompletedProcess):
+        self.summary = f"{program} failed ({result.returncode})"
+        super().__init__(f"{self.summary}: {result.stderr[-1000:].strip()}")
+
+
 def command(root: Path, *arguments: str, env=None) -> str:
     result = subprocess.run(arguments, cwd=root, env=env, capture_output=True, text=True)
     if result.returncode:
-        raise ReceiptError(f"{arguments[0]} failed: {result.stderr[-1000:].strip()}")
+        raise CommandError(arguments[0], result)
     return result.stdout.strip()
 
 
